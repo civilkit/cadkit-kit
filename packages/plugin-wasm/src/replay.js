@@ -12,7 +12,7 @@ export async function runPlugin(loaded, entry, params, handler, opts = {}) {
   const cache = new Map();
   const getCore = (p) => { let m = cache.get(p); if (!m) cache.set(p, (m = loaded.getCoreModule(p))); return m; };
   for (;;) {
-    if (opts.deadlineMs !== undefined && performance.now() - t0 > opts.deadlineMs) throw new Error(`deadline of ${opts.deadlineMs} ms exceeded`);
+    if (opts.deadlineMs !== undefined && performance.now() - t0 > opts.deadlineMs) throw new Error(`The plugin took longer than ${Math.round(opts.deadlineMs / 1000)} seconds and was stopped. Try a smaller input (fewer cells, a smaller part or fewer bodies) and run it again.`);
     let k = 0, c = 0;
     const wrote = [];   // what this instance saved: only the last one (the one that finishes) counts, the replays before it start over
     const imports = {

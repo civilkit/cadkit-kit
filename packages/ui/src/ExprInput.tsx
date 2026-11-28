@@ -63,6 +63,8 @@ export function ExprInput(p: {
   enterKeyHint?: 'done' | 'next' | 'go' | 'enter';
   /** Widen the box with what is typed, so a formula is not cut off (a box whose width the stylesheet fixes, like the sketch's value fields). */
   grow?: boolean;
+  /** An emptied field is applied as '' (a value that is optional, like an area width that means all the way round); otherwise a cleared field keeps its old value. */
+  allowEmpty?: boolean;
 }): JSX.Element {
   const scope = useScope();
   const [text, setText] = useState<string | null>(null);
@@ -102,6 +104,7 @@ export function ExprInput(p: {
     if (p.assign && parseAssignment(raw)) return;
     const q = parseFieldText(raw);
     if (q.kind === 'number') p.onValue(q.value);
+    else if (q.kind === 'empty' && p.allowEmpty) p.onValue('');
     else if (q.kind === 'expr' && !p.plain && evalExpr(q.expr, scope.values).ok) p.onValue(q.expr);
   };
   const pick = (name: string): void => {

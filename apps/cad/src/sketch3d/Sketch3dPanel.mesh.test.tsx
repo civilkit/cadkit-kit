@@ -26,9 +26,15 @@ function mount(withMesh = true) {
 describe('3D Sketch on a reference mesh', () => {
   it('a click on the mesh lands on its surface, not on the ground plane; a click off it falls back to the plane', () => {
     const m = mount();
+    m.tap(500, 20); m.tap(10, 20);
+    expect(m.z('p1')).toBe('0');    // off the mesh: on the plane
+    expect(m.z('p2')).toBe('40');   // on the mesh: its surface
+  });
+  it('after a point on the mesh the next click off it lands on the panel through that point', () => {
+    const m = mount();
     m.tap(10, 20); m.tap(500, 20);
     expect(m.z('p1')).toBe('40');
-    expect(m.z('p2')).toBe('0');
+    expect(m.z('p2')).toBe('40');
   });
   it('the checkbox turns the surface off', () => {
     const m = mount();

@@ -29,7 +29,17 @@ The **Chat** panel lets you type a change ("40x40 plate with four countersunk M5
 - **Allow it to change this document** is the same box as in Settings, Agent link, and it is off every time the link starts. Without it the assistant can look, measure and take pictures but not change anything. With it, each script, undo and redo it runs is **one undo step** and shows a notice, and Undo takes it back like any other step.
 - **New chat** forgets the conversation; otherwise a follow-up message continues the same one.
 
-The assistant adds features after the existing ones; it does not edit or delete features you made by hand (use Undo, or say what you want and do the edit yourself).
+With **Allow it to change this document** ticked, the assistant can do two kinds of change. A script **adds** features after the existing ones. It can also **edit existing features**: change a value (a depth, a radius, a hole size), replace a feature, or remove one, including features you made by hand. It reads the part first and works against the revision it saw, and it can ask what you have selected ("change this one"). Several steps can go in one batch. Each edit or batch is **one undo step** and a failed one changes nothing. The **What changed this turn** card below lists what it changed.
+
+Limits: it can edit only the open document, only with the box ticked, and it can be wrong about what you meant, so check the card and use **Undo this turn** when it did something you did not want. The tool lines read "Changed the part", "Looked at the selection" and "Ran several steps".
+
+If the assistant tries a tool that is not on its list of permitted tools, the line says "This assistant is not allowed to use `tool-name` here" (with the real name of the tool) instead of "it did not work". That is a refusal, not a failure of the tool, and nothing is changed by it. If it calls a tool that does not exist at all, the line says "Tried a tool that is not available (`tool-name`); it carried on" instead of "it did not work"; the assistant is told which tools there are, so this should be rare.
+
+## What changed this turn
+
+When a turn changes the part, a card **What changed this turn** appears under the reply. It lists the features the turn **Added** by name and type. If a turn changed or removed existing features, the card also lists them under **Changed** (with the old and new values of up to three fields) and **Removed**. A turn that changes nothing shows no card.
+
+Press **Undo this turn** to take back everything the assistant did in that turn in one go. The card then says **Undone.** If you changed the part after the turn (any new step, or an undo of your own), or you switched to another document, the button refuses with a note, "The part has changed since that turn, so it was not undone", and nothing is touched: use the normal Undo one step at a time instead. The card belongs to the open chat and is gone after **New chat**.
 
 ## What is sent
 

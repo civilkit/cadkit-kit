@@ -1,3 +1,4 @@
+import type { BlendOptionsReply } from './optionRules';
 import { isNewerPart, normalizePartFormat } from './partVersion';
 import type { SolveReply, SweepReply } from '@kit/motion';
 import { originalCandidates, originalsToHide, type LumpVolume } from './referenceBody';
@@ -132,6 +133,8 @@ export function kernelBodies(body: unknown): { faceBody?: ArrayLike<number>; bod
   return { faceBody: b.faceBody as number[], bodyNames: (b.bodyNames as unknown[]).map((n) => (typeof n === 'string' && n ? n : null)) };
 }
 
+/** JSON with the keys of every object in order, so two features that differ only in key order compare equal. */
+const stableJson = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 let docIdSeq = 0;
 export class Controller {
   private readonly store: Store;
@@ -356,7 +359,8 @@ export class Controller {
     const p = this.job.prof.finish();
     this.job.prog.end(); this.job = null;
     lastProfile.value = p;
-    if (!quiet && p.totalMs >= PROFILE_NOTE_MS) this.store.notify(profileLine(t, p), 'info', undefined, { ttl: 8000 });
+    // an empty part has nothing to report: the first blank part of a session carries the kernel's start-up time, and "Opened 0 features in 5.9 s" next to a restored 4-feature part is noise
+    if (!quiet && p.features > 0 && p.totalMs >= PROFILE_NOTE_MS) this.store.notify(profileLine(t, p), 'info', undefined, { ttl: 8000 });
   }
   /** Times `f` as a phase of the running job (and shows it on the progress line); runs it plain when no job is running. */
   private ph<T>(phase: string, f: () => Promise<T>): Promise<T> {
@@ -982,6 +986,42 @@ export class Controller {
     return r;
   }
 
+  /** Whether the newest step is the add of feature `id` alone (a feature just made and still open in its panel): its panel edits can then be folded into that step. */
+  canFoldIntoAdd(id: string): boolean {
+    const s = this.session;
+    if (!s || this.sketchOpen) return false;
+    const h = s.history(), top = h[h.length - 1];
+    if (!top || top.ops.length !== 1) return false;
+    const op = top.ops[0] as { op?: string; feature?: { id?: unknown } };
+    // the app's add ops carry no id (the session gives the feature one): the newest step is the add of `id` when it is an add of one feature and `id` is the document's last feature
+    if (op.op !== 'add' || (op.feature?.id !== undefined && op.feature.id !== id)) return false;
+    const m = this.materialSteps[this.materialSteps.length - 1];
+    if (m && m.at === h.length) return false;   // a material or document-field change came after: Undo would take that first
+    return this.sdoc().features.at(-1)?.id === id;
+  }
+
+  /** Commit panel edits of a feature just made as part of its add step: ONE Undo takes back what was just made. The add is taken back and forgotten and re-made with the edits
+   *  in one batch; if the edits are refused the plain add is put back as it was, and the refusal is returned. Falls back to a plain commit when the add is not the newest step. */
+  async commitFoldedIntoAdd(id: string, ops: EditOp[], reason?: string): Promise<EditResult> {
+    if (!this.canFoldIntoAdd(id) || !ops.length) return this.commit(ops, reason);
+    const plain = structuredClone(this.sdoc().features.at(-1)) as unknown as Record<string, unknown>;
+    // the edits are applied to the feature itself (a set on a feature added in the same batch is not known to the kernel yet); an edit this cannot apply (a nested path) is a plain commit
+    const edited = applyOpsLocal([plain], ops)?.[0];
+    if (!edited) return this.commit(ops, reason);
+    const add = { op: 'add', feature: edited } as unknown as EditOp;
+    const addPlain = { op: 'add', feature: plain } as unknown as EditOp;
+    await this.cancelPreview();
+    await this.undoAndForget();
+    const r = await this.commit([add], reason);
+    if (!r.ok) {
+      const refusal = this.rejected;   // the refusal's diagnosis is what the open panel shows: keep it across the put-back
+      const back = await this.commit([addPlain]);
+      this.rejected = refusal;
+      if (!back.ok) return back;
+    }
+    return r;
+  }
+
   /** Told the ids of the sketches a wizard commit added, so the app can hide them in the view (viewer-only). */
   onWizardSketches: ((ids: string[]) => void) | null = null;
 
@@ -1006,6 +1046,12 @@ export class Controller {
     const last = this.materialSteps[this.materialSteps.length - 1];
     if (last && last.at === s.history().length) return true;
     return (this.stackOf(s)?.length ?? 0) > 0;
+  }
+  /** Undo the last step and forget it, so there is nothing to redo: the X on a new feature that was never accepted ("cancel removes it for good"). */
+  async undoAndForget(): Promise<void> {
+    const keep = this.redoStack.length;
+    await this.undo();
+    if (this.redoStack.length > keep) this.redoStack.length = keep;
   }
   /** Whether Redo would do anything now. */
   canRedo(): boolean { return !!this.session && (!!this.sketchOpen || this.redoStack.length > 0); }
@@ -1054,7 +1100,11 @@ export class Controller {
     if (this.sketchOpen) { await this.redoSketch(); return; }   // a sketch is open: Redo gives back its last undone step, like Undo
     const ops = this.redoStack.pop();
     if (!ops || !this.session) return;
-    if (!Array.isArray(ops) && 'patch' in ops) { const rest = this.redoStack; try { await this.applyDocPatchNow(ops.patch, ops.reason); } finally { this.redoStack = rest; } return; }
+    if (!Array.isArray(ops) && 'patch' in ops) { const rest = this.redoStack; try { await this.applyDocPatchNow(ops.patch, ops.reason); } finally { this.redoStack = rest; }
+      const nx = this.redoStack[this.redoStack.length - 1];
+      if (nx && !Array.isArray(nx) && 'multi' in nx && nx.chain) await this.redoNow();   // the fields that ride with this step (a library part's Motion) come back with it
+      return;
+    }
     if (!Array.isArray(ops)) {
       this.materialSteps.push({ ...ops, at: this.session.history().length });
       if (ops.multi) for (const m of ops.multi) { this.putExtra(m.key, m.after); this.onExtraChange?.(m.key); }
@@ -1295,6 +1345,11 @@ export class Controller {
     this.closeSketchPreview();
     this.view.setSketchEdit(null);
     const feature = toFeature(open.draft);
+    // a sketch opened and closed without a change is no history step (a round trip through the pencil must not leave an Undo that does nothing)
+    if (!open.isNew) {
+      const was = this.sdoc().features.find((f) => f.id === open.featureId);
+      if (was && stableJson(was) === stableJson(feature)) { await this.refresh(); return { ok: true, record: null } as unknown as EditResult; }
+    }
     this.skipGuardOnce();
     return this.edit([open.isNew ? { op: 'add', feature } : { op: 'replace', id: open.featureId, feature }], open.isNew ? 'new sketch' : 'sketch');
   }
@@ -2019,6 +2074,38 @@ export class Controller {
       const r = await k.request({ tag, type: 'faceRun', faces });
       if (r.trap || !r.ok) return null;
       return ((r.result as { items?: FaceRunItem[] } | undefined)?.items) ?? null;
+    } catch { return null; }
+  }
+  /** What the kernel says about one face of the shown body: its surface kind (plane, cylinder, cone, sphere ...) and a point on it (the centre of its area). Null when it cannot say. */
+  async faceFacts(face: string): Promise<{ surface: string; at: number[] | null } | null> {
+    if (this.realLoad) await this.whenReal();
+    const k = this.transport();
+    if (!k || !this.hasDoc()) return null;
+    const tag = this.session ? this.previewTagOf(this.session) : this.scratchTag;
+    try {
+      const r = await k.request({ tag, type: 'describe', names: [face] });
+      if (r.trap || !r.ok) return null;
+      const it = ((r.result as { items?: Array<{ found?: boolean; surface?: string; centroid?: number[] }> } | undefined)?.items ?? [])[0];
+      if (!it || it.found === false || typeof it.surface !== 'string') return null;
+      return { surface: it.surface, at: Array.isArray(it.centroid) && it.centroid.length === 3 ? it.centroid : null };
+    } catch { return null; }
+  }
+  /**
+   * The kernel's blendOptions for the picked edges as they are before the feature `beforeId` (built on a scratch tag, like faceRun): which round and chamfer
+   * options the builders take, each with a plain reason when refused. Null without a document, without picks, or when the kernel has no blendOptions.
+   */
+  async blendOptions(kind: 'fillet' | 'chamfer', picks: unknown[], beforeId?: string): Promise<BlendOptionsReply | null> {
+    if (this.realLoad) await this.whenReal();
+    const k = this.transport();
+    if (!k || !this.hasDoc() || !picks.length) return null;
+    const d = this.sdoc();
+    const at = beforeId ? d.features.findIndex((f) => f.id === beforeId) : -1;
+    let tag = this.session ? this.previewTagOf(this.session) : this.scratchTag;
+    try {
+      if (at >= 0) { tag = `${this.scratchTag}-blend`; await this.scratchBuild({ ...d, features: d.features.slice(0, at), rollback: null } as PartDoc, false, tag); }
+      const r = await k.request({ tag, type: 'blendOptions', kind, picks });
+      if (r.trap || !r.ok || !r.result) return null;
+      return r.result as BlendOptionsReply;
     } catch { return null; }
   }
   /**

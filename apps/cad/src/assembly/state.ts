@@ -3,6 +3,10 @@
 import { signal } from '@preact/signals-core';
 import { NO_EXPLODE, readExplode, type ExplodeState } from './model';
 
+import { signal as sig } from '@preact/signals-core';
+/** The mate editor of the assembly panel is open (it takes the picks itself: the suggestion menu stays away). */
+export const mateEditorOpen = sig(false);
+
 export function createAssemblyState() {
   const hidden = signal<string[]>([]);
   const explode = signal<ExplodeState>(NO_EXPLODE);

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { loadCollapsed, rememberCollapsed } from './EditorSection';
 import type { ComponentChildren, JSX } from 'preact';
 import { t } from './i18n';
@@ -101,7 +101,7 @@ export const ENUMS: Record<string, string[]> = {
   'surfaceExtrude.end': ['blind', 'mid'],   // through, both ways and up to next silently build the Blind result for a surface
   'surfaceRevolve.end': ['blind', 'mid'],
   'deleteBody.mode': ['delete', 'keep'],
-  'deleteFace.mode': ['delete'],   // the kernel has only Delete ('fill' and 'heal' answer notImplemented)
+  'deleteFace.mode': ['delete', 'heal'],   // Delete leaves the gap open; Heal closes it from the neighbouring faces ('fill' still answers notImplemented)
   'moveFace.mode': ['offset'],   // a translate needs a vector the form cannot enter (the triball writes it); the value a file holds stays listed
   definedBy: ['pitchRevs', 'heightRevs', 'heightPitch'],
   'lip.kind': ['lip', 'groove'],
@@ -368,6 +368,21 @@ export function FeatureEditor(p: {
     p.onConfirm(draft);
   };
   const cancel = (): void => p.onCancel();
+  // Escape cancels the open editor from anywhere on the page, not only while the card has the focus (after a tool-rail click or an edge pick the focus is elsewhere).
+  // The card's own handler takes keys from inside it; a text box, an open dialog or a popover that wants the key keeps it.
+  const cancelRef = useRef(cancel); cancelRef.current = cancel;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('.fedit')) return;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [role="menu"], [role="listbox"], [popover]:popover-open, .pal-back, .dlg-back')) return;
+      e.preventDefault(); cancelRef.current();
+    };
+    window.addEventListener('keydown', esc, true);   // capture: the page's own Escape handling (it clears the selection) must not take the key first
+    return () => window.removeEventListener('keydown', esc, true);
+  }, []);
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Enter' && enterConfirms(e)) { e.preventDefault(); confirm(e); }

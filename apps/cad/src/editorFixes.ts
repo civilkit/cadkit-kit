@@ -10,6 +10,15 @@ export type EditorFix = { key: 'thickness'; label: string; path: 'thickness'; va
 /** The draft patch that puts the kernel's largest size in its field: a top-level field that holds a number (or is not set), or one level down in an object (`thin.thickness`). Null when the field holds something else (a variable fillet's radii pair) or already has that value. */
 export function maxSizeFix(m: MaxSize, eff: Record<string, unknown>): Extract<EditorFix, { key: 'maxSize' }> | null {
   const label = t('diag.fix.maxSize', { size: maxSizeText(m) });
+  // a row of a list: `faceThickness[1].thickness` (a shell's own wall of its second face) writes the whole list back with that one number changed
+  const row = /^([A-Za-z]\w*)\[(\d+)\]\.(\w+)$/.exec(m.param);
+  if (row) {
+    const list = eff[row[1]];
+    const i = Number(row[2]);
+    const cur = Array.isArray(list) ? list[i] : null;
+    if (!cur || typeof cur !== 'object' || ((cur as Record<string, unknown>)[row[3]] !== undefined && typeof (cur as Record<string, unknown>)[row[3]] !== 'number') || (cur as Record<string, unknown>)[row[3]] === m.value) return null;
+    return { key: 'maxSize', label, path: row[1], value: (list as unknown[]).map((x, j) => (j === i ? { ...(x as Record<string, unknown>), [row[3]]: m.value } : x)) };
+  }
   const [head, ...rest] = m.param.split('.');
   if (rest.length > 1) return null;
   if (rest.length === 1) {
@@ -46,7 +55,9 @@ export function defaultShellThickness(box: { min: number[]; max: number[] } | nu
 export function editorFixes(root: { id?: string; code: string; params?: Record<string, unknown> } | null | undefined, feature: Record<string, unknown> | null | undefined, draft: Record<string, unknown> = {}): EditorFixes {
   if (!root || !feature) return { fixes: [] };
   const eff = { ...feature, ...draft };
-  const max = maxSizeOf(root.params);
+  const rawMax = maxSizeOf(root.params);
+  // the kernel names a blend's largest size `radius`; a chamfer's own field is its distance
+  const max = rawMax && feature.type === 'chamfer' && rawMax.param === 'radius' ? { ...rawMax, param: 'distance' } : rawMax;
   // Press Pull Straight: the draft limit lives in taper.angle, and a taper that closes to a point names the longest run (maxHeight), which is the distance (the sign, join or cut, stays)
   if (feature.type === 'pressPull' && (root.id === undefined || feature.id === undefined || root.id === feature.id)) {
     const taper = eff.taper && typeof eff.taper === 'object' ? (eff.taper as Record<string, unknown>) : null;

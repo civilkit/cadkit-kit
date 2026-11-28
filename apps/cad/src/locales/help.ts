@@ -172,6 +172,8 @@ export const helpStrings: Record<string, string | Record<string, string>> = {
   'help.feature.coil.sum': 'A spring: set the radius, wire radius, pitch and turns, and which hand it winds.',
   'help.feature.boundingSolid.name': 'Bounding solid',
   'help.feature.boundingSolid.sum': 'A box round the picked bodies (or all of them) as a new body; padding grows it.',
+  'help.feature.cellGrid.name': 'Cell grid',
+  'help.feature.cellGrid.sum': 'Pick a flat face or a cylinder wall and cut a grid of honeycomb, round, square or slotted holes through it as one feature.',
   'help.feature.wrap.name': 'Wrap',
   'help.feature.wrap.sum': 'Pick a sketch of lettering or closed shapes and a cylinder face, then cut or raise them onto it, keeping their lengths.',
   'help.feature.dome.name': 'Dome',

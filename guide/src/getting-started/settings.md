@@ -71,7 +71,10 @@ How the sketch editor takes input. See [Sketch tools](../sketching/tools.md) and
 | **Values beside the pointer** | **Dimensions**, **Dimensions and positions**, **Off** | **Dimensions** |
 | **Snap to the grid** | on / off | On |
 | **Keep the view when entering a sketch (Look normal squares it up)** | on / off | On |
-| **Auto look normal for new sketches** | on / off | Off |
+| **Auto look normal for new sketches** | on / off | On |
+| **Hide a sketch in the view once a feature is made from it** | on / off | Off |
+
+With **Hide a sketch in the view once a feature is made from it** on, the sketch an extrude, cut, revolve, sweep, loft or similar feature is built from leaves the view as soon as that feature is created. It only hides the outline: the sketch stays in the tree and the eye beside it brings it back. It acts on features you add in this session, not on a document you open or on features that already exist; opening or switching to another document never counts as adding features to it. The first time it hides a sketch, a notice says why the sketch left the view (once per session).
 
 The **Snaps** menu in the **Status** group of the sketch tab holds the rest: which kinds of snap are on (**End points**, **Centres**, **Midpoints**, **Quadrants**, **Intersections**, **Perpendicular**, **Tangent**, **On curve**, **Extension of a line or arc**, the model snaps, **Alignment guides** and **Grid**), **Add constraints from snaps**, and **Auto-constrain from guides**.
 

@@ -15,6 +15,8 @@ export interface Problem {
   action?: string;
   /** the long form, collapsed: the code, the feature name, anything for a bug report */
   details?: string;
+  /** the editor fields this problem is about (the kernel's `fields`, data-path names): outlined while the problem is shown */
+  fields?: readonly string[];
 }
 
 export interface ProblemBadgeProps {
@@ -69,19 +71,28 @@ export function ProblemBadge(p: ProblemBadgeProps) {
     // beside the editor panel (to its right, else its left), so it never covers the fields being edited; below the icon only where there is no room at the side
     const panel = btn.current.closest('.editor-card, .fedit') as HTMLElement | null;
     const size = { width: pop.current.offsetWidth, height: pop.current.offsetHeight }, view = { width: window.innerWidth, height: window.innerHeight };
-    const side = panel ? (() => { const q = panel.getBoundingClientRect(); return placeBeside({ left: q.left, top: q.top, width: q.width, height: q.height }, size, view); })() : null;
+    const side = panel ? (() => { const q = panel.getBoundingClientRect(); return placeBeside({ left: q.left, top: Math.max(q.top, r.top - 10), width: q.width, height: q.height }, size, view); })() : null;   // level with the icon (a tall or scrolled panel has its top off screen), not with the panel's top
     if (side) { setPos({ left: side.left, top: side.top, arrowLeft: 0 }); return; }
     const c = placeCallout({ left: r.left, top: r.top, width: r.width, height: r.height }, size, view, 'bottom', 8, 8);
     setPos({ left: c.left, top: c.top, arrowLeft: c.arrowLeft });
   }, [open, n, p.checking]);
   useEffect(() => {
     if (!pinned) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); hide(); refocus(); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hide(); refocus(); } };
     const out = (e: Event) => { if (root.current && !root.current.contains(e.target as Node) && !pop.current?.contains(e.target as Node)) setPinned(false); };
     window.addEventListener('keydown', esc, true);
     window.addEventListener('pointerdown', out, true);
     return () => { window.removeEventListener('keydown', esc, true); window.removeEventListener('pointerdown', out, true); };
   }, [pinned]);
+  // while the problem is shown, the fields it is about are outlined in the editor (nothing is focused or moved: the user may be typing)
+  const flagged = open ? [...new Set(p.problems.flatMap((x) => x.fields ?? []))].join('\n') : '';
+  useEffect(() => {
+    if (!flagged || !root.current) return;
+    const scope = root.current.closest('.fedit, [data-feature]') ?? document;
+    const els = flagged.split('\n').flatMap((f) => Array.from(scope.querySelectorAll<HTMLElement>(`[data-path="${f.replace(/"/g, '')}"]`)));
+    for (const e of els) e.classList.add('fedit-flag');
+    return () => { for (const e of els) e.classList.remove('fedit-flag'); };
+  }, [flagged]);
   // a problem list that becomes empty closes everything
   useEffect(() => { if (!n && !p.checking) hide(); }, [n, p.checking]);
 

@@ -170,6 +170,19 @@ describe('installing a wasm package from a link', () => {
     const moving = await fetchGithubPackage({ owner: 'acme', repo: 'wood', ref: 'main' }, served(files, 'https://raw.githubusercontent.com/acme/wood/main/'));
     if (!('error' in moving)) expect(moving.warnings.join()).toMatch(/not a tag or commit/);
   });
+  it('licence files with a suffix (LICENSE-MIT, LICENSE-APACHE, NOTICE.txt) are accepted next to the compiled files; an odd file is still refused', async () => {
+    const files = await wasmPkg();
+    const m = JSON.parse(new TextDecoder().decode(files.get('plugin.json')!));
+    for (const [n, text] of [['LICENSE-MIT', 'MIT License'], ['LICENSE-APACHE', 'Apache License'], ['NOTICE.txt', 'notice']] as const) { files.set(n, enc(text)); m.files[n] = await sha256Hex(enc(text)); }
+    files.set('plugin.json', enc(JSON.stringify(m)));
+    const ok = await inspectPackage(files);
+    expect(ok.errors.join('; ')).toBe('');
+    expect(ok.ok).toBe(true);
+    files.set('run.exe', enc('x')); m.files['run.exe'] = await sha256Hex(enc('x')); files.set('plugin.json', enc(JSON.stringify(m)));
+    const bad = await inspectPackage(files);
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.join('; ')).toMatch(/run\.exe.*only/);
+  });
   it('GitHub: a script package still has the small file limit', async () => {
     const big = await pkg({}, { 'gen/plate.js': SCRIPT + 'x'.repeat(250 * 1024) });
     const got = await fetchGithubPackage({ owner: 'a', repo: 'b', ref: 'v1.0.0' }, served(big, 'https://raw.githubusercontent.com/a/b/v1.0.0/'));

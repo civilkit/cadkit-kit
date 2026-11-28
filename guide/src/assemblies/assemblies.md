@@ -58,6 +58,22 @@ Angles are in degrees, lengths in millimetres.
 
 To change a mate, choose **Edit** on its row. Changing the kind replaces the mate. The **Delete** button removes it. Pressing Apply checks the draft first and tells you what is missing: "Pick every reference first.", "Pick different faces.", "Enter a number." and so on.
 
+### Suggested mates
+
+You can also make a mate straight from the view, without opening the mate panel. In Face mode, pick a face of one component and then a face of another (for example the wall of a hole, then Shift-click the shaft of a bolt). A small menu opens by the pointer with the mates that fit the two faces, best first:
+
+| The two faces | Menu |
+|---|---|
+| Two round faces (a bolt and its hole) | Mate: Concentric, Hinge, Tangent, Distance, Gear |
+| Two flat faces | Mate: Coincident, Parallel, Distance, Perpendicular, Angle |
+| A flat and a round face | Mate: Tangent, Coincident, Distance, Perpendicular, Parallel |
+| Another kind of face (for example a free-form one) | Mate: Coincident, Distance, Tangent, Lock |
+| Four flat faces: two walls on one part, then the two faces of another part | Center between (the only entry) |
+
+Choose one and the mate is added at once, as one undo step, and the selection is cleared. If the mate is refused, the two faces stay picked so you can try another kind. A kind is greyed out, with the reason written under it in the menu (and in its tooltip), when the two faces already have a mate between them (edit or remove that mate first) or when the two parts are already locked together by a Lock mate. The solver's own check still has the last word, so a kind that is not greyed can still be refused. With no pointer movement to place it by (for example a face picked from a list or by the chat), the menu opens in the middle of the screen. Concentric, for example, swings the bolt onto the axis of the hole. It can still slide along that axis; add a second mate, such as Coincident between the underside of the head and the face around the hole, to seat it. A kind that needs a value (Distance, Angle) is added with its default value; open the mate on its row and **Edit** to change it.
+
+Limits: the menu goes by what the two faces are (flat or round), not by how the parts lie now, so it can offer a mate that the parts then have to move to satisfy, and it does not check that the mate suits your design. It does not appear when the two faces belong to the same component, in a sketch, while a feature or the mate panel is being edited, or in a document with no inserted components. Press Escape or click away to close it without adding anything. For any other kind of mate, use **New mate** above.
+
 ## Mate connectors
 
 A **Mate connector** (`Features > Reference > Mate connector`) is a named local coordinate frame `(origin, X, Y, Z)` saved as a feature in a part or assembly. Anchor it to a planar or cylindrical face, a standard plane, a reference plane, or another connector, then optionally adjust its local **Offset (X, Y, Z)**, **Flip Z axis**, and **Rotate Z** (in 90° steps or any custom angle). If an upstream face disappears, a detached mate connector holds its last known frame (`frozenFrame`) until you reattach it or convert it to an independent fixed frame.
@@ -86,6 +102,7 @@ In an assembly, connector joints place two components with a single mate instead
 | Lock | Two faces | | No Flip. Freezes the two components relative to each other as they are now. |
 | Symmetric | Two faces and a mirror plane | | No Flip |
 | Width | The two sides of a tab and the two sides of a slot | | No Flip. Centres the tab in the slot. |
+| Center between | Two walls (Wall 1, Wall 2) on one part, two faces of the other part (Part face 1, Part face 2) | | No Flip. Puts the part midway between the walls and keeps it there when the gap changes. See [Center between](#center-between). |
 | Limits | Two faces | Limit (Distance or Angle), Minimum, Maximum | No Flip. Lets the faces move within a range. |
 | Hinge | Two round faces, optional stop faces | Distance (stop offset, optional) | No Flip. Shares an axis and leaves one rotation. |
 | Slot | A pin (round face), a slot wall, optional second wall | | Has a Flip switch |
@@ -94,6 +111,16 @@ In an assembly, connector joints place two components with a single mate instead
 | Rack and pinion | Pinion (round face) and rack (round or flat face) | Pitch radius, Drive, Rack direction | Reverse |
 
 Five more kinds are listed but cannot be used yet: Profile centre, Path, Linear coupler, Cam and Universal joint. They show "kernel pending" in the menu and are disabled.
+
+### Center between
+
+**Center between** puts a part midway between two walls and keeps it there. Pick the two walls (for example the two sides of a slot) on one component, then the two faces of the part that sits between them (the two sides of a pin, say) on another. The part's middle plane is placed on the middle plane of the walls. When the width between the walls changes, for example because the slot width is a variable, the part follows and stays centred. A Distance mate to one wall keeps one fixed gap instead, so the part drifts off centre when the slot changes: the two samples below show the difference.
+
+- **In the mate editor**, choose **Center between** and pick Wall 1, Wall 2, Part face 1 and Part face 2.
+- **From the view**, in Face mode pick the four faces in that order: the two walls first, then the part's two faces. The menu by the pointer then offers Center between. All four must be flat faces, the first two on one component and the last two on another.
+- **What stays free.** The mate leaves 3 degrees of freedom: two slides in the plane of the faces and one turn about their normal. Add other mates (a floor, a side face) to fix them. If a later mate then disagrees, it is rolled back and the part stays where it was.
+- **Flat, parallel faces only.** Each pair must be two different, parallel flat faces. Otherwise the mate is refused: "the two faces of a pair are not parallel" (pick two parallel faces for each pair), or Center between needs flat faces, or the two faces of a pair are the same face, or are on different parts. If the part is the fixed one, the walls move instead.
+- **Order of mates.** In the tested case (a side face made flush), setting **Flip** on the Coincident mate makes either order work; if a Coincident added after Center between fails, try Flip. (The cause is an existing solver limit that needs a half turn, not Center between itself.)
 
 ### Drive and the test slider
 
@@ -147,7 +174,7 @@ Choose **Interference check** and press **Check**. The result lists pairs of com
 
 ## Samples
 
-Three sample assemblies are in the Library picker (titles starting "Assembly:"): a bolt in a block (coincident and concentric mates), a gear train (two gears on shafts with a gear mate of ratio 2; set a Drive on the gear mate to turn them) and a hinged door (a hinge with a stop and a limits mate of 0 to 110 degrees).
+Five sample assemblies are in the Library picker (titles starting "Assembly:"): a bolt in a block (coincident and concentric mates), a gear train (two gears on shafts with a gear mate of ratio 2; set a Drive on the gear mate to turn them), a hinged door (a hinge with a stop and a limits mate of 0 to 110 degrees), "a pin to centre in a slot" (the slot width is the variable `slot`; pick the two walls, then the pin's two sides, and choose Center between, then change the width and the pin stays centred) and "a pin 3 mm from one wall" (the same slot with a Distance mate: change the width and the pin drifts off centre).
 
 ## Not available
 

@@ -2,7 +2,7 @@
 // condition; the resulting diameter as text) instead of the generic text / number fields. It keeps the look and the
 // draft protocol of packages/ui/src/FeatureEditor.tsx: every change goes to onDraft with the whole draft, Enter / the tick
 // confirm, Escape / the cross cancel. A draft value of null means "remove this field" (see holeData.ts).
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
 import { EditorSection as Section, ExprInput, Icon , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
@@ -27,6 +27,8 @@ export interface HoleEditorProps {
   fix?: { note: string; label: string; path: string; value: unknown } | null;
   /** The thread features linked to this hole (one per position), if any: the Threaded box starts checked with the first one's settings. */
   linked?: Wire[];
+  /** A draft patch from outside (the position handle on the part): applied once per `seq`, as if it had been typed. */
+  inject?: { seq: number; patch: Wire } | null;
   /** Thread tables and what the part shows for the thread; without it the editor has no Threaded option. */
   threads?: HoleThreadApi;
   /**
@@ -69,6 +71,22 @@ export function HoleEditor(p: HoleEditorProps): JSX.Element {
   const eff0: Wire = { ...(p.feature ?? {}), ...draft };
   for (const k of Object.keys(eff0)) if (eff0[k] === null) delete eff0[k];
   const applyRef = useRef<(patch: Wire, thread: HoleThread | null) => void>(() => {});
+  const seenInject = useRef(p.inject?.seq ?? 0);
+  useEffect(() => { if (p.inject && p.inject.seq !== seenInject.current) { seenInject.current = p.inject.seq; applyRef.current(p.inject.patch, undefined as unknown as HoleThread | null); } }, [p.inject?.seq]);   // before the early return: hooks keep their order
+  // Escape cancels the editor from anywhere on the page (the same rule as the other editors): not while a text box, an open dialog or a popover wants the key
+  const cancelRef = useRef(p.onCancel); cancelRef.current = p.onCancel;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest?.('.fedit')) return;
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      if (document.querySelector('dialog[open], [role="dialog"], [role="menu"], [role="listbox"], [popover]:popover-open, .pal-back, .dlg-back')) return;
+      e.preventDefault(); cancelRef.current();
+    };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  }, []);
   const ts = useHoleThread({ api: p.threads ?? NO_THREADS, hole: eff0, th, onApply: (patch, next) => applyRef.current(patch, next) });
   if (!p.feature) return <div class="fedit empty"><div class="fedit-hint">{t('ui.editor.empty', undefined, 'No feature selected.')}</div></div>;
   // the feature with the draft applied; null in the draft = field removed
@@ -133,6 +151,18 @@ export function HoleEditor(p: HoleEditorProps): JSX.Element {
           <Num name="cskAngle" label={t('hole.cskAngle')} value={eff.cskAngle} unit="°" onChange={(v) => change({ cskAngle: v })} />
         </> : null}
       </Section>
+
+      {typeof eff.face === 'string' ? (
+        <Section id="place" title={t('hole.section.place')} summary={eff.around !== undefined ? `${fmt(Number(eff.around))}°` : undefined}>
+          {eff.around !== undefined ? <>
+            <Num name="around" label={t('hole.place.around')} value={eff.around} unit="°" onChange={(v) => change({ around: v })} />
+            <Num name="alongAxis" label={t('hole.place.alongAxis')} value={eff.alongAxis} unit="mm" onChange={(v) => change({ alongAxis: v === '' ? null : v })} />
+          </> : (['x', 'y', 'z'] as const).map((axis, i) => (
+            <Num key={axis} name={'at' + axis.toUpperCase()} label={t('hole.place.' + axis)} value={Array.isArray(eff.at) ? (eff.at as unknown[])[i] : ''} unit="mm" onChange={(v) => { const at = Array.isArray(eff.at) ? [...(eff.at as unknown[])] : [0, 0, 0]; at[i] = v; change({ at }); }} />
+          ))}
+          <div class="fedit-note" data-path="placeNote">{t('hole.place.note')}</div>
+        </Section>
+      ) : null}
 
       <Section id="size" title={t('hole.section.size')} summary={threaded && th ? `${th.size} · ${th.standard}` : `${choice} · Ø ${dia === null ? '?' : fmt(dia)}`}>
         {p.threads ? <HoleThreadPick s={ts} /> : null}

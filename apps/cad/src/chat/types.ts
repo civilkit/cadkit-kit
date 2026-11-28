@@ -8,7 +8,7 @@ export type ChatEvent =
   | { type: 'session'; id: string }
   | { type: 'text'; delta: string }
   | { type: 'tool'; id: string; name: string }
-  | { type: 'tool_result'; id: string; ok: boolean }
+  | { type: 'tool_result'; id: string; ok: boolean; denied?: boolean }
   | { type: 'done' };
 
 export interface ChatTurn {

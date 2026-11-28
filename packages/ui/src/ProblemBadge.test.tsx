@@ -10,6 +10,19 @@ const two: Problem[] = [...one, { id: 'b', cause: 'No edge is picked.', action: 
 const touch = () => { (window as { matchMedia?: unknown }).matchMedia = (q: string) => ({ matches: q.includes('coarse'), addEventListener() {}, removeEventListener() {} }); };
 
 describe('ProblemBadge', () => {
+  it('outlines the editor fields a shown problem is about, and only while it is shown', () => {
+    const { container, getByTestId } = render(
+      <div class="fedit" data-feature="F3"><label data-path="radius"><input /></label><label data-path="distance"><input /></label><label data-path="other"><input /></label>
+        <ProblemBadge problems={[{ id: 'a', cause: 'Too wide.', fields: ['radius', 'distance'] }]} label={label} /></div>);
+    const flagged = () => Array.from(container.querySelectorAll('.fedit-flag')).map((e) => e.getAttribute('data-path'));
+    expect(flagged()).toEqual([]);
+    fireEvent.mouseEnter(container.querySelector('.fedit-problem')!);
+    expect(flagged()).toEqual(['radius', 'distance']);
+    expect(getByTestId('problem-popover')).toBeTruthy();
+    fireEvent.mouseLeave(container.querySelector('.fedit-problem')!);
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(flagged()).toEqual([]);
+  });
   it('renders nothing visible without problems', () => {
     const { container } = render(<ProblemBadge problems={[]} label={label} />);
     expect(container.querySelector('button')).toBeNull();

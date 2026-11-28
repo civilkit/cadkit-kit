@@ -65,6 +65,21 @@ describe('library Insert against the real kernel', { skip: !process.env.CK_WASM 
     expect(readVars(w.controller.document()).map((v) => v.name)).toEqual(['w']);
   });
 
+  it('a part with Motion: one Undo takes the part and its Motion together', async () => {
+    const w = await world();
+    const part = await w.registry.part(w.lib.id, 'block-small');
+    const withMotion = { ...part, doc: { ...part.doc, motion: { version: 1, drivers: [], studies: [{ id: 's1', name: 'Open', duration: 2, loop: 'once', tracks: [] }] } } as unknown as PartDoc };
+    expect((await insertPart(w.controller, w.lib, withMotion)).ok).toBe(true);
+    const motionOf = () => (w.controller.document() as unknown as { motion?: { studies?: unknown[] } }).motion?.studies?.length ?? 0;
+    expect(motionOf()).toBe(1);
+    await w.controller.undo();
+    expect(w.controller.document()!.features).toHaveLength(0);
+    expect(motionOf()).toBe(0);
+    await w.controller.redo();
+    expect(w.controller.document()!.features.length).toBeGreaterThan(0);
+    expect(motionOf()).toBe(1);
+  });
+
   it('a variable edit of one inserted copy leaves the other alone', async () => {
     const w = await world();
     const part = await w.registry.part(w.lib.id, 'block-small');

@@ -67,4 +67,13 @@ describe('the largest size that builds, end to end', { skip: !process.env.CK_WAS
     expect(fix).toMatchObject({ path: 'cboreDepth', value: 5.99 });
     expect(good.ok, good.hint).toBe(true);
   }, 120000);
+  it('chamfer: a distance too large for the box offers the largest that builds (in its distance field), and it builds', async () => {
+    const c0 = await controllerOf(boxDoc([]));
+    const e = c0.bodyEdges().find((x) => x.faces?.includes('F2.C1') && x.faces.length === 2 && x.mid)!;
+    const doc = boxDoc([{ type: 'chamfer', id: 'F9', edges: [{ faces: [...e.faces!], at: [...e.mid!] }], distance: 1 }]);
+    const { root, fix, good } = await refuseThenFix(doc, 'F9', 'distance', 30);
+    expect(adviceOf(root)).toMatch(/^Set the [a-z ]+ to \d+(\.\d+)? mm or less\./);
+    expect(fix.path).toBe('distance');
+    expect(good.ok, good.hint).toBe(true);
+  }, 120000);
 });

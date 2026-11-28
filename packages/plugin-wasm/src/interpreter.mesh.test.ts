@@ -46,7 +46,7 @@ const volume = (positions: number[][], indices: number[]): number => {
   }
   return v;
 };
-interface Out { units: string; bodies: Array<{ name: string; vertex_count: number; triangle_count: number; positions: number[][]; indices: number[]; triangle_face: number[] }> }
+interface Out { units: string; bodies: Array<{ name: string; vertex_count: number; triangle_count: number; positions: number[][]; triangles: number[][]; indices: number[]; triangle_face: number[] }> }
 const docOf = (s: Soup, faces: Record<string, string[]>, up: 'y' | 'z' = 'z'): DocContext => ({ up, bodies: Object.keys(faces).map((name) => ({ name, bbox: null })), selection: [], meshes: { mesh: s, faces } });
 
 describe('model.mesh', () => {
@@ -55,6 +55,14 @@ describe('model.mesh', () => {
     expect(READS.has('model.mesh')).toBe(true);
   });
 
+  it('document.inspect always gives the body list (an array, empty for an empty part), with or without asking to measure', async () => {
+    const s = soup(), faces = box(s, 'F1', [0, 0, 0], [10, 20, 30]);
+    const I = new Interpreter(scratch, { readEntry: true, doc: docOf(s, { Board: faces }) });
+    expect(((await I.run('document.inspect', {})) as { bodies: Array<{ name: string }> }).bodies.map((b) => b.name)).toEqual(['Board']);
+    expect(((await I.run('document.inspect', { measure: true })) as { bodies: Array<{ name: string }> }).bodies.map((b) => b.name)).toEqual(['Board']);
+    const empty = new Interpreter(scratch, { readEntry: true });
+    expect(((await empty.run('document.inspect', {})) as { bodies: unknown }).bodies).toEqual([]);
+  });
   it('a box body is 12 triangles over 8 welded vertices, with the face of each triangle', () => {
     const s = soup(), faces = box(s, 'F1', [0, 0, 0], [10, 20, 30]);
     const I = new Interpreter(scratch, { readEntry: true, doc: docOf(s, { Board: faces }) });
@@ -64,6 +72,8 @@ describe('model.mesh', () => {
     expect(b.name).toBe('Board');
     expect(b.triangle_count).toBe(12);
     expect(b.indices).toHaveLength(36);
+    expect(b.triangles).toHaveLength(12);   // the same triangles as [a, b, c] triples (what the Gen design engine reads)
+    expect(b.triangles.flat()).toEqual(b.indices);
     expect(b.vertex_count).toBe(8);
     expect(b.positions).toHaveLength(8);
     expect(b.positions.every((p) => p.length === 3)).toBe(true);

@@ -2,6 +2,7 @@
 // the whole parameter record (the app previews it live in the viewport, debounced by the controller); Create / Apply commits it, Escape / the cross cancels.
 // The same panel reopens on a built propeller (the record is kept on its hub sketch) for the "edit propeller" round trip. See docs/propellers.md.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
 import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
@@ -38,7 +39,7 @@ function Num(p: { name: string; label: string; value: number; unit?: string; min
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-num">
         <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(v); }} />
+          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
         {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
       </span>
     </label>

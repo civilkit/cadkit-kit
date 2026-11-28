@@ -191,6 +191,16 @@ describe('chat command line and event mapping', () => {
     expect(m(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Hi' }] } }))).toEqual([{ type: 'text', delta: 'Hi' }]);
     expect(m('not json')).toEqual([]);
   });
+  it('a tool the permission list refused is reported as denied, not as a failure; an ordinary tool error stays a failure', () => {
+    const m = eventMapper();
+    const res = (content: unknown) => m(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content }] } }));
+    expect(res("Claude requested permissions to use mcp__ck-cad__facts, but you haven't granted it yet.")).toEqual([{ type: 'tool_result', id: 't1', ok: false, denied: true }]);
+    expect(res([{ type: 'text', text: "Claude requested permissions to use mcp__ck-cad__facts, but you haven't granted it yet." }])).toEqual([{ type: 'tool_result', id: 't1', ok: false, denied: true }]);
+    expect(res('edit_not_allowed: tick the box')).toEqual([{ type: 'tool_result', id: 't1', ok: false }]);
+  });
+  it('the chat can edit existing features and read the selection', () => {
+    expect(CHAT_TOOLS).toEqual(expect.arrayContaining(['app_edit', 'app_selection', 'app_batch']));
+  });
 });
 
 describe('sweepScratch', () => {

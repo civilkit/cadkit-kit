@@ -12,6 +12,8 @@ export interface SketchPrefs {
   keepView: boolean;
   /** Squares the view up to the sketch plane when a NEW sketch starts, even with keepView on. On by default; re-entering an existing sketch keeps the camera (the sketch bar offers `Look normal (N)` when it is angled). */
   autoLookNormal: boolean;
+  /** A sketch is hidden in the view as soon as a feature is made from it (it stays in the tree; the eye brings it back). Off by default. */
+  hideSketchOnUse: boolean;
   /** How a line becomes a tangent arc: rest the pointer on the end (`hover`), keys and drag only (`keys`), or never (`off`). */
   arcSwitch: 'hover' | 'keys' | 'off';
   /** Typed values beside the pointer: for dimensions and positions, dimensions only, or none. */
@@ -57,7 +59,7 @@ export interface SketchShow {
 }
 export const DEFAULT_SHOW: SketchShow = { dimensions: true, relations: true, reference: true, colours: true, panel: true };
 
-export const DEFAULT_SKETCH_PREFS: SketchPrefs = { autoConstraints: true, guideConstraints: false, keepView: true, autoLookNormal: true, arcSwitch: 'hover', onViewValues: 'dimensions', gridSnap: true, snapOn: true, gridSpacing: 0, snaps: ALL_SNAPS, show: DEFAULT_SHOW, dimDisplay: 'all', typedAngleDims: true, rightAngleSquare: true, cursorLabel: true, constraintMarkers: 'hover', showConstraints: null };
+export const DEFAULT_SKETCH_PREFS: SketchPrefs = { autoConstraints: true, guideConstraints: false, keepView: true, autoLookNormal: true, hideSketchOnUse: false, arcSwitch: 'hover', onViewValues: 'dimensions', gridSnap: true, snapOn: true, gridSpacing: 0, snaps: ALL_SNAPS, show: DEFAULT_SHOW, dimDisplay: 'all', typedAngleDims: true, rightAngleSquare: true, cursorLabel: true, constraintMarkers: 'hover', showConstraints: null };
 
 const pick = <T extends string>(v: unknown, ok: readonly T[], fallback: T): T => ((ok as readonly unknown[]).includes(v) ? (v as T) : fallback);
 
@@ -76,6 +78,7 @@ export function sanitizeSketchPrefs(raw: unknown): SketchPrefs {
     guideConstraints: typeof r.guideConstraints === 'boolean' ? r.guideConstraints : DEFAULT_SKETCH_PREFS.guideConstraints,
     keepView: typeof r.keepView === 'boolean' ? r.keepView : DEFAULT_SKETCH_PREFS.keepView,
     autoLookNormal: typeof r.autoLookNormal === 'boolean' ? r.autoLookNormal : DEFAULT_SKETCH_PREFS.autoLookNormal,
+    hideSketchOnUse: typeof r.hideSketchOnUse === 'boolean' ? r.hideSketchOnUse : DEFAULT_SKETCH_PREFS.hideSketchOnUse,
     arcSwitch: pick(r.arcSwitch, ['hover', 'keys', 'off'] as const, DEFAULT_SKETCH_PREFS.arcSwitch),
     onViewValues: pick(r.onViewValues, ['both', 'dimensions', 'off'] as const, DEFAULT_SKETCH_PREFS.onViewValues),
     gridSnap: typeof r.gridSnap === 'boolean' ? r.gridSnap : DEFAULT_SKETCH_PREFS.gridSnap,

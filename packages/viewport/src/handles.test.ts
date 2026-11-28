@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMods, beginDrag, hitHandle, isPlanar, NumericEntry, pixelScale, rayLineParam, rayPlanePoint, readDrag, restPosition, formatQuantity, type HandleSpec, type Vec3 } from './handles';
+import { applyMods, beginDrag, fanTriangles, hitHandle, isPlanar, NumericEntry, pixelScale, rayLineParam, rayPlanePoint, readDrag, restPosition, formatQuantity, type HandleSpec, type Vec3 } from './handles';
 
 const ray = (o: Vec3, d: Vec3) => ({ o, d });
 
@@ -129,5 +129,13 @@ describe('cube handles (size box)', () => {
     expect(isPlanar(line)).toBe(false);
     const st2 = beginDrag(line, { o: [0, 0, 10], d: [0, 0, -1] }, 0.1)!;
     expect(readDrag(st2, { o: [7, 3, 10], d: [0, 0, -1] })!.delta).toBeCloseTo(7);
+  });
+});
+
+describe('fanTriangles', () => {
+  it('fills a convex polygon with a fan from its first corner', () => {
+    expect(fanTriangles(3)).toEqual([[0, 1, 2]]);
+    expect(fanTriangles(4)).toEqual([[0, 1, 2], [0, 2, 3]]);
+    expect(fanTriangles(2)).toEqual([]);
   });
 });

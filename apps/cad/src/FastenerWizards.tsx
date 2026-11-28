@@ -2,6 +2,7 @@
 // the whole record (the app previews it live in the viewport, debounced by the controller); the Add button commits the features as one tree folder, Escape / the cross cancels.
 // Rules: fasteners.ts.
 import { useEffect, useState } from 'preact/hooks';
+import { limited } from './wizardLimit';
 import type { ComponentChildren, JSX } from 'preact';
 import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
@@ -10,6 +11,7 @@ import {
   nutSizeNames, nutSummary, standoffDefaults, standoffIssue, standoffSummary,
   type FastenerIssue, type InsertParams, type NutParams, type StandoffParams,
 } from './fasteners';
+import { BOLT_TYPES, type BoltType } from './fasten';
 import { HelpButton } from './HelpButton';
 
 interface WizardProps<P> {
@@ -27,7 +29,7 @@ function Num(p: { name: string; label: string; value: number; unit?: string; min
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-num">
         <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(v); }} />
+          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
         {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
       </span>
     </label>
@@ -79,9 +81,9 @@ function Frame(p: { id: 'nut' | 'standoff' | 'insert'; icon: string; title: stri
       </div>
       <div class="fedit-sec-fields prop-body">
         {p.children}
-        {issue ? <div class="thread-fit bad" role="alert" data-issue={issue.code}>{p.issueText}</div> : null}
         <PanelHint hint={p.hint} testid={`${id}-hint`} />
       </div>
+      {issue ? <div class="thread-fit bad" role="alert" data-issue={issue.code} style={{ margin: '4px 12px' }}>{p.issueText}</div> : null}   {/* above the buttons, outside the scrolling fields: the reason a button is greyed is always in view */}
       <div class="prop-nav">
         <button type="button" class="fedit-card-btn" data-testid={`${id}-cancel`} onClick={p.onCancel}>{t('ui.cancel', undefined, 'Cancel')}</button>
         <button type="button" class="fedit-card-btn prop-create" data-testid={`${id}-apply`} disabled={!!issue} aria-disabled={!!issue} title={issue ? t('fastener.blockedTip') : p.applyTip} onClick={p.onApply}>{p.apply}</button>
@@ -162,6 +164,8 @@ export function StandoffWizard(p: StandoffWizardProps): JSX.Element {
 export interface InsertWizardProps extends WizardProps<InsertParams> {
   /** The names of the document's bodies, for the "cut it into" list. */
   bodies?: string[];
+  /** whether there is a solid to cut a hole into (named or not); when given it replaces the check on named bodies */
+  canCut?: boolean;
 }
 export function InsertWizard(p: InsertWizardProps): JSX.Element {
   const w = useWizard(p, insertIssue);
@@ -169,7 +173,7 @@ export function InsertWizard(p: InsertWizardProps): JSX.Element {
   const s = w.issue ? null : insertSummary(draft);
   const bodies = p.bodies ?? [];
   // cutting the recommended hole needs a body to cut it into: with none the insert is placed and the cut fails with nothingToCut
-  const noBody = p.bodies !== undefined && p.bodies.length === 0;
+  const noBody = p.canCut !== undefined ? !p.canCut : p.bodies !== undefined && p.bodies.length === 0;
   return (
     <Frame id="insert" icon="add-insert" title={t('insert.title')} apply={t('insert.apply')} applyTip={t('insert.applyTip')} issue={w.issue} issueText={w.issue ? (w.issue.code === 'kernel' ? w.issue.message : t('insert.issue.' + w.issue.code, w.issue.params, w.issue.message)) : ''} hint={p.hint} onCancel={p.onCancel} onApply={w.apply} onKey={w.onKey}>
       <Pick name="size" label={t('fastener.size')} value={draft.size} options={INSERT_SIZE_NAMES.map((n) => ({ value: n, text: n }))} onChange={(size) => change({ size, ...insertDefaults(size) })} />
@@ -185,6 +189,17 @@ export function InsertWizard(p: InsertWizardProps): JSX.Element {
       </label>
       {draft.hole && bodies.length > 0 ? (
         <Pick name="holeIn" label={t('insert.holeIn')} value={draft.holeIn} options={[{ value: '', text: t('insert.holeIn.all') }, ...bodies.map((b) => ({ value: b, text: b }))]} onChange={(holeIn) => change({ holeIn })} />
+      ) : null}
+      <label class="fedit-fld" data-path="bolt" title={t('insert.boltTip')}>
+        <span class="fedit-fld-label">{t('insert.bolt')}</span>
+        <input type="checkbox" checked={!!draft.bolt} aria-label={t('insert.bolt')} onChange={(e) => change({ bolt: (e.currentTarget as HTMLInputElement).checked })} />
+      </label>
+      {draft.bolt ? (
+        <>
+          <Pick name="boltType" label={t('fasten.type')} value={draft.boltType ?? 'cap'} options={BOLT_TYPES.map((v) => ({ value: v, text: t('fasten.type.' + v) }))} onChange={(boltType) => change({ boltType: boltType as BoltType })} />
+          <Num name="boltClamp" label={t('insert.boltClamp')} unit="mm" min={0} step={0.5} value={draft.boltClamp ?? 0} hintText={t('insert.boltClampTip')} onChange={(boltClamp) => change({ boltClamp })} />
+          <div class="thread-hint" data-testid="insert-bolt-note">{t('insert.boltNote', { size: draft.size })}</div>
+        </>
       ) : null}
       {s ? <div class="thread-hint" data-testid="insert-summary">{t('insert.summary', { interference: r2(s.interference), bore: r2(s.bore) })}</div> : null}
       {draft.hole ? <div class="thread-hint" data-testid="insert-hole-note">{t('insert.holeNote')}</div> : null}

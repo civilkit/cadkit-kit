@@ -108,6 +108,7 @@ export const HELP: Record<string, HelpEntry> = {
   'feature:pipeCut': { page: 'modelling/surfaces.html', anchor: 'pipe-cut' },
   'feature:cutWithSurface': { page: 'modelling/surfaces.html', anchor: 'not-available' },
   'feature:wrap': { page: 'modelling/solids.html', anchor: 'wrap' },
+  'feature:cellGrid': { page: 'modelling/solids.html', anchor: 'cell-grid' },
   'feature:dome': { page: 'modelling/solids.html', anchor: 'dome' },
   'feature:splitLine': { page: 'modelling/solids.html', anchor: 'split-face' },
   'feature:torus': { page: 'modelling/solids.html', anchor: 'torus' },

@@ -316,6 +316,10 @@ svg.icon-sc[data-sc="construction"] { --sc-a1: var(--sc-construction-1); --sc-a2
 .sketch-annots { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-float); overflow: hidden; }
 .annot { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; font: 600 11px ui-monospace, monospace; border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
 .annot.dimension { background: var(--dim-chip-bg); color: var(--dim-chip-text); outline: 1px solid var(--dim-line); border-radius: 11px; padding: 0 8px; line-height: 22px; height: 22px; box-sizing: border-box; cursor: text; touch-action: none; user-select: none; -webkit-user-select: none; }   /* draggable (touch included); a value chip: dark pill, monospace value, pale-violet rim */
+.annot-flip { all: unset; display: inline-block; opacity: 0; margin-left: 6px; width: 16px; height: 16px; line-height: 16px; text-align: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); cursor: pointer; font: 700 10px ui-monospace, monospace; }
+.annot.dimension:hover .annot-flip, .annot.dimension.hot .annot-flip, .annot.dimension.sel .annot-flip, .annot-flip:focus-visible { opacity: 1; }   /* the space is always reserved: the chip does not change size when the pointer arrives */
+.annot-flip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.annot-flip:hover { background: var(--accent); color: var(--bg); }
 .annot.mark { display: grid; place-items: center; box-sizing: border-box; width: 14px; height: 14px; padding: 0; border-radius: 4px; background: var(--mark-bg); color: var(--mark-text); outline: 0; border: 1px solid var(--mark-line); opacity: .62; cursor: pointer; transition: opacity .12s; }   /* a glyph chip: small, calm, see-through until hovered */
 .annot.mark::before { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); }   /* a 24 px hit target on a desktop pointer */
 .annot.mark .glyph { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -495,6 +499,12 @@ canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: no
 .sk3d-fld.sk3d-inline { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
 .sk3d-fld.sk3d-inline input { width: 64px; }
 .sk3d-lbl { color: var(--text-2); font-size: 12px; }
+.sk3d-axes { display: flex; gap: 6px; margin-bottom: 8px; }
+.sk3d-pchip { --ax: var(--accent); flex: 1; min-height: 32px; border-radius: 8px; border: 1px solid var(--ax); background: color-mix(in srgb, var(--ax) 14%, transparent); color: var(--text); font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.sk3d-pchip.x { --ax: #ff4d4d; } .sk3d-pchip.y { --ax: #3fd07a; } .sk3d-pchip.z { --ax: #4d8dff; }
+.sk3d-pchip[aria-checked="true"] { background: color-mix(in srgb, var(--ax) 55%, transparent); }
+.sk3d-pchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .sk3d-pchip { min-height: 44px; } }
 .sk3d-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .sk3d-unit { position: relative; display: flex; align-items: center; }
 .sk3d-unit .fedit-unit { position: absolute; right: 8px; pointer-events: none; font-size: 11px; color: var(--text-2); }
@@ -587,6 +597,7 @@ canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: no
 .ctx-row { display: flex; justify-content: space-between; gap: 18px; align-items: center; padding: 6px 9px; border-radius: 6px; cursor: pointer; color: var(--text); }
 .ctx-row kbd { color: var(--text-2); font: inherit; font-size: 11px; }
 .ctx-row.on { background: var(--accent-soft); }
+.ctx-why { display: block; font-size: 11px; max-width: 260px; white-space: normal; margin-top: 2px; }
 .ctx-row.off { color: var(--text-2); opacity: .6; cursor: default; }
 .ctx-sep { height: 1px; margin: 4px 6px; background: var(--line-soft); }
 .ctx-hint, .ctx-empty { padding: 6px 9px 3px; color: var(--text-2); font-size: 11.5px; border-top: 1px solid var(--line-soft); margin-top: 4px; }
@@ -1087,7 +1098,7 @@ canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: no
 .splitter.sp-float-edge { position: absolute; z-index: var(--z-float); left: calc(12px + var(--fw, 264px) - 4px); top: 12px; height: var(--fh, calc(100% - 24px)); max-height: calc(100% - 24px); }
 .splitter.sp-corner { position: absolute; z-index: var(--z-vp-layer); width: 16px; height: 16px; cursor: nwse-resize; left: calc(12px + var(--fw, 264px) - 10px); top: calc(12px + var(--fh, 100% - 24px) - 10px); }
 .splitter.sp-corner::after { right: 4px; bottom: 4px; width: 8px; height: 8px; border-right: 2px solid var(--text-2); border-bottom: 2px solid var(--text-2); background: none !important; border-radius: 0 0 3px 0; }
-#app[data-lcol="true"] .splitter.sp-float-edge { display: none; }
+#app[data-lcol="true"] .splitter.sp-float-edge, #app[data-lcol="true"] .splitter.sp-corner, #app[data-left="hidden"] .splitter.sp-corner { display: none; }   /* a folded or hidden panel has no edge or corner to drag: no resize glyph is left behind */
 /* while dragging: no text selection, no viewport interaction, one cursor everywhere */
 html[data-resizing] { -webkit-user-select: none; user-select: none; }
 html[data-resizing] #vp { pointer-events: none; }
@@ -1219,6 +1230,7 @@ html[data-resizing="corner"], html[data-resizing="corner"] * { cursor: nwse-resi
 .chip .chip-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Bodies list */
 .bodies { display: flex; flex-direction: column; gap: 6px; padding: 8px; font: 12px system-ui; color: var(--text); }
+.bodies-isolated { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; padding: 6px 10px; border: 1px solid var(--accent, #3b8cff); border-radius: 8px; background: color-mix(in srgb, var(--accent, #3b8cff) 14%, transparent); font-size: 12px; }
 .bodies-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
 .bodies-count { color: var(--text-2); }
 .bodies-actions, .body-presets { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -1774,6 +1786,10 @@ html, body, body > * { touch-action: pan-x pan-y; }   /* the body and what is mo
 .chat-msg.chat-user { background: var(--accent-soft); }
 .chat-msg.chat-error { color: var(--err); background: none; border: 1px solid var(--err); }
 .chat-msg.chat-note { color: var(--text-2); background: none; font-style: italic; }
+.chat-changes { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); font-size: 12px; }
+.chat-changes ul { margin: 2px 0 0; padding-left: 16px; }
+.chat-changes-fields { color: var(--text-2); }
+.chat-changes[data-undone] { opacity: 0.6; }
 .chat-msg b { font-size: 11px; color: var(--text-2); }
 .chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-tool { font-size: 12px; color: var(--text-2); padding-left: 8px; }
@@ -1975,16 +1991,7 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .uc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (max-width: 900px) { .undo-card { flex-direction: column; } }
 #app[data-railmode="compact"] .undo-card { flex-direction: column; }
-/* the handle on the edge of the panel + column cluster: always there, the way back when everything is folded */
-.nav-handle { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); width: 24px; height: 64px; padding: 0; border: 0; border-radius: 0 12px 12px 0; display: grid; place-items: center; cursor: pointer; pointer-events: auto;
-  color: var(--text-2); background: rgba(var(--glass-rgb), max(var(--alpha), .88)); backdrop-filter: blur(var(--blur)); -webkit-backdrop-filter: blur(var(--blur)); outline: 1px solid var(--line); outline-offset: -1px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.nav-handle svg { transition: transform .22s ease; transform: rotate(0deg); }
-.nav-handle[data-open="true"] svg { transform: rotate(180deg); }
-#app[data-railmode="none"] .nav-handle, #app[data-railmode="hidden"] .nav-handle { left: 0; }
-.nav-handle:hover { color: var(--text); background: var(--accent-soft); }
-.nav-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (pointer: coarse) { .nav-handle { width: 44px; height: 72px; } }
-@media (prefers-reduced-motion: reduce) { .nav-handle svg { transition: none; } }
+/* the fold toggle is the first button of the top bar (tb-nav); there is no handle floating on the panel's edge */
 .topbar .tb-nav.nav-off { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .topbar .show-tools { display: inline-flex; gap: 6px; align-items: center; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; flex: none; }
 
@@ -2063,7 +2070,7 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 #app[data-layout="phone"] .update-card { top: auto; bottom: 12px; right: 12px; left: 12px; width: auto; }
 
 /* The editor of a feature (and the wizards) as a card over the viewport, anchored at the left of the viewport, past a floating left panel (its left is set inline); the left panel keeps the tree. */
-.editor-card { position: absolute; z-index: var(--z-popover); top: 12px; left: 12px; width: 340px; max-width: calc(100% - 200px); max-height: calc(100% - 24px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.editor-card { position: absolute; z-index: var(--z-popover); top: 12px; left: 12px; width: 340px; max-width: calc(100% - 200px); max-height: calc(100% - 24px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .editor-card > * { min-height: 0; }
 
 
@@ -2157,6 +2164,15 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .mtl-more[open] > summary { margin-bottom: 8px; }
 .mtl-secondary { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 .mtl-primary { min-width: 64px; font-weight: 600; }
+/* Play / Pause: the one filled control of the bar, an icon in the accent colour */
+.mtl-bar .mtl-play { min-width: 44px; width: 44px; padding: 0; display: inline-grid; place-items: center; color: #fff; background: var(--accent, #3b8cff); border-color: transparent; border-radius: 999px; }
+.mtl-bar .mtl-play:hover:not(:disabled) { filter: brightness(1.12); }
+.mtl-bar .mtl-play:disabled { background: var(--panel-2); color: var(--text-2); border-color: var(--line); }
+.mtl-fold { min-width: 30px; padding: 0 8px; }
+/* folded: only the transport and the scrubber stay; the study pickers, the secondary controls and the tracks wait */
+.motion-tl.folded .mtl-tracks, .motion-tl.folded .mtl-note, .motion-tl.folded .mtl-secondary, .motion-tl.folded .mtl-more, .motion-tl.folded .mtl-bar > select, .motion-tl.folded .mtl-bar > .btn, .motion-tl.folded .mtl-bar > .mtl-f, .motion-tl.folded .mtl-bar > .mtl-group:not(:first-of-type) { display: none; }
+.motion-tl.folded .mtl-ruler .mtl-label { display: none; }
+.motion-tl.folded .mtl-ruler { grid-template-columns: 1fr; }
 .mtl-f { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--text-2); }
 .mtl-f input { width: 72px; }
 .mtl-time { display: inline-block; min-width: 13ch; text-align: right; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }   /* a fixed width and fixed decimals: the readout never changes size, so nothing beside it moves */
@@ -2286,3 +2302,19 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .ptabs .pt[aria-selected="true"] { flex: 0 0 auto; overflow: visible; }
 .ptabs .pt:not([aria-selected="true"]) { padding-left: 7px; padding-right: 7px; }
 .slot.ribbon[data-slot="sketch-construction"] .slot-btn.has-label { width: auto; min-width: 56px; padding-left: 8px; padding-right: 8px; }
+
+/* a typed size above the wizard's limit is set to it and says so (wizardLimit.ts) */
+.fedit-fld[data-capped]::after { content: attr(data-capped); grid-column: 1 / -1; font-size: 11px; color: var(--warn, #b45309); }
+
+/* the search box on a tablet or phone: its word shows whole or ends in an ellipsis (it was cut mid-letter), and the F key hint is dropped (there is no keyboard to press it) */
+.search-btn .search-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app[data-layout="tablet"] .search-btn kbd, #app[data-layout="phone"] .search-btn kbd { display: none; }
+#app[data-layout="tablet"] .search-btn { flex: 1 1 120px; max-width: 260px; }
+
+.fedit-fld-note.warn { color: var(--warn, #b45309); }
+
+/* the editor fields a shown problem is about (the kernel's `fields`) */
+.fedit-flag { outline: 2px solid var(--danger, #ff5c5c); outline-offset: 2px; border-radius: 8px; }
+
+/* a phone: a plain note must not catch the tap meant for the button under it (errors and warnings keep their close button) */
+@media (max-width: 640px) { .toast:not(.error):not(.warning) { pointer-events: none; } }

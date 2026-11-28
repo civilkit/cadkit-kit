@@ -320,3 +320,44 @@ describe('HoleEditor: a refused size', () => {
     expect(m.container.querySelector('[data-fix]')).toBeNull();
   });
 });
+
+describe('a hole on a face', () => {
+  it('shows where it sits: around and along the axis on a cylinder, X Y Z elsewhere; a sketch hole has no Place section', () => {
+    const cyl = mount({ type: 'hole', id: 'F4', face: 'F2.S.e1', around: 30, kind: 'simple', size: 'M6', fit: 'normal', end: 'through' });
+    expect((cyl.container.querySelector('[data-path="around"] input') as HTMLInputElement).value).toMatch(/30/);
+    expect(cyl.container.querySelector('[data-path="atX"]')).toBeNull();
+    cleanup();
+    const any = mount({ type: 'hole', id: 'F4', face: 'F2.S.e2', at: [1, 2, 3], kind: 'simple', size: 'M6', fit: 'normal', end: 'through' });
+    expect((any.container.querySelector('[data-path="atY"] input') as HTMLInputElement).value).toMatch(/2/);
+    expect(any.container.querySelector('[data-path="around"]')).toBeNull();
+    cleanup();
+    expect(mount().container.querySelector('[data-section="place"]')).toBeNull();
+  });
+});
+
+describe('a position handle patch', () => {
+  it('is applied once per seq as if typed, and the editor shows the new place', () => {
+    const FACE = { type: 'hole', id: 'F4', face: 'F2.S.e1', at: [1, 2, 3], kind: 'simple', size: 'M6', fit: 'normal', end: 'through' };
+    const drafts: Wire[] = [];
+    const r = render(<HoleEditor feature={FACE} onDraft={(d) => drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} inject={null} />);
+    r.rerender(<HoleEditor feature={FACE} onDraft={(d) => drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} inject={{ seq: 1, patch: { at: [9, 8, 7], around: null } }} />);
+    expect(drafts.at(-1)).toMatchObject({ at: [9, 8, 7] });
+    expect((r.container.querySelector('[data-path="atX"] input') as HTMLInputElement).value).toBe('9');
+    const n = drafts.length;
+    r.rerender(<HoleEditor feature={FACE} onDraft={(d) => drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} inject={{ seq: 1, patch: { at: [0, 0, 0] } }} />);
+    expect(drafts.length).toBe(n);   // the same seq is not applied twice
+  });
+});
+
+describe('Escape', () => {
+  it('cancels a Hole from anywhere on the page, but not while a text box has the key', () => {
+    let cancels = 0;
+    const r = render(<div><button id="elsewhere">x</button><input id="other" /><HoleEditor feature={HOLE} onDraft={() => {}} onConfirm={() => {}} onCancel={() => { cancels++; }} /></div>);
+    fireEvent.keyDown(r.container.querySelector('#elsewhere')!, { key: 'Escape' });
+    expect(cancels).toBe(1);
+    fireEvent.keyDown(r.container.querySelector('#other')!, { key: 'Escape' });
+    expect(cancels).toBe(1);
+    fireEvent.keyDown(r.container.querySelector('.hole-editor')!, { key: 'Escape' });   // the card's own handler
+    expect(cancels).toBe(2);
+  });
+});

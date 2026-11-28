@@ -9,7 +9,7 @@ import { Icon, numberAttrs } from '@kit/ui';
 import type { HandleDragSink, HandleSpec } from '@kit/viewport';
 import { t } from '../i18n';
 import {
-  MODES, dropOrphans, entityPolyline, finishStroke, fitDraftToSurface, isSplinePath, movePoint, posOf, removePoint, sketch3dFeature, snapRay, strokeReady, withPoint, withStroke, workPlanes,
+  AXES as AXIS_IDS, AXIS_COLOUR, AXIS_NORMAL, MODES, anchorOf, axisOfNormal, dropOrphans, offsetThrough, panelCorners, planeForAxis, entityPolyline, finishStroke, fitDraftToSurface, isSplinePath, movePoint, posOf, removePoint, sketch3dFeature, snapRay, strokeReady, withPoint, withStroke, workPlanes,
   type Draft3, type Mode, type P3, type Snap, type SnapCandidate, type Stroke, type WorkPlane,
 } from './model';
 import { HelpButton } from '../HelpButton';
@@ -111,14 +111,26 @@ export function handleSpecs(o: { hitPx?: number; draft: Draft3; stroke: Stroke |
   for (const e of shown.entities) if (e.construction !== true) pushLine(entityPolyline(shown, e), segs);
   const specs: HandleSpec[] = [];
   const centre: P3 = [o.plane.o[0] + o.plane.n[0] * o.offset, o.plane.o[1] + o.plane.n[1] * o.offset, o.plane.o[2] + o.plane.n[2] * o.offset];
-  // the work plane: a square and its two axes, large enough for the draft
+  // the work plane: three glass panels (red X, green Y, blue Z) standing at the last point, the one the next point lands on drawn stronger; a slanted datum plane keeps its single square
+  // the panels are a fixed size on screen (about 34 px, a few cursors wide) at any zoom; the plane square of a slanted datum plane keeps its world size
   let reach = 50;
   for (const p of draft.points) reach = Math.max(reach, Math.abs(p.x), Math.abs(p.y), Math.abs(p.z));
-  const u = o.plane.u, v: P3 = [o.plane.n[1] * u[2] - o.plane.n[2] * u[1], o.plane.n[2] * u[0] - o.plane.n[0] * u[2], o.plane.n[0] * u[1] - o.plane.n[1] * u[0]];
   const S = reach * 1.2;
-  const corner = (a: number, b: number): P3 => [centre[0] + u[0] * a * S + v[0] * b * S, centre[1] + u[1] * a * S + v[1] * b * S, centre[2] + u[2] * a * S + v[2] * b * S];
-  const sq: P3[] = [corner(-1, -1), corner(1, -1), corner(1, -1), corner(1, 1), corner(1, 1), corner(-1, 1), corner(-1, 1), corner(-1, -1), corner(-1, 0), corner(1, 0), corner(0, -1), corner(0, 1)];
-  specs.push({ id: 'sk3d:plane', kind: 'wire', origin: centre, axis: o.plane.n, lines: sq, color: '#7b8aa6' });
+  const PANEL_HALF_PX = 17;
+  const axis = axisOfNormal(o.plane.n);
+  if (axis) {
+    const at = anchorOf(draft) ?? centre;
+    for (const a of AXIS_IDS) {
+      const c = panelCorners([0, 0, 0], AXIS_NORMAL[a], PANEL_HALF_PX);
+      const edge: P3[] = [c[0], c[1], c[1], c[2], c[2], c[3], c[3], c[0]];
+      specs.push({ id: 'sk3d:panel:' + a, kind: 'wire', origin: at, axis: AXIS_NORMAL[a], lines: edge, fill: c, screen: true, fillOpacity: a === axis ? 0.5 : 0.25, color: AXIS_COLOUR[a], label: t('sk3d.axis.' + a) });
+    }
+  } else {
+    const u = o.plane.u, v: P3 = [o.plane.n[1] * u[2] - o.plane.n[2] * u[1], o.plane.n[2] * u[0] - o.plane.n[0] * u[2], o.plane.n[0] * u[1] - o.plane.n[1] * u[0]];
+    const corner = (a: number, b: number): P3 => [centre[0] + u[0] * a * S + v[0] * b * S, centre[1] + u[1] * a * S + v[1] * b * S, centre[2] + u[2] * a * S + v[2] * b * S];
+    const sq: P3[] = [corner(-1, -1), corner(1, -1), corner(1, -1), corner(1, 1), corner(1, 1), corner(-1, 1), corner(-1, 1), corner(-1, -1), corner(-1, 0), corner(1, 0), corner(0, -1), corner(0, 1)];
+    specs.push({ id: 'sk3d:plane', kind: 'wire', origin: centre, axis: o.plane.n, lines: sq, color: '#7b8aa6' });
+  }
   if (segs.length) specs.push({ id: 'sk3d:wire', kind: 'wire', origin: [0, 0, 0], axis: [0, 0, 1], lines: segs, color: '#ff8a1f' });
   if (o.stroke && o.cursor && !o.moved) {
     // the stroke as it would be with the cursor as its next point
@@ -175,6 +187,8 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
   live.current = { draft, stroke, mode, degree, planeId, offset, snapOn, selected, withPlane, onMesh };
   const history = useRef<Snapshot[]>([]);
   const plane = (): WorkPlane => planes.find((w) => w.id === live.current.planeId) ?? planes[0];
+  /** The panel stands at the last point: once the draft has one, the plane the next point lands on passes through it (the typed height only places the first point). */
+  const offsetNow = (): number => { const a = anchorOf(live.current.draft); return a ? offsetThrough(plane(), a) : live.current.offset; };
 
   const setState = (d: Draft3, s: Stroke | null, keepHistory = false): void => {
     if (!keepHistory) history.current.push({ draft: live.current.draft, stroke: live.current.stroke });
@@ -182,6 +196,13 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
     live.current = { ...live.current, draft: d, stroke: s };
     setDraftState(d);
     setStrokeState(s);
+  };
+  /** Pick the red, green or blue panel: the next point lands on it. */
+  const chooseAxis = (a: 'x' | 'y' | 'z'): void => {
+    const w = planeForAxis(planes, a);
+    if (!w) return;
+    live.current = { ...live.current, planeId: w.id };
+    setPlaneId(w.id);
   };
   const undo = (): void => {
     const prev = history.current.pop();
@@ -231,7 +252,7 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
     const ray = host.rayAt(x, y);
     if (!ray) return null;
     const m = live.current.onMesh ? host.mesh?.() ?? null : null;
-    return snapRay(ray, candidates(), (q) => host.worldPerPixel(q), SNAP_PX, plane(), live.current.offset, m ? (r) => m.hit(r) : undefined);
+    return snapRay(ray, candidates(), (q) => host.worldPerPixel(q), SNAP_PX, plane(), offsetNow(), m ? (r) => m.hit(r) : undefined);
   };
 
   /** Lay the curves of the draft on the mesh surface (see fitDraftToSurface). */
@@ -277,7 +298,7 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
   if (!sinkRef.current) {
     const specsWith = (moved?: { id: string; pos: P3 }): HandleSpec[] => {
       const l = live.current;
-      return handleSpecs({ draft: l.draft, stroke: l.stroke, cursor: null, selected: l.selected, plane: plane(), offset: l.offset, wpp: (q) => host.worldPerPixel(q), hitPx: hitPx(), ...(moved ? { moved } : {}) });
+      return handleSpecs({ draft: l.draft, stroke: l.stroke, cursor: null, selected: l.selected, plane: plane(), offset: offsetNow(), wpp: (q) => host.worldPerPixel(q), hitPx: hitPx(), ...(moved ? { moved } : {}) });
     };
     const pid = (id: string): string => id.replace(/^p:/, '');
     sinkRef.current = {
@@ -311,7 +332,7 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
     };
   }
   useEffect(() => {
-    host.setHandles(handleSpecs({ draft, stroke, cursor, selected, plane: plane(), offset, wpp: (q) => host.worldPerPixel(q), hitPx: hitPx() }), sinkRef.current);
+    host.setHandles(handleSpecs({ draft, stroke, cursor, selected, plane: plane(), offset: offsetNow(), wpp: (q) => host.worldPerPixel(q), hitPx: hitPx() }), sinkRef.current);
   }, [draft, stroke, cursor, selected, planeId, offset, host]);
   useEffect(() => () => host.setHandles(null, null), [host]);
 
@@ -354,6 +375,7 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
       const mod = e.ctrlKey || e.metaKey;
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopPropagation(); undo(); return; }
+      if (!mod && !e.altKey && !e.shiftKey && !typing && el?.tagName !== 'BUTTON' && (e.key === 'x' || e.key === 'y' || e.key === 'z')) { e.preventDefault(); e.stopPropagation(); chooseAxis(e.key); return; }
       if (e.key === 'Enter') {
         if (el?.tagName === 'BUTTON') return;
         if (typing) { if (el!.closest('[data-sk3d-add]')) { e.preventDefault(); e.stopPropagation(); addTyped(); } return; }
@@ -419,6 +441,11 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
 
         <section class="sk3d-sec" data-sec="where">
           <h3 class="sk3d-h">{t('sk3d.sec.where')}</h3>
+          <div class="sk3d-axes" role="radiogroup" aria-label={t('sk3d.axis')} data-path="axis">
+            {AXIS_IDS.map((a) => (
+              <button key={a} type="button" role="radio" class={'sk3d-pchip ' + a} aria-checked={axisOfNormal(plane().n) === a} data-axis={a} title={t('sk3d.axis.tip.' + a)} onClick={() => chooseAxis(a)}>{a.toUpperCase()}</button>
+            ))}
+          </div>
           <div class="sk3d-pair">
             <label class="sk3d-fld" data-path="plane">
               <span class="sk3d-lbl">{t('sk3d.plane')}</span>

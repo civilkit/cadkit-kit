@@ -22,7 +22,9 @@ import { BODY_PREFIX } from './select/model';
 import { clampBodyOpacity, clampUnit, FINISHES, isHex, sanitizeTexture, type BodyLookSpec, type BodyViewSpec, type Finish } from '@kit/viewport';
 
 export type { BodyLookSpec, Finish };
-export const FEATURE_KEY = /^F\d+$/;
+/** A feature id: F3 from the app, but a generated part may name its features anything (c6_F2, jk_j4c_P): any run without the separators a face name uses. */
+const ID = '[^.:|#@\\s]+';
+export const FEATURE_KEY = new RegExp(`^${ID}$`);
 export const NAME_PREFIX = '@name:';
 export const nameKeyOf = (name: string | null | undefined): string | null => (name ? NAME_PREFIX + name : null);
 
@@ -52,11 +54,12 @@ export interface BodyFields {
   view?: { hiddenBodies?: string[] };
 }
 
-const num = (id: string): number => parseInt(id.slice(1), 10);
-export const faceOwner = (name: string): string | null => { const m = /^(F\d+)(?:[.:|#]|$)/.exec(name); return m ? m[1] : null; };
+/** Where a feature sorts: its trailing number (F12 is 12, c6_F2 is 2); an id with no number sorts after the numbered ones. */
+const num = (id: string): number => { const m = /(\d+)$/.exec(id); return m ? parseInt(m[1], 10) : 1e9; };
+export const faceOwner = (name: string): string | null => { const m = new RegExp(`^(${ID})[.:|#]`).exec(name) ?? /^(F\d+)$/.exec(name); return m ? m[1] : null; };
 /** The origin a face gives its body: its feature ('F3'), or for a face of a component the feature of the inserted part and the insert ('F3@F6'). */
 export const faceOrigin = (name: string): string | null => {
-  const m = /^(F\d+)[^@]*@(F\d+)/.exec(name);
+  const m = new RegExp(`^(${ID})[^@]*@(${ID})`).exec(name);
   return m ? `${m[1]}@${m[2]}` : faceOwner(name);
 };
 /** Where an origin sorts: roots by feature number; a component's features just after the insert that made them. */

@@ -21,6 +21,18 @@ The direction is chosen so the hole goes into the body. If it points the wrong w
 
 Hole is disabled until the part has a solid and you have either one face selected or a sketch of points. The right-click menu on a face also lists Hole.
 
+### A hole on a curved face
+
+A hole on the curved side of a cylinder needs no sketch.
+
+1. Choose **Hole** with nothing selected, then click the curved face (for example the side of a cylinder).
+2. The hole is placed where you clicked, not at the middle of the face, and the Hole editor opens on it. The Place section shows X, Y and Z.
+3. With handles on, a red diamond handle sits on the surface at the hole. Drag it and the hole slides round and along the surface; the preview follows, and when you let go the X, Y and Z fields show the new place.
+4. You can type X, Y and Z instead. The point is snapped to the face, so a number a little off the surface is fine.
+5. Confirm with the tick. The hole is drilled straight into the surface at that spot, along the surface normal there.
+
+If the click gave no point, a cylinder's hole starts with the Place fields **Around the axis** (degrees) and **Along the axis** (mm; empty means the middle of the face). Dragging the handle replaces these with X, Y and Z. The same applies to any other curved face, which takes X, Y and Z. A flat face still opens a sketch, as above. The diamond handle shows only while the Hole editor is open on a hole that sits on a face.
+
 ### Corner holes
 
 ![A rectangular plate seen face-on with the hole sketch open, the Corner holes card at the top right of the canvas, and four hole points placed in the corners.](../img/corner-holes.png)

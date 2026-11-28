@@ -91,15 +91,19 @@ export const miscFeatures = {
    *   entities: [{ id: 'e1', type: 'line', p1: 'a', p2: 'b' }, { id: 'e2', type: 'line', p1: 'b', p2: 'c' }, { id: 'e3', type: 'line', p1: 'c', p2: 'a' }] }).extrude(5);
    * @see part.feature, part.sketch
    */
-  sketchFeature(this: PartBuilder, on: Plane | OffsetPlane | FaceSel, json: { points: Array<Record<string, unknown>>; entities: Array<Record<string, unknown>>; constraints?: Array<Record<string, unknown>> }): PartBuilder {
+  sketchFeature(this: PartBuilder, on: Plane | OffsetPlane | FaceSel, json: { points: Array<Record<string, unknown>>; entities: Array<Record<string, unknown>>; constraints?: Array<Record<string, unknown>>; id?: string; plane?: Record<string, unknown>; name?: string; suppressed?: boolean; group?: string }): PartBuilder {
     const line = H.callerLine();
     if (!isObj(json) || !Array.isArray(json.points) || !Array.isArray(json.entities)) throw new H.SelectorError('sketchFeature() needs { points: [...], entities: [...] }', line);
     this.steps.push({ line, label: 'sketch', run: (ctx) => {
       const pre: EditOp[] = [];
-      const plane = planeRef(ctx, on, pre);
-      const id = ctx.nextId();
+      // an exported history keeps each sketch's own id and plane (`id`, `plane` in the JSON): later features name the sketch and its faces by that id
+      const wirePlane = isObj((json as Record<string, unknown>).plane) ? (json as Record<string, unknown>).plane : null;
+      const plane = wirePlane ?? planeRef(ctx, on, pre);
+      const given = (json as Record<string, unknown>).id;
+      const id = typeof given === 'string' ? given : ctx.nextId();
       ctx.lastSketch = id; ctx.lastFeature = id;
-      return [...pre, { op: 'add', feature: { type: 'sketch', id, plane, points: json.points, entities: json.entities, constraints: json.constraints ?? [] } }];
+      const extra = (['name', 'suppressed', 'group', 'construction'] as const).filter((k) => (json as Record<string, unknown>)[k] !== undefined).reduce((o, k) => ({ ...o, [k]: (json as Record<string, unknown>)[k] }), {});
+      return [...pre, { op: 'add', feature: { type: 'sketch', id, ...extra, plane, points: json.points, entities: json.entities, constraints: json.constraints ?? [] } }];
     } });
     return this;
   },

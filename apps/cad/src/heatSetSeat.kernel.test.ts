@@ -59,4 +59,21 @@ describe('heat-set seat on a hole, through the kernel', { skip: !process.env.CK_
     expect(before - plateVol).toBeGreaterThan(ring * 0.97);
     expect(before - plateVol).toBeLessThan(ring * 1.03);
   }, 120000);
+
+  it('with the bolt: an M3 insert and its bolt (a 2 mm clamped part on top) are three bodies with the bolt head above the plate', async () => {
+    const c = await world(plate([['H', [[25, 20]], 3]]));
+    const hole = allHoles(new HoleIndex(c.bodyEdges() as never, c.bodyFaces()!))[0];
+    const seat = seatParams(hole, 'M3');
+    if (!seat.ok) throw new Error('seat');
+    const params = { ...seat.params, bolt: true, boltType: 'cap' as const, boltClamp: 2 };
+    const r = await c.commit(insertOps(c.document() as never, params), 'seat');
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const names = (c.document()!.features as unknown as Array<{ body?: string; name?: string }>).map((f) => f.body ?? f.name ?? '');
+    expect(names.some((n) => /Bolt/.test(n))).toBe(true);
+    const bodies = ((await c.massProps()) as unknown as { bodies: Array<{ volume: number }> }).bodies;
+    expect(bodies.length).toBe(3);                       // plate, insert, bolt
+    const box = c.bodyBox()!;
+    expect(box.max[2]).toBeGreaterThan(12 + 2);          // the bolt head is above the plate AND the 2 mm clamped part's place (head bearing at z = 14)
+    expect(bodies.every((b) => b.volume > 1)).toBe(true);
+  });
 });

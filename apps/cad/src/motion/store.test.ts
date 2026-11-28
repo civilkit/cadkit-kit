@@ -38,6 +38,25 @@ describe('motion store: drivers and sliders', () => {
     expect(calls.solves.filter((c) => c.poses.length > 0).length).toBe(4);   // and the movable-parts probe (the base pose, then the one driver) followed each of the two driver loads only
   });
 
+  it('a typed value past Min or Max is held at the end of the range', async () => {
+    const { store } = await ready();
+    store.setRange('F3', { min: -20, max: 80 });
+    store.setValue('F3', 1000);
+    expect(store.values.value.F3).toBe(80);
+    store.setValue('F3', -500);
+    expect(store.values.value.F3).toBe(-20);
+    store.setValue('F3', 10);
+    expect(store.values.value.F3).toBe(10);
+  });
+
+  it('narrowing the range takes the current value in with it', async () => {
+    const { store } = await ready();
+    store.setRange('F3', { min: 0, max: 100 });
+    store.setValue('F3', 80);
+    store.setRange('F3', { max: 50 });
+    expect(store.values.value.F3).toBe(50);
+  });
+
   it('a slider value shows the pose; one past the stop reports what it hits; reset clears it', async () => {
     const { store, calls } = await ready();
     store.setValue('F3', 5);

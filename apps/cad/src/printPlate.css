@@ -47,6 +47,7 @@
 }
 
 .print-plate-svg {
+  touch-action: none;   /* on the svg itself: browsers ignore it on its children, and a finger drag on a part would pan the page */
   width: 100%;
   max-height: 300px;
   display: block;
@@ -210,4 +211,30 @@
   background: var(--bg);
   color: inherit;
   font-size: 12px;
+}
+
+/* hand placement: the tools under the preview, the selected row */
+.print-plate-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.print-plate-tip { flex: 1 1 100%; font-size: 12px; color: var(--text-2); }
+.print-plate-row.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.print-plate-row { cursor: pointer; }
+
+/* a finger: every control 44 px, the checkboxes 24 px inside a 44 px row, 16 px text in the fields (iOS zooms the page into a smaller one), and the preview short enough that the parts list shows */
+@media (pointer: coarse), (max-width: 820px) {
+  .print-plate-field input[type="number"],
+  .print-plate-field select,
+  .print-plate-slicer-group select { min-height: 44px; font-size: 16px; padding: 6px 10px; }
+  .print-plate-check { min-height: 44px; font-size: 14px; gap: 8px; padding: 0 4px; }
+  .print-plate-row { min-height: 52px; font-size: 14px; }
+  .print-plate-row input[type="checkbox"],
+  .print-plate-check input[type="checkbox"] { width: 24px; height: 24px; flex: none; }
+  .print-plate-row input[type="checkbox"] { margin: 10px; }   /* the tappable box is 44 px */
+  .print-plate-actions .rb-btn,
+  .print-plate-tools .rb-btn { min-height: 44px; min-width: 44px; padding: 0 16px; font-size: 14px; }
+  .print-plate-tip { font-size: 13px; }
+  .print-plate-badge { font-size: 12px; padding: 4px 8px; }
+  .print-plate-bodies { max-height: none; }
+}
+@media (max-width: 640px) {
+  .print-plate-svg { max-height: min(300px, 30vh); }
 }

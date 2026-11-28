@@ -23,6 +23,8 @@ export interface GeneratorDecl {
 /** A compiled SolidCraft `craft:plugin@0.1.0` component, transpiled by jco: one JS file and its core wasm modules. It runs only in the sandboxed Worker and can only call the commands listed here. */
 /** a place the plugin may save files to: this app has no folders, so each file it writes there comes back as a download (nothing is ever read) */
 export interface FileGrant { name: string; read?: boolean; write?: boolean }
+/** The longest a plugin may run before it is stopped: the host owns this ceiling, a plugin cannot ask for more. */
+export const MAX_DEADLINE_MS = 120000;
 export interface WasmDecl { js: string; cores: string[]; commands: string[]; files?: FileGrant[]; limits?: { deadlineMs?: number; maxCommands?: number } }
 export interface PluginManifest {
   id: string;
@@ -90,7 +92,7 @@ export function parseManifest(raw: unknown): ParsedManifest {
       const cmds = Array.isArray(w.commands) ? w.commands : [];
       if (!Array.isArray(w.commands) || !cmds.every((c) => typeof c === 'string' && /^[a-z_]+(\.[a-z_]+)+$/.test(c))) errors.push('wasm.commands: must be a list of command ids such as "solid.box"');
       const lim = w.limits as { deadlineMs?: unknown; maxCommands?: unknown } | undefined;
-      if (lim !== undefined && (typeof lim !== 'object' || (lim.deadlineMs !== undefined && !(Number(lim.deadlineMs) > 0)) || (lim.maxCommands !== undefined && !(Number(lim.maxCommands) > 0)))) errors.push('wasm.limits: deadlineMs and maxCommands must be positive numbers');
+      if (lim !== undefined && (typeof lim !== 'object' || (lim.deadlineMs !== undefined && !(Number(lim.deadlineMs) > 0 && Number(lim.deadlineMs) <= MAX_DEADLINE_MS)) || (lim.maxCommands !== undefined && !(Number(lim.maxCommands) > 0)))) errors.push('wasm.limits: deadlineMs and maxCommands must be positive numbers');
       const fg = w.files as unknown;
       let files: FileGrant[] | undefined;
       if (fg !== undefined) {

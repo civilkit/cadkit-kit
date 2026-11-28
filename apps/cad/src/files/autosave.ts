@@ -151,6 +151,8 @@ export function createAutosaver(kv: KV | null, opts: { /** this tab's slot (see 
       if (handle !== null) timers.clear(handle);
       flushWith(get, true);
     },
+    /** Whether this tab has written a copy that is still there: Undo back to the clean state must then rewrite or drop it, or a reload brings the undone edit back. */
+    wrote(): boolean { return last !== ''; },
     /** Forget the stored copy (after Save): a pending write is dropped too. */
     clear() { if (handle !== null) timers.clear(handle); handle = null; last = ''; clearAutosave(kv, opts.key); },
   };

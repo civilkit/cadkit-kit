@@ -5,7 +5,7 @@
 import { cursorFor, handleHover } from './cursorPolicy';
 import * as THREE from 'three';
 import {
-  applyMods, beginDrag, defaultStep, DEFAULT_SIZE, formatQuantity, hitHandle, isPlanar, NumericEntry, perpendicular, pixelScale, readDrag, restPosition, shownAt, V,
+  applyMods, beginDrag, defaultStep, DEFAULT_SIZE, fanTriangles, formatQuantity, hitHandle, isPlanar, NumericEntry, perpendicular, pixelScale, readDrag, restPosition, shownAt, V,
   type DragState, type HandleDragSink, type HandleMods, type HandleSpec, type Vec3,
 } from './handles';
 
@@ -111,6 +111,17 @@ export class HandleLayer {
       line.frustumCulled = false;
       const g = new THREE.Group();
       g.matrixAutoUpdate = false;
+      if (spec.fill && spec.fill.length >= 3) {
+        const fm = mat(spec.fillOpacity ?? 0.15);
+        const pos = new Float32Array(spec.fill.flatMap((q) => q));
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setIndex(fanTriangles(spec.fill.length).flat());
+        const glass = new THREE.Mesh(geo, fm);
+        glass.renderOrder = 997;
+        glass.frustumCulled = false;
+        g.add(glass);
+      }
       g.add(line);
       this.scene.add(g);
       this.built.push({ spec, group: g, materials, line });
@@ -212,7 +223,11 @@ export class HandleLayer {
     const m = new THREE.Matrix4();
     for (const b of this.built) {
       const s = b.spec;
-      if (s.kind === 'wire') { b.group.matrix.identity(); b.group.matrixWorldNeedsUpdate = true; continue; }
+      if (s.kind === 'wire') {
+        if (s.screen) { const w = this.worldPerPx(s.origin); m.makeScale(w, w, w); m.setPosition(s.origin[0], s.origin[1], s.origin[2]); b.group.matrix.copy(m); }
+        else b.group.matrix.identity();
+        b.group.matrixWorldNeedsUpdate = true; continue;
+      }
       if (s.kind === 'label') { this.placeLabel(b); continue; }
       const w = this.worldPerPx(s.origin);
       const n = V.norm(s.axis);
@@ -369,6 +384,13 @@ export class HandleLayer {
       const i = this.specs.findIndex((x) => x.id === n.id);
       if (i >= 0) this.specs[i] = n;
       if (b.line && n.lines) { b.line.geometry.dispose(); b.line.geometry = wireGeometry(n.lines); }
+      const glass = b.group.children.find((c): c is THREE.Mesh => c instanceof THREE.Mesh);
+      if (glass && n.fill && n.fill.length >= 3) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n.fill.flatMap((q) => q)), 3));
+        geo.setIndex(fanTriangles(n.fill.length).flat());
+        glass.geometry.dispose(); glass.geometry = geo;
+      }
     }
   }
 

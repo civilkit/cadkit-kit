@@ -1,6 +1,7 @@
 // The turbo-impeller wizard: three steps (Hub, Blade, Review) over the generator in impellerData.ts. A standalone wizard (not a Propeller family): every change goes to onDraft with
 // the whole parameter record (the app previews it live, debounced by the controller); Create / Apply commits it, Escape / the cross cancels. Reopening a built impeller (the record is kept on its hub sketch) works like the marine family's. See docs/impellers.md.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
 import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
@@ -30,7 +31,7 @@ function Num(p: { name: string; label: string; value: number; unit?: string; min
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-num">
         <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(v); }} />
+          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
         {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
       </span>
     </label>

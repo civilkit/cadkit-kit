@@ -3,10 +3,12 @@
 import { signal } from '@preact/signals-core';
 import { t } from '../i18n';
 import { ChatError, type ChatEvent, type ChatProvider } from './types';
+import type { TurnCard, TurnMark } from './turnCard';
 
 export type ChatItem =
   | { id: number; kind: 'user' | 'assistant'; text: string }
-  | { id: number; kind: 'tool'; callId: string; name: string; state: 'running' | 'ok' | 'failed' }
+  | { id: number; kind: 'tool'; callId: string; name: string; state: 'running' | 'ok' | 'failed' | 'denied' }
+  | { id: number; kind: 'changes'; card: TurnCard; undone: boolean }
   | { id: number; kind: 'error' | 'note'; text: string };
 
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
@@ -16,6 +18,13 @@ export interface ChatSessionDeps {
   /** What the app can tell the model about the open document (read when a message is sent). */
   context(): { selection: string[]; script: string };
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /** The part before and after a turn, for the "what changed" card (see turnCard.ts). Optional: without it there is no card. */
+  turn?: {
+    begin(): TurnMark;
+    end(mark: TurnMark): TurnCard | null;
+    /** Take the turn back; false when the part moved on since (the user changed it) and nothing was undone. */
+    undo(mark: TurnMark, card: TurnCard): Promise<boolean>;
+  };
 }
 
 const KEY_MODEL = 'cad.chat.model', KEY_CTX = 'cad.chat.context';
@@ -52,6 +61,7 @@ export function createChatSession(d: ChatSessionDeps) {
     busy.value = true;
     push({ kind: 'user', text: msg });
     const c = new AbortController(); ctl = c;
+    const mark = d.turn ? d.turn.begin() : null;
     let live: number | null = null;     // the assistant bubble that text streams into
     const tools = new Map<string, number>();
     const onEvent = (e: ChatEvent): void => {
@@ -64,7 +74,7 @@ export function createChatSession(d: ChatSessionDeps) {
         tools.set(e.id, push({ kind: 'tool', callId: e.id, name: e.name, state: 'running' }));
       } else if (e.type === 'tool_result') {
         const id = tools.get(e.id);
-        if (id !== undefined) patch(id, (i) => (i.kind === 'tool' ? { ...i, state: e.ok ? 'ok' : 'failed' } : i));
+        if (id !== undefined) patch(id, (i) => (i.kind === 'tool' ? { ...i, state: e.ok ? 'ok' : e.denied ? 'denied' : 'failed' } : i));
       }
     };
     try {
@@ -78,13 +88,23 @@ export function createChatSession(d: ChatSessionDeps) {
       // a tool still marked running never finished (Stop, or an error)
       items.value = items.value.map((i) => (i.kind === 'tool' && i.state === 'running' ? { ...i, state: 'failed' } : i));
       busy.value = false; ctl = null;
+      if (mark && d.turn) { try { const card = d.turn.end(mark); if (card) { const id = push({ kind: 'changes', card, undone: false }); marks.set(id, mark); } } catch { /* no card is better than a broken turn */ } }
     }
+  }
+  const marks = new Map<number, TurnMark>();
+  /** The card's "Undo this turn": takes the whole turn back, or says why not. */
+  async function undoTurn(id: number): Promise<void> {
+    const item = items.value.find((i) => i.id === id), mark = marks.get(id);
+    if (!item || item.kind !== 'changes' || item.undone || !mark || !d.turn) return;
+    const ok = await d.turn.undo(mark, item.card);
+    if (ok) patch(id, (i) => (i.kind === 'changes' ? { ...i, undone: true } : i));
+    else push({ kind: 'note', text: t('chat.changes.moved') });
   }
   return {
     items, busy, model, context, models: d.provider.models,
-    send,
+    send, undoTurn,
     stop: () => ctl?.abort(),
-    newChat: () => { ctl?.abort(); items.value = []; resume = null; },
+    newChat: () => { ctl?.abort(); items.value = []; marks.clear(); resume = null; },
     setModel: (m: string) => { if (d.provider.models.includes(m)) { model.value = m; write(KEY_MODEL, m); } },
     setContext: (patchOpts: Partial<ChatContextOpts>) => { context.value = { ...context.value, ...patchOpts }; write(KEY_CTX, JSON.stringify(context.value)); },
   };

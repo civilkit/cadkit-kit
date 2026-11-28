@@ -199,6 +199,10 @@ An SVG file (`.svg`) brings 2D drawing geometry into a sketch, the same way a DX
 - **Safety**: the file is only read as drawing data. Scripts are never run and nothing is fetched from other addresses; a file that declares entities is refused.
 - **Limits**: more than 20,000 entities, a file over 10 MB, and coordinates further than 1,000,000 mm from the origin are refused with a message. No constraints are added, and the origin is kept as drawn.
 
+## Python CAD programs
+
+A `.py` file written as a Python CAD program opens through Open or a drop. It is read, never run, and becomes a part or an assembly with hinges. See [Python CAD programs](python-cad.md).
+
 ## Parts from samples and the library
 
 **Library** (top bar) opens a sample part as a new part, fully editable. Parts from a library, and the Catalog, are added to the part you have open as ordinary features in one undo step; they are not imports of a file. See [The Library](../library/library.md).

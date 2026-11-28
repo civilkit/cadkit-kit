@@ -171,7 +171,7 @@ export async function urdfKernelData(
   const faceNames = new Set<string>();
   for (const f of live) {
     if (f.type !== 'mate') continue;
-    for (const key of ['a', 'b', 'a2', 'b2', 'c']) {
+    for (const key of ['a', 'b', 'a2', 'b2', 'c', 'd']) {
       if (typeof f[key] === 'string' && f[key]) faceNames.add(f[key] as string);
     }
   }

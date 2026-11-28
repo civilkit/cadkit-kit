@@ -130,3 +130,33 @@ describe('the three as one', () => {
     expect(bodyNames([{ op: 'add' }, { op: 'newBody', body: 'Block' }, { op: 'newBody', body: 'Block' }, { op: 'newBody' }, { op: 'newBody', body: 'Lid' }])).toEqual(['Block', 'Lid']);
   });
 });
+
+describe('the bolt of a heat-set insert', () => {
+  it('is added to the folder as its own body: standard length for the clamped part and the insert, head above the mouth', async () => {
+    const { insertOps, DEFAULT_INSERT } = await import('./fasteners');
+    const doc = { features: [], seq: 1 };
+    const without = insertOps(doc as never, DEFAULT_INSERT);
+    const withBolt = insertOps(doc as never, { ...DEFAULT_INSERT, bolt: true, boltType: 'cap', boltClamp: 2 });
+    expect(withBolt.length).toBeGreaterThan(without.length);
+    const bodies = (withBolt as unknown as Array<{ feature?: { body?: string; name?: string } }>).map((o) => o.feature?.body ?? o.feature?.name ?? '');
+    expect(bodies.some((b) => /^Bolt/.test(b))).toBe(true);
+    const ids = (withBolt as unknown as Array<{ feature?: { id?: string } }>).map((o) => o.feature?.id).filter(Boolean);
+    expect(new Set(ids).size).toBe(ids.length);            // no id used twice
+  });
+});
+
+describe('the bolt of a heat-set insert: limits', () => {
+  it('a clamped thickness that is negative or silly is refused in words', async () => {
+    const { insertIssue, DEFAULT_INSERT } = await import('./fasteners');
+    expect(insertIssue({ ...DEFAULT_INSERT, bolt: true, boltClamp: 500 })?.code).toBe('boltClamp');
+    expect(insertIssue({ ...DEFAULT_INSERT, bolt: true, boltClamp: -2 })?.code).toBe('boltClamp');
+    expect(insertIssue({ ...DEFAULT_INSERT, bolt: true, boltClamp: 3 })).toBeNull();
+    expect(insertIssue({ ...DEFAULT_INSERT, boltClamp: 500 })).toBeNull();         // no bolt: the field is not read
+  });
+  it('the bolt is the shortest standard length that holds the clamp and the insert, but not longer than the hole', async () => {
+    const { insertBoltOps } = await import('./fasten');
+    const base = { size: 'M4', type: 'cap' as const, clamp: 0, length: 8.1, mouth: [0, 0, 12] as [number, number, number], into: [0, 0, -1] as [number, number, number] };
+    expect(insertBoltOps({ features: [], seq: 1 } as never, [], base).length).toBe(10);                 // 8.1 -> 10 when there is room
+    expect(insertBoltOps({ features: [], seq: 1 } as never, [], { ...base, limit: 9 }).length).toBe(8);  // a 9 mm hole: 10 would poke out, 8 still holds the insert
+  });
+});

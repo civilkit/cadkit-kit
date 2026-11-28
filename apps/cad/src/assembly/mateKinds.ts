@@ -1,4 +1,4 @@
-// The mate kinds the editor offers, as ONE table. A row says which references the kind takes (a, b, a2, b2, c; some optional), which numeric
+// The mate kinds the editor offers, as ONE table. A row says which references the kind takes (a, b, a2, b2, c, d; some optional), which numeric
 // fields (stored on the feature under `key`), whether it has a Flip switch (and what the switch means), and whether the kernel solves it yet
 // (`pending`, with a reason string `asm.mate.pending.<id>`). The editor, the list, the feature builder and the validation all read the row.
 //
@@ -6,8 +6,8 @@
 // degrees. See docs/spec-agent-interface.md "Assembly mates and the degrees-of-freedom report" in the kernel repo for the field meanings.
 
 export type RefAccept = 'face' | 'edge' | 'connector';
-export type RefKey = 'a' | 'b' | 'a2' | 'b2' | 'c';
-export const REF_KEYS: RefKey[] = ['a', 'b', 'a2', 'b2', 'c'];
+export type RefKey = 'a' | 'b' | 'a2' | 'b2' | 'c' | 'd';
+export const REF_KEYS: RefKey[] = ['a', 'b', 'a2', 'b2', 'c', 'd'];
 export interface MateConnectorRef { kind: 'connector'; id: string; component?: string }
 export const isConnectorRef = (v: unknown): v is MateConnectorRef =>
   !!v && typeof v === 'object' && (v as { kind?: unknown }).kind === 'connector' && typeof (v as { id?: unknown }).id === 'string';
@@ -76,6 +76,11 @@ export const MATE_KINDS: MateKindDef[] = [
   row('width', 'advanced', '\u21E5', {
     flip: false,
     refs: [{ key: 'a', label: 'tab1', accept: ['face'] }, { key: 'a2', label: 'tab2', accept: ['face'] }, { key: 'b', label: 'slot1', accept: ['face'] }, { key: 'b2', label: 'slot2', accept: ['face'] }],
+  }),
+  // the part's two faces (c, d) are centred between the two reference faces (a, b); a, b on one component, c, d on the other
+  row('center', 'advanced', '\u2987', {
+    flip: false,
+    refs: [{ key: 'a', label: 'wall1', accept: ['face'] }, { key: 'b', label: 'wall2', accept: ['face'] }, { key: 'c', label: 'part1', accept: ['face'] }, { key: 'd', label: 'part2', accept: ['face'] }],
   }),
   row('limits', 'advanced', '\u21A6', { flip: false, choice: { key: 'of', values: ['distance', 'angle'], default: 'distance' }, params: [P('min', 'number', 0), P('max', 'number', 10)] }),
   row('hinge', 'mechanical', '\u21BB', {

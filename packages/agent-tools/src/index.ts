@@ -24,15 +24,22 @@ export { meshToGlb } from './exporters';
 export interface CallResult {
   content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>;
   isError?: boolean;
+  /** The same answer as data (MCP `structuredContent`), next to the text: a program reads this and never parses the text. Always an object. */
+  structuredContent?: Record<string, unknown>;
+}
+
+/** A reply's JSON text as the object `structuredContent` must be (a list or a bare value goes under `value`); undefined when the text is not JSON. */
+export function structuredOf(text: string): Record<string, unknown> | undefined {
+  try { const v = JSON.parse(text) as unknown; return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : { value: v }; } catch { return undefined; }
 }
 
 /** Validate `args`, run the tool, shape the result. Never throws: failures come back as `isError` results with a code and a hint. */
 /** `budget`: a result over `max` characters is summarised and kept behind a handle in `store` instead of being cut (the daemon passes it; without it the old cap applies). */
 export async function callTool(a: AgentSession, tools: ToolDef[], name: string, args: unknown, budget?: { max: number; store: ResultStore }): Promise<CallResult> {
-  const fail = (code: string, message: string, hint?: string, details?: unknown): CallResult => ({
-    isError: true,
-    content: [{ type: 'text', text: JSON.stringify({ ok: false, error: { code, message, ...(hint ? { hint } : {}), ...(details !== undefined ? { details } : {}) } }, null, 1) }],
-  });
+  const fail = (code: string, message: string, hint?: string, details?: unknown): CallResult => {
+    const body = { ok: false, error: { code, message, ...(hint ? { hint } : {}), ...(details !== undefined ? { details } : {}) } };
+    return { isError: true, content: [{ type: 'text', text: JSON.stringify(body, null, 1) }], structuredContent: body };
+  };
   const tool = tools.find((t) => t.name === name);
   if (!tool) return fail('unknown_tool', `no tool named ${name}`, `tools: ${tools.map((t) => t.name).join(', ')}`);
   const input = args === undefined || args === null ? {} : args;
@@ -45,7 +52,8 @@ export async function callTool(a: AgentSession, tools: ToolDef[], name: string, 
     if (out.summary) content.push({ type: 'text', text: out.summary });
     content.push({ type: 'text', text });
     for (const im of out.images ?? []) content.push({ type: 'image', data: im.data, mimeType: im.mimeType });
-    return { content };
+    const structured = structuredOf(text);
+    return { content, ...(structured ? { structuredContent: structured } : {}) };
   } catch (e) {
     if (e instanceof ToolError) return fail(e.code, e.message, e.hint, e.details);
     return fail('internal_error', String((e as Error)?.message ?? e), 'the kernel or the tool failed unexpectedly; retry, or restore a checkpoint');

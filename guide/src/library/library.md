@@ -56,7 +56,7 @@ The search box, the category list and the tag chips are the same in the Library 
 
 One bar, two places: above the list in the **Library** picker and at the top of the Catalog's **Libraries** tab.
 
-- **Search.** Type words; every word must appear in the part's title, id, category (the category as the library wrote it, and its group name such as "Pipe & fluid"), tags or, for samples, description. The text in the box is kept when you close and reopen the picker.
+- **Search.** Type words; every word must appear in the part's title, id, category (the category as the library wrote it, and its group name such as "Pipe & fluid"), tags or, for samples, description. The text in the box is kept when you close and reopen the picker. **Escape** in the search box clears the text first; press it again to close the picker.
 - **Category.** The menu lists the categories with the number of parts in each, for what the other filters leave (so choosing a tag updates the counts). The bundled samples use twelve groups: Fasteners, Power transmission, Motors & electronics, Pipe & fluid, Fans & impellers, Mechanisms, Brackets & structure, Enclosures, Sheet metal, Consumer products, 3D printing and Marine. A library's own category (say "tubing & pipe" or "fasteners") is shown as the library wrote it, and is also filed under the matching group above when its name matches one of a small set of known words (case, "&" versus "and" and plurals do not matter). A category the app does not recognise stays as it is. A category with fewer than three parts folds into **Other** in the menu; those parts keep their own category and search still finds them by it.
 - **Tags.** Under the menu, the tags of the parts now shown appear as chips with a count. Click a chip to require that tag; click several and a part must have all of them. Twelve chips show at first; **More tags** shows the rest. **Clear filters** appears as soon as something is set and clears the search, the category and the tags.
 - **Remembered.** The last category and tags are remembered on this device, separately for the picker and for the Libraries tab. If the browser blocks storage the bar simply starts clean each time. A remembered category or tag that no library offers any more is ignored.
@@ -88,7 +88,7 @@ Click a card to select it. The detail panel shows the library, licence, category
 
 | Button | What it does |
 | --- | --- |
-| **Insert** | Adds the part to the open document at its own origin, as one undo step. Disabled when no document is open. |
+| **Insert** | Adds the part to the open document at its own origin, as one undo step. It also ends the click-to-place mode that clicking the card started, so the next click in the view does not place a second copy. Disabled when no document is open. |
 | **Open as new document** | Opens the part as a new document, with its provenance recorded. |
 | **Download** | Saves the part as a `.ckpart` file on your computer. |
 | **Install** | Keeps the part on this device so it works offline. Shown only for add-on parts that are not installed yet. |
@@ -103,6 +103,9 @@ Use **Insert** when you want the part exactly where it was designed. Use a drag 
 | Undo | One step | Not applicable |
 | Variables | Prefixed, so they never collide | Kept as they are |
 | Appearance (colours, body names, saved view) | Not carried over | Kept |
+| Motion of an assembly (its drivers and studies) | Carried over | Kept |
+
+An assembly from a library keeps its [Motion](../assemblies/motion.md) when you insert it: its drivers and studies are added to the document's, pointing at the mates under the new ids they got on insert. Your document's own drivers and studies stay; a study whose name is already taken gets a numbered one, and a driver for a mate that already has one is not added twice. A part that is not an assembly has no Motion to carry. The inserted part, its Motion and its reference meshes are one undo step: Undo takes them back together and Redo restores all of them.
 
 Both record where the part came from. The Libraries tab lists, under "Parts from libraries in this document", each inserted part with its library and licence. An inserted part that you undo drops out of the list.
 

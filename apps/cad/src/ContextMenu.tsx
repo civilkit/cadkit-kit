@@ -3,7 +3,7 @@ import type { MenuItem } from './menuModel';
 import { t } from './i18n';
 
 /** A plain popup at the pointer: arrow keys move over the enabled rows, Enter or a click runs one, Escape or a click elsewhere closes. */
-export function ContextMenu(p: { x: number; y: number; items: MenuItem[]; hint?: string | null; onRun(id: string): void; onClose(): void }) {
+export function ContextMenu(p: { x: number; y: number; items: MenuItem[]; hint?: string | null; /** show a disabled row's reason under it (not only as a tooltip) */ showReasons?: boolean; onRun(id: string): void; onClose(): void }) {
   const rows = p.items.map((it, i) => ({ it, i })).filter((r) => !r.it.separator && r.it.enabled).map((r) => r.i);
   const [active, setActive] = useState<number>(rows[0] ?? -1);
   const box = useRef<HTMLDivElement>(null);
@@ -37,7 +37,7 @@ export function ContextMenu(p: { x: number; y: number; items: MenuItem[]; hint?:
       {p.items.map((it, i) => it.separator ? <div key={i} class="ctx-sep" role="separator" /> : (
         <div key={it.id} role="menuitem" aria-disabled={!it.enabled} title={it.reason} class={'ctx-row' + (active === i ? ' on' : '') + (it.enabled ? '' : ' off')}
           onMouseEnter={() => { if (it.enabled) setActive(i); }} onClick={() => { if (it.enabled) p.onRun(it.id); }}>
-          <span>{it.label}</span>{it.keys ? <kbd>{it.keys}</kbd> : null}
+          <span>{it.label}{p.showReasons && !it.enabled && it.reason ? <span class="ctx-why" data-testid="ctx-why">{it.reason}</span> : null}</span>{it.keys ? <kbd>{it.keys}</kbd> : null}
         </div>
       ))}
       {p.hint ? <div class="ctx-hint">{p.hint}</div> : null}

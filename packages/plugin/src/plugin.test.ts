@@ -108,7 +108,7 @@ describe('registry', () => {
     expect(await r.prepare('acme.boxes', 'box', { n: 0 })).toMatchObject({ ok: false, message: 'n must be at least 1' });
     expect(await r.prepare('acme.boxes', 'nope', {})).toMatchObject({ ok: false });
     r.add({ ...m, id: 'acme.boom' }, { box: () => { throw new Error('exploded'); } });
-    expect(await r.prepare('acme.boom', 'box', {})).toMatchObject({ ok: false, message: 'the generator failed: exploded' });
+    expect(await r.prepare('acme.boom', 'box', {})).toMatchObject({ ok: false, message: 'The generator failed: exploded' });
   });
   it('the built-in registry holds the Case generator and names its tool', async () => {
     const r = builtinRegistry();
@@ -160,5 +160,15 @@ describe('case wizard names (#70)', () => {
     const text = generateCase(v, { used: taken, uniqueName });
     expect(text).toContain('names: ["Base 2", "Lid 2"]');
     expect(generateCase(v, { used: [], uniqueName: (b: string) => b })).toContain('names: ["Base", "Lid"]');
+  });
+});
+
+describe('a plugin id saved by 0.8.22 from licence boilerplate', () => {
+  it('finds the one installed plugin of that name, and nothing when the name is ambiguous', () => {
+    const reg = builtinRegistry();
+    const real = reg.plugins()[0];
+    const name = real.manifest.id.slice(real.manifest.id.indexOf('.') + 1);
+    expect(reg.get('owner-or-entity-authorized-by.' + name)).toBe(real);
+    expect(reg.get('owner-or-entity-authorized-by.no-such-plugin')).toBeUndefined();
   });
 });

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { parseThreeMf } from '@kit/io';
 import {
+  applyPlateEdits,
+  turnPlaced,
   PRINTER_BED_PRESETS,
   computeMeshBounds,
   dropToPlate,
@@ -195,5 +197,39 @@ describe('exportPrintPlate3mf', () => {
     const res = await exportPrintPlate3mf(layout, 'Empty');
     expect(res.file).toBeUndefined();
     expect(res.notices).toEqual([{ level: 'error', key: 'io.noBody' }]);
+  });
+});
+
+describe('hand edits on the plate', () => {
+  const box = (id: string, w: number, d: number, h: number) => {
+    const p: number[] = [];
+    const v = [[0, 0, 0], [w, 0, 0], [w, d, 0], [0, d, 0], [0, 0, h], [w, 0, h], [w, d, h], [0, d, h]];
+    for (const t of [[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6], [0, 5, 1], [0, 4, 5], [1, 6, 2], [1, 5, 6], [2, 7, 3], [2, 6, 7], [3, 4, 0], [3, 7, 4]]) for (const i of t) p.push(...v[i]);
+    return { id, name: id, positions: Float32Array.from(p) };
+  };
+  const base = () => packPlate([box('A', 60, 40, 12), box('B', 40, 30, 8)], { bedWidthMm: 256, bedDepthMm: 256, spacingMm: 4 });
+  it('a part turned a quarter keeps its centre and swaps width and depth, its mesh follows', () => {
+    const a = base().placed.find((b) => b.id === 'A')!;
+    const t = turnPlaced(a);
+    expect([t.width, t.depth]).toEqual([a.depth, a.width]);
+    expect(t.x + t.width / 2).toBeCloseTo(a.x + a.width / 2, 3);
+    expect(t.y + t.depth / 2).toBeCloseTo(a.y + a.depth / 2, 3);
+    const xs = Array.from(t.positions).filter((_, i) => i % 3 === 0);
+    expect(Math.min(...xs)).toBeCloseTo(t.x, 3);
+    expect(Math.max(...xs)).toBeCloseTo(t.x + t.width, 3);
+  });
+  it('a moved part has its mesh at the new place and is kept on the bed', () => {
+    const l = applyPlateEdits(base(), { A: { x: 1000, y: -50 } });
+    const a = l.placed.find((b) => b.id === 'A')!;
+    expect(a.x).toBeCloseTo(256 - 60, 3);
+    expect(a.y).toBe(0);
+    expect(Math.min(...Array.from(a.positions).filter((_, i) => i % 3 === 1))).toBeCloseTo(0, 3);
+  });
+  it('overlapping parts are reported, and apart parts are not', () => {
+    const l0 = applyPlateEdits(base(), {});
+    expect(l0.overlapping.size).toBe(0);
+    const a = l0.placed.find((b) => b.id === 'A')!;
+    const l1 = applyPlateEdits(base(), { B: { x: a.x + 5, y: a.y + 5 } });
+    expect([...l1.overlapping].sort()).toEqual(['A', 'B']);
   });
 });

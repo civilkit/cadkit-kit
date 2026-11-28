@@ -136,6 +136,17 @@ export function newHole(sketchId: string, flip: boolean, prefs: HolePrefs = load
 }
 
 /**
+ * A hole placed ON a face (a curved one: the kernel drills along the local surface normal), not on a sketch: the same remembered type / size / fit as `newHole`.
+ * A cylinder takes `around` (degrees) and `alongAxis` (the kernel's middle of the face when left out); any other face takes the world point `at`, snapped to the face.
+ */
+export function newHoleOnFace(face: string, place: { surface?: string; at?: number[] | null }, prefs: HolePrefs = loadHolePrefs()): Wire {
+  const base = newHole('', false, prefs);
+  delete base.sketch;
+  const where: Wire = place.at ? { at: place.at } : { around: 0 };   // where it was clicked (or the middle of the face); a cylinder without a point goes round it from the first axis
+  return { ...base, face, ...where };
+}
+
+/**
  * What each control changes. A patch is `{field: value}`; `null` means the field is removed from the feature (a plain
  * `diameter` left next to a `size` would win in the kernel, so it must really go). `f` is the feature with the draft
  * applied.

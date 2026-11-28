@@ -3,6 +3,7 @@
 // edit ops. The ops come from the script helpers screw(), washer() and nut() (packages/script/src/features), so this and the Script tab build the same parts; what is
 // added here is that every part is its own named body that no cut or fuse reaches (a bolt head touching the plate must not fuse with it). No DOM, no kernel.
 import type { EditOp } from '@ck/session';
+import { planNutPocket } from './nutPocket';
 import { nutEditOps, NUT_SIZES, screwEditOps, SCREW_SIZES, washerEditOps } from '@kit/script';
 import { ISO_TABLE } from './holeData';
 import { identicalHoles, type FastenHole, type FastenKind } from './fastenHole';
@@ -94,6 +95,8 @@ export interface FastenParams {
   /** none; under the head; under the head and under the nut */
   washer: WasherChoice;
   nut: boolean;
+  /** printed part: cut a hex pocket on the far side and sink the nut into it (needs a nut) */
+  pocket?: boolean;
   /** a plain through hole: the head on the other end */
   flip: boolean;
 }
@@ -110,7 +113,7 @@ const headOf = (size: string, type: BoltType): { dk: number; k: number } | null 
   return row?.[HEAD[type].head] ?? null;
 };
 
-export type FastenIssueCode = 'size' | 'head' | 'length' | 'tapNut' | 'blindNut' | 'csinkWasher' | 'washerRecess' | 'headRecess' | 'kernel';
+export type FastenIssueCode = 'pocketThin' | 'pocketFar' | 'size' | 'head' | 'length' | 'tapNut' | 'blindNut' | 'csinkWasher' | 'washerRecess' | 'headRecess' | 'kernel';
 export interface FastenIssue { code: FastenIssueCode; params: Record<string, string | number>; message: string }
 const issue = (code: FastenIssueCode, message: string, params: Record<string, string | number> = {}): FastenIssue => ({ code, params, message });
 
@@ -159,6 +162,10 @@ export function planHole(h: FastenHole, p: FastenParams): FastenPlan {
     if (!h.through) issues.push(issue('blindNut', 'A blind hole has no far side for a nut'));
     else if (match.fit === 'tap') issues.push(issue('tapNut', 'A tapped hole holds the bolt by its thread: no nut'));
     else if (nutThickness(p.size) === null) issues.push(issue('size', `There is no nut for ${p.size}`, { size: p.size }));
+    else if (p.pocket) {
+      const pk = planNutPocket(h, p.size);
+      if (!pk.ok) issues.push(pk.issue === 'thin' ? issue('pocketThin', 'The part is too thin to sink the nut into', { thickness: r3(h.thickness) }) : pk.issue === 'farRecess' ? issue('pocketFar', 'The far side already has a recess for the nut') : issue('size', `There is no nut for ${p.size}`, { size: p.size }));
+    }
   }
 
   const parts: FastenPlan['parts'] = [];
@@ -167,9 +174,10 @@ export function planHole(h: FastenHole, p: FastenParams): FastenPlan {
   if (wt) parts.push({ role: 'washerHead', origin: h.seat, axis: o, length: wt });
   parts.push({ role: 'bolt', origin: add(h.seat, o, wt), axis: into, length });
   if (p.nut && h.through && h.exit) {
-    const w2 = p.washer === 'both' && wr ? wr.thickness : 0;
+    const sunk = !!p.pocket;   // a nut in its pocket lies inside the part, its far face level with the exit: no washer under it
+    const w2 = !sunk && p.washer === 'both' && wr ? wr.thickness : 0;
     if (w2) parts.push({ role: 'washerNut', origin: h.exit, axis: into, length: w2 });
-    parts.push({ role: 'nut', origin: add(h.exit, into, w2), axis: into, length: nutThickness(p.size) ?? 0 });
+    parts.push({ role: 'nut', origin: sunk ? add(h.exit, into, -(nutThickness(p.size) ?? 0)) : add(h.exit, into, w2), axis: into, length: nutThickness(p.size) ?? 0 });
   }
   return { length, match, issues, parts };
 }
@@ -278,18 +286,35 @@ export function resolveTargets(ref: FastenHole, params: FastenParams, groups: Fa
   for (const h of others) {
     const d = defaultParams(h);
     const nut = params.nut && h.through && matchSize(h.diameter).fit === 'clearance';
-    out.push({ hole: h, params: { ...d, nut, washer: h.kind === 'csink' ? 'none' : params.washer === 'both' && !nut ? 'head' : params.washer } });
+    out.push({ hole: h, params: { ...d, nut, pocket: nut && !!params.pocket, washer: h.kind === 'csink' ? 'none' : params.washer === 'both' && !nut ? 'head' : params.washer } });
   }
   return out;
 }
 /** The choices as they apply: a nut only where the hole can take one, a washer under the nut only with a nut, none on a countersunk mouth. */
 export function effectiveParams(h: FastenHole, p: FastenParams): FastenParams {
   const nut = p.nut && nutAllowed(h) === null;
-  const washer: WasherChoice = h.kind === 'csink' ? 'none' : p.washer === 'both' && !nut ? 'head' : p.washer;
-  return { ...p, nut, washer };
+  const washer: WasherChoice = h.kind === 'csink' ? 'none' : p.washer === 'both' && (!nut || p.pocket) ? 'head' : p.washer;
+  return { ...p, nut, washer, pocket: nut && !!p.pocket };
 }
 /** Why a hole takes no nut, or null when it does: a blind hole has no far side, a tapped hole holds the bolt by its thread. */
 export function nutAllowed(h: FastenHole): 'blind' | 'tap' | null {
   if (!h.through) return 'blind';
   return matchSize(h.diameter).fit === 'tap' ? 'tap' : null;
+}
+
+
+// ---------------------------------------------------------------- the bolt that goes into a placed heat-set insert (T14 step 2)
+
+/** The bolt of an insert: the insert's size, its head on the face of the part being clamped (`clamp` mm above the hole's mouth, 0 = on the mouth), the shank screwed
+ *  the whole length of the insert, rounded up to a standard length. `into` is the unit direction from the mouth into the material. Ops only: the caller groups them. */
+export function insertBoltOps(doc: Doc, afterOps: EditOp[], o: { size: string; type: BoltType; clamp: number; length: number; mouth: V3; into: V3; /** how deep the hole is below its mouth, mm (the bolt should not be longer than the clamped part and this) */ limit?: number }): { ops: EditOp[]; length: number } {
+  const clamp = Number.isFinite(o.clamp) && o.clamp > 0 ? o.clamp : 0;
+  const need = clamp + o.length;
+  const up = roundUpLength(need);
+  // a standard length past the hole's depth would poke out of its end: the longest one that fits is taken when it still holds most of the insert
+  const room = o.limit !== undefined ? clamp + o.limit : Infinity;
+  const length = up > room + 1e-6 && roundDownLength(room) >= need - 1 ? roundDownLength(room) : up;
+  const origin = add(o.mouth, o.into, -clamp);
+  const name = freeName(t('fasten.body.bolt'), takenNames(doc), false);
+  return { ops: boltOps({ size: o.size, length, type: o.type, origin, axis: o.into }, maxId(afterOps, nextSeq(doc)), name), length };
 }

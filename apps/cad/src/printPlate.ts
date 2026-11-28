@@ -615,6 +615,75 @@ export function packPlate(
   };
 }
 
+/** Whether this browser can hand a file to another app through the system share sheet (an iPhone or iPad, Android Chrome). `file` null: asks with a stand-in. */
+export function canShareFile(file: File | null): boolean {
+  const nav = (typeof navigator === 'undefined' ? null : navigator) as (Navigator & { canShare?: (d: ShareData) => boolean; share?: (d: ShareData) => Promise<void> }) | null;
+  if (!nav || typeof nav.share !== 'function' || typeof nav.canShare !== 'function' || typeof File === 'undefined') return false;
+  try { return nav.canShare({ files: [file ?? new File([''], 'plate.3mf', { type: 'model/3mf' })] }); } catch { return false; }
+}
+
+// ---------------------------------------------------------------- hand placement: move and turn one part on the plate
+
+/** What the user did to one part on the plate: turned it by quarter turns and/or put its bottom-left corner somewhere else (bed mm). */
+export interface PlateEdit { turns?: number; x?: number; y?: number }
+
+/** Turn a placed part by 90 degrees about the centre of its footprint (the footprint's width and depth swap). */
+export function turnPlaced(b: PlacedPlateBody): PlacedPlateBody {
+  const cx = b.x + b.width / 2, cy = b.y + b.depth / 2;
+  const pos = new Float32Array(b.positions.length);
+  for (let i = 0; i < pos.length; i += 3) {
+    const dx = b.positions[i] - cx, dy = b.positions[i + 1] - cy;
+    pos[i] = cx - dy; pos[i + 1] = cy + dx; pos[i + 2] = b.positions[i + 2];
+  }
+  return { ...b, x: r3(cx - b.depth / 2), y: r3(cy - b.width / 2), width: b.depth, depth: b.width, rotated90: !b.rotated90, positions: pos };
+}
+
+/** Move a placed part so its footprint's bottom-left corner is at (x, y). */
+export function movePlaced(b: PlacedPlateBody, x: number, y: number): PlacedPlateBody {
+  const dx = x - b.x, dy = y - b.y;
+  if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return b;
+  const pos = new Float32Array(b.positions.length);
+  for (let i = 0; i < pos.length; i += 3) { pos[i] = b.positions[i] + dx; pos[i + 1] = b.positions[i + 1] + dy; pos[i + 2] = b.positions[i + 2]; }
+  return { ...b, x: r3(x), y: r3(y), positions: pos };
+}
+
+/** Keep a footprint's corner so the whole footprint stays on the bed. */
+export function clampToBed(x: number, y: number, w: number, d: number, bedW: number, bedD: number): { x: number; y: number } {
+  return { x: Math.min(Math.max(0, x), Math.max(0, bedW - w)), y: Math.min(Math.max(0, y), Math.max(0, bedD - d)) };
+}
+
+/**
+ * The layout with the user's hand edits applied on top of the packed one: each edited part is turned (quarter turns) about its centre, then moved to its
+ * place (kept on the bed). A part that no longer fits its auto place is only moved when it was edited. The ids of parts that now overlap another
+ * (closer than `spacingMm`) come back with it, and the used footprint and bed use are worked out again.
+ */
+export function applyPlateEdits(layout: PlateLayoutResult, edits: Readonly<Record<string, PlateEdit>>): PlateLayoutResult & { overlapping: Set<string> } {
+  const placed = layout.placed.map((b) => {
+    const e = edits[b.id];
+    if (!e) return b;
+    let out = b;
+    for (let k = 0; k < (((e.turns ?? 0) % 4) + 4) % 4; k++) out = turnPlaced(out);
+    if (e.x !== undefined && e.y !== undefined) { const c = clampToBed(e.x, e.y, out.width, out.depth, layout.bedWidthMm, layout.bedDepthMm); out = movePlaced(out, c.x, c.y); }
+    else { const c = clampToBed(out.x, out.y, out.width, out.depth, layout.bedWidthMm, layout.bedDepthMm); out = movePlaced(out, c.x, c.y); }
+    return out;
+  });
+  const overlapping = new Set<string>();
+  const gap = layout.spacingMm;
+  for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+    const a = placed[i], b = placed[j];
+    const apart = a.x + a.width + gap <= b.x + 1e-6 || b.x + b.width + gap <= a.x + 1e-6 || a.y + a.depth + gap <= b.y + 1e-6 || b.y + b.depth + gap <= a.y + 1e-6;
+    if (!apart) { overlapping.add(a.id); overlapping.add(b.id); }
+  }
+  let usedBounds: PlateLayoutResult['usedBounds'] = null;
+  if (placed.length) {
+    const minX = Math.min(...placed.map((p) => p.x)), minY = Math.min(...placed.map((p) => p.y));
+    const maxX = Math.max(...placed.map((p) => p.x + p.width)), maxY = Math.max(...placed.map((p) => p.y + p.depth));
+    usedBounds = { minX: r3(minX), minY: r3(minY), maxX: r3(maxX), maxY: r3(maxY), width: r3(maxX - minX), depth: r3(maxY - minY) };
+  }
+  const area = placed.reduce((sum, p) => sum + p.width * p.depth, 0);
+  return { ...layout, placed, usedBounds, utilization: layout.bedWidthMm * layout.bedDepthMm > 0 ? Math.min(1, area / (layout.bedWidthMm * layout.bedDepthMm)) : 0, overlapping };
+}
+
 /**
  * Export the packed print plate as a single ready-to-slice `.3mf` file via `@kit/io`.
  * Each fitted body is written at its packed bed coordinates (mm, Z >= 0).

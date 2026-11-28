@@ -130,3 +130,16 @@ describe('CaseWizard', () => {
     expect(mount(DEFAULT_CASE, { hint: 'kernel said no' }).q('[data-testid="case-hint"]').textContent).toBe('kernel said no');
   });
 });
+
+describe('CaseWizard size limits', () => {
+  it('a width of 99999 is set to the largest the wizard takes (it kept the kernel busy for about 95 s) and the field says so', () => {
+    const m = mount();
+    fireEvent.change(m.input('width'), { target: { value: '99999' } });
+    expect(m.drafts.at(-1)!.width).toBe(5000);
+    expect(m.input('width').value).toBe('5000');
+    expect(m.r.container.querySelector('[data-path="width"]')!.getAttribute('data-capped')).toBe('The largest value is 5000 mm.');
+    fireEvent.change(m.input('width'), { target: { value: '120' } });
+    expect(m.drafts.at(-1)!.width).toBe(120);
+    expect(m.r.container.querySelector('[data-path="width"]')!.hasAttribute('data-capped')).toBe(false);
+  });
+});

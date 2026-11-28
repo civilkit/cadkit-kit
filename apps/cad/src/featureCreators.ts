@@ -14,6 +14,8 @@ import { isOpenSketch, isClosedSketch, isPointSketch, hasCurves, isSurfaceFeatur
 import { hasAutoName, featureLabel, refLabel, planeDefaultName } from './featureLabels';
 export { isOpenSketch, isClosedSketch, isPointSketch, hasCurves, isSurfaceFeature, hasAutoName, featureLabel, refLabel, planeDefaultName };
 import { combineBodyOps, refOf as bodyRefOf, type BodyTarget } from './bodyOps';
+import { cylinderOfFace } from './threadData';
+import { newCellGrid } from './cellGrid';
 import { axisLine, edgeRefs, faceNames, niceSize, patternSeed, type Box, type Ctx, type FeatureActions, type ViewEdge } from './featureCommands';
 
 
@@ -192,6 +194,17 @@ export function wrapOps(c: Ctx): EditOp[] | null {
   const sk = sketchWhere(c, (s) => isClosedSketch(s) || hasCircle(s));
   if (faces.length !== 1 || !c.box || !sk) return null;
   return [{ op: 'add', feature: { type: 'wrap', sketch: sk.id, face: faces[0], op: 'cut', depth: niceSize(c.box, 0.02), method: 'auto', alongAxis: 0, around: 0, rotation: 0, taper: 0, flip: false, tolerance: 0.001 } }];
+}
+/** A cell about a tenth of the body's middle side (a plate 4 mm thick still gets a visible cell; the thin side would give 0.2 mm), never under 1 mm. */
+export function cellDefaultSize(box: Box | null): number {
+  if (!box) return 2;
+  const dims = [0, 1, 2].map((i) => box.max[i] - box.min[i]).sort((a, b) => a - b);
+  return Math.max(1, niceSize({ min: [0, 0, 0], max: [dims[1]!, dims[1]!, dims[1]!] }, 0.1));
+}
+/** Cell Grid: a honeycomb of holes through the one picked face (a flat face or the wall of a cylinder). The cell comes from cellDefaultSize, the wall is a third of it; the form sets the rest. */
+export function cellGridOps(c: Ctx): EditOp[] | null {
+  const faces = faceMode(c);
+  return faces.length === 1 && c.box ? [{ op: 'add', feature: newCellGrid(faces[0], cellDefaultSize(c.box)) as never }] : null;
 }
 /** Combine: the body under the first picked face joined with the bodies under the other picked faces (the editor switches to cut, intersect or split). Needs faces on two bodies. */
 export function combineOps(c: Ctx): EditOp[] | null {
@@ -591,7 +604,10 @@ export function projectCurveOps(c: Ctx): EditOp[] | null {
   const curve = curveFeatures(c).find((f) => f.id === c.selectedId && f.type !== 'helix');
   const sk = curve ? null : sketchWhere(c, hasCurves);
   const src = curve ? { curve: curve.id } : sk ? { sketch: sk.id } : null;
-  return src ? [{ op: 'add', feature: { type: 'projectCurve', ...src, faces: faceMode(c), method: 'project', degree: 3, tolerance: 0.001, direction: 'both' } }] : null;
+  const faces = faceMode(c);
+  // on a round face (a cylinder) a flat projection cannot succeed, the command would be refused and no editor would open: it starts as Wrap (keep lengths), the method that belongs there
+  const round = faces.length > 0 && faces.every((f) => cylinderOfFace(f, c.edges) !== null);
+  return src ? [{ op: 'add', feature: { type: 'projectCurve', ...src, faces, method: round ? 'wrap' : 'project', ...(round ? { alongAxis: 0, around: 0, rotation: 0, flip: false } : {}), degree: 3, tolerance: 0.001, direction: 'both' } }] : null;
 }
 /** What an Offset curve or Composite curve starts from: the picked edges (in the order picked), else the curve feature selected in the tree, else a sketch that holds curves (the selected one, else the last). */
 function chainSource(c: Ctx): Record<string, unknown> | null {
@@ -677,6 +693,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-coil', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: coilOps },
   { id: 'add-bounding-solid', tab: 'Features', group: 'Create', tip: true, enabled: (c) => hasSolid(c), ops: boundingSolidOps },
   { id: 'add-dome', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => domeOps(c) !== null, ops: domeOps },
+  { id: 'add-cell-grid', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => hasSolid(c) && cellGridOps(c) !== null, ops: cellGridOps },
   { id: 'add-wrap', tab: 'Features', group: 'Create', tip: true, enabled: (c) => wrapOps(c) !== null, ops: wrapOps },
   { id: 'add-split-face', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => splitFaceOps(c) !== null, ops: splitFaceOps },
   { id: 'add-offset-surface', tab: 'Surfaces', group: 'Edit', tip: true, enabled: (c) => doc(c) && offsetSurfaceOps(c) !== null, ops: offsetSurfaceOps },

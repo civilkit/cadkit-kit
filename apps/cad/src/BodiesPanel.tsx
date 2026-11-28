@@ -15,6 +15,10 @@ export interface BodiesPanelProps {
   onSolo(key: string): void;
   onShowAll(): void;
   onHideOthers(): void;
+  /** Isolate: the selected bodies stay solid and the rest is ghosted (view only); `isolated` is how many are kept (0 = not isolating); Exit puts the view back. */
+  onIsolate?(): void;
+  onExitIsolate?(): void;
+  isolated?: number;
   onRename(key: string, name: string): void;
   /** Edits of whole bodies (features): a copy in place, delete, and the first body combined with the others. Without them the buttons are not shown. */
   onCopy?(key: string): void;
@@ -55,8 +59,12 @@ export function BodiesPanel(p: BodiesPanelProps): JSX.Element {
         <span class="bodies-actions">
           <button type="button" class="bodies-btn" disabled={!hiddenN} onClick={p.onShowAll}>{t('bodies.showAll')}</button>
           <button type="button" class="bodies-btn" disabled={!p.selected.length || p.rows.length < 2} onClick={p.onHideOthers}>{t('bodies.hideOthers')}</button>
+          {p.onIsolate ? <button type="button" class="bodies-btn" data-action="isolate" title={t('bodies.isolate.tip')} disabled={p.rows.length < 2} onClick={p.onIsolate}>{t('bodies.isolate')}</button> : null}
         </span>
       </header>
+      {p.isolated ? (
+        <div class="bodies-isolated" role="status" data-testid="isolated-pill"><span>{t('bodies.isolate.pill', { count: p.isolated })}</span><button type="button" class="bodies-btn" data-action="exit-isolate" onClick={p.onExitIsolate}>{t('bodies.isolate.exit')}</button></div>
+      ) : null}
       {p.onCopy && p.onRemove && p.onCombine && p.rows.length ? (
         <div class="bodies-edit" role="group" aria-label={t('bodies.editGroup')}>
           <button type="button" class="bodies-btn" disabled={p.selected.length !== 1} title={t('bodies.copyTip')} onClick={() => p.onCopy!(p.selected[0])}>{t('bodies.copy')}</button>

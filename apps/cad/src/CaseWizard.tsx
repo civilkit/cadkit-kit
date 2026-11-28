@@ -2,6 +2,7 @@
 // (tongue height and width, clearance, which half carries it), the names of the two halves and where the case stands. Every change goes to onDraft with the whole record (the app
 // previews it live in the viewport, debounced by the controller); Add case commits the features as one tree folder, Escape / the cross cancels. Rules: case.ts.
 import { useEffect, useState } from 'preact/hooks';
+import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
 import { Icon, kindForMin, numberAttrs, textAttrs , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
@@ -25,7 +26,7 @@ function Num(p: { name: string; label: string; value: number; unit?: string; min
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-num">
         <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(v); }} />
+          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
         {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
       </span>
     </label>

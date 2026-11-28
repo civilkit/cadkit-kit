@@ -24,7 +24,7 @@ import { defaultExtrudeOp, KERNEL_SUPPORTS_NEW_BODY, nextBodyName } from './extr
 import { featureLabel, loftMoveAfter, pipeCutNotice } from './featureCreators';
 import { blendSpanFromFaces } from './procSurfaceRules';
 import { tangentChainOn, chainSelection, chainRefs, edgeRuns, noRoundEdges, refEdgeKey } from './roundChain';
-import { pickValue, LIST_PATHS, hasPointEntities, holeOps, revolveOps, type FeatureActions } from './featureCommands';
+import { faceNames, pickValue, LIST_PATHS, hasPointEntities, holeOps, revolveOps, type FeatureActions } from './featureCommands';
 import { selectionInField } from './listPick';
 import { annotate, gridCapture, expandFocus, rectangleAxisLocks, layoutDimensions, placementsOf, placementFromPointer, setDimPlacement, resetDimPlacement, applySnapConstraints, boxSelect, conflictingGeometry, constraintTargets, definitionMap, deleteEntity, fullyDefine, makeDriven, makeDriving, replaceCandidates, withoutConstraint, refAnnotations, refDimsOf, shownValue, removeDimension, removeRefDim, toggleRadiusDiameter, markNewAsConstruction, setConstruction, entityDims, entityShape, pickEntity, withPickedEntity, pointDims, removeConstraintById, setConstraintValue, setEntityDim, setPointDim, snapAt, alignSourceAt, toolById, OFFSET_FACE_KEY, sketchReferenceEdges, buildModelSnaps, attachModelSnap, constrainTypedPoint, newPointAt, opensCoordBox, coordBoxText, EMPTY_MODEL_SNAPS, type TypedPoint, type ExtrusionSpan, type ModelSnaps, type FieldSpec, type PanelSpec, type SnapHit, type ToolEnv, type ToolEvent, type ToolOutput, describeFree, freeParts, suggestionsFor, applySuggestion, tooltipItems, effectiveMarkMode, freedomHighlight, withoutSuggestion, type FreeItem, type Suggestion } from '@kit/sketch';
 import type { SketchPreviewShape, ViewBody } from '@kit/viewport';
@@ -53,7 +53,7 @@ import { dxfToSketch, svgToSketch } from '@kit/io';
 import { importDxfIntoSketch, importErrorNotice } from './dxfSketch';
 import { importSvgIntoSketch, svgErrorNotice } from './svgSketch';
 import { bodiesOfFeature, EXTRACT_KEYS, planExtract, planFolderExport, REFUSAL_KEYS, type ExtractRefusal, type FolderFormat } from './folderExport';
-import { fileStem, exportCkpart, exportGlb, exportObj, exportThreeMf, exportStlBodies, exportSketchDxf, exportStep, exportStl, exportViewsDxf, meshRequest, type ExportNotice, type ExportResult } from './exportFiles';
+import { fileStem, exportCkpart, exportGlb, exportObj, exportThreeMf, exportStlBodies, exportSketchDxf, exportScript, exportStep, exportStl, exportViewsDxf, meshRequest, type ExportNotice, type ExportResult } from './exportFiles';
 import { buildUrdfInputFromDoc, exportUrdf } from './exportUrdf';
 import { exportUsdz } from './exportUsdz';
 import { exportHtmlViewer } from './exportHtmlViewer';
@@ -111,10 +111,16 @@ import { cachedChip } from './files/cachedChip';
 import { createAgentLink } from './agentLink/link';
 import { ChatPanel } from './chat/ChatPanel';
 import { createChatSession } from './chat/chatSession';
+import { turnCard } from './chat/turnCard';
+import { sketchesToHide } from './sketchAutoHide';
+import { suggestMates, blockedMates } from './assembly/mateSuggest';
+import { mateEditorOpen } from './assembly/state';
+import { mateFeature, newDraft, draftProblem } from './assembly/mateKinds';
 import { claudeCodeProvider } from './chat/claudeCode';
 import { dragHasFiles, planDrop } from './files/drop';
 import { dropKind, partNameOf, OPEN_ACCEPT, IMPORT_ACCEPT, type DropKind } from './files/names';
 import { importFcstd, resolveReferences, fcstdResolvers } from '@kit/fcstd';
+import { importPyCad, looksLikePyCad, reportText, PyError } from '@kit/pycad';
 import { importAec } from '@kit/aec';
 import { importIpt } from '@kit/ipt';
 import { importSolidcraft, kernelResolvers, kernelStepTools, type ScPart } from '@kit/solidcraft';
@@ -157,6 +163,7 @@ import { DEFAULT_TRAY, trayIssue, trayOps, type TrayParams } from './tray';
 import { DEFAULT_SPRING, springIssue, springOps, type SpringParams } from './spring';
 import { InsertWizard, NutWizard, StandoffWizard } from './FastenerWizards';
 import { seatParams } from './heatSetSeat';
+import { planNutPocket, nutPocketScript } from './nutPocket';
 import { bodyNames, fastenerIssue, fastenerOps, openFastener as newFastener, type FastenerWizardState } from './fasteners';
 import { DEFAULT_WASHER, type WasherParams } from './washer';
 import { FastenHoleWizard } from './FastenHoleWizard';
@@ -203,7 +210,7 @@ import { bearingIssue, bearingOps, DEFAULT_BEARING, seatOnFace, type BearingPara
 import { knurlDependents, knurlOwner, knurlReplaceOps, paramsFromCosmetic, replaceCosmetic, type KnurlOwner } from './knurlEdit';
 import { DEFAULT_KNURL, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOps, knurlTarget, readCosmeticKnurls, suggestCount, suggestDepth, type KnurlParams } from './knurl';
 import { DEFAULT_CORNER, faceOutline, readCornerHoles, withCornerHoles, type CornerRecord, type Pt as HolePt } from './cornerHoles';
-import { holeDiameter, loadHolePrefs, newHole } from './holeData';
+import { holeDiameter, loadHolePrefs, newHole, newHoleOnFace } from './holeData';
 import { optionsFor } from './FeatureOptions';
 import { asSurfaceOp, closeWithLineOp, openProfile, thinOf } from './thinRules';
 import { ThreadEditor } from './ThreadEditor';
@@ -401,6 +408,10 @@ let knurlDraft: ReturnType<typeof knurlCosmetic> | null = null;
 /** Index of the saved cosmetic knurl the wizard is editing: it is not drawn while its replacement is previewed. */
 let knurlHidden: number | null = null;
 /** What the viewport is told about bodies: their looks, the hidden ones and the per-face colours. */
+/** Isolate with the rest ghosted: the keys that stay solid, or null. View state only: nothing is hidden in the document, so Exit puts everything back as it was (a body hidden before stays hidden). */
+let isolateKeep: string[] | null = null;
+/** How much of a ghosted body shows. */
+const GHOST_ALPHA = 0.12;
 function bodyViewNow(): ReturnType<typeof viewSpec> {
   const rows = bodyRowsFor(false);
   const imp = controller.importedLook();   // an imported SketchUp body: its colours come from the file, not from the document
@@ -408,6 +419,7 @@ function bodyViewNow(): ReturnType<typeof viewSpec> {
   if (imp) { spec.bodies.push(...imp.bodies); Object.assign(spec.looks, imp.looks); }
   const knurls = [...readCosmeticKnurls((controller.document() as unknown as Record<string, unknown> | null)?.cosmeticKnurls).filter((_, i) => i !== knurlHidden), ...(knurlDraft ? [knurlDraft] : [])];
   if (knurls.length) spec.knurls = knurls;
+  if (isolateKeep) for (const r of rows) if (!isolateKeep.includes(r.key) && !r.hidden) spec.looks[r.key] = { ...(spec.looks[r.key] ?? {}), opacity: GHOST_ALPHA };
   return spec;
 }
 /** The Bodies of what is on screen with their names, looks and visibility from the document (`volumes`: also the volume of each, for the list). */
@@ -620,6 +632,16 @@ const agentLink = createAgentLink({ controller, store: store as never, plugins: 
 const chatSession = createChatSession({
   provider: claudeCodeProvider({ endpoint: () => agentLink.endpoint() }),
   context: () => ({ selection: store.selection.value, script: String((controller.document() as unknown as { script?: string } | null)?.script ?? '') }),
+  turn: {
+    begin: () => ({ features: structuredClone((controller.document()?.features ?? []) as Array<Record<string, unknown>>), historyLength: controller.history().length, docId: controller.documentId }),
+    end: (mark) => turnCard(mark.features, (controller.document()?.features ?? []) as Array<Record<string, unknown>>, controller.history().length, `${controller.documentId}:${controller.history().at(-1)?.id ?? ''}`),
+    undo: async (mark, card) => {
+      // the part moved on since the turn (another document, or an Undo and a new edit that brought the length back): undoing now would take the user's own steps
+      if (controller.history().length !== card.endLength || (mark.docId !== undefined && controller.documentId !== mark.docId) || (card.endToken !== undefined && card.endToken !== `${controller.documentId}:${controller.history().at(-1)?.id ?? ''}`)) return false;
+      for (let n = 0; n < 200 && controller.history().length > mark.historyLength && controller.canUndo(); n++) await controller.undo();
+      return true;
+    },
+  },
 });
 const fontsApi = makeFontsApi({ controller, source: fontSource, apply: (p) => textEditRef.current(p) });
 if (import.meta.env.DEV) {
@@ -1164,6 +1186,67 @@ function App() {
   const selComp = selOwner && compAppearances.has(selOwner) ? { id: selOwner, name: ((controller.document()?.features ?? []) as Array<{ id: string; name?: string }>).find((f) => f.id === selOwner)?.name ?? selOwner } : null;
   /** The tree row that owns the face under the pointer; read inside <HoverScope> so a hover redraws only the tree. */
   const hoverRowOf = (faceHover: string | null) => (!treeHover && faceHover && !sketching ? viewOwnerOf(faceHover) : null);
+  // "Hide a sketch once a feature uses it" (Settings, Sketching): the sketch a just-made feature builds from leaves the view; the eye in the tree brings it back
+  const hideHintShown = useRef(false);
+  const prevFeaturesRef = useRef<Array<Record<string, unknown>> | null>(null);
+  const prevDocIdRef = useRef('');
+  useEffect(() => {
+    const now = (controller.document()?.features ?? []) as unknown as Array<Record<string, unknown>>;
+    const sameDoc = prevDocIdRef.current === controller.documentId;   // another document has its own F1, F2: its features are never 'added' to this one
+    prevDocIdRef.current = controller.documentId;
+    const prev = sameDoc ? prevFeaturesRef.current : null;
+    prevFeaturesRef.current = now;
+    if (!sketchPrefs.hideSketchOnUse) return;
+    const hide = sketchesToHide(prev, now);
+    if (!hide.length) return;
+    const h = lookStore.hidden.value;
+    lookStore.hidden.value = { ...h, ids: [...new Set([...h.ids, ...hide])] };
+    if (!hideHintShown.current) { hideHintShown.current = true; store.notify(t('app.sketch.hiddenHint'), 'info'); }   // once per session: say why the sketch left the view
+  }, [controller.revision]);
+  // Suggested mates (F07): two faces of two different parts picked in an assembly, with nothing else going on: a small menu by the pointer lists the mates that fit them
+  const lastPointerAt = useRef({ x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2) });   // with no pointer event yet (a selection made by the list or the chat) the menu opens mid-screen, not in the corner
+  useEffect(() => {
+    const f = (e: PointerEvent): void => { lastPointerAt.current = { x: e.clientX, y: e.clientY }; };
+    window.addEventListener('pointerup', f, true);
+    return () => window.removeEventListener('pointerup', f, true);
+  }, []);
+  const [mateMenu, setMateMenu] = useState<{ x: number; y: number; a: string; b: string; c?: string; d?: string; kinds: string[]; blocked: Record<string, string> } | null>(null);
+  useEffect(() => {
+    const d = controller.document() as unknown as { features?: Array<{ type?: string }> } | null;
+    const faces = faceNames(store.selection.value);
+    // four flat faces: the first two (the walls of a slot, say) on one part, the last two (the faces to centre) on another: one suggestion, Center between
+    if (d && store.selection.value.length === 4 && faces.length === 4 && !sketching && !editingId && !mateEditorOpen.value && store.mode.value === 'face') {
+      const ins = insertIds(d as never);
+      const model4 = controller.selModel();
+      const [w1, w2, p1, p2] = faces;
+      const flat = !!model4 && faces.every((f) => model4.faceKind(f).type === 'plane');
+      if (ins.size && flat && componentOfName(w1, ins) === componentOfName(w2, ins) && componentOfName(p1, ins) === componentOfName(p2, ins) && componentOfName(w1, ins) !== componentOfName(p1, ins)) {
+        const blocked4 = blockedMates(d.features ?? [], w1, p1, ['center'], (x, y) => componentOfName(x, ins) === componentOfName(y, ins));
+        setMateMenu({ x: lastPointerAt.current.x + 8, y: lastPointerAt.current.y + 8, a: w1, b: w2, c: p1, d: p2, kinds: ['center'], blocked: blocked4 });
+        return;
+      }
+    }
+    if (!d || store.selection.value.length !== 2 || faces.length !== 2 || sketching || editingId || mateEditorOpen.value || store.mode.value !== 'face') { setMateMenu(null); return; }
+    const inserts = insertIds(d as never);
+    if (!inserts.size) { setMateMenu(null); return; }
+    const [a, b] = faces;
+    if (componentOfName(a, inserts) === componentOfName(b, inserts)) { setMateMenu(null); return; }
+    const model = controller.selModel();
+    if (!model) { setMateMenu(null); return; }
+    const kinds = suggestMates(model.faceKind(a), model.faceKind(b));
+    const blocked = blockedMates(d.features ?? [], a, b, kinds, (x, y) => componentOfName(x, inserts) === componentOfName(y, inserts));
+    setMateMenu(kinds.length ? { x: lastPointerAt.current.x + 8, y: lastPointerAt.current.y + 8, a, b, kinds, blocked } : null);
+  }, [store.selection.value, store.mode.value, sketching, editingId]);
+  const runMateMenu = (kind: string) => {
+    const m = mateMenu;
+    setMateMenu(null);
+    if (!m) return;
+    if (m.blocked[kind]) return;
+    const draft = { ...newDraft(kind), refs: { a: m.a, b: m.b, ...(m.c && m.d ? { c: m.c, d: m.d } : {}) } };
+    const problem = draftProblem(draft);
+    if (problem) { store.notify(t(problem), 'error'); return; }
+    void timed(() => controller.commit([{ op: 'add', feature: mateFeature(draft) } as never], 'mate')).then((r) => { if (r.ok) store.select([]); redraw((n) => n + 1); });   // a refused mate keeps the two faces picked, so another kind can be tried
+  };
   const toggleHideFeature = (id: string) => {
     const h = lookStore.hidden.value;
     lookStore.hidden.value = { ...h, ids: h.ids.includes(id) ? h.ids.filter((x) => x !== id) : [...h.ids, id] };
@@ -1440,7 +1523,7 @@ function App() {
   const openDrawer = () => { if (layout.value === 'phone') setSheet('diag'); else store.setWorkspace({ drawerOpen: true }); };
   const toggleDrawer = () => { if (layout.value === 'phone') toggleSheet('diag'); else store.setWorkspace({ drawerOpen: !store.workspace.value.drawerOpen }); };
   /** The left panel was asked for (a command, a wizard, Variables): unhide it, or open the tree sheet on a phone. */
-  const revealLeft = () => { if (layout.value === 'phone') setSheet('tree'); else if (store.workspace.value.leftPanel === 'hidden') store.setWorkspace({ leftPanel: 'docked' }); };
+  const revealLeft = () => { if (layout.value === 'phone') setSheet('tree'); else if (store.workspace.value.leftPanel === 'hidden') store.setWorkspace({ leftPanel: 'docked', leftCollapsed: false }); else if (store.workspace.value.leftCollapsed) store.setWorkspace({ leftCollapsed: false }); };   // hidden or folded: either way the panel comes back, so the command that asked for it shows something
   /** The Editor tab is the properties sheet on a phone. */
   scriptTabRef.current = leftTab === 'Script';
   const setLeftTab = (v: typeof leftTab) => { if (v === 'Editor' && layout.value === 'phone') { setSheet('props'); return; } if (v === 'Editor' && !narrowTablet.value) return; /* a desktop screen edits in the floating card and keeps the tab the user is on */ setLeftTabState(v); };
@@ -1539,6 +1622,7 @@ function App() {
   const canExport = (kind: ExportKind): boolean => {
     if (!controller.document()) return false;
     if (kind === 'dxf-sketch') return sketchToExport() !== null;
+    if (kind === 'script') return (controller.document()?.features.length ?? 0) > 0;   // the history, not a body: also a part with no solid yet
     // a part of reference meshes only can still go out as a mesh file when they are included
     if (MESH_EXPORT_KINDS.includes(kind) && exportRefMeshesRef.current === 'included' && meshesOf(controller.document()).some((m) => m.visible)) return true;
     return controller.bodyMesh() !== null;
@@ -1669,6 +1753,7 @@ function App() {
         else if (kind === 'html') r = exportHtmlViewer(bodies, d.name, refs);
         else r = exportGlb(bodies, d.name, refs);
       }
+      else if (kind === 'script') r = exportScript(d as never, d.name);
       else if (kind === 'dxf-sketch') r = exportSketchDxf(sketchToExport(), d.name);
       else if (kind === 'dxf-views') r = exportViewsDxf(controller.bodyEdges() as Array<{ pts: number[][] }>, controller.bodyBox(), d.name);
       else {
@@ -2100,6 +2185,20 @@ function App() {
     if (r.warnings.length) store.notify(t('files.fcstd.done', { name: file, features: r.steps.length, total, warnings: r.warnings.length, first: `${r.warnings[0].object}: ${r.warnings[0].message}` }), 'warn');
     else store.notify(t('files.fcstd.clean', { name: file, total }));
   });
+  /** A Python CAD program (Sand3D style) becomes a part or an assembly; the program is read, never run. What could not be built is listed in the notice and in the full report. */
+  const importPyCadText = (text: string, file: string) => guarded(async () => {
+    if (!looksLikePyCad(text)) { store.notify(t('files.pycad.notCad', { name: file }), 'warn'); return; }
+    let r: ReturnType<typeof importPyCad>;
+    try { r = importPyCad(text, partNameOf(file.replace(/\.py$/i, ''))); } catch (e) { store.notify(t('files.pycad.failed', { name: file, message: e instanceof PyError ? `line ${e.line}: ${e.message}` : e instanceof RangeError ? 'a function calls itself without end, or the program nests too deeply' : 'the program could not be read' }), 'error'); return; }
+    if (!(r.part.features as unknown[]).length) { store.notify(t('files.pycad.failed', { name: file, message: 'nothing in the program could be built with the shapes this app supports yet' }), 'error'); return; }
+    await load(JSON.stringify(r.part), { file: null });
+    viewport?.fit();
+    if (r.report.skipped.length) store.notify(t('files.pycad.done', { name: file, built: r.report.built.length, skipped: r.report.skipped.length, first: r.report.skipped[0] }), 'warn');
+    else store.notify(t('files.pycad.clean', { name: file, built: r.report.built.length }));
+    if (r.report.notes.some((n) => n.includes('one Motion study each'))) store.notify(t('files.pycad.notes', { name: file }), 'warn');
+    if (r.report.notes.some((n) => n.includes('joint pin'))) store.notify(t('files.pycad.pins', { name: file }), 'info');
+    (window as unknown as { __pycadReport?: string }).__pycadReport = reportText(r.report);
+  });
   /** An AEC / industrial surface file (.ifc, .3dm, .dwg, .rvt) becomes a new part with its features, storeys/layers, colours and meshes. */
   const importAecBytes = (bytes: Uint8Array, file: string) => guarded(async () => {
     const r = importAec(bytes, file);
@@ -2187,6 +2286,7 @@ function App() {
   });
   /** Open a file by what it is: a part, STEP, DXF, SVG, FreeCAD or SolidCraft; anything else gets a notice. `bytes` reads binary files. */
   const openByKind = (name: string, read: () => Promise<string>, kind: DropKind, bytes?: () => Promise<Uint8Array>, mtl?: () => Promise<string>, buffers?: () => Promise<Record<string, Uint8Array>>) => {
+    if (kind === 'pycad') { void read().then((text) => importPyCadText(text, name)); return; }
     if (kind === 'fcstd') { if (bytes) void bytes().then((b) => importFcstdBytes(b, name)); return; }
     if (kind === 'ifc' || kind === '3dm' || kind === 'dwg' || kind === 'rvt') { if (bytes) void bytes().then((b) => importAecBytes(b, name)); return; }
     if (kind === 'f3d') { if (bytes) void bytes().then((b) => importF3dBytes(b, name)); return; }
@@ -2338,6 +2438,7 @@ function App() {
     toggleLeftPanel,
     settings: () => setSettings(true),
     hasDocument: () => controller.document() !== null,
+    canUndo: () => controller.canUndo(), canRedo: () => controller.canRedo(),
     newPart: async () => guarded(async () => { await load(JSON.stringify(blankPart(files.names.next()))); setRefSel(null); }),
     newSketch: (plane) => startNewSketch(plane),
     sketchOnFace: () => { const f = selectedFace(); if (f) startNewSketch({ kind: 'face', id: f }); },
@@ -2569,6 +2670,9 @@ function App() {
     },
     chainEdges: async (eff: Record<string, unknown>) => chainRefs(eff.edges, await controller.edgesBeforeCached(String(eff.id ?? ''))),
     faceRun: (faces: string[], beforeId?: string) => controller.faceRun(faces, beforeId),
+    selectedFaces: () => faceNames(store.selection.value),
+    blendOptions: (kind: 'fillet' | 'chamfer', picks: unknown[], beforeId?: string) => controller.blendOptions(kind, picks, beforeId),
+    marker: (id: string) => controller.markerOf(id),
     blendSides: (id: string) => { const s = controller.markerOf(id)?.sides; return Array.isArray(s) && s.length === 2 ? (s as number[]) : null; },
     blendSpan: (faces: string[]) => blendSpanFromFaces([controller.bodyFaces(), ...controller.surfaceMeshes()], faces[0], faces[1]),
   };
@@ -2617,7 +2721,11 @@ function App() {
     const moved = ops.find((o) => o.op === 'move' && o.id === editingId) as { to: number } | undefined;
     const movedAfter = moved ? (controller.document()?.features ?? [])[moved.to] : undefined;
     if (ops.length) {
-      const r = await timed(() => controller.commit(ops));
+      // a feature just made: its edits go into its add step, so one Undo takes back what was just made
+      const fold = !!editingId && newFeatureRef.current === editingId && ops.every((o) => (o.op === 'set' || o.op === 'replace') && (o as { id?: string }).id === editingId) && !(editingFeature as { draftNew?: boolean } | null)?.draftNew;
+      // the fold takes the add back for a moment: only when the edits are known to build (a refused edit must leave the feature, and the open panel, exactly as they were)
+      const foldOk = fold && (await controller.preview(ops, 0)).ok;
+      const r = await timed(() => (foldOk ? controller.commitFoldedIntoAdd(editingId!, ops) : controller.commit(ops)));
       if (!r.ok) {
         // refused: the editor stays open on the same draft with the structured error and its hint (nothing is reverted or discarded silently)
         const rej = controller.rejection();
@@ -2654,7 +2762,16 @@ function App() {
   const onCancel = async () => {
     viewport?.highlightSketchEntities(null, []);
     await controller.cancelPreview();
-    if (editingId && (editingFeature as { draftNew?: boolean } | null)?.draftNew) await controller.deleteFeatures([editingId]);   // the refused draft loft goes away with its editor
+    // a feature the command just made and the user never accepted goes away with its editor (the X on a NEW Fillet or Plane means "no feature"); the X on an edit of an existing one only closes it
+    const isNew = !!editingId && newFeatureRef.current === editingId;
+    if (isNew) newFeatureRef.current = null;
+    // a feature never accepted goes away for good: when its add was the last step (a new feature, or a draft kept after a refusal) it is undone and forgotten, so neither
+    // Ctrl+Z nor Redo after the X brings it back; otherwise (or if the undo was refused) it is removed with a step of its own
+    const isDraft = !!(editingFeature as { draftNew?: boolean } | null)?.draftNew;
+    if (editingId && (isNew || isDraft)) {
+      if (controller.document()?.features.at(-1)?.id === editingId) await controller.undoAndForget();
+      if (controller.document()?.features.some((f) => f.id === editingId)) await controller.deleteFeatures([editingId]);
+    }
     if (pickingPath === 'corners') { cornerSelRef.current = []; store.select([]); }   // the corners picked for a cancelled Corner must not feed the next command
     setEditingId(null); setDraft({}); setPicked(null); setPickingPath(null); setPreviewHint(null);
     setLeftTab('Features');
@@ -2844,6 +2961,8 @@ function App() {
     editingId, selectedId, sketching: !!sketching, enabled: ws.handles && !tri.on,
     thread: threadEntry && editingId ? { id: editingId, entry: threadEntry, maxLength: threadExtent?.length ?? null, ops: (length) => opsFromDraft({ ...draft, length }) } : null,
     depthArrow,
+    holePlace: editingFeature?.type === 'hole' && editingId && typeof editingFeature.face === 'string' && Array.isArray((draft.at ?? editingFeature.at)) && ((draft.at ?? editingFeature.at) as unknown[]).length === 3
+      ? { id: editingId, face: String(editingFeature.face), at: ((draft.at ?? editingFeature.at) as number[]).map(Number) as [number, number, number], ops: (at) => opsFromDraft({ ...draft, at, around: null, alongAxis: null }) } : null,
     onDraftPatch: (patch) => setHandleInject((x) => ({ seq: (x?.seq ?? 0) + 1, patch })),
     restorePreview: () => { if (editingId) { const ops = opsFromDraft(draft); if (ops.length) void controller.preview(ops); } },
   });
@@ -2914,9 +3033,16 @@ function App() {
       return;
     }
     if (f?.type === 'sketch') {
-      setEditingId(null); setDraft({}); setPicked(null); setPickingPath(null); setPreviewHint(null);
+      // a feature panel is open with edits not yet accepted (Cut depth, a flipped side): opening its sketch would drop them silently, so they are kept first (the refusal, if any, keeps the panel open and the sketch closed)
+      const open = editingId, pending = open && Object.keys(draftRef.current).length > 0 ? draftRef.current : null;
+      if (!pending) { setEditingId(null); setDraft({}); setPicked(null); setPickingPath(null); setPreviewHint(null); }
       resetSketchShell();
       void (async () => {
+        if (pending && open) {
+          await onConfirm(pending);
+          if (editingIdRef.current === open) return;   // refused: the panel stays on the same draft with the reason
+          store.notify(t('app.sketch.keptEdits'), 'info');
+        }
         const view = await controller.beginSketch(id);
         if (!view) { store.notify(t('app.sketch.failed'), 'error'); return; }
         setSketching({ id, name: featureLabel(controller.document(), f as never) || id });
@@ -3423,6 +3549,15 @@ function App() {
     setHotConstraint(null);
     applyDraft(next);
   };
+  /** The chip's own switch: radius <-> diameter in one click (the same change as the right-click menu's). */
+  const flipDim = (id: string) => {
+    const draft = controller.sketchDraft();
+    const next = draft ? toggleRadiusDiameter(draft, id) : null;
+    if (!next) return;
+    hoverRef.current = { ...hoverRef.current, constraint: undefined };
+    setHotConstraint(null);
+    applyDraft(next);
+  };
   /** Right-click menu of a dimension: radius <-> diameter, reference <-> driving, delete. */
   const runDimMenu = (action: string) => {
     const m = dimMenu;
@@ -3707,7 +3842,17 @@ function App() {
     setSketching(null); setSketchHint(null); multiSelRef.current = []; toolEntitiesRef.current = [];
     clearReadout();
   };
-  const startNewSketch = (plane: PlaneId | { kind: 'face' | 'feature'; id: string }, after?: () => Promise<void>) => {
+  const startNewSketch = (plane: PlaneId | { kind: 'face' | 'feature'; id: string }, after?: () => Promise<void>, planar?: boolean) => {
+    // the Hole tool on a curved face: no sketch can lie on it, so the hole sits on the face and drills along its normal (the kernel's face hole)
+    if (!planar && holeSketchRef.current && typeof plane === 'object' && plane.kind === 'face' && redefinePlaneRef.current === null) {
+      const face = plane.id;
+      setPlanePick(false); setRefSel(null); setRefHover(null);
+      void controller.faceFacts(face).then((f) => {
+        if (f && f.surface !== 'plane') { holeSketchRef.current = false; const clicked = viewport?.lastPickPoint() ?? null; void createFeature([{ op: 'add', feature: newHoleOnFace(face, { surface: f.surface, at: clicked ?? (f.surface === 'cylinder' ? null : f.at) }) }]); }   // where the face was clicked, else its middle
+        else startNewSketch(plane, after, true);
+      });
+      return;
+    }
     if (redefinePlaneRef.current !== null) { const sid = redefinePlaneRef.current; redefinePlaneRef.current = null; setPlanePick(false); setRefSel(null); setRefHover(null); void redefineSketchPlane(sid, planeRefOf(plane)); return; }
     if (typeof plane === 'string') lastSketchPlane.set(plane);   // the Sketch button falls back to this plane when nothing is selected
     setRefSel(null); setRefHover(null);   // the chosen plane's highlight must not tint the sketch
@@ -3785,7 +3930,7 @@ function App() {
   };
   // Add the feature the ops describe as one edit, clear the selection that fed it, and open the Editor on it.
   // features whose first try is kept as a draft in their editor when the kernel refuses it (the toast alone left nothing to fix)
-  const DRAFTABLE = new Set(['loft', 'shell', 'extrude', 'revolve', 'fillet', 'chamfer', 'sweep', 'edgeFlange', 'hem', 'sheetCorner']);
+  const DRAFTABLE = new Set(['projectCurve', 'loft', 'shell', 'extrude', 'revolve', 'fillet', 'chamfer', 'sweep', 'edgeFlange', 'hem', 'sheetCorner']);
   const newFeatureRef = useRef<string | null>(null);   // the feature just made and not yet accepted: accepting a new boss offers to round its junction
   /** Offer, as a toast with a button, to fillet the edges where the boss `id` meets the older body (the fillet opens with them picked). */
   const offerJunction = (id: string) => {
@@ -3798,7 +3943,11 @@ function App() {
     // the picked edges, faces or corners are consumed by the feature: clear them first so the rebuild does not report them as lost
     const picked = [...store.selection.value];
     store.select([]);
-    const r = await controller.edit(ops);
+    // a refusal of a draftable feature's first try opens its editor with the problem icon: no toast on top of that
+    const op00 = ops[0], willDraft = ops.length === 1 && op00.op === 'add' && DRAFTABLE.has(String((op00.feature as Record<string, unknown>).type));
+    if (willDraft) controller.refusalToastQuiet = true;
+    let r: Awaited<ReturnType<typeof controller.edit>>;
+    try { r = await controller.edit(ops); } finally { if (willDraft) controller.refusalToastQuiet = false; }
     redraw((n) => n + 1);
     if (!r.ok) {
       // a Loft refused on its first try still opens its editor, on the draft, with the problem shown inline (the editor's Cancel removes the draft)
@@ -3816,6 +3965,7 @@ function App() {
           if (rej) setPreviewDiag({ d: rej.diagnosis, fresh: [] });   // the structured error stays in the editor (with its fixes) until the draft builds
           return;
         }
+        if (text) store.notify(text, 'error');   // no draft editor to show it (the draft could not be made): the refusal still reaches the user
       }
       store.select(picked); return;
     }
@@ -3977,7 +4127,7 @@ function App() {
       .filter((a) => a.driven ? show.reference : a.kind === 'dimension' ? show.dimensions : show.relations && store.display.value.relations);   // View > Show > Relations (the layer) and the sketch's own Show Relations both have to be on
     // where each dimension goes: no label over another, over a segment it does not measure, or over the view's controls (see dimLayout.ts)
     const host = document.getElementById('vp')?.getBoundingClientRect();
-    const keepOut = host ? [...document.querySelectorAll<HTMLElement>('#vp .display-menu, #vp .viewcube, #vp button')].map((el) => el.getBoundingClientRect()).map((r) => ({ x: r.left - host.left - 4, y: r.top - host.top - 4, w: r.width + 8, h: r.height + 8 })) : [];
+    const keepOut = host ? [...document.querySelectorAll<HTMLElement>('#vp .display-menu, #vp .viewcube, #vp button:not(.annot-flip)')].map((el) => el.getBoundingClientRect()).map((r) => ({ x: r.left - host.left - 4, y: r.top - host.top - 4, w: r.width + 8, h: r.height + 8 })) : [];
     const focus = new Set<string>([...store.selection.value, ...(selEntityRef.current ? [selEntityRef.current.id] : []), ...multiSelRef.current, ...(hoverRef.current.entity ? [hoverRef.current.entity] : [])]);
     // what the constraint chips follow: the above, the pointer's entity or point (a moment after it leaves) and the points of those
     const markFocus = expandFocus(sketchDraftNow, [...focus, ...(hoverFocus && !sketchToolRef.current ? [hoverFocus] : []), ...(hoverRef.current.point ? [hoverRef.current.point] : [])]);
@@ -4042,7 +4192,7 @@ function App() {
     construction: constructionMode, onConstruction: () => setConstructionMode(!constructionMode),
     ...((entityOut && selEntityRef.current?.kind === 'entity' || multiSelRef.current.length > 1) && !sketchToolId ? { onToggleSelected: toggleSelectedConstruction } : {}),
     tool: sketchToolId, onLookNormal: lookNormal, lookChip, hint: sketchHint,
-    status: stNow, busy: defining, prefs: sketchPrefs,
+    status: stNow, empty: (sketchDraftNow?.entities.length ?? 0) === 0, busy: defining, prefs: sketchPrefs,
     onPrefs: updatePrefs,
     onFullyDefine: () => void fullyDefineNow(),
     showFree, onShowFree: toggleFree, showConstraints: markMode === 'always', onShowConstraints: toggleShowConstraints,
@@ -4056,6 +4206,9 @@ function App() {
   // the side panel and the tool column are drawn from rules over the workspace on every render (chromeModel.ts); nothing here is stored
   const sideHidden = navHidden(ws);
   const railKind = chrome.leftColumn === 'none' ? 'none' : railMode(ws, layout.value);
+  // the editor card sits 12 px from the side panel (the same gap as everywhere else); a tool column or undo card between them is measured by its width
+  const colEmpty = (railKind === 'none' || railKind === 'hidden') && !undoRedoVisible(layout.value);
+  const editorCardLeft = ws.leftPanel === 'floating' && !ws.leftCollapsed ? ws.floatWidth + (colEmpty ? 24 : 82) : ws.leftCollapsed ? (colEmpty ? 12 : 60) : 12;
   const selIcons = ws.toolLabels === 'icons' || narrowTablet.value;
   const showToolsHandle = restoreHandles(ws, layout.value).includes('show-tools');
   // the floating pill is the fallback for ribbon off; with the ribbon on the Sketch tab carries every control and nothing covers the canvas
@@ -4595,7 +4748,7 @@ function App() {
     if (!pluginWiz?.sel) return;
     pluginSeq.current++; if (pluginTimer.current) clearTimeout(pluginTimer.current);
     const r = await runPlugin(pluginWiz.sel);
-    if (!r || !r.ok) { setPreviewHint(r ? (r.message === 'noScratch' ? t('plugin.noScratch') : r.message) : null); return; }
+    if (!r || !r.ok) { const why = r ? (r.message === 'noScratch' ? t('plugin.noScratch') : r.message) : null; setPreviewHint(why); if (why) store.notify(why, 'error'); return; }   // the badge keeps the message, and the toast says the Add did not happen
     if (r.sketchAdds) {
       // the run drew into the open sketch: the curves join the draft (one sketch-undo step) and the form closes with the sketch still open
       const draft = controller.sketchDraft();
@@ -4610,9 +4763,11 @@ function App() {
       return;
     }
     await controller.cancelPreview(); pluginLook = null; pluginDocBase = null; setPluginPick(null);
-    const c = await timed(() => controller.commit(r.ops, "plugin"));
-    if (!c.ok) { setPreviewHint(t('plugin.failed', { reason: c.hints?.map((h) => h.hint).join("; ") || (c as { schemaError?: string }).schemaError || "edit failed" })); return; }
-    controller.setUndoableExtras(r.extras, { withLastEdit: true });   // colours, body names and the run's record: view state, undone and redone WITH the edit
+    // a run that only colours or names bodies has no feature to add: its colours are an undo step of their own
+    const featureless = r.ops.length === 0;
+    const c = featureless ? { ok: true } as { ok: boolean; hints?: Array<{ hint: string }> } : await timed(() => controller.commit(r.ops, "plugin"));
+    if (!c.ok) { const why = t('plugin.failed', { reason: c.hints?.map((h) => h.hint).join("; ") || (c as { schemaError?: string }).schemaError || "edit failed" }); setPreviewHint(why); store.notify(why, 'error'); return; }
+    controller.setUndoableExtras(r.extras, featureless ? {} : { withLastEdit: true });   // colours, body names and the run's record: view state, undone and redone WITH the edit
     viewport?.setBodyView(bodyViewNow());
     store.notify(t('plugin.created', { name: r.group ?? r.title }), 'success');
     setPluginWiz(null); setPreviewHint(null); setPluginBusy(false); setLeftTab("Features");
@@ -4817,7 +4972,7 @@ function App() {
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
     void controller.cancelPreview();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenWiz(null);
     setFastenerWiz({ kind: 'insert', params: seat.params });
     setLeftTab('Editor');
   };
@@ -4861,11 +5016,20 @@ function App() {
   };
   const onFastenApply = async (targets: FastenTarget[]) => {
     if (!doc) return;
-    let ops;
-    try { ops = fastenOps(doc as never, targets); } catch (e) { setPreviewHint((e as Error).message); return; }
+    try { fastenOps(doc as never, targets); } catch (e) { setPreviewHint((e as Error).message); return; }   // refuse early, before anything is cut
     await controller.cancelPreview();
+    // printed parts: the nut pockets are cut first (one step), then the bolts and nuts go in
+    const pockets = targets.flatMap((x) => { if (!x.params.pocket || !x.params.nut) return []; const r = planNutPocket(x.hole, x.params.size); return r.ok ? [r.plan] : []; });
+    let pocketed = false;
+    if (pockets.length) {
+      const pr = await applyTeardrop(controller, nutPocketScript(pockets, t('fasten.pocket.title')), wizardGroupName((doc.features ?? []) as never, t('fasten.pocket.title')) ?? t('fasten.pocket.title'), 'Nut pocket');
+      if (!pr.ok) { setPreviewHint(t('fasten.failed', { reason: pr.message })); return; }
+      pocketed = true;
+    }
+    let ops;   // built after the pockets, so their feature ids are taken
+    try { ops = fastenOps((controller.document() ?? doc) as never, targets); } catch (e) { if (pocketed) await controller.undo(); setPreviewHint((e as Error).message); return; }
     const r = await timed(() => controller.commit(ops, 'fasten'));
-    if (!r.ok) { setPreviewHint(t('fasten.failed', { reason: r.hints?.map((h) => h.hint).join('; ') || (r as { schemaError?: string }).schemaError || 'edit failed' })); return; }
+    if (!r.ok) { if (pocketed) await controller.undo(); setPreviewHint(t('fasten.failed', { reason: r.hints?.map((h) => h.hint).join('; ') || (r as { schemaError?: string }).schemaError || 'edit failed' })); return; }
     store.notify(t(targets.length === 1 ? 'fasten.created1' : 'fasten.created', { count: targets.length }));
     setFastenWiz(null); setPreviewHint(null); setLeftTab('Features');
     redraw((n) => n + 1);
@@ -5213,12 +5377,12 @@ function App() {
   const fastenerEditor = fastenerWiz && doc ? (
     fastenerWiz.kind === 'nut' ? <NutWizard key="nut" params={fastenerWiz.params} onDraft={(p) => onFastenerDraft({ kind: 'nut', params: p })} onApply={(p) => onFastenerApply({ kind: 'nut', params: p })} onCancel={onFastenerCancel} hint={previewHint} />
     : fastenerWiz.kind === 'standoff' ? <StandoffWizard key="standoff" params={fastenerWiz.params} onDraft={(p) => onFastenerDraft({ kind: 'standoff', params: p })} onApply={(p) => onFastenerApply({ kind: 'standoff', params: p })} onCancel={onFastenerCancel} hint={previewHint} />
-    : <InsertWizard key="insert" params={fastenerWiz.params} bodies={bodyNames(doc.features as never)} onDraft={(p) => onFastenerDraft({ kind: 'insert', params: p })} onApply={(p) => onFastenerApply({ kind: 'insert', params: p })} onCancel={onFastenerCancel} hint={previewHint} />
+    : <InsertWizard key="insert" params={fastenerWiz.params} bodies={bodyNames(doc.features as never)} canCut={controller.hasSolid()} onDraft={(p) => onFastenerDraft({ kind: 'insert', params: p })} onApply={(p) => onFastenerApply({ kind: 'insert', params: p })} onCancel={onFastenerCancel} hint={previewHint} />
   ) : null;
   const fastenEditor = fastenWiz && doc ? (
     <FastenHoleWizard key={'fasten:' + fastenWiz.pick} pick={fastenWiz.pick} all={fastenWiz.all} selected={fastenWiz.selected} pattern={fastenWiz.pattern}
       read={(face, flip) => { const r = readFastenHole(face, fastenWiz.ix, { flip }); return r.ok ? r.hole : null; }}
-      onDraft={onFastenDraft} onApply={onFastenApply} onCancel={onFastenCancel} hint={previewHint} />
+      onDraft={onFastenDraft} onApply={onFastenApply} onCancel={onFastenCancel} onInsert={(face) => openHeatSetSeat([face])} hint={previewHint} />
   ) : null;
   const bearingEditor = bearingWiz && doc ? (
     <BearingWizard key="bearing" params={bearingWiz.params} onDraft={onBearingDraft} onApply={onBearingApply} onCancel={onBearingCancel} hint={previewHint} />
@@ -5266,7 +5430,7 @@ function App() {
     sketching: !!sketching, tool: sketchToolId,
   });
   // what is wrong with the open editor, for every panel with a header (feature editors, wizards, gear, hole, thread...): one alert icon and flyout
-  const editorProblems: Problem[] = previewDiag ? previewDiag.d.roots.map((r) => { const m = composeMessage({ ...previewDiag.d, roots: [r] }, 'preview'); return { id: r.id + ':' + r.code, cause: m.cause, action: (r === previewDiag.d.roots[0] ? (diagFixes() as { message?: string }).message : undefined) ?? m.action, details: `${r.code} \u00b7 ${r.label && r.label !== r.id ? r.label : t('diag.summary.editor.thing')}` }; }) : previewHint && !neutralHint(previewHint) ? [{ id: 'hint', cause: previewHint }] : [];
+  const editorProblems: Problem[] = (previewDiag ? previewDiag.d.roots.map((r) => { const m = composeMessage({ ...previewDiag.d, roots: [r] }, 'preview'); return { id: r.id + ':' + r.code, cause: m.cause, action: (r === previewDiag.d.roots[0] ? (diagFixes() as { message?: string }).message : undefined) ?? m.action, details: `${r.code} \u00b7 ${r.label && r.label !== r.id ? r.label : t('diag.summary.editor.thing')}`, ...(Array.isArray(r.params?.fields) ? { fields: (r.params!.fields as unknown[]).filter((f): f is string => typeof f === 'string') } : {}) }; }) : previewHint && !neutralHint(previewHint) ? [{ id: 'hint', cause: previewHint }] : []);
   const featureEditor = propEditor ? propEditor : impellerEditor ? impellerEditor : knurlEditor ? knurlEditor : screwEditor ? screwEditor : washerEditor ? washerEditor : fastenEditor ? fastenEditor : springEditor ? springEditor : caseEditor ? caseEditor : pluginEditor ? pluginEditor : trayEditor ? trayEditor : fastenerEditor ? fastenerEditor : bearingEditor ? bearingEditor : frameEditor ? frameEditor : sk3dEditor ? sk3dEditor : meshSolid.panel ? meshSolid.panel : meshEditor ? meshEditor : gearRec ? (
     <GearEditor key={editingId} params={gearRec.params} name={String(editingFeature?.name ?? '').replace(/ profile$/, '')} onDraft={onGearDraft} onConfirm={onGearConfirm} onCancel={onCancel} hint={previewHint} />
   ) : editingFeature?.type === 'thread' ? (
@@ -5277,7 +5441,7 @@ function App() {
   ) : editingFeature?.type === 'hole' ? (
     <>
     {cornerHolesEdit}
-    <HoleEditor key={editingId} feature={editingFeature} onDraft={onDraft} onConfirm={onConfirm} onCancel={onCancel} hint={previewHint} fix={holeFix()} linked={holeLinked}
+    <HoleEditor key={editingId} feature={editingFeature} onDraft={onDraft} onConfirm={onConfirm} onCancel={onCancel} hint={previewHint} fix={holeFix()} linked={holeLinked} inject={handleInject}
       threads={{
         loadStandards: () => controller.threadStandards(), loadSizes: (std) => controller.threadSizes(std), wallLength: holeWallLength,
         entryModeled: holeEntry?.modeled, modeledMs: loadThreadPrefs().modeledMs ?? null, warning: holeEntry?.id ? store.featureWarnings.value[holeEntry.id] ?? null : null,
@@ -5345,7 +5509,7 @@ function App() {
   ) : null;
   const editorRaw = materialEditor ?? featureEditor;
   const editor = editorRaw ? <PanelBoundary name="editor" resetKey={editingId}>{editorRaw}</PanelBoundary> : editorRaw;
-  const editingNow = (editingId && !editorGone && editingFeature) || editingMaterial || propWiz || knurlWiz || screwWiz || washerWiz || springWiz || caseWiz || pluginWiz || trayWiz || fastenWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || (meshWiz && meshRec) || meshSolid.open;
+  const editingNow = (editingId && !editorGone && editingFeature) || editingMaterial || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || caseWiz || pluginWiz || trayWiz || fastenWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || (meshWiz && meshRec) || meshSolid.open;
   // On a desktop screen the editor of a feature (and the wizards) floats over the viewport as a card; the left panel keeps the tree. A phone and a narrow tablet keep one docked panel.
   const editorCard = !phone && !narrowTablet.value;
   const previewNodes = controller.previewTree();
@@ -5368,6 +5532,7 @@ function App() {
   const thumbRenderer = useMemo(() => makeThumbRenderer(controller), []);
   const libraryActions: LibraryActions = {
     insert: async (data, lib) => {
+      catalog.disarm();   // Insert puts the part in now: the click-to-place mode armed by clicking its card is over
       const r = await insertPart(controller, lib, data);
       if (!r.ok) { store.notify(t('library.insert.failed', { title: data.part.title, reason: r.errors.map((e) => `${e.feature}: ${e.code}`).join('; ') }), 'error'); return false; }
       if (r.meshes) refreshMeshes();   // the part's reference meshes came along
@@ -5458,6 +5623,13 @@ function App() {
       setHiddenBodies(r.bodies);
     }}
     onShowAll={() => { asmState.hidden.value = []; setHiddenBodies(showAll()); }}
+    isolated={isolateKeep ? isolateKeep.filter((k) => bodyRows.some((r) => r.key === k)).length : 0}
+    onIsolate={() => {
+      const keys = store.selection.value.map((n) => rowOfName(bodyRows, n)?.key).filter((k): k is string => !!k);
+      if (!keys.length) { store.notify(t('bodies.isolate.none'), 'info'); return; }
+      isolateKeep = [...new Set(keys)]; viewport?.setBodyView(bodyViewNow()); viewport?.setHighlight(hlNames()); redraw((n) => n + 1);
+    }}
+    onExitIsolate={() => { isolateKeep = null; viewport?.setBodyView(bodyViewNow()); viewport?.setHighlight(hlNames()); redraw((n) => n + 1); }}
     onHideOthers={() => setHiddenBodies(hideOthers(bodyRows, store.selection.value.map((n) => rowOfName(bodyRows, n)?.key).filter((k): k is string => !!k)))}
     onRename={(key, name) => {
       const row = bodyRows.find((r) => r.key === key);
@@ -5597,11 +5769,11 @@ function App() {
   useEffect(() => { if (!controller.document()) void (async () => { viewport?.requestFit(); await controller.load(blankPart(files.names.next())); markClean(); redraw((n) => n + 1); })(); }, []);
   useEffect(() => installDismissGuard(), []);   // the click that closes a menu must not also start a sketch point
   // autosave: a changed part is written 400 ms after the last change, and at once when the page is hidden
-  const autoPayload = () => {
+  const autoPayload = (includeClean = false) => {
     // every changed part (a tab opened from an assembly is not one: it is written back or dropped), as one stored session
     const omitted: string[] = [];
     let used = 0;
-    const parts = tabSet.tabs.filter((tb) => !tb.parent && tabDirty(tb)).flatMap((tb) => {
+    const parts = tabSet.tabs.filter((tb) => !tb.parent && (includeClean || tabDirty(tb))).flatMap((tb) => {
       const d = tb.controller.document();
       if (!d) return [];
       const name = (tb.id === tabSet.activeId ? files.partName : tb.file.partName) ?? d.name;
@@ -5623,7 +5795,11 @@ function App() {
     }
     return { name: stored.map((x) => x.name).join(', '), doc: { format: 'cad-tabs', tabs: stored } satisfies AutosaveTabs, omitted };
   };
-  useEffect(() => { if (anyDirty()) autosaver.schedule(autoPayload, (controller.document()?.features.length ?? 0) > 200 ? 5000 : undefined); });
+  useEffect(() => {
+    if (anyDirty()) { autosaver.schedule(autoPayload, (controller.document()?.features.length ?? 0) > 200 ? 5000 : undefined); return; }
+    // Undo (or Redo) brought the part back to its clean state after a copy was written: a saved file needs no copy, a part that was only restored does, and it must be the part as it is now
+    if (autosaver.wrote()) { if (files.snapshot().fileName) autosaver.clear(); else autosaver.schedule(() => autoPayload(true)); }
+  });
   useEffect(() => {
     const hide = () => { if (anyDirty()) autosaver.flush(autoPayload); };
     const gone = () => { hide(); dropBeat(browserKV(), tabId); };   // this tab's slot is free to offer at once
@@ -5764,7 +5940,7 @@ function App() {
   const lay = layoutHandles(store, ws);
   const cmd = (id: string) => commands.find((c) => c.id === id);
   const toggleAlerts = () => setAlertsOpen((o) => !o);
-  const fileItems = ['new-part', 'open', 'save', 'save-as', 'samples', ...EXPORT_KINDS.map((k) => `export-${k}`), 'import-step', 'embed-geometry', 'recover-versions'].flatMap((id) => { const c = cmd(id); return c ? [commandToItem(c)] : []; });
+  const fileItems = ['new-part', 'open', 'save', 'save-as', 'samples', ...EXPORT_KINDS.map((k) => `export-${k}`), 'print-plate', 'import-step', 'embed-geometry', 'recover-versions'].flatMap((id) => { const c = cmd(id); return c ? [commandToItem(c)] : []; });
   const docTabs = tabSet.tabs.map((tb): TabInfo => ({ id: tb.id, name: (tb.id === tabSet.activeId ? files.partName : tb.file.partName) ?? ((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName) ? partNameOf((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName)!) : null) ?? tb.controller.document()?.name ?? (tb.id === tabSet.activeId && (store.busy.value || importing.value) ? t('app.opening') : t('app.noPart')), dirty: tabDirty(tb), active: tb.id === tabSet.activeId }));
   const moreItems = [
     { id: 'search', icon: 'search', label: t('app.search'), keys: 'F', run: () => setPalette(true) },
@@ -5829,7 +6005,7 @@ function App() {
           <button role="tab" aria-selected={drawingOpen} class="rb-btn" disabled={!doc} onClick={() => setDrawingOpen(true)}>{t('drawing.tab.drawing')}</button>
         </div>
         {installEv ? <button class="rb-btn install-btn" title={t('app.install.text')} onClick={() => { const ev = installEv; setInstallEv(null); void ev.prompt().then(() => ev.userChoice).catch(() => { /* closed without choosing */ }); }}>{t('app.install.action')}</button> : null}
-        <button class="search-btn" onClick={() => setPalette(true)}>{t('app.search')} <kbd>F</kbd></button>
+        <button class="search-btn" onClick={() => setPalette(true)}><span class="search-label">{t('app.search')}</span> <kbd>F</kbd></button>
         <Tip label={t('chat.open')} side="bottom"><button class="rb-btn tb-icon" aria-label={t('chat.open')} data-testid="open-chat" onClick={showChat}><Icon name="chat" size={18} /></button></Tip>
         <Tip label={t('app.settings.title')} side="bottom"><button class="rb-btn tb-icon" aria-label={t('app.settings.title')} onClick={() => setSettings(true)}><Icon name="settings" size={18} /></button></Tip>
       </div>}
@@ -5842,7 +6018,7 @@ function App() {
         {ws.leftPanel === 'floating' ? left : null}
         {rightMode === 'floating' ? right : null}
         {lay.floating}
-        {editorCard && editingNow ? <div class="editor-card" data-testid="editor-card" style={{ left: ws.leftPanel === 'floating' && !ws.leftCollapsed ? ws.floatWidth + 82 : ws.leftCollapsed ? 60 : 12 }}>{editor}</div> : null}
+        {editorCard && editingNow ? <div class="editor-card" data-testid="editor-card" style={{ left: editorCardLeft }}>{editor}</div> : null}
         {!sketching ? <SelectionList selection={store.selection.value} model={controller.selModel()} onClear={() => store.select([])}
           onRemove={(n) => store.select(store.selection.value.filter((x) => x !== n))} onHover={(n) => viewport?.setHover(n, true)}
           onBodyName={bodyNameOf} onReveal={(n) => rev.show(n)} canReveal={(n) => rev.canShow(n)} hidden={!!pickingPath} /> : null}
@@ -5877,7 +6053,8 @@ function App() {
         })() : null}
         {sketching && sketchToolId === 'mirror' && sketchHint ? <div class="sketch-prompt" role="status">{sketchHint}{(toolStateRef.current as { phase?: string; selected?: unknown[] } | null)?.phase === 'select' && ((toolStateRef.current as { selected?: unknown[] } | null)?.selected?.length ?? 0) > 0 ? <button type="button" class="rb-btn" data-action="mirror-next" onClick={() => runTool({ type: 'key', key: 'Enter' })}>{t('app.sketch.prompt.next')}</button> : null}</div> : null}
         {sketching && !sketchToolId && !entityOut && hoverTip && !conTip ? <div class="sketch-tip" style={{ left: hoverTip.x + 'px', top: hoverTip.y + 'px' }}>{hoverTip.text}</div> : null}
-        {sketching ? <SketchAnnotations items={annotItems} hot={hotConstraint} touch={layout.value !== 'desktop'} selected={selConstraint} inert={!!sketchToolId} onSelect={(id) => { setSelConstraint(id); selectEntity(null, 0, 0); }} onEdit={startDimEdit} onHover={hoverConstraint} onToggleDriven={toggleDriven} onDragDim={dragDim} onDropDim={dropDim} onMenu={(a, x, y) => setDimMenu({ id: a.id, type: a.type ?? '', driven: !!a.driven, placed: !!(sketchDraftNow && placementsOf(sketchDraftNow)[a.id]), x, y })} /> : null}
+        {sketching ? <SketchAnnotations items={annotItems} hot={hotConstraint} touch={layout.value !== 'desktop'} selected={selConstraint} inert={!!sketchToolId} onSelect={(id) => { setSelConstraint(id); selectEntity(null, 0, 0); }} onEdit={startDimEdit} onHover={hoverConstraint} onToggleDriven={toggleDriven} onFlip={flipDim} onDragDim={dragDim} onDropDim={dropDim} onMenu={(a, x, y) => setDimMenu({ id: a.id, type: a.type ?? '', driven: !!a.driven, placed: !!(sketchDraftNow && placementsOf(sketchDraftNow)[a.id]), x, y })} /> : null}
+        {mateMenu ? <ContextMenu x={mateMenu.x} y={mateMenu.y} showReasons items={mateMenu.kinds.map((k) => { const why = mateMenu.blocked[k]; return { id: k, label: t('asm.mate.suggest', { kind: t('asm.mate.kind.' + k) }), enabled: !why, ...(why ? { reason: t(why) } : {}) }; })} onRun={runMateMenu} onClose={() => setMateMenu(null)} /> : null}
         {sketching && dimMenu ? <ContextMenu x={dimMenu.x} y={dimMenu.y} items={dimensionMenu(dimMenu.type, dimMenu.driven, dimMenu.placed)} onRun={runDimMenu} onClose={() => setDimMenu(null)} /> : null}
         {sketching && dimEdit ? <SketchFields cls="dimedit" fields={[{ id: 'value', label: 'app.sketch.field.value', value: dimEdit.value, locked: true, unit: 'length', ...(dimEdit.expr ? { expr: dimEdit.expr } : {}) }]} x={dimEdit.x} y={dimEdit.y} onField={dimEditEvent} onTab={dimTabKey} onDefine={defineParam} /> : null}
         {chrome.rightPalette ? <SketchToolStrip layout="palette" active={sketchToolId} onPick={selectTool} labels={ws.toolLabels} /> : null}
@@ -5927,7 +6104,6 @@ function App() {
               {...(chrome.leftColumn === 'model' ? {} : { only: ['history'] })}
               {...(chrome.leftColumn === 'sketch' ? { after: <SketchRailSections active={sketchToolId} onPick={selectTool} labels={ws.toolLabels !== 'icons' && railKind === 'full'} /> } : {})} />
           ) : null}
-          {phone ? null : <button class="nav-handle" data-testid="nav-handle" data-open={sideHidden ? 'false' : 'true'} aria-label={sideHidden ? t('app.nav.show') : t('app.nav.hide')} aria-expanded={!sideHidden} title={(sideHidden ? t('app.nav.show') : t('app.nav.hide')) + ' ([)'} onClick={toggleLeftPanel}><Icon name="chevron" size={18} /></button>}
         </div>
         {tab === 'Motion' && doc && !sketching && !phone ? <MotionTimeline store={motionState} hasClip /> : null}
         <div id="vp-layer">
@@ -6076,6 +6252,7 @@ function App() {
               store.notify(t('printPlate.browserHint'), 'info');
             }
           }}
+          onShared={(outcome, message) => { if (outcome === 'shared') store.notify(t('printPlate.shared'), 'info'); else if (outcome === 'failed') store.notify(t('printPlate.shareFailed', { message: message ?? '' }), 'error'); }}
           onClose={() => setPrintPlateDlg(null)}
         />
       ) : null}

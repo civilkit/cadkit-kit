@@ -28,6 +28,10 @@ const studyProblemText = (code: string): string => {
 };
 /** The clip format picked in the timeline (kept across redraws and studies). */
 const fmtSig = signal<ClipFormat>('webm');
+/** The bar folded to its transport (play, time, scrubber); kept across redraws and studies. */
+const foldedSig = signal(false);
+const PLAY_ICON = <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5z" fill="currentColor" /></svg>;
+const PAUSE_ICON = <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3.5" y="2.5" width="3.4" height="11" rx="1" fill="currentColor" /><rect x="9.1" y="2.5" width="3.4" height="11" rx="1" fill="currentColor" /></svg>;
 /** The lane is inset by half a key mark / scrubber thumb, so a key at 0 s or at the end is whole and lines up with the thumb. */
 const INSET = 10;
 const at = (u: number): string => `calc(${INSET}px + (100% - ${2 * INSET}px) * ${u})`;
@@ -54,7 +58,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
     return {
       study, studies: store.studies(), drivers: store.drivers.value, values: store.values.value, time: store.time.value, playing: store.playing.value, speed: store.speed.value, ease: store.ease.value,
       computing: store.computing.value, problem: store.studyProblem.value, exporting: store.exporting.value, exported: store.exported.value, issue: store.solved.value ? store.issue() : null, solved: store.solved.value !== null,
-      fmt: fmtSig.value, picked: store.selectedKey.value,
+      fmt: fmtSig.value, folded: foldedSig.value, picked: store.selectedKey.value,
     };
   });
   const study = s.study;
@@ -124,7 +128,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
   ) : null;
 
   return (
-    <div ref={box} class={'motion-tl' + (embedded ? ' embedded' : '') + (compact ? ' compact' : '')} {...(embedded ? {} : { 'data-ovr-reserve': 'bottom' })} role="region" aria-label={t('motion.study.title')} data-testid="motion-timeline" onKeyDown={onKey}>
+    <div ref={box} class={'motion-tl' + (embedded ? ' embedded' : '') + (compact ? ' compact' : '') + (s.folded ? ' folded' : '')} {...(embedded ? {} : { 'data-ovr-reserve': 'bottom' })} role="region" aria-label={t('motion.study.title')} data-testid="motion-timeline" onKeyDown={onKey}>
       <div class="mtl-pin">
         <div class="mtl-bar">
           {s.studies.length ? <select value={study?.id ?? ''} aria-label={t('motion.study.pick')} onChange={(ev) => store.selectStudy((ev.target as HTMLSelectElement).value)}>{s.studies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : null}
@@ -132,10 +136,11 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
           {study ? (
             <>
               <div class="mtl-group" role="group" aria-label={t('motion.study.transport')}>
-                {s.playing ? <button class="btn mtl-primary" onClick={() => store.pause()}>{t('motion.study.pause')}</button> : <button class="btn mtl-primary" disabled={s.computing || !study.tracks.length} title={needKeys} onClick={() => void store.play()}>{t('motion.study.play')}</button>}
+                {s.playing ? <button class="btn mtl-primary mtl-play" aria-label={t('motion.study.pause')} title={t('motion.study.pause')} onClick={() => store.pause()}>{PAUSE_ICON}</button> : <button class="btn mtl-primary mtl-play" aria-label={t('motion.study.play')} disabled={s.computing || !study.tracks.length} title={needKeys ?? t('motion.study.play')} onClick={() => void store.play()}>{PLAY_ICON}</button>}
                 <select value={s.speed} aria-label={t('motion.study.speed')} onChange={(ev) => store.setSpeed(parseFloat((ev.target as HTMLSelectElement).value))}>{[0.25, 0.5, 1, 2].map((v) => <option key={v} value={v}>{v}×</option>)}</select>
                 <span class="mtl-time">{s.time.toFixed(2)} / {study.duration.toFixed(2)} s</span>{s.computing ? <span class="mtl-time mtl-busy">{t('motion.study.computing')}</span> : null}
                 {s.computing || s.exporting ? <button class="btn" onClick={() => store.cancel()}>{t('motion.study.cancel')}</button> : null}
+                <button class="btn mtl-fold" aria-expanded={!s.folded} aria-label={t(s.folded ? 'motion.study.unfold' : 'motion.study.fold')} title={t(s.folded ? 'motion.study.unfold' : 'motion.study.fold')} onClick={() => { foldedSig.value = !foldedSig.value; }}>{s.folded ? '▴' : '▾'}</button>
               </div>
               {compact ? <details class="mtl-more"><summary class="btn">{t('motion.study.more')}</summary><div class="mtl-secondary">{secondary}</div></details> : secondary}
             </>

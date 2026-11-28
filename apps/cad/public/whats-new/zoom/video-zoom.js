@@ -223,7 +223,7 @@
       cue.setAttribute('aria-hidden', 'true');
       cue.appendChild(icon(EXPAND, 16));
       frame.appendChild(cue);
-      add(frame, { video: video, title: title, caption: cap ? cap.textContent.trim() : '', w: Number(video.getAttribute('width')), h: Number(video.getAttribute('height')) });
+      add(frame, { video: video, title: title, caption: cap ? (cap.children.length ? Array.prototype.map.call(cap.children, function (c) { return c.textContent.trim(); }).filter(Boolean).join('\n') : cap.textContent.trim()) : '', w: Number(video.getAttribute('width')), h: Number(video.getAttribute('height')) });
       frame.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); e.stopPropagation(); open(items.findIndex(function (x) { return x.trigger === frame; })); }
       }, true);

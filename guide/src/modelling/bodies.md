@@ -25,7 +25,7 @@ Open the **Bodies** tab in the left panel (next to Features, Variables and Scrip
 | Eye | Hides or shows the body. Space on a focused row does the same. This changes the view only, not the model |
 | Colour swatch and name | The line under the name says which feature made the body ("made by Boss-Extrude1"). Click selects the body; Shift-click or Ctrl-click adds to the selection. Clicking a face in the view selects its row. F2 or a double-click renames. Up and Down move between rows |
 | Volume | The body's volume, in cm³ or mm³. A sheet shows no volume |
-| Isolate button | Hides every other body. Press it again on the only visible body to show all |
+| Show-only button (the isolate icon at the end of the row) | Hides every other body, and the other components of an assembly. Press it again on the only visible body to show all. It is the same kind of view change as the eye |
 
 Under the list:
 
@@ -33,11 +33,18 @@ Under the list:
 |---|---|---|
 | Show all | A hidden body | Shows every hidden body |
 | Hide others | A selected body and two or more bodies | Keeps the selected bodies visible and hides the rest |
+| Isolate | Two or more bodies; a selection to keep | Keeps the selected bodies solid and shows every other body as a ghost. See below |
 | **Copy** | One selected body | Makes a copy in the same place, named after the source body with " 2". Move the copy afterwards |
 | **Delete** | One or more selected bodies | Deletes the bodies |
 | **Join**, **Cut**, **Intersect**, **Split** | Two or more selected bodies | Combines them. The first body you selected keeps the result, and the others are used up |
 
 Below those, the selected body shows its **Appearance** settings. See [Materials and appearance](../assemblies/appearance.md).
+
+### Isolate
+
+**Isolate** is for looking at one body in the middle of the others without losing them. Select the bodies to keep (in the list or in the view) and press **Isolate**: they stay solid and all the other bodies are drawn as see-through ghosts. With nothing selected it says so and does nothing.
+
+While it is on, a pill in the panel reads "Isolated: N kept solid, the rest ghosted", with an **Exit** button. Exit puts the view back as it was; a body you had hidden before stays hidden. Isolate is view only: nothing is hidden in the part, nothing is rebuilt, and it is not an undo step. Unlike Hide others, the other bodies stay in the picture as faint ghosts.
 
 Hidden bodies are not drawn and cannot be picked. Hiding a body in the panel is saved with the part, but it is not an undo step, and it does not change the geometry or what you export. Copy, Delete, Join, Cut, Intersect and Split are features: they appear in the tree, can be undone, and show in the History.
 

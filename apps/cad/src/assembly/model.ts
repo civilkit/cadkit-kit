@@ -127,7 +127,7 @@ export function dependentsOfComponent(doc: DocLike, id: string): string[] {
   const owns = (v: unknown): boolean => componentOfMateRef(v, ins) === id;
   const out: string[] = [];
   for (const f of doc.features) {
-    if (f.type === 'mate' && (owns(f.a) || owns(f.b) || owns(f.a2) || owns(f.b2) || owns(f.c))) out.push(f.id);
+    if (f.type === 'mate' && (owns(f.a) || owns(f.b) || owns(f.a2) || owns(f.b2) || owns(f.c) || owns(f.d))) out.push(f.id);
     else if (f.type === 'cpattern' || f.type === 'lpattern') {
       const bodies = Array.isArray(f.bodies) ? (f.bodies as Array<{ face?: unknown }>) : [];
       if (bodies.length && bodies.some((b) => owns(b.face))) out.push(f.id);

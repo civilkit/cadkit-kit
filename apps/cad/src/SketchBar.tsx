@@ -71,6 +71,8 @@ export interface SketchControls {
   tool?: string | null;
   hint?: string | null;
   status: SketchSolverStatus | null;
+  /** Nothing is drawn yet: the badge says so instead of "Fully defined" (an empty sketch has no freedom left to remove). */
+  empty?: boolean;
   busy: boolean;
   prefs: SketchPrefs;
   onPrefs(patch: Partial<SketchPrefs>): void;
@@ -122,7 +124,7 @@ export function SketchConstruction(p: Pick<SketchControls, 'construction' | 'onC
 
 /** The definition badge ("3 DOF", "Fully defined", "Over-constrained"): a click opens the constraint list. With `autoOpen` the list opens by
  *  itself on a conflict so the culprit can be removed. Shown once, in the ribbon's Status group (the status bar no longer repeats it). */
-export function DofBadge(p: Pick<SketchControls, 'status' | 'list'> & { autoOpen?: boolean; onOpenChange?: (open: boolean) => void }) {
+export function DofBadge(p: Pick<SketchControls, 'status' | 'list' | 'empty'> & { autoOpen?: boolean; onOpenChange?: (open: boolean) => void }) {
   const level = defLevel(p.status);
   const [listOpen, setListOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
@@ -156,7 +158,7 @@ export function DofBadge(p: Pick<SketchControls, 'status' | 'list'> & { autoOpen
     <span class="sk-badge" ref={wrap}>
       {p.status ? (
         <button ref={chip} class={`dof-chip ${level}`} data-level={level} aria-expanded={listOpen} aria-haspopup="true" onClick={() => setListOpen(!listOpen)}
-          title={t('app.sketch.defstate.' + (level === 'none' ? 'under' : level)) + ' - ' + t('app.sketch.constraints')}>{badgeText(p.status)}</button>
+          title={p.empty ? t('app.sketch.status.emptyTip') : t('app.sketch.defstate.' + (level === 'none' ? 'under' : level)) + ' - ' + t('app.sketch.constraints')}>{p.empty ? t('app.sketch.status.empty') : badgeText(p.status)}</button>
       ) : null}
       {open ? (
         <div class={'dof-pop' + (lay?.sheet ? ' sheet' : '')} role="dialog" aria-label={t('app.sketch.constraints')} style={style}>
@@ -164,7 +166,7 @@ export function DofBadge(p: Pick<SketchControls, 'status' | 'list'> & { autoOpen
             <b>{level === 'under' && p.status ? t('app.sketch.dofPop.title', { count: p.status.dof }) : t('app.sketch.constraints')}</b>
             <button class="dof-pop-close" data-action="dof-close" aria-label={t('app.sketch.dofPop.close')} title={t('app.sketch.dofPop.close')} onClick={close}>×</button>
           </header>
-          <div class="dof-pop-body">{p.list}</div>
+          <div class="dof-pop-body">{p.empty ? <p class="dof-pop-empty" data-testid="dof-pop-empty">{t('app.sketch.status.emptyTip')}</p> : p.list}</div>   {/* nothing is drawn: the list would say "Fully defined" of an empty sketch */}
         </div>
       ) : null}
     </span>
@@ -219,12 +221,12 @@ function SnapChecks(p: Pick<SketchControls, 'prefs' | 'onPrefs'>) {
 
 /** The Status group: the definition badge (text, a small pill), then square icon buttons (Fully define with its name when there is room, Show freedom while
  *  under-defined, Show constraints, Sketch Report, Snaps, Look normal). Narrower than STATUS_MENU_BELOW it is the badge and one "..." menu with the same items. */
-export function SketchStatus(p: Pick<SketchControls, 'status' | 'busy' | 'prefs' | 'onPrefs' | 'onFullyDefine' | 'showFree' | 'onShowFree' | 'showConstraints' | 'onShowConstraints' | 'list' | 'onLookNormal' | 'lookChip' | 'onReport' | 'reportOpen'> & { /** the width to lay out for (tests); default: measured */ width?: number }) {
+export function SketchStatus(p: Pick<SketchControls, 'status' | 'empty' | 'busy' | 'prefs' | 'onPrefs' | 'onFullyDefine' | 'showFree' | 'onShowFree' | 'showConstraints' | 'onShowConstraints' | 'list' | 'onLookNormal' | 'lookChip' | 'onReport' | 'reportOpen'> & { /** the width to lay out for (tests); default: measured */ width?: number }) {
   const level = defLevel(p.status);
   const host = useRef<HTMLSpanElement>(null);
   const mode = statusMode(useStatusWidth(host, p.width));
   const items = statusItems({ status: p.status, level, busy: p.busy, onFullyDefine: p.onFullyDefine, showFree: p.showFree, onShowFree: p.onShowFree, showConstraints: p.showConstraints, onShowConstraints: p.onShowConstraints, onReport: p.onReport, reportOpen: p.reportOpen, onLookNormal: p.onLookNormal, lookChip: p.lookChip });
-  const badge = <DofBadge status={p.status} list={p.list} autoOpen onOpenChange={p.onShowFree ? (open) => { if (open !== !!p.showFree) p.onShowFree?.(); } : undefined} />;
+  const badge = <DofBadge status={p.status} empty={p.empty} list={p.list} autoOpen onOpenChange={p.onShowFree ? (open) => { if (open !== !!p.showFree) p.onShowFree?.(); } : undefined} />;
   return (
     <span class={'sk-status ' + mode} data-mode={mode} ref={host}>
       {badge}
@@ -272,7 +274,7 @@ export function SketchBar(p: SketchControls) {
         <span class="sb-sep" />
         <SketchConstruction construction={p.construction} onConstruction={p.onConstruction} onToggleSelected={p.onToggleSelected} />
         <span class="sb-sep" />
-        <SketchStatus status={p.status} busy={p.busy} prefs={p.prefs} onPrefs={p.onPrefs} onFullyDefine={p.onFullyDefine} list={p.list} showFree={p.showFree} onShowFree={p.onShowFree} showConstraints={p.showConstraints} onShowConstraints={p.onShowConstraints} onLookNormal={p.onLookNormal} lookChip={p.lookChip} onReport={p.onReport} reportOpen={p.reportOpen} />
+        <SketchStatus status={p.status} empty={p.empty} busy={p.busy} prefs={p.prefs} onPrefs={p.onPrefs} onFullyDefine={p.onFullyDefine} list={p.list} showFree={p.showFree} onShowFree={p.onShowFree} showConstraints={p.showConstraints} onShowConstraints={p.onShowConstraints} onLookNormal={p.onLookNormal} lookChip={p.lookChip} onReport={p.onReport} reportOpen={p.reportOpen} />
         <HelpButton topic={p.tool ? 'sketch:' + p.tool : 'sketch'} />
         <SketchNotes hint={null} selected={p.selected} onClearSelection={p.onClearSelection} />
       </div>

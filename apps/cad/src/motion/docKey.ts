@@ -10,5 +10,5 @@ const sizeOf = (part: unknown): number => {
 };
 
 export function motionDocKey(features: ReadonlyArray<Feat>): string {
-  return features.map((f) => [f.id, f.type, f.kind, f.a, f.b, f.a2, f.b2, f.suppressed, f.fixed, f.dx, f.dy, f.dz, f.angle, f.min, f.max, f.ratio, f.distance, f.axis ? JSON.stringify(f.axis) : '', sizeOf(f.part)].join('~')).join('|');
+  return features.map((f) => [f.id, f.type, f.kind, f.a, f.b, f.a2, f.b2, f.c, f.d, f.suppressed, f.fixed, f.dx, f.dy, f.dz, f.angle, f.min, f.max, f.ratio, f.distance, f.axis ? JSON.stringify(f.axis) : '', sizeOf(f.part)].join('~')).join('|');
 }

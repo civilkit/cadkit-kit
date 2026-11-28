@@ -19,6 +19,16 @@ const setup = (keys?: string) => {
 };
 
 describe('Tip', () => {
+  it('a pointer that moves away from a button that lost its pointerleave (it was disabled under the pointer) closes the tip', () => {
+    const { btn } = setup();
+    btn.getBoundingClientRect = () => ({ left: 10, right: 50, top: 10, bottom: 30, width: 40, height: 20, x: 10, y: 10, toJSON() {} }) as DOMRect;
+    fireEvent.pointerEnter(btn, { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).not.toBeNull();
+    act(() => { const e = new Event('pointermove', { bubbles: true }); Object.assign(e, { clientX: 30, clientY: 20 }); document.body.dispatchEvent(e); });
+    expect(screen.queryByRole('tooltip')).not.toBeNull();   // still over it: stays
+    act(() => { const e = new Event('pointermove', { bubbles: true }); Object.assign(e, { clientX: 300, clientY: 200 }); document.body.dispatchEvent(e); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
   it('shows at once on pointer enter and hides on leave', () => {
     const { btn } = setup();
     expect(screen.queryByRole('tooltip')).toBeNull();

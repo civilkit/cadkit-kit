@@ -102,3 +102,19 @@ describe('TrayWizard', () => {
     expect(m.q('[data-testid="tray-not-included"]')).toBeNull();
   });
 });
+
+describe('TrayWizard grid-unit limits', () => {
+  it('a width or length of 99999 grid units (it hung the page) is set to 20 and the field says so; the height to 30', () => {
+    const m = mount();
+    fireEvent.change(m.input('widthUnits'), { target: { value: '99999' } });
+    expect(m.drafts.at(-1)!.widthUnits).toBe(20);
+    expect(m.r.container.querySelector('[data-path="widthUnits"]')!.getAttribute('data-capped')).toBe('The largest value is 20.');
+    fireEvent.change(m.input('lengthUnits'), { target: { value: '99999' } });
+    expect(m.drafts.at(-1)!.lengthUnits).toBe(20);
+    fireEvent.change(m.input('heightUnits'), { target: { value: '99999' } });
+    expect(m.drafts.at(-1)!.heightUnits).toBe(30);
+    fireEvent.change(m.input('widthUnits'), { target: { value: '3' } });
+    expect(m.drafts.at(-1)!.widthUnits).toBe(3);
+    expect(m.r.container.querySelector('[data-path="widthUnits"]')!.hasAttribute('data-capped')).toBe(false);
+  });
+});

@@ -157,7 +157,7 @@ describe('import and export commands', () => {
   it('lists every format as its own command that exports that format', () => {
     const a = io();
     const cmds = buildCommands(actions({ io: a, hasDocument: () => true }));
-    expect(EXPORT_KINDS).toEqual(['stl', 'stl-ascii', 'stl-bodies', 'obj', '3mf', 'glb', 'usdz', 'html', 'urdf', 'step', 'dxf-sketch', 'dxf-views']);
+    expect(EXPORT_KINDS).toEqual(['stl', 'stl-ascii', 'stl-bodies', 'obj', '3mf', 'glb', 'usdz', 'html', 'urdf', 'step', 'dxf-sketch', 'dxf-views', 'script']);
     for (const k of EXPORT_KINDS) cmds.find((c) => c.id === `export-${k}`)!.run();
     expect((a.exportAs as ReturnType<typeof vi.fn>).mock.calls.map((x) => x[0])).toEqual(EXPORT_KINDS);
   });
@@ -192,5 +192,17 @@ describe('import and export commands', () => {
     cmd.run();
     expect(open).toHaveBeenCalledTimes(1);
     expect(buildCommands(actions({ hasDocument: () => false, fastenHole: { can: () => true, open } })).find((c) => c.id === 'fasten-hole')!.enabled?.()).toBe(false);
+  });
+});
+
+describe('Undo and Redo follow what can be undone', () => {
+  it('are disabled on a part with nothing to undo or redo, even with a document open', () => {
+    const find = (a: ReturnType<typeof actions>, id: string) => buildCommands(a).find((c) => c.id === id)!;
+    const idle = actions({ hasDocument: () => true, canUndo: () => false, canRedo: () => false });
+    expect(find(idle, 'undo').enabled!()).toBe(false);
+    expect(find(idle, 'redo').enabled!()).toBe(false);
+    const busy = actions({ hasDocument: () => true, canUndo: () => true, canRedo: () => true });
+    expect(find(busy, 'undo').enabled!()).toBe(true);
+    expect(find(busy, 'redo').enabled!()).toBe(true);
   });
 });

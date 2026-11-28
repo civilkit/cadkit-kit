@@ -14,8 +14,13 @@ const tipHeight = (params: Record<string, unknown> | null | undefined): number |
 /** Fillet and chamfer refusals: the kernel's detail ("F3.B0: spring leaves its face away from its edges") is jargon alone, so the plain phrase leads and the detail follows. */
 const ROUNDING = /^(blend|chamfer)|^filletChamfer$/;
 
-/** A rounding refused because the rim is a smooth free-form curve (the kernel's words are "closed smooth free-form curve" / "smooth closed spline rim"). */
-const smoothRim = (r: DiagRoot): boolean => r.code === 'blendUnsupported' && /free-?form|spline/i.test(`${String(r.params?.detail ?? '')} ${String(r.params?.hint ?? '')}`);
+/** A rounding refused because the rim is a smooth free-form curve, read from the kernel's old detail words; a refusal that carries the kernel's own `cause` (one plain sentence for this exact case, e.g. a concave chain end) is worded by that instead (the kernel's words are "closed smooth free-form curve" / "smooth closed spline rim"). */
+const smoothRim = (r: DiagRoot): boolean => r.code === 'blendUnsupported' && !(typeof r.params?.cause === 'string' && r.params.cause.trim()) && /free-?form|spline/i.test(`${String(r.params?.detail ?? '')} ${String(r.params?.hint ?? '')}`);
+
+/** The kernel's catch-all sentences (one template for a whole family of refusals): when the error also carries a plain detail and hint that name the exact case, those are more useful. */
+const GENERIC_CAUSE = /^(the value for .{1,40} is out of range|these [a-z ]{1,30} settings can't be combined|straight press-pull needs flat faces|the gap can't be healed on these faces|this value is not allowed|something about this feature is not valid)\.?$/i;
+const isGeneric = (c: string): boolean => GENERIC_CAUSE.test(c.trim());
+const hasSpecific = (r: DiagRoot): boolean => typeof r.params?.detail === 'string' && plainEnough(plainify(r.params.detail));
 
 export function reasonOf(r: DiagRoot): string {
   if (smoothRim(r)) return t('diag.reason.blendUnsupported.spline');
@@ -27,6 +32,9 @@ export function reasonOf(r: DiagRoot): string {
   const detail = typeof r.params?.detail === 'string' ? r.params.detail : r.code === 'sweepPathInvalid' && typeof r.params?.message === 'string' ? r.params.message : '';
   const tip = r.code === 'draftTooLarge' ? tipHeight(r.params) : null;   // the kernel's own sentence carries the height to 15 digits
   if (tip !== null) return t('diag.reason.draftTooLarge.height', { h: String(tip) });
+  // the kernel's own `cause` (one plain sentence, written for this case) wins when it reads as plain English
+  const kCause = typeof r.params?.cause === 'string' ? trimDot(r.params.cause.trim()) : '';
+  if (kCause && plainEnough(kCause) && !(isGeneric(kCause) && hasSpecific(r))) return kCause;
   const known = t('diag.reason.' + r.code, undefined, '');
   const detailP = plainify(detail);
   if (detail && known && ROUNDING.test(r.code) && plainEnough(detailP)) return `${known} (${trimDot(detailP)})`;
@@ -42,6 +50,7 @@ export function reasonOf(r: DiagRoot): string {
 export function plainify(text: string): string {
   return text
     .replace(/\bF\d+(\.[A-Za-z0-9~|#]+)+/g, 'the picked face')
+    .replace(/\b(face|edge) (the picked face)/gi, '$2')   // "wall of face F2.S.e1" would read "wall of face the picked face"
     .replace(/\b(panel|edge) [PE]\d+\b/gi, '$1').replace(/\b[PE]\d+(\.[A-Za-z0-9]+)?\b/g, 'the panel')
     .replace(/[`{}|]/g, '')
     .replace(/\b([a-z]+)([A-Z][A-Za-z]*)\b/g, (_m, a: string, b: string) => `${a} ${b.replace(/([A-Z])/g, ' $1').toLowerCase().trim()}`)
@@ -53,7 +62,7 @@ export function plainify(text: string): string {
 export function plainEnough(text: string): boolean {
   const s = text.trim();
   if (!s || s.length > 140 || /\d+\.\d{4,}|\de[-+]?\d/i.test(s)) return false;   // a number to 4 or more places (0.0000, 1e-5) is machine output
-  if (/\bF\d+(\.[A-Za-z0-9~|]+)*|\b[PE]\d+\b|\bdocs\/|\.md\b|[a-z]\d+~\d+|edge#\d+|\.[BCSe]\d+|[`{}|]|\b[a-z]+[A-Z][A-Za-z]*\b|[A-Z]{2,}\.[A-Z]{2,}/.test(s)) return false;
+  if (/\bF\d+(\.[A-Za-z0-9~|]+)*|\b[PE]\d+\b|\bdocs\/|\.md\b|\b\w+\.(?:rs|ts|tsx|js|json|toml)\b|[a-z]\d+~\d+|edge#\d+|\.[BCSe]\d+|[`{}|]|\b[a-z]+[A-Z][A-Za-z]*\b|[A-Z]{2,}\.[A-Z]{2,}/.test(s)) return false;
   return !/\b(coedge|pcurve|tangent chain|torus|spine|spring|station|knot|weld|euler|manifold|seam|rim|degenerate|periodic|nurbs|kernel|engine|solver|wasm)\b/i.test(s);
 }
 
@@ -70,7 +79,7 @@ export function composeMessage(d: Diagnosis, state: MsgState): Message {
   if (!root) return { lead: '', cause: '', action: '', code: '', later: 0, others: 0 };
   const name = root.label && root.label !== root.id ? root.label : t('diag.summary.editor.thing');
   const lead = state === 'rejected' ? t('diag.lead.rejected') : state === 'failed' ? t('diag.lead.failed', { name: name.charAt(0).toUpperCase() + name.slice(1) }) : '';
-  const kind = (n: string): string => (/chamfer/i.test(root.label) ? n.replace(/\bfillets\b/g, 'chamfers').replace(/\bfillet\b/g, 'chamfer') : n);   // the strings are written for a fillet; a chamfer says chamfer
+  const kind = (n: string): string => (/chamfer/i.test(root.label) ? n.replace(/\bfillet or chamfer\b/g, '\u0001').replace(/\bfillets\b/g, 'chamfers').replace(/\bfillet\b/g, 'chamfer').replace(/\bradius\b/g, 'distance').replace(/\bradii\b/g, 'distances').replace(/\u0001/g, 'fillet or chamfer') : n);   // a phrase that already names both stays as it is; the strings are written for a fillet; a chamfer says chamfer
   const cause = kind(sentence(reasonOf(root)));
   const action = kind(adviceOf(root));
   return { lead, cause, action, code: root.code, later: d.consequences.length, others: Math.max(0, d.roots.length - 1) };
@@ -89,16 +98,21 @@ export function maxSizeOf(params: Record<string, unknown> | null | undefined): M
   const r = params?.maxRadius;
   if (typeof r === 'number' && Number.isFinite(r) && r > 0 && !params?.maxSize) return { param: 'radius', value: Math.round(r * 1000) / 1000, unit: 'mm' };
   const m = params?.maxSize as Record<string, unknown> | null | undefined;
-  if (!m || typeof m !== 'object') return null;
+  if (!m || typeof m !== 'object') {
+    // the kernel's `values.max` ({v, unit}) with the field it belongs to (`fields[0]`) says the same thing
+    const mv = (params?.values as { max?: { v?: unknown; unit?: unknown } } | undefined)?.max, f0 = Array.isArray(params?.fields) ? params!.fields[0] : undefined;
+    return mv && typeof mv.v === 'number' && Number.isFinite(mv.v) && mv.v > 0 && typeof mv.unit === 'string' && typeof f0 === 'string' ? { param: f0, value: Math.round(mv.v * 1000) / 1000, unit: mv.unit } : null;
+  }
   const { param, value, unit } = m;
   if (typeof param !== 'string' || !param || typeof value !== 'number' || !Number.isFinite(value) || typeof unit !== 'string') return null;
   return { param, value, unit };
 }
 /** "thin.thickness" -> "thickness", "endScale" -> "end scale": the field's name in words. */
-export const paramWords = (param: string): string => (param.split('.').pop() ?? param).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+export const paramWords = (param: string): string => /^faceThickness\[\d+\]\.thickness$/.test(param) ? 'own wall thickness' : (param.split('.').pop() ?? param).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 /** "9.96 mm", "44.5°". */
 export const maxSizeText = (m: MaxSize): string => (m.unit === 'deg' ? `${m.value}°` : `${m.value} ${m.unit}`.trim());
 
+const GENERIC_ENTER = /^enter a value the field accepts\.?$/i;
 /** What to try, for a root error: the advice for its code, else generic advice; a refusal that names the largest size that builds says it first. */
 export function adviceOf(r: DiagRoot): string {
   if (r.seat) return r.seat === 'fixed' ? t('diag.advice.seat.fixed') : t('diag.advice.seat.face');
@@ -108,13 +122,17 @@ export function adviceOf(r: DiagRoot): string {
   const tip = r.code === 'draftTooLarge' ? tipHeight(r.params) : null;
   if (tip !== null) return t('diag.advice.draftTooLarge.height', { h: String(tip) });
   // a code without advice of its own: the kernel's hint when it gave one ("make the counterbore narrower than the face"), else the generic line
+  // the kernel's `action` (one imperative sentence fitted to this case) comes first when it reads as plain English
+  const kAction = typeof r.params?.action === 'string' ? r.params.action.trim() : '';
+  const kernelAction = kAction && plainEnough(kAction) && !(isGeneric(typeof r.params?.cause === 'string' ? r.params.cause : '') && hasSpecific(r) && typeof r.params?.hint === 'string') ? kAction : '';
   const own = smoothRim(r) ? t('diag.advice.blendUnsupported.spline') : t('diag.advice.' + r.code, undefined, '');
   const rawHint = typeof r.params?.hint === 'string' ? plainify(r.params.hint.trim()) : '';
   const hint = plainEnough(rawHint) ? rawHint : '';   // agent-style hints (ids, API words) stay in Details
   // blendUnsupported has a general line of its own, but a hint from the kernel names the actual way out (a ring round on a smooth closed spline), so that wins
   const cap = (x: string): string => (x ? x.charAt(0).toUpperCase() + x.slice(1) : x);   // a kernel hint starts in lower case
-  const advice = cap((r.code === 'blendUnsupported' && !smoothRim(r) && hint) || own || hint || t('diag.advice.' + r.code + '.fallback', undefined, ''));   // the kernel's own plain hint first; ours only when it gave none
+  const advice = cap(kernelAction || (r.code === 'blendUnsupported' && !smoothRim(r) && hint) || own || hint || t('diag.advice.' + r.code + '.fallback', undefined, ''));   // the kernel's own plain hint first; ours only when it gave none
   const max = maxSizeOf(r.params);
+  if (!max && r.code === 'invalidValue' && (!kernelAction || GENERIC_ENTER.test(kernelAction)) && (!hint || GENERIC_ENTER.test(hint)) && /\b(greater|more) than 0\b/i.test(reasonOf(r))) return t('diag.advice.invalidValue.positive');   // "must be greater than 0": say what to type
   return max ? t('diag.advice.maxSize', { size: maxSizeText(max), param: paramWords(max.param) }) : advice;   // one sentence: the number is the way out
 }
 

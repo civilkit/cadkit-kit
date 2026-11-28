@@ -79,8 +79,10 @@ for (const f of files) {
   if (!opt.force && existsSync(join(dir, out)) && hashes[id] === hash) { skipped++; if (entry && entry.thumb !== out) entry.thumb = out; continue; }
   let session: Session | null = null;
   try {
-    session = await Session.open(JSON.parse(readFileSync(f, 'utf8')) as PartDoc, { wasmPath: wasm });
-    const snap = await snapshotOf(session, { view: 'iso', size: { width: W, height: H } });
+    const doc = JSON.parse(readFileSync(f, 'utf8')) as PartDoc & { upAxis?: string };
+    session = await Session.open(doc, { wasmPath: wasm });
+    // draw the part the way it is modelled: a z-up part (Sand3D imports, most parts) must not be shown on its side
+    const snap = await snapshotOf(session, { view: 'iso', up: doc.upAxis === 'y' ? 'y' : 'z', size: { width: W, height: H } });
     const png = join(dir, `thumbs/${id}.png`);
     writeFileSync(png, snap.png);
     if (haveWebp) {

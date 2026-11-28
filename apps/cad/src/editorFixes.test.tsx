@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/preact';
-import { autoCutFlip, cutProblem, defaultShellThickness, editorFixes, suggestedThickness } from './editorFixes';
+import { autoCutFlip, cutProblem, defaultShellThickness, editorFixes, maxSizeFix, suggestedThickness } from './editorFixes';
 import { shellOps } from './featureCommands';
 import { DiagnosticsCard } from './DiagnosticsCard';
 import { diagnose } from './errorSummary';
@@ -8,6 +8,20 @@ import { adviceOf, maxSizeOf } from './diagnosticsText';
 import './i18n';
 
 afterEach(cleanup);
+
+describe('the largest size of one row of a list (a shell\'s own wall)', () => {
+  const eff = { thickness: 1, faceThickness: [{ face: 'F2.S.e1', thickness: 4 }, { face: 'F2.S.e2', thickness: 5 }] };
+  it('writes the whole list back with that row\'s number changed', () => {
+    const fix = maxSizeFix({ param: 'faceThickness[1].thickness', value: 3.2, unit: 'mm' }, eff)!;
+    expect(fix.path).toBe('faceThickness');
+    expect(fix.value).toEqual([{ face: 'F2.S.e1', thickness: 4 }, { face: 'F2.S.e2', thickness: 3.2 }]);
+    expect(eff.faceThickness[1].thickness).toBe(5);   // the draft's own list is not changed in place
+  });
+  it('offers nothing for a row that is not there or already has the number', () => {
+    expect(maxSizeFix({ param: 'faceThickness[4].thickness', value: 3, unit: 'mm' }, eff)).toBeNull();
+    expect(maxSizeFix({ param: 'faceThickness[0].thickness', value: 4, unit: 'mm' }, eff)).toBeNull();
+  });
+});
 
 describe('default shell wall', () => {
   it('1.0 mm or 2% of the smallest bounding-box side, whichever is larger, to 0.1', () => {
@@ -142,5 +156,14 @@ describe('the largest size that builds (kernel maxSize)', () => {
     expect(adviceOf(d.roots[0])).toMatch(/Set the thickness to 9\.96 mm or less/);   // said in the alert popover
     fireEvent.click(container.querySelector('[data-fix="maxSize"]')!);
     expect(run).toHaveBeenCalled();
+  });
+});
+
+describe('a chamfer too large offers its own field', () => {
+  it('the kernel names the largest blend size as a radius; the button sets the chamfer\'s distance', () => {
+    const r = editorFixes({ id: 'F3', code: 'blendTooLarge', params: { maxRadius: 4.2 } }, { id: 'F3', type: 'chamfer', distance: 9 });
+    expect(r.fixes).toHaveLength(1);
+    expect(r.fixes[0]).toMatchObject({ key: 'maxSize', path: 'distance', value: 4.2 });
+    expect(r.fixes[0].label).toMatch(/4\.2 mm/);
   });
 });

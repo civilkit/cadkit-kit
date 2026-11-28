@@ -85,6 +85,8 @@ export function checkSaved(raw: unknown, grants: ReadonlySet<string>): SavedFile
   }
   return out;
 }
+/** What a person is told when a plugin runs out of time: how long it had, and what to try. */
+export const timeoutText = (ms: number): string => `The plugin took longer than ${Math.round(ms / 1000)} seconds and was stopped. Try a smaller input (fewer cells, a smaller part or fewer bodies) and run it again.`;
 export interface SandboxOpts { deadlineMs?: number; maxCommands?: number }
 export type Handler = (command: string, args: unknown) => Promise<unknown>;
 
@@ -93,7 +95,7 @@ const b64 = (s: string): string => { const bytes = new TextEncoder().encode(s); 
 /** Runs one entry of an installed wasm plugin in a fresh sandbox. Resolves to the entry's result; rejects on a plugin error, a limit or the deadline. */
 export function runSandboxed(p: InstalledPlugin, entry: string, params: unknown, handler: Handler, o: SandboxOpts = {}, doc: Document = document): Promise<{ result: unknown; files: SavedFile[]; stats: { commands: number; instances: number; totalMs: number; log: string[] } }> {
   const w = p.manifest.wasm!;
-  const deadline = o.deadlineMs ?? w.limits?.deadlineMs ?? 30000;
+  const deadline = Math.min(o.deadlineMs ?? w.limits?.deadlineMs ?? 30000, 120000);   // the host owns the ceiling
   return new Promise((ok, fail) => {
     const frame = doc.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
@@ -103,7 +105,7 @@ export function runSandboxed(p: InstalledPlugin, entry: string, params: unknown,
     let finished = false, asked = 0;
     const cap = o.maxCommands ?? w.limits?.maxCommands ?? 256;
     const end = (fn: () => void): void => { if (finished) return; finished = true; clearTimeout(timer); window.removeEventListener('message', onMsg); frame.remove(); fn(); };
-    const timer = setTimeout(() => end(() => fail(new Error(`deadline of ${deadline} ms exceeded: the plugin was stopped`))), deadline);
+    const timer = setTimeout(() => end(() => fail(new Error(timeoutText(deadline)))), deadline);
     const post = (m: unknown, transfer: Transferable[] = []): void => { frame.contentWindow?.postMessage(m, '*', transfer); };
     const onMsg = (e: MessageEvent): void => {
       if (e.source !== frame.contentWindow) return;   // only this frame

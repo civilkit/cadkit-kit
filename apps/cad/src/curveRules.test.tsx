@@ -167,6 +167,12 @@ describe('creators', () => {
     expect(added(projectCurveOps(ctx({ selectedId: 'E1' })))).toMatchObject({ curve: 'E1' });
     expect(projectCurveOps(ctx({ doc: { features: [] } as never }))).toBeNull();
   });
+  it('Project curve on a round face starts as Wrap (a flat projection cannot succeed there and no editor would open)', () => {
+    const ring = (z: number) => Array.from({ length: 49 }, (_, k) => [10 * Math.cos((k / 48) * 2 * Math.PI), 10 * Math.sin((k / 48) * 2 * Math.PI), z]);
+    const edges = [{ key: 'a', pts: ring(0), faces: ['F2.S.e1', 'F2.C0'] }, { key: 'b', pts: ring(20), faces: ['F2.S.e1', 'F2.C1'] }] as never;
+    expect(added(projectCurveOps(ctx({ selection: ['F2.S.e1'], edges })))).toMatchObject({ method: 'wrap', alongAxis: 0, around: 0, faces: ['F2.S.e1'] });
+    expect(added(projectCurveOps(ctx({ selection: ['F2.C1'], edges })))).toMatchObject({ method: 'project' });   // a flat face stays a flat projection
+  });
   it('Edit curve: picked edges, else a selected curve feature, else the sketch\'s curves, else the last curve feature', () => {
     const edges = [{ key: 'k1', faces: ['F2.C1', 'F2.S.e1'], mid: [1, 2, 3], pts: [[0, 0, 0], [2, 4, 6]] }];
     expect(added(editCurveOps(ctx({ mode: 'edge', selection: ['k1'], edges })))).toMatchObject({ type: 'editCurve', curves: [{ kind: 'edge', faces: ['F2.C1', 'F2.S.e1'], at: [1, 2, 3] }], method: 'tolerance', degree: 3, tolerance: 0.01, keepEnds: true, keepCorners: true });

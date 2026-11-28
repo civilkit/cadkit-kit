@@ -73,7 +73,7 @@ export async function inspectPackage(input: Map<string, Uint8Array>): Promise<In
   for (const [path, data] of files) {
     total += data.length;
     if (!safePath(path)) { errors.push(`"${path}" is not a safe relative path`); continue; }
-    if (!exts.some((e) => path.toLowerCase().endsWith(e)) && !/^(license|licence|notice|copying)$/i.test(path)) errors.push(`"${path}": only ${exts.join(', ')} files are allowed in this plugin`);
+    if (!exts.some((e) => path.toLowerCase().endsWith(e)) && !/^(license|licence|notice|copying)([-_.][a-z0-9._-]*)?$/i.test(path)) errors.push(`"${path}": only ${exts.join(', ')} files are allowed in this plugin`);
     if (data.length > maxFile) errors.push(`"${path}" is ${Math.round(data.length / 1024)} KB: a file may be at most ${maxFile / 1024} KB`);
   }
   if (total > maxTotal) errors.push(`the package is ${Math.round(total / 1024)} KB: at most ${maxTotal / 1024} KB`);

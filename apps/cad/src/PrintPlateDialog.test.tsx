@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/preact';
@@ -43,6 +44,8 @@ describe('PrintPlateDialog', () => {
       />,
     );
     expect(getByTestId('print-plate-svg')).toBeTruthy();
+    // a finger drag only reaches the parts if the whole preview refuses the browser's pan (touch-action on an SVG child is ignored)
+    expect(readFileSync('apps/cad/src/printPlate.css', 'utf8')).toMatch(/\.print-plate-svg \{[^}]*touch-action: none/);
     expect(getByTestId('plate-body-rect-b1')).toBeTruthy();
     expect(getByTestId('plate-body-rect-b2')).toBeTruthy();
     expect(getByTestId('print-plate-summary').textContent).toContain('2 of 2');
@@ -85,7 +88,7 @@ describe('PrintPlateDialog', () => {
     fireEvent.click(getByTestId('plate-include-tall'));
     expect(queryByTestId('plate-body-rect-tall')).toBeNull();
     expect((getByTestId('print-plate-export') as HTMLButtonElement).disabled).toBe(true);
-    expect((getByTestId('print-plate-send') as HTMLButtonElement).disabled).toBe(true);
+    expect(queryByTestId('print-plate-send')).toBeNull();   // a browser has no desktop slicer to send to: Export Plate is the download
   });
 
   it('shows detected desktop slicers and sends to the chosen slicer', async () => {
@@ -130,5 +133,42 @@ describe('PrintPlateDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(getByTestId('print-plate-close'));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('tap a part to select it, Turn 90° swaps its footprint, Arrange again puts it back', () => {
+    const { getByTestId, queryByTestId } = render(
+      <PrintPlateDialog bodies={sampleBodies()} detectSlicers={async () => []} onExportPlate={vi.fn()} onSendToSlicer={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect((getByTestId('print-plate-turn') as HTMLButtonElement).disabled).toBe(true);   // nothing selected
+    const dims = () => getByTestId('plate-body-row-b1').textContent ?? '';
+    expect(dims()).toContain('120 × 90 ×');
+    fireEvent.pointerDown(getByTestId('plate-body-rect-b1'), { pointerId: 1 });
+    expect(getByTestId('plate-body-row-b1').className).toContain('is-selected');
+    expect(getByTestId('print-plate-tools').textContent).toContain('Base selected');
+    fireEvent.click(getByTestId('print-plate-turn'));
+    expect(dims()).toContain('90 × 120 ×');
+    expect((getByTestId('print-plate-arrange') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(getByTestId('print-plate-arrange'));
+    expect(dims()).toContain('120 × 90 ×');
+    expect(queryByTestId('print-plate-overlap')).toBeNull();
+  });
+
+  it('on a phone or tablet browser the share sheet is offered, with the plate file made ahead', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    const nav = navigator as unknown as { share?: unknown; canShare?: unknown };
+    const prev = { share: nav.share, canShare: nav.canShare };
+    nav.share = share; nav.canShare = () => true;
+    try {
+      const onShared = vi.fn();
+      const { getByTestId } = render(
+        <PrintPlateDialog bodies={sampleBodies()} partName="Box" detectSlicers={async () => []} onExportPlate={vi.fn()} onSendToSlicer={vi.fn()} onShared={onShared} onClose={vi.fn()} />,
+      );
+      await waitFor(() => expect((getByTestId('print-plate-share') as HTMLButtonElement).disabled).toBe(false), { timeout: 3000 });
+      fireEvent.click(getByTestId('print-plate-share'));
+      expect(share).toHaveBeenCalledTimes(1);
+      const arg = share.mock.calls[0][0] as { files: File[] };
+      expect(arg.files[0].name).toBe('Box-plate.3mf');
+      await waitFor(() => expect(onShared).toHaveBeenCalledWith('shared'));
+    } finally { nav.share = prev.share; nav.canShare = prev.canShare; }
   });
 });

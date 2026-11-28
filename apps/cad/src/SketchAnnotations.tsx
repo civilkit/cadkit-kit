@@ -11,7 +11,7 @@ let grab: { id: string; pointer: number; x0: number; y0: number; dx: number; dy:
 /** The id of a label just let go after a drag: the click the browser sends after it is not a selection. */
 let justDragged: string | null = null;
 
-export function SketchAnnotations(p: { items: AnnotationItem[]; hot: string | null; /** touch layout (phone, tablet): every chip has a 44 px tap target */ touch?: boolean; /** the selected constraint (Delete removes it) */ selected?: string | null; /** a click on a chip */ onSelect?(id: string): void; /** a sketch tool is active: glyph chips let the pointer through */ inert?: boolean; onEdit(id: string): void; onHover(id: string | null): void; onToggleDriven?(id: string, driven: boolean): void; /** right-click on a dimension (replaces the plain driving toggle) */ onMenu?(a: AnnotationItem, x: number, y: number): void; /** a dimension label is being dragged: the pointer (client pixels, already corrected for where the label was grabbed) */ onDragDim?(id: string, clientX: number, clientY: number): void; /** the drag ended */ onDropDim?(id: string): void }) {
+export function SketchAnnotations(p: { items: AnnotationItem[]; hot: string | null; /** touch layout (phone, tablet): every chip has a 44 px tap target */ touch?: boolean; /** the selected constraint (Delete removes it) */ selected?: string | null; /** a click on a chip */ onSelect?(id: string): void; /** a sketch tool is active: glyph chips let the pointer through */ inert?: boolean; onEdit(id: string): void; onHover(id: string | null): void; onToggleDriven?(id: string, driven: boolean): void; /** right-click on a dimension (replaces the plain driving toggle) */ onMenu?(a: AnnotationItem, x: number, y: number): void; /** the one-click radius <-> diameter switch on a round dimension's chip */ onFlip?(id: string): void; /** a dimension label is being dragged: the pointer (client pixels, already corrected for where the label was grabbed) */ onDragDim?(id: string, clientX: number, clientY: number): void; /** the drag ended */ onDropDim?(id: string): void }) {
   return (
     <div class={`sketch-annots${p.touch ? ' touch' : ''}`}>
       <svg class="annot-lines" aria-hidden="true">
@@ -52,7 +52,10 @@ export function SketchAnnotations(p: { items: AnnotationItem[]; hot: string | nu
         >
           {a.kind === 'mark' && a.type && GLYPH_PATHS[a.type]
             ? <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><path d={GLYPH_PATHS[a.type]} /></svg>
-            : <>{a.fx ? <i class="annot-fx">fx</i> : null}{a.text}</>}
+            : <>{a.fx ? <i class="annot-fx">fx</i> : null}{a.text}{a.kind === 'dimension' && (a.type === 'radius' || a.type === 'diameter') && p.onFlip
+              ? <button type="button" class="annot-flip" data-act="flip" title={t(a.type === 'radius' ? 'app.sketch.dim.toDiameter' : 'app.sketch.dim.toRadius')} aria-label={t(a.type === 'radius' ? 'app.sketch.dim.toDiameter' : 'app.sketch.dim.toRadius')}
+                  onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); p.onFlip?.(a.id); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); p.onFlip?.(a.id); } }}>{a.type === 'radius' ? 'Ø' : 'R'}</button> : null}</>}
         </span>
       ))}
     </div>

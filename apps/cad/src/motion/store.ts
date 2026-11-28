@@ -294,8 +294,12 @@ export function createMotionStore() {
       }
       showPose(nextDeltas);
     }),
-    setValue(mate: string, x: number) {
-      if (!Number.isFinite(x)) return;
+    setValue(mate: string, x0: number) {
+      if (!Number.isFinite(x0)) return;
+      // a typed value outside the driver's Min and Max is held at the end of the range (the box shows where it stopped); a mate with no known range takes it as given
+      const dr = drivers.value?.find((d) => d.mate === mate);
+      const rg = dr ? rangeOf(dr, motion.value.drivers) : null;
+      const x = rg ? Math.min(rg.max, Math.max(rg.min, x0)) : x0;
       const before = values.value[mate] ?? 0;
       const next = { ...values.value, [mate]: x };
       values.value = next;
@@ -391,13 +395,18 @@ export function createMotionStore() {
       store.editStudy(withKey(next, mate, t, x, ease.value));
     },
     setClearance(c: number) { clearance.value = Number.isFinite(c) && c >= 0 ? c : 0; },
-    setRange(mate: string, patch: Partial<DriverSetting>) {
+    /** Set the range; false when it is refused (Min must be below Max), so the box can say so and show the range as it is. */
+    setRange(mate: string, patch: Partial<DriverSetting>): boolean {
       const d = drivers.value?.find((x) => x.mate === mate);
-      if (!d) return;
+      if (!d) return false;
       const cur = rangeOf(d, motion.value.drivers);
       const next: DriverSetting = { mate, min: cur.min, max: cur.max, value: values.value[mate] ?? 0, ...patch };
-      if (!(next.min < next.max)) return;
+      if (!(next.min < next.max)) return false;
       save({ ...motion.value, drivers: [...motion.value.drivers.filter((x) => x.mate !== mate), next] });
+      // narrowing the range takes the slider's current value in with it, so the box never shows a value the range no longer allows
+      const now = values.value[mate];
+      if (now !== undefined && (now < next.min || now > next.max)) store.setValue(mate, Math.min(next.max, Math.max(next.min, now)));
+      return true;
     },
     async findLimits(mate: string) {
       const d = drivers.value?.find((x) => x.mate === mate);

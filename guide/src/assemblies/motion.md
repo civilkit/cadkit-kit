@@ -21,7 +21,7 @@ The studies and the clip export are in a timeline along the bottom of the view w
 
 ## Move the mechanism with the sliders
 
-Each movable mate has a row in the Motion list with a slider. Drag the slider and the assembly follows. The row shows the **Value** and the **Min** and **Max** the slider can reach; type new numbers to change the range. The range is a setting of this view. It does not change the mate.
+Each movable mate has a row in the Motion list with a slider. Drag the slider and the assembly follows. The row shows the **Value** and the **Min** and **Max** the slider can reach; type new numbers to change the range. A Min that is not below the Max (or a Max that is not above the Min) is refused: the box goes back to the range as it is and a line under the row says "Min must be below Max: the range was left as it was". If the new range no longer contains the slider's Value, the Value moves to the nearest end and the assembly follows. A value you type into the Value box beyond Min or Max is held at that end, and the box shows where it stopped. The range is a setting of this view. It does not change the mate.
 
 **Clearance (mm)** sets how close one part may come to another. A part stops when it comes closer than this, and the row says which two parts met. Parts that already touch where the motion starts (mated faces) only stop it if one pushes through the other.
 
@@ -69,6 +69,8 @@ Pick the format in the **Clip format** list at the right of the timeline: **WebM
 A contact set is a named group of bodies that Motion checks against each other for contact. The panel lists the sets under **Contact sets**: **Add contact set** makes one, you pick its members, a checkbox switches it on or off, and the remove button deletes it. A set can carry a clearance in millimetres. The check compares the actual surfaces of the members, not just their boxes. With **Stop on contact** on, driving a part stops where two members touch, so parts do not pass through each other, and the panel shows a badge such as "A <-> B" naming the two bodies that touch. Motion can also use the sets to find how far a driver can travel before contact.
 
 ## Limits
+
+- A library assembly inserted into a document brings its Motion with it (see [The Library](../library/library.md#inserting-versus-opening)); it is an addition to the document's own Motion, not a replacement.
 
 - Motion shows poses. It does not simulate forces, mass, friction or contact dynamics.
 - Only gear, screw, rack and pinion, hinge, slider, slot, distance and angle mates can be driven.

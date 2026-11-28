@@ -14,8 +14,8 @@ export interface BodyRow { name: string; volume: number | null; bbox: { min: num
 export interface Scratch { build(script: string): Promise<BodyRow[]> }
 export interface Target { commit(script: string): Promise<{ created: number }> }
 
-export const SUPPORTED = new Set(['parameters.add', 'solid.box', 'solid.cylinder', 'solid.cone', 'solid.combine', 'solid.move', 'selection.get', 'solid.hole', 'solid.extrude', 'solid.sweep', 'solid.sphere', 'sketch.circle.center', 'sketch.point', 'sketch.project', 'sketch.replace', 'construct.plane.along_path', 'construct.plane.axis_point', 'occurrence.copy', 'parameters.list', 'parameters.users', 'appearance.list', 'document.metadata.set', 'model.body_features', 'solid.pattern.circular', 'sketch.line', 'sketch.arc.three_point', 'sketch.spline.fit_point', 'component.properties', 'solid.pattern.rectangular', 'timeline.group', 'document.inspect', 'inspect.measure', 'material.list', 'material.create', 'material.assign', 'model.mesh', 'model.faces', 'model.edges', 'model.threads']);
-export const STUBBED = new Set(['sketch.dimension', 'sketch.constraint.coincident', 'sketch.constraint.fix', 'occurrence.reparent', 'browser.visibility', 'component.create', 'component.activate', 'component.list', 'component.metadata', 'component.metadata.set', 'component.delete', 'occurrence.ground', 'occurrence.move', 'joint.as_built', 'joint.limits', 'joint.create', 'joint.edit', 'joint.list', 'construct.axis.two_planes', 'solid.chamfer', 'sketch.create', 'sketch.text', 'sketch.finish', 'parameters.change']);
+export const SUPPORTED = new Set(['parameters.add', 'solid.box', 'solid.cylinder', 'solid.cone', 'solid.combine', 'solid.move', 'selection.get', 'solid.hole', 'solid.extrude', 'solid.sweep', 'solid.sphere', 'sketch.circle.center', 'sketch.polygon.inscribed', 'sketch.polygon.circumscribed', 'solid.revolve', 'appearance.assign', 'sketch.point', 'sketch.project', 'sketch.replace', 'construct.plane.along_path', 'construct.plane.axis_point', 'occurrence.copy', 'parameters.list', 'parameters.users', 'appearance.list', 'document.metadata.set', 'model.body_features', 'solid.pattern.circular', 'sketch.line', 'sketch.arc.three_point', 'sketch.spline.fit_point', 'component.properties', 'solid.pattern.rectangular', 'timeline.group', 'document.inspect', 'inspect.measure', 'material.list', 'material.create', 'material.assign', 'model.mesh', 'model.faces', 'model.edges', 'model.threads']);
+export const STUBBED = new Set(['sketch.dimension', 'sketch.constraint.coincident', 'sketch.constraint.fix', 'sketch.constraint.horizontal_vertical', 'occurrence.reparent', 'browser.visibility', 'component.create', 'component.activate', 'component.list', 'component.metadata', 'component.metadata.set', 'component.delete', 'occurrence.ground', 'occurrence.move', 'joint.as_built', 'joint.limits', 'joint.create', 'joint.edit', 'joint.list', 'construct.axis.two_planes', 'solid.chamfer', 'sketch.create', 'sketch.text', 'sketch.finish', 'parameters.change']);
 /** SolidCraft classifies these as reads; everything else is an edit (a `read` entry may only call reads). */
 /** reads answered from a build on the scratch kernel (the rest of the reads answer at once from what is recorded) */
 const BUILT_READS = new Set(['document.inspect', 'inspect.measure', 'component.properties']);
@@ -28,6 +28,8 @@ export interface DocBody { name: string; bbox: { min: number[]; max: number[] } 
 export interface DocMeshSource { mesh: { positions: ArrayLike<number>; triFace: ArrayLike<number>; faceIds: string[] }; faces: Record<string, string[]> }
 /** `model.mesh` answers at most this many triangles in one call (the reply is JSON through the command channel); ask for fewer bodies at a time. */
 export const MESH_MAX_TRIANGLES = 200000;
+/** The length of a hole or cut that goes "through all" (mm): longer than any part. */
+const THROUGH_ALL = 10000;
 export interface DocContext { /** the bodies' triangles, for `model.mesh` and `model.faces` */ meshes?: DocMeshSource; /** each body's edges in its own order (the `index` an edge selection carries): the name and the polyline (document frame, mm), for `model.edges` */ edges?: Record<string, Array<{ name: string; pts: number[][] }>>; /** the cosmetic and modelled threads of the open document, for `model.threads` */ threads?: Array<Record<string, unknown>>; up?: 'y' | 'z'; bodies: DocBody[]; selection: DocSel[]; /** what generators stored for the components they made, by component name (kept with the run that made each folder) */ components?: Record<string, Record<string, unknown>>; /** the document's variables */ parameters?: ReadonlyArray<{ name: string; expression: string; value: number; comment?: string }> }
 
 interface Box { name: string; body?: string; corner: number[]; size: number[]; cut: boolean; join?: boolean; inter?: boolean; targets: string[]; group?: string }
@@ -39,7 +41,7 @@ interface Chamfer { kind: 'chamfer'; name: string; body: string; distance: numbe
 /** `sketch.create` + `sketch.text`: a board's name, engraved 0.3 mm deep on the plane the plugin gives (a label the cut list names) */
 interface Label { kind: 'label'; name: string; board: string; origin: number[]; xdir: number[]; ydir: number[]; text: string; height: number }
 /** `solid.extrude` and `solid.sweep`: a recorded sketch's profiles pushed along the plane's normal, or swept along a path */
-interface Extrude { kind: 'extrude'; /** the feature number it was given */ fid?: number; name: string; sketch: SketchRec; only?: Set<string>; distance: number; dir: 'positive' | 'negative' | 'symmetric'; op: 'new' | 'join' | 'cut' | 'intersect'; body?: string; targets: string[] }
+interface Extrude { kind: 'extrude'; /** the feature number it was given */ fid?: number; name: string; sketch: SketchRec; only?: Set<string>; distance: number; dir: 'positive' | 'negative' | 'symmetric'; op: 'new' | 'join' | 'cut' | 'intersect'; body?: string; targets: string[]; /** a revolve (solid.revolve): the angle in degrees and the axis through two points of the sketch plane; `distance` is then unused */ rev?: { angle: number; from: [number, number]; to: [number, number] } }
 interface Sweep { kind: 'sweep'; fid?: number; name: string; sketch: SketchRec; only?: Set<string>; path: SketchRec; pathCurves: string[]; op: 'new' | 'join' | 'cut' | 'intersect'; body?: string; targets: string[] }
 /** `solid.sphere` */
 interface Sphere { kind: 'sphere'; name: string; center: number[]; r: number; op: 'new' | 'join' | 'cut' | 'intersect'; body?: string; targets: string[] }
@@ -235,6 +237,19 @@ export class Interpreter {
       case 'sketch.arc.three_point': { const id = sk.arc3(this.pt2(args.start), this.pt2(args.end), this.pt2(args.through), { ...opt, id: args.id }); return { curves: [id], constraints: [], sketch: info() }; }
       case 'sketch.spline.fit_point': { const pts = ((args.points as unknown[]) ?? []).map((p) => this.pt2(p)); const id = sk.spline(pts, { closed: !!args.closed, id: args.id, construction: opt.construction }); return { curves: [id], constraints: [], sketch: info() }; }
       case 'sketch.circle.center': { const r = args.radius !== undefined ? this.num(args.radius) : this.num(args.diameter) / 2; const id = sk.circle(this.pt2(args.center), r, { ...opt, id: args.id }); return { curves: [id], constraints: [], sketch: info() }; }
+      case 'sketch.polygon.inscribed': case 'sketch.polygon.circumscribed': {
+        // a regular polygon as a closed chain of lines: `radius` is to the corners (inscribed) or to the edge midpoints (circumscribed, the across-flats size / 2); `angle` (degrees)
+        // turns it: the first corner (inscribed) or the first edge midpoint (circumscribed) lies at that angle from +x
+        const n = Math.round(this.num(args.sides));
+        if (!(n >= 3 && n <= 256)) throw new Error(`${command}: sides must be a whole number from 3 to 256`);
+        const r = this.num(args.radius), c = this.pt2(args.center), turn = (args.angle !== undefined ? this.num(args.angle) : 0) * Math.PI / 180;
+        if (!(r > 0)) throw new Error(`${command}: radius must be above 0`);
+        const outer = command === 'sketch.polygon.circumscribed';
+        const R = outer ? r / Math.cos(Math.PI / n) : r, a0 = turn + (outer ? Math.PI / n : 0);
+        const pts: Pt[] = Array.from({ length: n }, (_, k) => [c[0] + R * Math.cos(a0 + 2 * Math.PI * k / n), c[1] + R * Math.sin(a0 + 2 * Math.PI * k / n)]);
+        const ids = sk.line(pts, { ...opt, closed: true, ids: args.ids });
+        return { curves: ids, constraints: [], sketch: info() };
+      }
       case 'sketch.point': { const id = sk.point(this.pt2(args.point), args.id); return { curves: [], points: [id], constraints: [], sketch: info() }; }
       case 'sketch.inspect': return sk.inspect();
       case 'sketch.project': return this.sketchProject(sk, args);
@@ -254,7 +269,7 @@ export class Interpreter {
   }
   /** whether the body made by an extrusion already has a round bore where the hole is: a circle of its sketch with the hole's centre and diameter, the hole along the sketch normal */
   private boreExists(body: string, h: Hole): boolean {
-    const x = this.order.find((o): o is Extrude => 'kind' in o && o.kind === 'extrude' && o.op === 'new' && (o.body ?? o.name) === body);
+    const x = this.order.find((o): o is Extrude => 'kind' in o && o.kind === 'extrude' && !o.rev && o.op === 'new' && (o.body ?? o.name) === body);
     if (!x) return false;
     const sk = x.sketch, a = sk.xdir, b = sk.ydir, n = unitVec([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]), d = unitVec(h.dir);
     if (Math.abs(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) < 1 - 1e-9) return false;
@@ -481,6 +496,22 @@ export class Interpreter {
         this.feats[x.fid - 1].def = { sketch: sk.id, profiles: args.profiles ?? 'all', extent: { distance: String(x.distance), direction: x.dir }, operation: op, targets: x.targets };
         return r;
       }
+      case 'solid.revolve': {
+        const sk = this.sketchRef(args.sketch);
+        const op = (['cut', 'join', 'intersect'] as const).find((o) => o === args.operation) ?? 'new';
+        for (const k of ['angle2', 'to', 'face', 'face_body', 'direction']) if (args[k] !== undefined && args[k] !== null && args[k] !== false) throw new Unsupported(`solid.revolve: ${k} is not supported yet`);
+        const angle = args.angle === undefined ? 360 : typeof args.angle === 'number' ? args.angle : this.num(args.angle);
+        if (!(angle > 0 && angle <= 360)) throw new Error('solid.revolve: angle is above 0 and at most 360 degrees');
+        const only = sk.select(args.profiles);
+        const x: Extrude = { kind: 'extrude', name: String(args.name ?? args.body_name ?? `Revolve ${sk.name}`), sketch: sk, ...(only ? { only } : {}), distance: 0, dir: 'positive', op, body: args.body_name, targets: op === 'new' ? [] : ((args.targets as string[] | undefined)?.length ? (args.targets as string[]) : this.allBodies(op)), rev: { angle, ...this.revolveAxis(sk, args.axis) } };
+        if (op !== 'new' && !x.targets.length) throw new Error(`a ${op} needs targets`);
+        for (const t of x.targets) if (!this.exists(t)) throw new Error(`no body named "${t}"`);
+        this.order.push(x);
+        const r = op === 'new' ? this.featureReply(x.name, [x.body ?? x.name]) : this.featureReply(x.name, [], x.targets);
+        x.fid = r.feature as number;
+        this.feats[x.fid - 1].def = { sketch: sk.id, profiles: args.profiles ?? 'all', angle: String(angle), operation: op, targets: x.targets };
+        return r;
+      }
       case 'solid.sphere': {
         const op = (['cut', 'join', 'intersect'] as const).find((o) => o === args.operation) ?? 'new';
         const r = args.radius !== undefined ? this.num(args.radius) : args.diameter !== undefined ? this.num(args.diameter) / 2 : NaN;
@@ -501,7 +532,7 @@ export class Interpreter {
         const targets: string[] = args.targets ?? [];
         if (!targets.length) throw new Error('a hole needs targets');
         for (const t of targets) if (!this.exists(t)) throw new Error(`no body named "${t}"`);
-        const h: Hole = { hole: true, name: String(args.name), pos: (args.position as unknown[]).map((c) => this.num(c)), dir: (args.direction as number[]).map(Number), d: args.diameter !== undefined ? this.num(args.diameter) : this.tapDrill(args.thread), depth: this.num(args.depth), targets };
+        const h: Hole = { hole: true, name: String(args.name), pos: (args.position as unknown[]).map((c) => this.num(c)), dir: (args.direction as number[]).map(Number), d: args.diameter !== undefined ? this.num(args.diameter) : this.tapDrill(args.thread), depth: args.depth !== undefined ? this.num(args.depth) : THROUGH_ALL, targets };   // no depth: through all
         if (!(h.d > 0) || !(h.depth > 0)) throw new Error('a hole needs a positive diameter and depth');
         if (args.diameter === undefined && h.targets.every((t) => this.boreExists(t, h))) h.noop = true;
         this.holes.push(h); this.order.push(h);
@@ -629,6 +660,19 @@ export class Interpreter {
         });
         return { name: args.name };
       }
+      case 'appearance.assign': {
+        // a colour (or a library look) for whole bodies, kept as a look of its own that the bodies are assigned to; faces and components are not coloured separately yet
+        const bodies = Array.isArray(args.bodies) ? (args.bodies as unknown[]).map(String) : [];
+        for (const b of bodies) if (!this.exists(b)) throw new Error(`no body named "${b}"`);
+        const colour = parseColor(args.color ?? args.colour);
+        const look = typeof args.appearance === 'string' ? args.appearance : undefined;
+        if (colour === undefined && look === undefined) { for (const b of bodies) this.assigned.delete(b); return { assigned: 0, cleared: bodies.length }; }
+        const opacity = clampOpacity(args.opacity);
+        const name = look ?? `Colour ${String(colour)}${opacity !== undefined && opacity < 1 ? ` ${opacity}` : ''}`;
+        if (!this.materials.has(name)) this.materials.set(name, { ...(look !== undefined ? { look } : {}), ...(colour !== undefined ? { colour } : {}), ...(opacity !== undefined ? { opacity } : {}) });
+        for (const b of bodies) this.assigned.set(b, name);
+        return { assigned: bodies.length };
+      }
       case 'material.assign': {
         if (!this.materials.has(String(args.material))) throw new Error(`no material named "${args.material}"`);
         for (const b of (args.bodies as string[])) this.assigned.set(b, String(args.material));
@@ -680,7 +724,7 @@ export class Interpreter {
         this.sketch.texts.push({ text: String(args.text), height: this.num(args.height ?? 5) });
         return { text: args.text };
       }
-      case 'sketch.project': case 'sketch.replace': case 'sketch.line': case 'sketch.arc.three_point': case 'sketch.spline.fit_point': case 'sketch.circle.center': case 'sketch.point': case 'sketch.inspect': case 'sketch.dimension': case 'sketch.constraint.coincident': case 'sketch.constraint.fix':
+      case 'sketch.project': case 'sketch.replace': case 'sketch.polygon.inscribed': case 'sketch.polygon.circumscribed': case 'sketch.line': case 'sketch.arc.three_point': case 'sketch.spline.fit_point': case 'sketch.circle.center': case 'sketch.point': case 'sketch.inspect': case 'sketch.dimension': case 'sketch.constraint.coincident': case 'sketch.constraint.fix': case 'sketch.constraint.horizontal_vertical':
         return this.sketchCommand(command, args);
       case 'sketch.finish': {
         const sk = this.sketch; this.sketch = null;
@@ -1007,10 +1051,33 @@ export class Interpreter {
     const x = sk.xdir, y = sk.ydir, n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
     return `at({ origin: [${this.pt(sk.origin).map(roundNum)}], normal: [${unitVec(this.dirOf(n)).map(roundNum)}], xdir: [${unitVec(this.dirOf(x)).map(roundNum)}] })`;
   }
+  /** The axis of a revolve as two points of the sketch plane: a line of the sketch (by id), `x` or `y` (the sketch's own axes), or a world axis X, Y or Z that lies in the sketch plane. */
+  private revolveAxis(sk: SketchRec, axis: unknown): { from: [number, number]; to: [number, number] } {
+    if (axis === undefined || axis === null) throw new Error('solid.revolve: `axis` is required (a sketch line id, x, y, X, Y or Z)');
+    if (axis === 'x') return { from: [0, 0], to: [1, 0] };
+    if (axis === 'y') return { from: [0, 0], to: [0, 1] };
+    const a = String(axis), line = sk.curves.find((c) => c.id === a && c.type === 'line');
+    if (line && line.type === 'line') return { from: [...sk.points[line.a].at] as [number, number], to: [...sk.points[line.b].at] as [number, number] };
+    const w: Record<string, number[]> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
+    const d = w[a];
+    if (!d) throw new Error(`solid.revolve: the axis "${a}" is not a line of the sketch, x, y, X, Y or Z`);
+    const dot = (p: number[], q: number[]): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    const n = [sk.xdir[1] * sk.ydir[2] - sk.xdir[2] * sk.ydir[1], sk.xdir[2] * sk.ydir[0] - sk.xdir[0] * sk.ydir[2], sk.xdir[0] * sk.ydir[1] - sk.xdir[1] * sk.ydir[0]];
+    if (Math.abs(dot(d, n)) > 1e-9) throw new Unsupported(`solid.revolve: the world axis ${a} does not lie in the sketch plane`);
+    const o = [-sk.origin[0], -sk.origin[1], -sk.origin[2]];
+    const from: [number, number] = [dot(o, sk.xdir), dot(o, sk.ydir)];
+    return { from, to: [from[0] + dot(d, sk.xdir), from[1] + dot(d, sk.ydir)] };
+  }
   /** an extrusion: the sketch's profiles pushed along the plane's normal (positive), against it (negative) or both ways (symmetric); a cut is one cut per target */
   private emitExtrude(x: Extrude): string {
     const sk = `p.sketch(${this.planeOf(x.sketch)}, (s) => { ${x.sketch.draw(x.only)} })`, nm = JSON.stringify(x.name);
     const tmp = x.op === 'join' || x.op === 'intersect' ? `${x.name} (${x.op})` : x.body ?? x.name;
+    if (x.rev) {
+      const ax = `axis: { from: [${x.rev.from.map(roundNum)}], to: [${x.rev.to.map(roundNum)}] }`;
+      if (x.op === 'cut') return x.targets.map((t) => `${sk}.revolve(${x.rev!.angle}, { op: 'cut', name: ${JSON.stringify(`${x.name} @ ${t}`)}, from: [${JSON.stringify(t)}], ${ax} });`).join('\n  ');
+      const make = `${sk}.revolve(${x.rev.angle}, { name: ${nm}, newBody: ${JSON.stringify(tmp)}, ${ax} });`;
+      return x.op === 'new' ? `${make} H[${JSON.stringify(tmp)}] = p.handle();` : `${make}\n  ${this.joinTail(x.op, x.targets, JSON.stringify(tmp))}`;
+    }
     if (x.op === 'cut') return x.targets.map((t) => `${sk}.cut(${x.distance}, { name: ${JSON.stringify(`${x.name} @ ${t}`)}, from: [${JSON.stringify(t)}], ${x.dir === 'symmetric' ? 'mid: true' : `direction: '${x.dir === 'positive' ? 'away' : 'into'}'`} });`).join('\n  ');
     const flags = x.dir === 'negative' ? ', flip: true' : x.dir === 'symmetric' ? ', mid: true' : '';
     const make = `${sk}.extrude(${x.distance}, { name: ${nm}, newBody: ${JSON.stringify(tmp)}${flags} });`;
@@ -1063,7 +1130,7 @@ export class Interpreter {
     return { items };
   }
   /** `model.mesh`: the triangles of bodies of the open document, in the plugin's frame (Z up), millimetres. `bodies` (names) or `body` (one name) picks them, all of them when
-   *  neither is given. Per body: `positions` (the welded vertices, each `[x, y, z]`: the form the Woodwork cut list reads), `indices` (flat, three per triangle) and `triangle_face` (per triangle,
+   *  neither is given. Per body: `positions` (the welded vertices, each `[x, y, z]`: the form the Woodwork cut list reads), `triangles` (one `[a, b, c]` of vertex numbers per triangle: the form the Gen design engine reads), `indices` (the same flat, three per triangle) and `triangle_face` (per triangle,
    *  the index of its face in the body's face list, the same `index` a face selection carries). A request with `body` (one name) is answered with that body's fields at the top level next to
    *  `units` (what Woodwork's `{ body, tolerance }` call reads); `bodies` or no selector gives `{ units, bodies: [...] }`. `tolerance` is accepted and ignored: the mesh is the display tessellation. An unknown name is an error. Bodies this run has made or changed are not in the open document yet, so they are refused. */
   private modelMesh(args: { bodies?: string[]; body?: string } | undefined): unknown {
@@ -1094,7 +1161,7 @@ export class Interpreter {
           triangleFace.push(fi);
         }
       });
-      return { name, vertex_count: positions.length, triangle_count: indices.length / 3, positions, indices, triangle_face: triangleFace };
+      return { name, vertex_count: positions.length, triangle_count: indices.length / 3, positions, triangles: Array.from({ length: indices.length / 3 }, (_, t) => [indices[3 * t], indices[3 * t + 1], indices[3 * t + 2]]), indices, triangle_face: triangleFace };
     });
     return args?.body !== undefined && args.bodies === undefined ? { units: 'mm', ...bodies[0] } : { units: 'mm', bodies };
   }
@@ -1159,11 +1226,13 @@ export class Interpreter {
   async commit(open: Target): Promise<{ created: number }> { return open.commit(this.script()); }
 
   private async inspect(): Promise<unknown> {
+    // the body list (name, volume, box, material of each, as `inspect.measure` gives them): always an array, empty for an empty part. The plugins read `bodies` without asking to measure, and an answer that is not a list stops them ("document.inspect gave no body list")
+    const bodies = ((await this.measure({})) as { bodies: unknown[] }).bodies;
     // `parameters` is the keyed form; `params` is the list the Woodwork plugin reads ({ name, expression, value, comment }): it finds a cabinet's sizes and a free name there
     const mine = [...this.params.values()];
     const all = [...(this.opts.doc?.parameters ?? []).filter((d) => !this.params.has(d.name)), ...mine];
     const entry = (p: { expression?: string; value: number; comment?: string }) => ({ expression: p.expression, value: p.value, ...(p.comment ? { comment: p.comment } : {}) });
-    return { units: 'mm', parameters: Object.fromEntries(all.map((p) => [p.name, entry(p)])), params: all.map((p) => ({ name: p.name, ...entry(p) })), name: 'Part', metadata: Object.fromEntries(this.docMeta), path: null, dirty: false, revision: 0, active_sketch: null, marker: this.groups.length, undo: 0, redo: 0, bodies: false,
+    return { units: 'mm', parameters: Object.fromEntries(all.map((p) => [p.name, entry(p)])), params: all.map((p) => ({ name: p.name, ...entry(p) })), name: 'Part', metadata: Object.fromEntries(this.docMeta), path: null, dirty: false, revision: 0, active_sketch: null, marker: this.groups.length, undo: 0, redo: 0, bodies,
       // the rows SolidCraft's own document.inspect gives for its timeline (a plugin reads them as records)
       timeline: [...this.feats.map((f) => ({ id: f.id, name: f.name, type: f.type, suppressed: false, rolled_back: false, error: null, warning: null, ms: 0 })), ...(this.feats.length ? [] : this.groups).map((g, i) => ({ id: this.feats.length + i + 1, name: g.name, type: 'group', suppressed: false, rolled_back: false, error: null, warning: null, ms: 0 }))], selection: (this.opts.doc?.selection ?? []).map((i) => ({ type: i.type, name: i.name ?? i.body, ...(i.body ? { body: i.body } : {}) })) };
   }

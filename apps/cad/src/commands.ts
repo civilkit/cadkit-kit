@@ -42,9 +42,9 @@ export interface IoActions {
   canPrintPlate?(): boolean;
 }
 
-export type ExportKind = 'step' | 'stl' | 'stl-ascii' | 'stl-bodies' | 'obj' | '3mf' | 'glb' | 'usdz' | 'html' | 'urdf' | 'dxf-sketch' | 'dxf-views';
+export type ExportKind = 'step' | 'stl' | 'stl-ascii' | 'stl-bodies' | 'obj' | '3mf' | 'glb' | 'usdz' | 'html' | 'urdf' | 'dxf-sketch' | 'dxf-views' | 'script';
 /** The export commands in menu order; each is the command `export-<kind>`. */
-export const EXPORT_KINDS: ExportKind[] = ['stl', 'stl-ascii', 'stl-bodies', 'obj', '3mf', 'glb', 'usdz', 'html', 'urdf', 'step', 'dxf-sketch', 'dxf-views'];
+export const EXPORT_KINDS: ExportKind[] = ['stl', 'stl-ascii', 'stl-bodies', 'obj', '3mf', 'glb', 'usdz', 'html', 'urdf', 'step', 'dxf-sketch', 'dxf-views', 'script'];
 /** The mesh formats: the ones the Export menu's mesh options (quality, visible bodies, reference meshes) apply to. */
 export const MESH_EXPORT_KINDS: ExportKind[] = ['stl', 'stl-ascii', 'stl-bodies', 'obj', '3mf', 'glb', 'usdz', 'html', 'urdf'];
 
@@ -123,6 +123,9 @@ export interface Actions {
   undo(): void;
   redo(): void;
   hasDocument(): boolean;
+  /** Whether Undo / Redo would do anything now (absent: they follow hasDocument). */
+  canUndo?(): boolean;
+  canRedo?(): boolean;
   newPart(): void;
   /** Start a sketch on the one face that is selected. */
   sketchOnFace(): void;
@@ -203,8 +206,8 @@ export function buildCommands(a: Actions): Command[] {
     { id: 'sketch-new-front', label: t('cmd.sketch-new-front'), tab: 'Home', group: 'Sketch', enabled: a.hasDocument, run: () => a.newSketch(viewPlaneIds()[0]!) },
     { id: 'sketch-new-top', label: t('cmd.sketch-new-top'), tab: 'Home', group: 'Sketch', enabled: a.hasDocument, run: () => a.newSketch(viewPlaneIds()[1]!) },
     { id: 'sketch-new-right', label: t('cmd.sketch-new-right'), tab: 'Home', group: 'Sketch', enabled: a.hasDocument, run: () => a.newSketch(viewPlaneIds()[2]!) },
-    { id: 'undo', label: t('cmd.undo'), tab: 'Home', group: 'Edit', enabled: a.hasDocument, run: a.undo },
-    { id: 'redo', label: t('cmd.redo'), tab: 'Home', group: 'Edit', enabled: a.hasDocument, run: a.redo },
+    { id: 'undo', label: t('cmd.undo'), tab: 'Home', group: 'Edit', enabled: a.canUndo ? () => a.hasDocument() && a.canUndo!() : a.hasDocument, run: a.undo },
+    { id: 'redo', label: t('cmd.redo'), tab: 'Home', group: 'Edit', enabled: a.canRedo ? () => a.hasDocument() && a.canRedo!() : a.hasDocument, run: a.redo },
     // number keys are the standard views, in the order Onshape uses
     { id: 'view-top', label: t('cmd.view-top'), tab: 'View', group: 'Views', keys: '1', run: () => a.setView('top') },
     { id: 'view-front', label: t('cmd.view-front'), tab: 'View', group: 'Views', keys: '2', run: () => a.setView('front') },

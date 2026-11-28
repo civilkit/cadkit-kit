@@ -395,9 +395,14 @@ In the Script tab: `standoff({ size: 'M3', length: 12, kind: 'hex', ends: 'male-
 | Groove rings | The number of rings round the outside, 0 to 8. | 3 |
 | Thread, Print clearance | As for the nut. | Plain bore |
 | Also cut the hole | Cuts the recommended hole at the mouth, before the insert is added. **Cut it into** then lists the bodies of the document: **Every body it reaches** (the default) or one of them by name. | Off |
+| Also add the bolt | Adds a bolt of the insert's size, head up, screwed in the whole length of the insert. **Type** is Hex head, Socket cap, Button head or Countersunk. **Part clamped under the head** is the thickness in mm of the part the bolt holds down on top of the hole's mouth: the head sits that far above the mouth (0 puts the head on the mouth). A value outside 0 to 50 mm is refused in words and Add stays off. The bolt is the shortest standard length that holds the insert and the clamped part, but not longer than the hole is deep (the existing blind hole, or the insert's own hole depth), so the tip does not come out of the end of the hole. The bolt is its own body in the same *Heat-set insert* folder, and it is added in the same undo step as the insert. | Off, Socket cap, 0 mm |
 | Hole mouth centre X, Y, Z, Insert goes | The centre of the face the insert is pressed into, and the direction it goes in. The insert lies flush with that face. | 0, 0, 0, Down (-Z) |
 
 The values are typical catalogue dimensions, the middle of the ranges that manufacturers publish (for M3: 4.0 to 4.6 mm outside, 4 to 5.7 mm long, a 3.8 to 4.2 mm hole), and **not** a manufacturer's drawing: the panel marks them unverified, and the sheet of the insert you buy comes first. The insert is bigger than the hole by the press fit, 0.3 mm on each side for M3. The two bodies overlap by that amount, as they do in reality once the plastic has flowed round the knurl, so an interference check on the pair reports it. To leave out the overlap, set the hole diameter to the outside diameter.
+
+The reason an **Add** button is greyed out (in the nut, standoff and heat-set insert panels) is shown above the buttons, outside the scrolling fields, so it is always in view.
+
+The bolt is the plain bolt of the Fasten this hole panel, with no thread modelled, and it is not tied to the insert: the part it clamps is not added, so model it yourself or leave the thickness at 0, and if you move the insert afterwards, move the bolt as well.
 
 In the Script tab: `heatSetInsert({ size: 'M3', hole: true, origin: [0, 0, 12], axis: [0, 0, -1] })` (`hole: 'Block'` cuts only the body made with that name).
 
@@ -411,6 +416,8 @@ These three wizards always start from the defaults and do not reopen from the tr
 | The two threads would meet | The standoff is too short for two threads: shorten them, lengthen it, or use Male - female |
 | The wall would be under 0.5 mm | The outside size is too small for the thread: use at least the nominal diameter plus 1 mm |
 | The hole is refused | It must be no larger than the insert's outside diameter, and at least as deep as the insert is long |
+| "The N mm insert is longer than the M mm hole it goes into" | You opened the panel with "Use a heat-set insert instead" on a blind hole and the size is longer than that hole. Pick a smaller size, or make the hole deeper first |
+| "The hole is already N mm wide, wider than the M mm hole an insert needs" | The existing hole is wider than the hole this insert size is made for, so there is nothing to cut and the insert would sit loose. Pick a larger size |
 | A modelled thread comes out cosmetic | The kernel could not cut the groove: lower the print clearance, or use a cosmetic thread |
 
 ![The Heat-set insert wizard open in the left panel with an M3 insert previewed: outside diameter, length, hole diameter and depth, groove rings, the Also cut the hole option and the Unverified tag.](../img/wizard-insert.png)
@@ -508,6 +515,8 @@ In the Script tab: `caseBox({ width: 80, depth: 50, height: 30, wall: 2, lidHeig
    - **Length**: the material along the hole axis from the bearing face to where the hole leaves, plus what you stack on it (the washers and the nut), rounded up to the next standard length (6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50 ... 200 mm). Type your own and **Auto** brings the standard one back. A blind hole takes the longest standard length that fits its depth.
    - **Washer**: none, under the head, or under the head and under the nut (ISO 7089 flat washers).
    - **Nut**: a hex nut (ISO 4032) on the far side of a through hole, sitting on the face the hole leaves by (or on the floor of a pocket the hole widens into there).
+   - **Cut a pocket for the nut (printed parts)**: shown with a nut. It cuts a hexagonal pocket on the far side, 0.3 mm wider than the nut across the flats and 0.4 mm deeper than the nut is thick, and sinks the nut into it, so the nut cannot turn and the bolt tightens without a spanner. The panel gives the pocket size. The preview shows the nut only; the pocket is cut when you add the fasteners (as its own tree folder, *Nut pocket*, one undo step, and the fasteners are a second step, so Adding takes two undo steps). The nut sits with its far face level with the part's far face, and no washer goes under it (a washer under the head is kept; the panel says so). If the part is too thin (it must be at least 1 mm thicker than the pocket depth) the panel says so in plain words and refuses; where the far side already has a recess the panel says "No nut pocket: the far side already has a recess the nut sits in". The pocket is not tied to the nut or the hole: if you change the hole afterwards, undo and fasten again.
+   - **Use a heat-set insert instead**: shown for a blind hole. A blind hole in plastic wears when a screw is cut into it; this opens the **Heat-set insert** panel on the hole, with the nearest insert size picked. It only opens the panel: nothing is changed until you add the insert there. Tick **Also add the bolt** in that panel to get a bolt of the same size screwed into the insert.
    - **Head on the other end**: shown for a plain through hole, which opens on both sides.
    - **Holes**: the other holes to fasten in the same step. **N more identical holes on this plane** counts the holes with the same diameter, type (plain, counterbored, countersunk) and depth that open on the same plane, however they were made (a Hole feature, a pattern of it, a cut); it is on by default when there are any. Other selected holes, and the other holes of the pattern a hole belongs to, have boxes of their own and get their own size and length.
 3. **Add fasteners** (or **Enter**) adds everything as one undo step; **Escape** cancels.
@@ -517,7 +526,8 @@ Each fastener is its own body in one tree folder named *Fasteners*: *Bolt*, *Was
 ### What it cannot do
 
 - It reads **plain, counterbored and countersunk** holes whose walls are cylinders and cones about one axis. A hole modelled with a real thread (a helical groove) is not matched by its thread pitch: only its bore diameter is read, so the size is the nearest one by diameter. A hole that is not a hole (a boss, a slot) is refused with a message.
-- A **blind hole gets no nut**: it has no far side. A **tapped** hole (a bore at the tap drill) gets no nut either, because the bolt holds by its thread; the panel says why.
+- A **blind hole gets no nut**: it has no far side; the panel offers a **heat-set insert** instead, which opens the Heat-set insert panel, where **Also add the bolt** adds a bolt screwed into the insert. A **tapped** hole (a bore at the tap drill) gets no nut either, because the bolt holds by its thread; the panel says why and offers no insert.
+- The **nut pocket** is for through holes with a nut, one hex size per nut (it is not a tolerance for your printer: 0.3 mm of width and 0.4 mm of depth are fixed), and it does not draw or cut a thread.
 - A countersunk mouth takes no washer, and a washer or a head wider than a counterbore is refused with the two sizes.
 - The socket cap screw and the button head use the shapes of the Screw wizard: cap screws above M10 (and the cap head's exact ISO 4762 height) are not in its table, so those choices say so. The bolt is plain: no thread is drawn on its shank.
 - The bolt is not tied to the hole. If you move the hole or change its diameter afterwards, delete the *Fasteners* folder and add them again.

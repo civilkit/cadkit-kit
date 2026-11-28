@@ -31,3 +31,35 @@ describe('heat-set seat on a hole', () => {
     expect(r.ok && r.params.size).toBe('M5');
   });
 });
+
+describe('an insert longer than the blind hole it goes into', () => {
+  it('is refused in words with the real flow values: a 5.5 mm M5 hole (the cut hole is on), 8 mm deep, 9.5 mm insert', async () => {
+    const { insertIssue } = await import('./fasteners');
+    const r = seatParams({ mouth: [0, 0, 0], out: [0, 0, 1], diameter: 5.5, through: false, thickness: 8 });
+    if (!r.ok) throw new Error('seat');
+    expect(r.params.size).toBe('M5');
+    expect(r.params.hole).toBe(true);                 // 5.5 is narrower than the insert's 5.8 hole: the seat opens it up
+    expect(r.params.fitDepth).toBe(8);
+    expect(insertIssue(r.params)?.code).toBe('insertLong');
+    expect(insertIssue({ ...r.params, length: 7.5 })?.code).not.toBe('insertLong');
+  });
+  it('a through hole has no depth limit', async () => {
+    const { insertIssue } = await import('./fasteners');
+    const r = seatParams({ mouth: [0, 0, 0], out: [0, 0, 1], diameter: 5.5, through: true, thickness: 8 });
+    if (!r.ok) throw new Error('seat');
+    expect(r.params.fitDepth).toBeUndefined();
+    expect(insertIssue(r.params)?.code).not.toBe('insertLong');
+  });
+});
+
+describe('an insert whose hole is narrower than the existing hole', () => {
+  it('picking M3 for the plain 5.5 mm blind hole is refused with the cause and the action, not left to fail as "the cut removes nothing"', async () => {
+    const { insertIssue, insertDefaults } = await import('./fasteners');
+    const r = seatParams({ mouth: [0, 0, 0], out: [0, 0, 1], diameter: 5.5, through: false, thickness: 8 });
+    if (!r.ok) throw new Error('seat');
+    const m3 = { ...r.params, size: 'M3', ...insertDefaults('M3') };   // what the size menu does
+    expect(insertIssue(m3)?.code).toBe('insertHoleWide');
+    expect(insertIssue(m3)?.params).toMatchObject({ hole: 5.5, size: 'M3' });
+    expect(insertIssue({ ...r.params, size: 'M6', ...insertDefaults('M6'), length: 7 })?.code).not.toBe('insertHoleWide');   // M6's 7.2 hole is wider than 5.5: a cut that does something
+  });
+});

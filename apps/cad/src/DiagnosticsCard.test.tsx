@@ -4,7 +4,7 @@ import { DiagnosticsCard, DiagnosticsWarnings } from './DiagnosticsCard';
 import { warningEntries } from './featureWarnings';
 import { warningsById } from './threadData';
 import { diagnose, type DiagFeature } from './errorSummary';
-import { adviceOf, summaryLine } from './diagnosticsText';
+import { adviceOf, reasonOf, summaryLine } from './diagnosticsText';
 import './locales/en';
 import { registerCatalog } from '@kit/i18n';
 import { en } from './locales/en';
@@ -73,6 +73,39 @@ describe('DiagnosticsCard', () => {
   });
 });
 
+describe('a chamfer that gets the kernel\'s "fillet or chamfer" sentence', () => {
+  it('says fillet or chamfer once, not "chamfer or chamfer"', () => {
+    const fil: DiagFeature[] = [{ id: 'F2', type: 'extrude' }, { id: 'F3', type: 'chamfer', name: 'Chamfer', edges: [] }];
+    const r = diagnose([{ id: 'F3', code: 'blendOverflow', params: { cause: 'The fillet or chamfer is wider than the face next to it.', action: 'Use a smaller size.' } }], fil);
+    const text = summaryLine(r, 'preview');
+    expect(text).toMatch(/^The fillet or chamfer is wider than the face next to it\./);
+    expect(text).not.toMatch(/chamfer or chamfer/);
+  });
+});
+
+describe('the largest size from values.max', () => {
+  it('is used when the kernel gives no maxSize: "Set the radius to 9.83 mm or less."', () => {
+    const fil: DiagFeature[] = [{ id: 'F2', type: 'extrude' }, { id: 'F3', type: 'fillet', name: 'Fillet', edges: [] }];
+    const r = diagnose([{ id: 'F3', code: 'blendOverflow', params: { values: { max: { v: 9.8301, unit: 'mm' } }, fields: ['radius', 'distance'] } }], fil).roots[0];
+    expect(adviceOf(r)).toBe('Set the radius to 9.83 mm or less.');
+  });
+});
+
+describe("the kernel's own cause and action", () => {
+  const fil: DiagFeature[] = [{ id: 'F2', type: 'extrude' }, { id: 'F3', type: 'shell', name: 'Shell', faces: [] }];
+  const root = (params: Record<string, unknown>) => diagnose([{ id: 'F3', code: 'shellFailed', params }], fil).roots[0];
+  it('are used when they read as plain English', () => {
+    const r = root({ cause: 'The wall is thicker than the part is wide.', action: 'Make the wall thinner.' });
+    expect(reasonOf(r)).toBe('The wall is thicker than the part is wide');
+    expect(adviceOf(r)).toBe('Make the wall thinner.');
+  });
+  it("are ignored when they carry developer words, so the app's own wording stays", () => {
+    const r = root({ cause: 'coedge F3.S.e1 pcurve degenerate', action: 'Call shell.rs again.' });
+    expect(reasonOf(r)).not.toMatch(/coedge|pcurve|F3\.S/);
+    expect(adviceOf(r)).not.toMatch(/shell\.rs/);
+  });
+});
+
 describe('rounding refusals', () => {
   const fil: DiagFeature[] = [{ id: 'F2', type: 'extrude' }, { id: 'F3', type: 'fillet', name: 'Fillet', edges: [] }];
   const dd = diagnose([{ id: 'F3', code: 'blendOverflow', params: { detail: 'F3.B0: spring leaves its face away from its edges' } }], fil);
@@ -100,7 +133,7 @@ describe('DiagnosticsWarnings', () => {
     expect(items[0].querySelector('.diag-tag')!.textContent).toBe('Warning');
     expect(items[0].querySelector('.why')!.textContent).toMatch(/^The two fillets are wider than the face between them/);
     expect(items[0].querySelector('.diag-advice')!.textContent).toBe(en['diag.advice.blendRoundsCross']);
-    expect(items[1].querySelector('.why')!.textContent).toBe('This feature built with a warning: endRefRelinked');
+    expect(items[1].querySelector('.why')!.textContent).toBe('This feature built, but with a warning.');
     expect(items[1].querySelector('.diag-advice')).toBeNull();
     const link = items[0].querySelector('button.diag-item') as HTMLElement;
     expect(link.textContent).toBe('F3 Top rounds');

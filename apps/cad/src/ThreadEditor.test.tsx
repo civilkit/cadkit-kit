@@ -282,6 +282,23 @@ describe('ThreadEditor: print clearance', () => {
   });
 });
 
+describe('ThreadEditor: thread ends', () => {
+  it('a modeled thread offers Plain and Chamfered; Chamfered writes end chamfer, Plain removes the field; a plain (not modeled) thread has no such control', async () => {
+    const off = await mount();
+    expect(off.q('end')).toBeNull();
+    cleanup();
+    const m = await mount({ ...THREAD, modeled: true });
+    expect(m.seg('end', 'plain').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(m.seg('end', 'chamfer'));
+    expect(m.drafts.at(-1)).toMatchObject({ end: 'chamfer' });
+    fireEvent.click(m.seg('end', 'plain'));
+    expect(m.drafts.at(-1)!.end).toBeNull();
+    cleanup();
+    const c = await mount({ ...THREAD, modeled: true, end: 'chamfer' });
+    expect(c.seg('end', 'chamfer').getAttribute('aria-checked')).toBe('true');
+  });
+});
+
 describe('ThreadEditor: modeled option', () => {
   it('the checkbox shows a cost note, from the last measured rebuild when there is one', async () => {
     const m = await mount();

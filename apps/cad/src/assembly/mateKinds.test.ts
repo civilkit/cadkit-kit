@@ -3,7 +3,7 @@ import { MATE_KINDS, decodeConnectorRef, draftOf, draftProblem, encodeConnectorR
 
 describe('mate kind table', () => {
   it('offers the kinds the kernel solves and lists the announced ones as pending', () => {
-    expect(offeredKinds().map((k) => k.id)).toEqual(['fastened', 'revolute', 'slider', 'cylindrical', 'planar', 'coincident', 'parallel', 'concentric', 'distance', 'angle', 'perpendicular', 'tangent', 'lock', 'symmetric', 'width', 'limits', 'hinge', 'slot', 'screw', 'gear', 'rackPinion']);
+    expect(offeredKinds().map((k) => k.id)).toEqual(['fastened', 'revolute', 'slider', 'cylindrical', 'planar', 'coincident', 'parallel', 'concentric', 'distance', 'angle', 'perpendicular', 'tangent', 'lock', 'symmetric', 'width', 'center', 'limits', 'hinge', 'slot', 'screw', 'gear', 'rackPinion']);
     for (const id of ['profileCenter', 'path', 'linearCoupler', 'cam', 'universalJoint']) expect(mateKind(id)?.pending).toBe(true);
     expect(new Set(MATE_KINDS.map((k) => k.id)).size).toBe(MATE_KINDS.length);
   });
@@ -17,6 +17,15 @@ describe('mate kind table', () => {
     expect(draftProblem(d)).toBe('asm.mate.err.same');
     d.refs.b = 'x'; d.params.distance = NaN;
     expect(draftProblem(d)).toBe('asm.mate.err.value');
+  });
+  it('Center between takes the two reference faces and the two faces of the part and builds the kernel feature', () => {
+    const d = newDraft('center');
+    expect(mateKind('center')!.refs.map((r) => r.key)).toEqual(['a', 'b', 'c', 'd']);
+    d.refs = { a: 'F2.C0@F1.1', b: 'F2.C1@F1.1', c: 'F2.C0@F2.1' };
+    expect(draftProblem(d)).not.toBeNull();
+    d.refs.d = 'F2.C1@F2.1';
+    expect(draftProblem(d)).toBeNull();
+    expect(mateFeature(d)).toEqual({ type: 'mate', kind: 'center', a: 'F2.C0@F1.1', b: 'F2.C1@F1.1', c: 'F2.C0@F2.1', d: 'F2.C1@F2.1' });
   });
   it('a pending kind cannot be applied; a kind with a third ref asks for it', () => {
     expect(draftProblem(newDraft('cam'))).toBe('asm.mate.err.pending');

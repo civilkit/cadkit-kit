@@ -135,7 +135,14 @@ Tick **Variable thickness** and the single thickness becomes a ramp: the sheet i
 
 The note in the editor gives the rules: "Thickness at positions along the axis (2 to 6, rising). The stops must cover the whole surface." Between two stops the thickness is interpolated, so the sheet changes smoothly. Positions run from the smallest to the largest, and stops that do not reach across the whole sheet are refused.
 
-**Delete face.** Select faces in Face mode and choose **Features > Bodies > Delete face**. The faces are removed; deleting a face of a solid leaves a sheet.
+### Delete face
+
+Select faces in Face mode and choose **Features > Bodies > Delete face**. In the editor, **Mode** is **Delete** or **Delete and heal the gap**.
+
+- **Delete** removes the faces. Deleting a face of a solid leaves a sheet.
+- **Delete and heal the gap** removes the faces and lets the neighbouring faces grow until they meet, so the body stays a solid. Use it to remove a hole, a boss, a pocket or a fillet or chamfer along an edge: select the whole feature together (a hole's wall and its floor, a boss and its cap).
+
+Healing has limits. It tries a limited number of ways of closing the gap (up to 16 on an ordinary part, 4 on a body with a very large number of faces) and stops sooner if the build's time budget runs out; it keeps the best result it found, and if none worked you get the refusals below. A mode that is not "delete" or "heal" (for example one that is not a text) is refused naming the field. Neighbouring faces may be flat, round or free-form (spline or lofted): deleting a fillet or chamfer on a spline-profile block, or on the rim of a lofted taper, gives the sharp edge back. Fillets between two free-form faces, pockets cut into a free-form wall and sweep or fill models have not been tried and may not heal. Deleting only one of the two pieces of a blend is refused (half a fillet is not a feature), and so is a body that is a sheet rather than a solid. It closes at most four runs of faces around one gap, and says so when there are more. Faces that cannot meet, such as two parallel ones, or a free-form wall with nothing left to meet (the cap of a spline prism), are refused with "The faces around the deleted ones don't meet, so the gap can't be closed", and the advice is to select the whole feature together. Other refusals read "The gap can't be healed on these faces", with the advice to delete without healing or to select a simpler feature. The faces must be named exactly: a selection that no longer matches a face (after an earlier edit) is refused. A sketch that a deleted feature used stays drawn as an outline until you hide it with its eye icon or with **Display > Show > Sketches**.
 
 ## Fill and extend
 

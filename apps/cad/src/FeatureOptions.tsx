@@ -19,6 +19,7 @@ import {
   CONNECTOR_ROTATE_PRESETS, connectorAnchorChoices, connectorAnchorPatch, connectorAnchorValue, connectorOffsetOf, connectorRotateZOf, patchConnectorOffset, patchConnectorRotateZ,
   bothWaysOf, cutMissOffers, endHasBothWays, patchBothWays,
   type ChamferType, type CutBodySide, type EndCondition, type FilletProfile, type FullRoundFace, type StartCondition,
+  CORNER_STYLES, chamferRefusal, cornerStyleOf, cornerStylePatch, filletRefusal, profileRefusal, type BlendOptionsReply,
 } from './optionRules';
 import {
   THIN_CORNERS, THIN_ENDS, THIN_SIDES, openProfile, patchThin, patchThinOn, thinOf, type OpenProfile, type ThinCorner, type ThinEnds, type ThinSide,
@@ -48,35 +49,39 @@ import {
   sketchInfos, surfaceInfos, sweepGuides, sweepGuidesPatch, tensionOf, tensionPatch, toggleKnit, loftCondition, loftConditionPatch, LOFT_COND_TYPES, LOFT_COND_LIVE, type LoftCond, type CurveRef, type SketchInfo,
 } from './surfaceRules';
 
+import { previewChecking } from './previewState';
+import { CELL_SHAPES, areaOf, areaPatch, fillOf, fillPatch, hasTwoSizes, isThrough as cellThrough, markerOf as cellMarkerOf, shapePatch as cellShapePatch, sizeOf as cellSizeOf, sizePatch as cellSizePatch, spacingOf, spacingPatch, type CellShape } from './cellGrid';
+
 type Wire = Record<string, unknown>;
 type Change = (patch: Wire) => void;
 
-export function Select(p: { name: string; label: string; value: string; options: Array<[string, string]>; onChange(v: string): void }): JSX.Element {
+/** options are [value, label] or [value, label, reason]: a reason greys the option out and shows as its tooltip. */
+export function Select(p: { name: string; label: string; value: string; options: Array<[string, string] | [string, string, string]>; onChange(v: string): void }): JSX.Element {
   return (
     <label class="fedit-fld" data-path={p.name}>
       <span class="fedit-fld-label">{p.label}</span>
       <select value={p.value} onChange={(e) => p.onChange((e.currentTarget as HTMLSelectElement).value)}>
-        {p.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        {p.options.map(([v, l, why]) => <option key={v} value={v} disabled={!!why && v !== p.value} title={why || undefined}>{why ? `${l} (${t('opt.fillet.unavailable')})` : l}</option>)}
       </select>
     </label>
   );
 }
 
-export function Num(p: { name: string; label: string; value: unknown; unit: string; plain?: boolean; onChange(v: number | string): void }): JSX.Element {
+export function Num(p: { name: string; label: string; value: unknown; unit: string; plain?: boolean; allowEmpty?: boolean; onChange(v: number | string): void }): JSX.Element {
   return (
     <label class="fedit-fld" data-path={p.name}>
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-num">
-        <ExprInput value={typeof p.value === 'number' || typeof p.value === 'string' ? p.value : ''} unit={p.unit} label={p.label} plain={p.plain} onValue={p.onChange} />
+        <ExprInput value={typeof p.value === 'number' || typeof p.value === 'string' ? p.value : ''} unit={p.unit} label={p.label} plain={p.plain} allowEmpty={p.allowEmpty} onValue={p.onChange} />
       </span>
     </label>
   );
 }
 
-export function Check(p: { name: string; label: string; value: unknown; onChange(v: boolean): void }): JSX.Element {
+export function Check(p: { name: string; label: string; value: unknown; disabled?: boolean; why?: string; onChange(v: boolean): void }): JSX.Element {
   return (
-    <label class="fedit-fld bool" data-path={p.name}>
-      <input type="checkbox" checked={Boolean(p.value)} onChange={(e) => p.onChange((e.currentTarget as HTMLInputElement).checked)} />
+    <label class="fedit-fld bool" data-path={p.name} title={p.why || undefined}>
+      <input type="checkbox" disabled={p.disabled} checked={Boolean(p.value)} onChange={(e) => p.onChange((e.currentTarget as HTMLInputElement).checked)} />
       <span class="fedit-fld-label">{p.label}</span>
     </label>
   );
@@ -361,6 +366,54 @@ function SphereOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): J
   );
 }
 
+/** Cell Grid: the cell (shape, size), the wall between cells, how many (a count or a filled area), the border, the turn and the depth; a live count from the kernel's marker. */
+function CellGridOptions(p: { eff: Wire; change: Change; actions?: ThinActions }): JSX.Element {
+  const { eff, change } = p;
+  const two = hasTwoSizes(eff.shape);
+  const [w, h] = cellSizeOf(eff);
+  const spacing = spacingOf(eff);
+  const fill = fillOf(eff);
+  const area = areaOf(eff);
+  const [building, setBuilding] = useState(previewChecking.peek());
+  useEffect(() => previewChecking.subscribe(setBuilding), []);   // a big grid takes seconds: say so instead of showing the last count as if it were current
+  const m = cellMarkerOf(p.actions?.marker?.(String(eff.id ?? '')));
+  const round = !!m && m.surface !== '' && m.surface !== 'plane';
+  const pitch = Array.isArray(eff.pitch) ? eff.pitch : [];
+  return (
+    <Section id="cellGrid" title={t('opt.cellGrid.title')}>
+      <Select name="shape" label={t('opt.cellGrid.shape')} value={String(eff.shape ?? 'hex')} options={CELL_SHAPES.map((k): [string, string] => [k, t('opt.cellGrid.shape.' + k)])} onChange={(v) => change(cellShapePatch(eff, v as CellShape))} />
+      <Num name="size" label={t(two ? 'opt.cellGrid.width' : 'opt.cellGrid.size')} value={w} unit="mm" onChange={(v) => change(cellSizePatch(eff, 0, v))} />
+      {two ? <Num name="size.1" label={t('opt.cellGrid.height')} value={h} unit="mm" onChange={(v) => change(cellSizePatch(eff, 1, v))} /> : null}
+      <Select name="spacing" label={t('opt.cellGrid.spacing')} value={spacing} options={[['web', t('opt.cellGrid.spacing.web')], ['pitch', t('opt.cellGrid.spacing.pitch')]]} onChange={(v) => change(spacingPatch(eff, v as 'web' | 'pitch', [w, h]))} />
+      {spacing === 'web'
+        ? <Num name="web" label={t('opt.cellGrid.web')} value={eff.web} unit="mm" onChange={(v) => change({ web: v })} />
+        : [0, 1].map((i) => <Num key={i} name={`pitch.${i}`} label={t(i === 0 ? 'opt.cellGrid.pitchX' : 'opt.cellGrid.pitchY')} value={pitch[i] ?? ''} unit="mm" onChange={(v) => change({ pitch: [0, 1].map((k) => (k === i ? v : pitch[k] ?? v)) })} />)}
+      <Check name="stagger" label={t('opt.cellGrid.stagger')} value={eff.stagger} onChange={(v) => change({ stagger: v })} />
+      <Select name="fill" label={t('opt.cellGrid.fill')} value={fill} options={[['count', t('opt.cellGrid.fill.count')], ['area', t('opt.cellGrid.fill.area')]]} onChange={(v) => change(fillPatch(v as 'count' | 'area', w || 4))} />
+      {fill === 'count' ? (
+        <>
+          <Num name="rows" label={t('opt.cellGrid.rows')} value={eff.rows} unit="" plain onChange={(v) => change({ rows: v })} />
+          <Num name="columns" label={t('opt.cellGrid.columns')} value={eff.columns} unit="" plain onChange={(v) => change({ columns: v })} />
+        </>
+      ) : (
+        <>
+          <Num name="area.width" label={t('opt.cellGrid.areaWidth')} value={area.width ?? ''} unit="mm" allowEmpty onChange={(v) => change(areaPatch(eff, 'width', v))} />
+          <Num name="area.height" label={t('opt.cellGrid.areaHeight')} value={area.height} unit="mm" onChange={(v) => change(areaPatch(eff, 'height', v))} />
+          <Num name="area.offset.0" label={t('opt.cellGrid.offsetX')} value={area.offset[0]} unit="mm" onChange={(v) => change(areaPatch(eff, 'dx', v))} />
+          <Num name="area.offset.1" label={t('opt.cellGrid.offsetY')} value={area.offset[1]} unit="mm" onChange={(v) => change(areaPatch(eff, 'dy', v))} />
+          <div class="fedit-note">{t('opt.cellGrid.areaNote')}</div>
+        </>
+      )}
+      <Num name="margin" label={t('opt.cellGrid.margin')} value={eff.margin} unit="mm" onChange={(v) => change({ margin: v })} />
+      <Num name="angle" label={t('opt.cellGrid.angle')} value={eff.angle ?? 0} unit="deg" onChange={(v) => change({ angle: v })} />
+      <Select name="depthMode" label={t('opt.cellGrid.depth')} value={cellThrough(eff) ? 'through' : 'blind'} options={[['through', t('opt.cellGrid.depth.through')], ['blind', t('opt.cellGrid.depth.blind')]]} onChange={(v) => change({ depth: v === 'through' ? 'through' : (cellThrough(eff) ? 1 : eff.depth) })} />
+      {cellThrough(eff) ? null : <Num name="depth" label={t('opt.cellGrid.blindDepth')} value={eff.depth} unit="mm" onChange={(v) => change({ depth: v })} />}
+      <div class="fedit-note" data-testid="cell-grid-count">{building ? t('opt.cellGrid.building') : m ? t('opt.cellGrid.count', { cells: m.cells, columns: m.columns, rows: m.rows }) : t('opt.cellGrid.countWait')}</div>
+      <div class="fedit-note">{t(round ? 'opt.cellGrid.noteRound' : 'opt.cellGrid.noteWhole')}</div>
+    </Section>
+  );
+}
+
 /** Delete or keep bodies: which bodies (the mode is the generic field). */
 function DeleteBodyOptions(p: { eff: Wire }): JSX.Element {
   const bodies = Array.isArray(p.eff.bodies) ? p.eff.bodies : [];
@@ -483,8 +536,14 @@ export interface ThinActions {
   chainEdges?(eff: Wire): Promise<unknown[] | null>;
   /** Press Pull: the kernel's faceRun of flat faces as they are before the feature `beforeId` (reach and area of each), for the scale taper's angle readout. */
   faceRun?(faces: string[], beforeId?: string): Promise<FaceRunItem[] | null>;
+  /** The faces selected in the view right now (the Shell's own-wall list takes them). */
+  selectedFaces?(): string[];
+  /** Fillet: which profiles and options the kernel takes for the picked edges (each refused one with a plain reason). */
+  blendOptions?(kind: 'fillet' | 'chamfer', picks: unknown[], beforeId?: string): Promise<BlendOptionsReply | null>;
   /** Blend surface: the sides (+1 / -1 against each face's outward normal) the kernel chose for the feature as it is built now, for the Flip buttons and the side text (null: not built). */
   blendSides?(id: string): number[] | null;
+  /** The marker the kernel returned for a feature on screen now (Cell Grid's live cell count), or null. */
+  marker?(id: string): Record<string, unknown> | null;
   /** Blend surface: the default two-point span of the two faces (blendSpanFromFaces on the meshes on screen; null when it cannot be told). */
   blendSpan?(faces: string[]): BlendSpan | null;
 }
@@ -592,9 +651,12 @@ function ChamferOptions(p: { eff: Wire; change: Change; actions?: ThinActions })
   const { eff, change } = p;
   const type = chamferTypeOf(eff);
   const first = type === 'equal' ? t('opt.chamfer.distance') : t('opt.chamfer.distance1');
+  const blend = useBlendOptions(eff, 'chamfer', p.actions);
+  const why = chamferRefusal(blend, type);
   return (
     <Section id="chamfer" title={t('opt.section.chamfer')}>
-      <Select name="chamferType" label={t('opt.chamfer.type')} value={type} options={CHAMFER_TYPES.map((c): [string, string] => [c, t('opt.chamfer.type.' + c)])} onChange={(v) => change(patchChamferType(eff, v as ChamferType))} />
+      <Select name="chamferType" label={t('opt.chamfer.type')} value={type} options={CHAMFER_TYPES.map((c): [string, string] | [string, string, string] => { const r = chamferRefusal(blend, c); return r ? [c, t('opt.chamfer.type.' + c), r] : [c, t('opt.chamfer.type.' + c)]; })} onChange={(v) => change(patchChamferType(eff, v as ChamferType))} />
+      {why ? <div class="fedit-note" data-path="blendWhy">{why}</div> : null}
       <Num name="distance" label={first} value={eff.distance} unit="mm" onChange={(v) => change({ distance: v })} />
       {type === 'distances' ? <Num name="distance2" label={t('opt.chamfer.distance2')} value={eff.distance2} unit="mm" onChange={(v) => change({ distance2: v })} /> : null}
       {type === 'angle' ? <Num name="angle" label={t('opt.chamfer.angle')} value={eff.angle} unit="°" onChange={(v) => change({ angle: v })} /> : null}
@@ -617,6 +679,20 @@ function FaceField(p: { name: string; label: string; value: unknown; picking: bo
   );
 }
 
+/** What the kernel says the picked edges take (profiles, variable radius, full round), asked again when the picked edges change; null until it answers or without a kernel. */
+function useBlendOptions(eff: Wire, kind: 'fillet' | 'chamfer', actions?: ThinActions): BlendOptionsReply | null {
+  const picks = Array.isArray(eff.edges) ? eff.edges.filter((e) => e && typeof e === 'object') : [];
+  const key = JSON.stringify(picks) + '|' + String(eff.id ?? '');
+  const [reply, setReply] = useState<BlendOptionsReply | null>(null);
+  useEffect(() => {
+    if (!actions?.blendOptions || !picks.length) { setReply(null); return; }
+    let live = true;
+    actions.blendOptions(kind, picks, typeof eff.id === 'string' ? eff.id : undefined).then((r) => { if (live) setReply(r); }).catch(() => { if (live) setReply(null); });
+    return () => { live = false; };
+  }, [key, kind, !!actions?.blendOptions]);
+  return reply;
+}
+
 function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pickingPath?: string | null; onPick?(path: string): void }): JSX.Element {
   const { eff, change } = p;
   if (filletFullRound(eff)) {
@@ -628,20 +704,23 @@ function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pi
     );
   }
   const variable = filletVariable(eff);
+  const blend = useBlendOptions(eff, 'fillet', p.actions);
   const profile = filletProfileOf(eff);
   const radii = radiiOf(eff);
   const chord = profile === 'chord';
   return (
     <Section id="fillet" title={t('opt.section.fillet')}>
-      <Check name="filletType" label={t('opt.fillet.variable')} value={variable} onChange={(v) => change(patchFilletVariable(eff, v))} />
-      <Check name="fullRound" label={t('opt.fillet.fullRound')} value={false} onChange={(v) => change(patchFilletFullRound(eff, v))} />
+      <Check name="filletType" label={t('opt.fillet.variable')} value={variable} disabled={!!filletRefusal(blend, 'variableRadius') && !variable} why={filletRefusal(blend, 'variableRadius')} onChange={(v) => change(patchFilletVariable(eff, v))} />
+      <Check name="fullRound" label={t('opt.fillet.fullRound')} value={false} disabled={!!filletRefusal(blend, 'fullRound')} why={filletRefusal(blend, 'fullRound')} onChange={(v) => change(patchFilletFullRound(eff, v))} />
       {variable ? <>
         <Num name="radii0" label={t(chord ? 'opt.fillet.chord0' : 'opt.fillet.radius0')} value={radii[0]} unit="mm" plain onChange={(v) => change(patchRadii(eff, 0, Number(v)))} />
         <Num name="radii1" label={t(chord ? 'opt.fillet.chord1' : 'opt.fillet.radius1')} value={radii[1]} unit="mm" plain onChange={(v) => change(patchRadii(eff, 1, Number(v)))} />
       </> : <Num name="radius" label={t(chord ? 'opt.fillet.chord' : 'opt.fillet.radius')} value={eff.radius} unit="mm" onChange={(v) => change({ radius: v })} />}
-      <Select name="profile" label={t('opt.fillet.profile')} value={profile} options={FILLET_PROFILES.map((f): [string, string] => [f, t('opt.fillet.profile.' + f)])} onChange={(v) => change(patchFilletProfile(eff, v as FilletProfile))} />
+      <Select name="profile" label={t('opt.fillet.profile')} value={profile} options={FILLET_PROFILES.map((f): [string, string] | [string, string, string] => { const why = profileRefusal(blend, f); return why ? [f, t('opt.fillet.profile.' + f), why] : [f, t('opt.fillet.profile.' + f)]; })} onChange={(v) => change(patchFilletProfile(eff, v as FilletProfile))} />
       {profile === 'conic' ? <Num name="rho" label={t('opt.fillet.rho')} value={eff.rho ?? 0.5} unit="" onChange={(v) => change({ rho: v })} /> : null}
       {profile === 'curvature' ? <Num name="shape" label={t('opt.fillet.shape')} value={eff.shape ?? 0.5} unit="" onChange={(v) => change({ shape: v })} /> : null}
+      <Select name="cornerStyle" label={t('opt.fillet.cornerStyle')} value={cornerStyleOf(eff)} options={CORNER_STYLES.map((c): [string, string] => [c, t('opt.fillet.cornerStyle.' + c)])} onChange={(v) => change(cornerStylePatch(v))} />
+      {[profileRefusal(blend, profile), filletRefusal(blend, 'variableRadius')].filter(Boolean).slice(0, 1).map((why) => <div key={why} class="fedit-note" data-path="blendWhy">{why}</div>)}
       <TangentChain eff={eff} change={change} actions={p.actions} />
     </Section>
   );
@@ -665,11 +744,55 @@ function RibOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.
   );
 }
 
-function ShellOptions(p: { eff: Wire; change: Change }): JSX.Element {
+/** The walls a shell gives some faces of their own: `[{ face, thickness }]`, empty when none (then the field is not written). */
+export const shellOwnWalls = (eff: Wire): Array<{ face: string; thickness: number | string }> =>
+  (Array.isArray(eff.faceThickness) ? eff.faceThickness : []).filter((r): r is { face: string; thickness: number | string } => !!r && typeof r === 'object' && typeof (r as { face?: unknown }).face === 'string');
+export const shellWallsPatch = (rows: Array<{ face: string; thickness: number | string }>): Wire => ({ faceThickness: rows.length ? rows : null });
+
+/** The faces to give an own wall, from what is selected in the view. The body on screen is the shelled one, whose faces carry a split suffix (`F2.S.e3~2` is a piece of `F2.S.e3`)
+ *  and include the walls the shell itself made; the kernel resolves the names of the body the shell is applied to, so the suffix goes, the shell's own faces are left out, and a face already
+ *  listed or left open is not added again. */
+export function shellWallFaces(selected: string[], shellId: string, open: string[], have: string[]): string[] {
+  const out: string[] = [];
+  for (const n of selected) {
+    if (n.startsWith(shellId + '.')) continue;
+    const base = n.replace(/~\d+$/, '');
+    if (!open.includes(base) && !have.includes(base) && !out.includes(base)) out.push(base);
+  }
+  return out;
+}
+
+/** Shell: one wall thickness for every face, an own thickness for chosen faces (inward shells; a face left open has no wall to give one to), and the open faces
+ *  themselves (the Faces field above). The faces for an own wall are the ones selected in the view when Add is pressed. */
+function ShellOptions(p: { eff: Wire; change: Change; actions?: ThinActions }): JSX.Element {
+  const { eff, change } = p;
+  const rows = shellOwnWalls(eff);
+  const open = new Set(Array.isArray(eff.faces) ? (eff.faces as unknown[]).map(String) : []);
+  const have = new Set(rows.map((r) => r.face));
+  const add = (): void => {
+    const picked = shellWallFaces(p.actions?.selectedFaces?.() ?? [], String(eff.id ?? ''), [...open], [...have]);
+    if (picked.length) change(shellWallsPatch([...rows, ...picked.map((face) => ({ face, thickness: (eff.thickness ?? 1) as number | string }))]));
+  };
   return (
     <Section id="shell" title={t('opt.section.shell')}>
-      <Num name="thickness" label={t('opt.shell.thickness')} value={p.eff.thickness} unit="mm" onChange={(v) => p.change({ thickness: v })} />
-      <Check name="outward" label={t('opt.shell.outward')} value={p.eff.outward} onChange={(v) => p.change({ outward: v ? true : null })} />
+      <Num name="thickness" label={t('opt.shell.thickness')} value={eff.thickness} unit="mm" onChange={(v) => change({ thickness: v })} />
+      <Check name="outward" label={t('opt.shell.outward')} value={eff.outward} onChange={(v) => change({ outward: v ? true : null })} />
+      {eff.outward ? null : (
+        <div class="fedit-order" data-path="faceThickness">
+          <div class="fedit-fld-label">{t('opt.shell.own')}</div>
+          <div class="fedit-note">{t('opt.shell.ownNote')}</div>
+          {rows.map((r, i) => (
+            <div key={r.face}>
+            <div class="fedit-order-row" data-index={i}>
+              <Num name={`faceThickness.${i}.thickness`} label={r.face} value={r.thickness} unit="mm" onChange={(v) => change(shellWallsPatch(rows.map((x, j) => (j === i ? { ...x, thickness: v } : x))))} />
+              <button type="button" class="fedit-mini" data-act="remove" title={t('opt.order.remove')} aria-label={t('opt.order.remove')} onClick={() => change(shellWallsPatch(rows.filter((_, j) => j !== i)))}>×</button>
+            </div>
+              {!(Number(r.thickness) > 0) ? <div class="fedit-note warn" role="alert" data-testid="own-wall-bad">{t('opt.shell.ownBad')}</div> : null}
+            </div>
+          ))}
+          <button type="button" class="fedit-pick" data-act="add-own-wall" onClick={add}>{t('opt.shell.ownAdd')}</button>
+        </div>
+      )}
     </Section>
   );
 }
@@ -1114,6 +1237,7 @@ function PlaneOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JS
       {need.axis ? <Select name="axis" label={t('opt.plane.axis')} value={axisVal} options={axisVal ? planeAxisChoices(p.doc, selfId, p.eff.axis) : [['', t('opt.plane.axis.none')], ...planeAxisChoices(p.doc, selfId, p.eff.axis)]} onChange={(v) => p.change(planeAxisPatch(v))} /> : null}
       {need.angle ? <Num name="angle" label={t('opt.plane.angle')} value={p.eff.angle ?? ''} unit="°" onChange={(v) => p.change({ angle: v })} /> : null}
       {need.base2 ? <Select name="base2" label={t('opt.plane.base2')} value={base2Set ? planeBaseValue(p.eff.base2) : ''} options={base2Set ? planeBaseChoices(p.doc, selfId, p.eff.base2) : [['', t('opt.plane.base2.none')], ...planeBaseChoices(p.doc, selfId, p.eff.base2)]} onChange={(v) => p.change({ base2: v ? planeBasePatch(v).base : null })} /> : null}
+      {need.base2 && !base2Set ? <div class="fedit-fld-note warn" role="status" data-testid="plane-base2-missing">{t('opt.plane.base2.missing')} {t('opt.plane.base2.pick')}</div> : null}
       {need.offset ? <Num name="offset" label={t('opt.plane.offset')} value={p.eff.offset ?? 0} unit="mm" onChange={(v) => p.change({ offset: v })} /> : null}
       {need.flip ? <Check name="flip" label={t('opt.plane.flip')} value={p.eff.flip} onChange={(v) => p.change({ flip: v ? true : null })} /> : null}
       {frozen ? (
@@ -1612,12 +1736,13 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'revolve': return { hide: revolveAxisField(doc, a.eff) ? new Set([...hide, 'axis']) : hide, node: <ExtrudeOptions {...common} pickingPath={a.pickingPath} onPick={a.onPickRequest} revolve doc={doc} actions={actions} /> };
     case 'chamfer': return { hide, node: <ChamferOptions {...common} actions={actions} /> };
     case 'fillet': return { hide: filletFullRound(a.eff) ? new Set([...hide, 'edges']) : hide, node: <FilletOptions {...common} actions={actions} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
-    case 'shell': return { hide, node: <ShellOptions {...common} /> };
+    case 'shell': return { hide, node: <ShellOptions {...common} actions={actions} /> };
     case 'rib': return { hide, node: <RibOptions {...common} doc={doc} /> };
     case 'loft': return { hide, node: <LoftOptions {...common} doc={doc} /> };
     case 'sweep': return { hide, node: <SweepOptions {...common} doc={doc} /> };
     case 'combine': return { hide, node: <CombineOptions {...common} /> };
     case 'sphere': return { hide, node: <SphereOptions {...common} doc={doc} /> };
+    case 'cellGrid': return { hide, node: <CellGridOptions {...common} actions={actions} /> };
     case 'scale': return { hide, node: <ScaleOptions {...common} /> };
     case 'split': return { hide, node: <SplitOptions {...common} doc={doc} /> };
     case 'lipJoint': return { hide, node: <LipJointOptions {...common} doc={doc} /> };

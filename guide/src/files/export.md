@@ -42,6 +42,27 @@ Open surface bodies are written to STEP as their own named models next to the so
 
 **Print Plate / Send to Slicer** lays every body flat and packs them on a printer bed. The dialog is titled **Print Plate & Send to Slicer**. Choose a **Printer bed** preset (Bambu X1C / P1S 256 x 256, Bambu A1 Mini 180 x 180, Prusa MK4 250 x 210, Voron 350, Creality K1 Max 300 x 300, or Custom; the **Width (mm)** and **Depth (mm)** fields are always there), the **Part spacing (mm)** (4 to start) and whether **Allow 90° Z-rotation** (on to start). Each body under **Bodies on plate** has an include box and a **Lay flat** toggle with a **Fits** tag; the top-down preview shows how many bodies fit, and bodies that do not fit are marked **Overflow** and left out. **Export Plate (.3mf)** writes a `.3mf` of the plate. A line under the preview says, for example, "1 of 1 bodies fit · 3% bed used"; **Close** leaves the dialog. In the [desktop app](../getting-started/desktop.md), **Send to Slicer** opens it in an installed slicer (Bambu Studio, OrcaSlicer, PrusaSlicer or UltiMaker Cura).
 
+### Moving parts on the plate
+
+The preview is a top-down view of the bed. Tap a part to select it (its row under **Bodies on plate** is highlighted), then drag it with a finger or the mouse to move it. **Turn 90°** turns the selected part a quarter turn, and **Arrange again** throws away all your moves and turns and packs the parts afresh.
+
+- Parts that sit closer together than the **Part spacing** get a red outline, an **Overlaps** badge and a warning under the preview. The warning does not block the export: the file is written as you see it.
+- Your moves and turns stay when you change the spacing, the bed or which bodies are included; the parts you have not touched are packed again around them.
+- There is no undo for a single drag: **Arrange again** is the way back, and it resets every part. Closing the dialog also forgets your moves, so the next time it opens from the automatic layout.
+- A part bigger than the bed is marked **Too large** and left out of the file.
+- With many parts (14 or more) the labels in the preview overlap. Select a part, or read the rows below the preview, to tell them apart.
+
+### Printing from a phone or tablet
+
+The File menu on a phone has **Print Plate / Send to Slicer...**. In a browser that has the system share sheet and can share files (Safari on iPhone and iPad, Chrome on Android), the dialog shows **Share to slicer...** instead of **Send to Slicer**. It opens the share sheet with the plate's `.3mf`, where you pick your slicer app or **Save to Files**. The file is prepared in the background as soon as the layout changes, so the button is greyed for a moment after each change while the file is rebuilt. If the browser has no share sheet and no desktop slicer is found, there is no send button: use **Export Plate (.3mf)** and open the file in your slicer. On the desktop with a detected slicer nothing changes.
+
+On a touch screen, or a screen up to 820 px wide, the dialog is made for fingers: every control is 44 px high, the include boxes are 24 px, and field text is 16 px so iOS does not zoom in when you type. On a phone the preview takes at most 30% of the screen height. Part labels are 11 px; a part too small to hold its label gets the label above it and a 30 px tap area.
+
+Limits:
+
+- The share sheet depends on your browser and the apps installed on the device; what it offers is not under CadKit's control. It has been tried with a stand-in for the share call and emulated touch, not yet on a real iPhone or iPad share sheet.
+- On a phone the footer with the buttons takes about a fifth of the screen, which leaves the preview small. A tablet gives a larger plate preview.
+
 ## STL and OBJ
 
 Use STL for 3D printing and slicers, and OBJ for rendering programs.

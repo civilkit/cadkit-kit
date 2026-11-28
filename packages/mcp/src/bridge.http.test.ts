@@ -26,6 +26,11 @@ async function boot(allowedOrigins?: string[]) {
   daemons.push(d);
   return d;
 }
+/** the whole result object of a tools/call, as a client sees it (content and structuredContent) */
+const rpcFull = async (d: Daemon, name: string, args: unknown = {}) => {
+  const r = await fetch(`http://127.0.0.1:${d.port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${d.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
+  return ((await r.json()) as { result: { isError?: boolean; content: Array<{ type: string; text?: string }>; structuredContent?: Record<string, unknown> } }).result;
+};
 const rpc = async (d: Daemon, name: string, args: unknown = {}) => {
   const r = await fetch(`http://127.0.0.1:${d.port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${d.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
   const j = (await r.json()) as { result: { isError?: boolean; content: Array<{ type: string; text?: string; data?: string }> } };
@@ -531,5 +536,30 @@ describe('app_settings', () => {
     expect((await rpc(d, 'app_settings', { query: 'nav', limit: 10 })).body).toMatchObject({ ok: true, settings: [{ key: 'nav.zoomSpeed', value: 1 }] });
     expect(seen[0]).toEqual({ op: 'settings', query: 'nav', limit: 10 });
     expect((await rpc(d, 'app_settings', { limit: 0 })).body.error.code).toBe('bad_input');
+  });
+});
+
+describe('replies as data', () => {
+  it('a reply carries structuredContent equal to its text; an error keeps code, message and hint as fields; list_schemas gives every tool in a stable order', async () => {
+    const d = await boot();
+    const app = appClient({ handle: async () => ({ open: true, name: 'P', revision: 3 }) });
+    await app.connect(await pairCode(d));
+    const ok = await rpcFull(d, 'app_state', {});
+    const text = JSON.parse(ok.content.find((c) => c.type === 'text' && c.text?.startsWith('{'))!.text!);
+    expect(ok.structuredContent).toEqual(text);
+    expect(ok.structuredContent).toMatchObject({ ok: true, name: 'P' });
+    const bad = await rpcFull(d, 'app_state', { limit: 0 });
+    expect(bad.isError).toBe(true);
+    expect(bad.structuredContent).toMatchObject({ ok: false, error: { code: 'bad_input' } });
+    expect(typeof (bad.structuredContent!.error as { message: string }).message).toBe('string');
+    const a = await rpcFull(d, 'list_schemas', {});
+    const b = await rpcFull(d, 'list_schemas', {});
+    expect(JSON.stringify(a.structuredContent)).toBe(JSON.stringify(b.structuredContent));   // the same build gives the same bytes
+    const tools = a.structuredContent!.tools as Array<{ name: string; inputSchema: { type: string } }>;
+    expect(tools.map((t) => t.name)).toEqual([...tools.map((t) => t.name)].sort());
+    expect(tools.find((t) => t.name === 'app_state')!.inputSchema.type).toBe('object');
+    expect(tools.some((t) => t.name === 'fetch_result')).toBe(true);
+    const one = await rpcFull(d, 'list_schemas', { names: ['app_state'] });
+    expect((one.structuredContent!.tools as unknown[]).length).toBe(1);
   });
 });

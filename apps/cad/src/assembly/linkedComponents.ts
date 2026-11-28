@@ -52,6 +52,7 @@ export interface LiftedSubassemblyMate {
   a2?: unknown;
   b2?: unknown;
   c?: unknown;
+  d?: unknown;
   componentA?: string;
   componentB?: string;
   subassemblyId: string;
@@ -664,7 +665,7 @@ export function expandFlexibleSubassemblyMates(part: DocLike | null | undefined)
         sourceMateId,
         parentTransform: parentPlacement,
       };
-      for (const refKey of ['a', 'b', 'a2', 'b2', 'c'] as const) {
+      for (const refKey of ['a', 'b', 'a2', 'b2', 'c', 'd'] as const) {
         if (m[refKey] !== undefined && m[refKey] !== null) {
           lifted[refKey] = liftMateRef(m[refKey], prefix);
         }

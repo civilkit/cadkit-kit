@@ -108,3 +108,24 @@ describe('plainEnough numbers', () => {
     expect(plainEnough('the offset reverses at 3 mm')).toBe(true);
   });
 });
+
+describe('a size refusal that names the largest size (blendTooLarge with maxSize)', () => {
+  it('says the number to use, in one action sentence, and names the field', async () => {
+    const { adviceOf: adv, reasonOf: rea } = await import('./diagnosticsText');
+    const root = { id: 'F3', label: 'chamfer', code: 'blendTooLarge', params: { maxSize: { param: 'distance', value: 4.2, unit: 'mm' } } } as never;
+    expect(adv(root)).toBe('Set the distance to 4.2 mm or less.');
+    expect(rea(root)).toMatch(/too large/);
+    const mm = adv({ code: 'blendTooLarge', params: { maxRadius: 9.55 } } as never);
+    expect(mm).toBe('Set the radius to 9.55 mm or less.');
+  });
+});
+
+describe('a chamfer says distance, not radius', () => {
+  it('too large: "Use a smaller distance.", and with the largest size "Set the distance to N mm or less."', async () => {
+    const { composeMessage } = await import('./diagnosticsText');
+    const root = (params?: Record<string, unknown>) => ({ roots: [{ id: 'F3', label: 'chamfer', code: 'blendTooLarge', params }], consequences: [], blockedBy: {} }) as never;
+    expect(composeMessage(root(), 'preview').action).toBe('Use a smaller distance.');
+    expect(composeMessage(root({ maxRadius: 9.55 }), 'preview').action).toBe('Set the distance to 9.55 mm or less.');
+    expect(composeMessage({ roots: [{ id: 'F3', label: 'fillet', code: 'blendTooLarge' }], consequences: [], blockedBy: {} } as never, 'preview').action).toBe('Use a smaller radius.');
+  });
+});

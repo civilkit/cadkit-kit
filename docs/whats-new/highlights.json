@@ -1,4 +1,304 @@
 {
+  "0.8.29": [
+    {
+      "id": "cell-grid-honeycomb",
+      "title": "Cell grid: a honeycomb of holes in one step",
+      "blurb": "Pick a face, then Home > Pattern > Cell grid: a grid of hexagon, circle, rectangle or slot holes cut through (or part way) the face, with a live cell count. Set the wall between holes or the pitch, stagger, rows and columns or an area, a border and a turn. Only whole cells are cut, up to 1000 cells, and a grid that does not fit is refused in plain words.",
+      "guide": "/docs/cad/modelling/solids.html#cell-grid",
+      "guideText": "Cell grid"
+    },
+    {
+      "id": "cell-grid-tube",
+      "title": "The same grid wraps round a tube as a ring of vents",
+      "blurb": "Apply the cell grid to the outer wall of a tube and leave the area width empty: the pattern goes all the way round as a ring of vents. On a cylinder the hexagon, circle and slot cells are fitted curves, so the volume is about 2% approximate and the result may carry an information note; rectangles are exact. A ring takes a few seconds to rebuild.",
+      "guide": "/docs/cad/modelling/solids.html#cell-grid",
+      "guideText": "Cell grid"
+    },
+    {
+      "id": "center-between",
+      "title": "Center between: keep a part midway as the gap changes",
+      "blurb": "A new mate: pick the two walls of a slot and then the two faces of the part, and the part sits midway between the walls and stays there when the slot width changes (a Distance mate keeps one gap and drifts off-centre). It is also offered in the suggested-mates menu for four flat faces, and two samples show it.",
+      "guide": "/docs/cad/assemblies/assemblies.html#center-between",
+      "guideText": "Center between"
+    },
+    {
+      "id": "heal-freeform",
+      "title": "Delete face with heal now works on free-form neighbours",
+      "blurb": "Delete a fillet band or other free-form face with \"Delete and heal the gap\" and the faces around it close the gap, for example a rounded rim on a lofted part snapping back to a crisp edge. It was refused before when a neighbour was free-form. Fillets between two free-form faces, notches in a free-form wall and sweep or surface-fill models are untried, and a gap with nothing to meet is refused in words.",
+      "guide": "/docs/cad/modelling/surfaces.html#delete-face",
+      "guideText": "Delete face"
+    }
+  ],
+  "0.8.28": [
+    {
+      "id": "one-undo",
+      "title": "One Undo takes back a feature you just made",
+      "blurb": "Change a field in the panel of a feature you have just made (the depth, Cut or flip, a fillet radius, a shell wall), confirm, and a single Undo now removes the whole feature instead of only the last field edit. Redo brings it back with your values. It applies while the panel of the new feature is open and to that feature only; edits you make later are separate Undo steps.",
+      "guide": "/docs/cad/modelling/history.html#one-undo-for-a-feature-you-just-made",
+      "guideText": "One Undo for a feature you just made"
+    },
+    {
+      "id": "heat-set-too-long",
+      "title": "A heat-set insert too long for its blind hole is refused in words",
+      "blurb": "On a blind hole, \"Use a heat-set insert instead\" now says when the insert is longer than the hole (\"pick a smaller insert size, or make the hole deeper first\") and keeps Add insert off until the size fits; an insert that is too small for the hole is refused as well (\"pick a larger size\").",
+      "guide": "/docs/cad/library/wizards.html#heat-set-inserts",
+      "guideText": "Heat-set inserts"
+    },
+    {
+      "id": "motion-narrow",
+      "title": "Narrowing a Motion range moves the slider with it",
+      "blurb": "Narrow a Motion slider's Min or Max below its current value and the slider, the value and the part move to the new end instead of staying outside the range. Pressing Enter in the field applies it at once.",
+      "guide": "/docs/cad/assemblies/motion.html#move-the-mechanism-with-the-sliders",
+      "guideText": "Move the mechanism with the sliders"
+    },
+    {
+      "id": "library-insert",
+      "title": "Insert from the library ends click-to-place",
+      "blurb": "Clicking a library card arms click-to-place; pressing Insert instead now puts the part in at its origin and ends that mode, so your next click only selects, rather than placing a second copy.",
+      "guide": "/docs/cad/library/library.html#insert-at-the-parts-own-origin",
+      "guideText": "Insert at the part's own origin"
+    }
+  ],
+  "0.8.27": [
+    {
+      "id": "nut-pocket",
+      "title": "A hex pocket for the nut, for printed parts",
+      "blurb": "In Fasten this hole, tick \"Cut a pocket for the nut (printed parts)\": a hexagonal pocket (0.3 mm wider than the nut across the flats, 0.4 mm deeper than it is thick) is cut in the far face and the nut sinks into it, so it cannot turn. It needs a part thick enough, is refused in plain words if not, and there is no washer under a pocketed nut. The pocket and the fasteners are two undo steps.",
+      "guide": "/docs/cad/library/wizards.html#adding-a-bolt-to-a-hole",
+      "guideText": "Adding a bolt to a hole"
+    },
+    {
+      "id": "heat-set-blind",
+      "title": "A heat-set insert for a blind hole",
+      "blurb": "On a blind hole, Fasten this hole now says why there is no nut and offers \"Use a heat-set insert instead\": the Heat-set insert panel opens on that hole with the nearest size picked. It only opens the panel; the bolt is not threaded into the insert by this step.",
+      "guide": "/docs/cad/library/wizards.html#heat-set-inserts",
+      "guideText": "Heat-set inserts"
+    },
+    {
+      "id": "mate-blocked",
+      "title": "Suggested mates grey out when they cannot work",
+      "blurb": "In the suggested-mates menu, entries are greyed with a reason when the two faces already have a mate between them or the parts are locked. The solver's own check stays the last word for conflicts it cannot predict.",
+      "guide": "/docs/cad/assemblies/assemblies.html#suggested-mates",
+      "guideText": "Suggested mates"
+    },
+    {
+      "id": "motion-clamp",
+      "title": "Motion sliders hold a typed value at their limits",
+      "blurb": "Type a value outside a Motion slider's Min and Max and it is held at the limit instead of turning the part past it (200 into a 0 to 90 slider gives 90).",
+      "guide": "/docs/cad/assemblies/motion.html#limits",
+      "guideText": "Motion limits"
+    }
+  ],
+  "0.8.26": [
+    {
+      "id": "suggested-mates",
+      "title": "Pick a bolt and its hole: one click mates them",
+      "blurb": "In an assembly, pick the wall of a hole, then Shift-click the bolt's shaft: a small menu offers Concentric, Hinge, Tangent, Distance or Gear (two planes offer Coincident, Parallel, Distance, Perpendicular or Angle). Concentric puts the bolt on the hole's axis; it still slides along it until you add a mate on the head. The menu stays away in sketches, while the mate panel is open and for two faces of one part.",
+      "guide": "/docs/cad/assemblies/assemblies.html#suggested-mates",
+      "guideText": "Suggested mates"
+    },
+    {
+      "id": "shell-largest-wall",
+      "title": "Use the largest size on one shell wall",
+      "blurb": "When a wall of your own in a per-face shell is too thick, the refusal now names the largest thickness that works (\"Set the own wall thickness to 27.5 mm or less\") and one button, Use the largest size, writes it into that row. Fillets and chamfers refused on bodies of more than 600 faces now name a size that builds as well.",
+      "guide": "/docs/cad/modelling/edges.html#walls-of-different-thickness",
+      "guideText": "Walls of different thickness"
+    },
+    {
+      "id": "hide-sketch-on-use",
+      "title": "Hide a sketch once a feature is made from it",
+      "blurb": "A new setting, off by default (Settings > Sketching), hides the sketch an extrude, cut, revolve or similar feature used, so a clean result shows. It acts on features you add in the current session, and the sketch stays in the tree to show again with its eye icon.",
+      "guide": "/docs/cad/getting-started/settings.html#sketching-tab",
+      "guideText": "Settings"
+    },
+    {
+      "id": "chat-edit-card",
+      "title": "The chat can change existing features, and you can undo the turn",
+      "blurb": "Ask the in-app chat \"make the plate 20 mm thicker\" and it edits the extrude's depth; the card lists the change (depth 10 to 30) with one Undo this turn button. It needs the chat linked to Claude Code on your computer and the option to let it change the document; a tool it is not allowed to use is named in plain words.",
+      "guide": "/docs/cad/automation/chat.html#what-changed-this-turn",
+      "guideText": "What changed this turn"
+    }
+  ],
+  "0.8.25": [
+    {
+      "id": "delete-face-heal",
+      "title": "Delete a face and heal the gap",
+      "blurb": "Choose Delete face, set Mode to \"Delete and heal the gap\", and the neighbouring faces close the hole a hole, boss, pocket or edge blend leaves. It refuses free-form (spline) neighbours and more than four runs of faces around one gap, and says why.",
+      "guide": "/docs/cad/modelling/surfaces.html#delete-face",
+      "guideText": "Delete face"
+    },
+    {
+      "id": "shell-two-walls",
+      "title": "Give a shell different wall thicknesses",
+      "blurb": "In the Shell panel, select faces in the view and press \"Add the selected faces\" to give each its own thickness while the rest keep the general one. Inward shells only, tested on planar and cylindrical faces; a too-thick wall is refused in plain words, without a largest-size button for these walls yet.",
+      "guide": "/docs/cad/modelling/edges.html#walls-of-different-thickness",
+      "guideText": "Walls of different thickness"
+    },
+    {
+      "id": "what-changed-card",
+      "title": "See what the chat changed, and undo the turn",
+      "blurb": "When a chat turn changes the part, a card lists the features it added (and any it changed or removed) with one Undo this turn button. If you have changed the part since, it says so and undoes nothing.",
+      "guide": "/docs/cad/automation/chat.html#what-changed-this-turn",
+      "guideText": "What changed this turn"
+    },
+    {
+      "id": "dimension-radius-diameter",
+      "title": "Flip a dimension between radius and diameter",
+      "blurb": "Hover a circle or arc dimension in a sketch and press the small R or \u00d8 button at the end of its label to change it in place. It is one undo step; distances and angles have no such button.",
+      "guide": "/docs/cad/sketching/constraints.html#switch-radius-and-diameter",
+      "guideText": "Switch radius and diameter"
+    }
+  ],
+  "0.8.24": [
+    {
+      "id": "hole-where-clicked",
+      "title": "A hole on a curved face goes where you click",
+      "blurb": "Click the side of a cylinder with the Hole tool and the hole sits at that spot; a diamond handle slides it round and along the surface and the X, Y and Z fields follow.",
+      "guide": "/docs/cad/modelling/holes.html#a-hole-on-a-curved-face",
+      "guideText": "A hole on a curved face"
+    },
+    {
+      "id": "isolate-ghost",
+      "title": "Isolate keeps the selection solid and ghosts the rest",
+      "blurb": "In the Bodies panel, Isolate draws the other bodies faint instead of hiding them, with a pill and an Exit button that put the view back.",
+      "guide": "/docs/cad/modelling/bodies.html#isolate",
+      "guideText": "Isolate"
+    },
+    {
+      "id": "python-cad-import",
+      "title": "Open Sand3D CAD programs",
+      "blurb": "Sand3D is Sandflow's open collection of more than 120,000 CAD programs written in Python. Drop one of its CAD-part or mechanism .py programs on CivilKit and it becomes an editable part, or a machine with hinges and Motion studies. It is read, never run; what it cannot build is skipped and counted.",
+      "guide": "/docs/cad/files/python-cad.html#what-you-get",
+      "guideText": "What you get from a Python CAD program"
+    },
+    {
+      "id": "boss-foot-fillet",
+      "title": "Fillet the foot of a spline boss",
+      "blurb": "On a free-form boss standing on a free-form base, pick the edge where they meet and fillet it. A radius that is too large is refused with the largest radius that works, and a button to use it.",
+      "guide": "/docs/cad/modelling/edges.html#fillet-the-junction-after-a-boss",
+      "guideText": "Fillet the junction after a boss"
+    }
+  ],
+  "0.8.23": [
+    {
+      "id": "3d-sketch-axis-panels",
+      "title": "3D sketch axis panels",
+      "blurb": "While you draw a 3D sketch, red X, green Y and blue Z glass panels stand at the last point; choose which one the next point lands on with the X, Y and Z buttons or keys.",
+      "guide": "/docs/cad/sketching/sketch-3d.html#drawing-one",
+      "guideText": "Drawing a 3D sketch"
+    },
+    {
+      "id": "chamfer-options",
+      "title": "Two-distance chamfers on a free-form rim",
+      "blurb": "On a rim drawn from a spline, the Chamfer panel allows Two distances and Distance and angle: 6 mm and 3 mm builds with Errors 0.",
+      "guide": "/docs/cad/modelling/edges.html#chamfer",
+      "guideText": "Chamfer"
+    },
+    {
+      "id": "plugin-install-warning",
+      "title": "The install card says what the app cannot run yet",
+      "blurb": "A plugin that asks for commands this app does not run lists them on its install card, once and in words, before you install it.",
+      "guide": "/docs/cad/modelling/plugins.html#install-a-plugin-made-by-someone-else",
+      "guideText": "Install a plugin made by someone else"
+    }
+  ],
+  "0.8.22": [
+    {
+      "id": "fillet-options",
+      "title": "The Fillet panel says what is refused, before you try",
+      "blurb": "Pick a free-form rim and Variable radius, Full round and the Conic, Chordal and Curvature profiles grey out with the kernel's reason. A new Sharp corners choice sets how a round meets a corner.",
+      "guide": "/docs/cad/modelling/edges.html#fillet",
+      "guideText": "Fillet"
+    },
+    {
+      "id": "hole-curved-face",
+      "title": "A hole on a curved face, with no sketch",
+      "blurb": "Click a cylinder's side face with the Hole tool: the hole sits on the face and drills along its normal, with a Place section for where.",
+      "guide": "/docs/cad/modelling/holes.html#make-a-hole",
+      "guideText": "Make a hole"
+    },
+    {
+      "id": "panel-spacing",
+      "title": "The editor card sits 12 px from the side panel",
+      "blurb": "The card and the side panel share the same corner radius, the floating handle is gone, and the top-bar button folds and reopens the side panel.",
+      "guide": "/docs/cad/getting-started/interface.html#the-left-panel",
+      "guideText": "The left panel"
+    },
+    {
+      "id": "plugin-hex-nut",
+      "title": "The Hex nuts plugin builds a nut",
+      "blurb": "Install the community Hex nuts plugin, choose Nut only and M6, and the nut is built, using commands the app now runs.",
+      "guide": "/docs/cad/modelling/plugins.html#install-a-plugin-made-by-someone-else",
+      "guideText": "Install a plugin made by someone else"
+    }
+  ],
+  "0.8.21": [
+    {
+      "id": "escape-anywhere",
+      "title": "Escape closes a new feature from anywhere",
+      "blurb": "Start a Fillet, click on empty space, press Escape: the card closes and the new feature is gone, just as with the red X.",
+      "guide": "/docs/cad/modelling/history.html#undo-and-redo",
+      "guideText": "Undo and redo"
+    },
+    {
+      "id": "empty-sketch-badge",
+      "title": "An empty sketch says Empty",
+      "blurb": "The sketch status badge reads Empty until you draw something, then shows how constrained the sketch is.",
+      "guide": "/docs/cad/sketching/constraints.html#how-defined-is-the-sketch",
+      "guideText": "How defined is the sketch"
+    },
+    {
+      "id": "tray-limit",
+      "title": "The Tray wizard stops typed sizes at 20",
+      "blurb": "Type a huge number into the Tray width and it is set to 20, with a note under the field, instead of freezing the page.",
+      "guide": "/docs/cad/library/wizards.html#what-the-wizards-have-in-common",
+      "guideText": "What the wizards have in common"
+    },
+    {
+      "id": "undo-redo-dim",
+      "title": "Undo and Redo dim when there is nothing to do",
+      "blurb": "Both buttons are dim on a fresh part. After an edit Undo lights up, and after Undo, Redo does.",
+      "guide": "/docs/cad/modelling/history.html#undo-and-redo",
+      "guideText": "Undo and redo"
+    }
+  ],
+  "0.8.20": [
+    {
+      "id": "blob-fast",
+      "title": "A very large round on a free-form outline takes seconds",
+      "blurb": "The 24.9 mm round on the top rim of a closed-spline part used to take about 100 seconds to rebuild. It now rebuilds in a few seconds, and the status bar shows the time.",
+      "guide": "/docs/cad/modelling/edges.html#fillet",
+      "guideText": "Fillet"
+    },
+    {
+      "id": "wrap-cylinder-curve",
+      "title": "Project curve on a cylinder opens as Wrap",
+      "blurb": "Pick the round face and the card starts with the Wrap method, so a sketch wraps around the cylinder with its lengths kept.",
+      "guide": "/docs/cad/modelling/curves.html#wrap-onto-a-cylinder",
+      "guideText": "Wrap onto a cylinder"
+    },
+    {
+      "id": "wizard-limit",
+      "title": "Wizard lengths stop at 5000 mm, and say so",
+      "blurb": "Type a huge value into a wizard length and it is set to 5000 mm, with a plain note under the field.",
+      "guide": "/docs/cad/library/wizards.html#what-the-wizards-have-in-common",
+      "guideText": "What the wizards have in common"
+    },
+    {
+      "id": "cancel-new-feature",
+      "title": "The red X removes a new feature",
+      "blurb": "Start a Fillet, press the red X, and the feature is gone from the tree; Undo does not bring it back.",
+      "guide": "/docs/cad/modelling/history.html#undo-and-redo",
+      "guideText": "Undo and redo"
+    },
+    {
+      "id": "size-refusal",
+      "title": "A too-large round says what size to set",
+      "blurb": "The panel names the field and the size that works, with a button to use it: Set the radius to 29.68 mm or less.",
+      "guide": "/docs/cad/modelling/edges.html#fillet",
+      "guideText": "Fillet"
+    }
+  ],
   "0.8.19": [
     {
       "id": "pattern-speed",

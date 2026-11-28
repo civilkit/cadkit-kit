@@ -1,7 +1,7 @@
 // The MCP tools of the agent link: they reach the document the user has OPEN in the browser app (docs/agent-bridge.md), not the
 // daemon's own scratch document. They are added beside the headless tools; nothing here works until the user pairs the app.
 import { createHash } from 'node:crypto';
-import { budgetJson, clampBudget, fetchResult, ResultStore, validate, DEFAULT_BUDGET_CHARS, MAX_BUDGET_CHARS, MIN_BUDGET_CHARS, type CallResult, type Schema } from '@kit/agent-tools';
+import { budgetJson, clampBudget, fetchResult, ResultStore, validate, DEFAULT_BUDGET_CHARS, MAX_BUDGET_CHARS, MIN_BUDGET_CHARS, structuredOf, type CallResult, type Schema } from '@kit/agent-tools';
 import { BridgeError, type Bridge, type BridgeOp } from '@kit/agent-link';
 import { APP_READBACK_TOOLS } from '@kit/readback';
 import type { Backend } from './protocol';
@@ -338,8 +338,10 @@ export const BRIDGE_TOOLS: BridgeTool[] = [
   })),
 ];
 
-const failure = (code: string, message: string, hint?: string): CallResult => ({ isError: true, content: [{ type: 'text', text: JSON.stringify({ ok: false, error: { code, message, ...(hint ? { hint } : {}) } }, null, 1) }] });
-
+const failure = (code: string, message: string, hint?: string): CallResult => {
+  const body = { ok: false, error: { code, message, ...(hint ? { hint } : {}) } };
+  return { isError: true, content: [{ type: 'text', text: JSON.stringify(body, null, 1) }], structuredContent: body };
+};
 const MAX_CHARS: Schema = { type: 'integer', minimum: MIN_BUDGET_CHARS, maximum: MAX_BUDGET_CHARS, description: `most characters of result (default ${DEFAULT_BUDGET_CHARS}); a larger result comes back as a summary with a handle for fetch_result` };
 /** Tools whose answer is a few lines whatever happens: no budget argument. */
 const NO_BUDGET = new Set(['bridge_pair', 'app_status']);
@@ -350,6 +352,11 @@ const FETCH_RESULT: { name: string; description: string; inputSchema: Schema & {
   description: 'The rest of a result that came back as a summary (its _budget.handle): `path` (dot path, e.g. features.12) gives one part, with offset + limit an array is paged by items; without a path the text is paged by characters (offset, limit). Handles last 30 minutes.',
   inputSchema: obj({ handle: { type: 'string', maxLength: 40 }, path: { type: 'string', maxLength: 200 }, offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: MAX_BUDGET_CHARS }, maxChars: MAX_CHARS }, ['handle']),
 };
+const LIST_SCHEMAS: { name: string; description: string; inputSchema: Schema & { type: 'object' } } = {
+  name: 'list_schemas',
+  description: 'Every tool of this server with its description and input schema, in one stable-ordered answer (the same build gives the same bytes): what a program needs to call the tools without reading prose.',
+  inputSchema: obj({ names: { type: 'array', items: { type: 'string', maxLength: 80 }, maxItems: 200, description: 'only these tools (default all)' } }, []),
+};
 const RESULT_URI = /^ck:\/\/result\/([A-Za-z0-9]+)$/;
 
 /** The backend with the app_ tools added. Names, validation and error shape follow the headless tools. Results over their budget are kept in `store` (made here when not given). */
@@ -358,11 +365,11 @@ export function withBridge(inner: Backend, bridge: Bridge, opts: { assetPolicy?:
   const jobs = new JobRunner({ store });
   const recipeCache: ToolContext['recipeCache'] = new Map();
   const policy = opts.assetPolicy ?? (() => loadAssetPolicy());
-  const meta = [...LISTED.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), FETCH_RESULT];
+  const meta = [...LISTED.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), FETCH_RESULT, LIST_SCHEMAS];
   const contextFor = (input: Record<string, unknown>): ToolContext => {
     const max = clampBudget(input.maxChars);
     const json = (data: unknown) => budgetJson(data, { max, store }).text;
-    return { assetPolicy: policy, jobs, recipeCache, json, text: (data, summary) => ({ content: [...(summary ? [{ type: 'text' as const, text: summary }] : []), { type: 'text', text: json(data) }] }) };
+    return { assetPolicy: policy, jobs, recipeCache, json, text: (data, summary) => { const text = json(data); const structured = structuredOf(text); return { content: [...(summary ? [{ type: 'text' as const, text: summary }] : []), { type: 'text', text }], ...(structured ? { structuredContent: structured } : {}) }; } };
   };
   return {
     ...inner,
@@ -376,6 +383,15 @@ export function withBridge(inner: Backend, bridge: Bridge, opts: { assetPolicy?:
     },
     async call(name, args) {
       const input = args === undefined || args === null ? {} : args;
+      if (name === 'list_schemas') {
+        const problems = validate(LIST_SCHEMAS.inputSchema, input);
+        if (problems.length) return failure('bad_input', problems.join('; '), 'see the input schema of list_schemas');
+        const only = (input as { names?: string[] }).names;
+        const all = [...inner.tools(), ...meta].map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }))
+          .filter((t) => !only || only.includes(t.name)).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+        const body = { ok: true, count: all.length, tools: all };
+        return { content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body };
+      }
       if (name === 'fetch_result') {
         const problems = validate(FETCH_RESULT.inputSchema, input);
         if (problems.length) return failure('bad_input', problems.join('; '), 'see the input schema of fetch_result');

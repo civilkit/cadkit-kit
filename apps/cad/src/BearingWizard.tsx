@@ -4,6 +4,7 @@
 // to onDraft with the whole record (the app previews it live, debounced by the controller); Add bearing commits the features, Escape / the cross cancels.
 // Rules: bearing.ts.
 import { useEffect, useState } from 'preact/hooks';
+import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
 import { Icon, kindForMin, numberAttrs, textAttrs , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
@@ -23,13 +24,13 @@ export interface BearingWizardProps {
 const fmt = (v: number): string => String(Math.round(v * 1000) / 1000);
 const sealKey = (s: string): string => (s === 'open' ? 'open' : s === '2Z' ? 'shield' : 'seal');
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
+function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
   return (
     <label class="fedit-fld" data-path={p.name}>
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(v); }} />
+        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
+          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
         {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
       </span>
     </label>

@@ -15,7 +15,7 @@ export const DEFAULT_CHAT_MODEL = 'sonnet';
 export const MCP_SERVER_NAME = 'ck-cad';
 /** The only tools the chat process may call: the open document (read, measure, picture, edit with the user's permission) and the script docs. */
 export const CHAT_TOOLS = [
-  'app_status', 'app_state', 'app_screenshot', 'app_run_script', 'app_undo', 'app_redo', 'list_methods', 'docs',
+  'app_status', 'app_state', 'app_selection', 'app_screenshot', 'app_run_script', 'app_edit', 'app_batch', 'app_undo', 'app_redo', 'list_methods', 'docs',
   // read-only measurements of the open document (the same permission as app_state: no edit box needed)
   'app_bodies', 'app_measure', 'app_clearance', 'app_interference', 'app_thickness', 'app_draft', 'app_dfm', 'app_section',
 ] as const;
@@ -27,16 +27,22 @@ export type ChatEventOut =
   | { type: 'session'; id: string }
   | { type: 'text'; delta: string }
   | { type: 'tool'; id: string; name: string }
-  | { type: 'tool_result'; id: string; ok: boolean }
+  | { type: 'tool_result'; id: string; ok: boolean; /** the tool was refused by the permission list (not a tool that ran and failed) */ denied?: boolean }
   | { type: 'done' }
   | { type: 'error'; code: ChatErrorCode; detail?: string };
 
 const SYSTEM = [
   'You are the assistant inside CivilKit CAD, a parametric solid-modelling app. The user has a part open in the app and asks you, in plain words, to change or inspect it. You work on that open document only, through the app_ tools.',
   'Work like this: call app_state to see what is there; call docs once with the methods you plan to use (list_methods finds names); write a short script and run it with app_run_script; read the result (errors come with their line and a hint, and nothing changes when a script fails; fix it and run again); call app_screenshot to check the shape when it matters, and check numbers with the read-only measurement tools: app_bodies (names), app_measure (distance between bodies, faces, edges, points), app_clearance (gap between two bodies, pass or fail against a required clearance), app_interference (overlap volume), app_thickness (thinnest wall), app_draft (draft angles against a pull direction) and app_dfm (checks for injection, cnc or printing). They never change the document and need no edit permission. Then say in one or two sentences what you made.',
-  'app_run_script ADDS features after the existing ones as one undo step; it cannot edit or delete features that are already there; app_undo takes your own edit back. If it says edit_not_allowed, tell the user to tick "Allow the agent to change this document" in the chat panel and stop. Do not claim something is built or valid unless a tool result showed it. If a request is unclear, ask instead of guessing.',
+  'app_run_script ADDS features after the existing ones as one undo step. To CHANGE a feature that is already there (a depth, a radius, a hole size) or remove one, use app_edit: send expectedRevision from the latest app_state and ops such as setParam {id, path, value} (path like depth), replace {id, feature} or remove {id}; the whole edit is one undo step and a failure changes nothing. app_selection says what the user has selected. app_undo takes your own edit back. If it says edit_not_allowed, tell the user to tick "Allow the agent to change this document" in the chat panel and stop. The only tools are the app_ tools, docs and list_methods named here; there is no inspect or facts tool (app_state, app_selection and the measurement tools are how you look at the part), so do not call any other name. Do not claim something is built or valid unless a tool result showed it. If a request is unclear, ask instead of guessing.',
   'Script conventions: millimetres and degrees, Y is up; front = XY plane (normal +Z), top = XZ (normal +Y), right = ZY (normal +X). A sketch extrudes along its normal; a cut runs against it. circle() takes a radius, hole() a diameter. Selectors: face(\'>Z\'), edges(\'|Z\').',
 ].join('\n\n');
+
+/** Claude Code refuses a tool that is not in --allowedTools with a message like "Claude requested permissions to use X, but you haven't granted it yet": that is a refusal, not a tool that failed. */
+export function wasDenied(content: unknown): boolean {
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((c) => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? (c as { text: string }).text : '')).join(' ') : '';
+  return /^\s*(Claude requested permissions? to use\b|Permission to use .{1,200} has been denied|.{0,200}\bhaven't granted it yet)/i.test(text.slice(0, 400));   // the refusal sentence at the start of the result, not a tool error that quotes it later
+}
 
 export interface ChatOptions {
   /** The Claude Code executable (default `claude`; tests give a fake). */
@@ -109,7 +115,7 @@ export function eventMapper(): (line: string) => ChatEventOut[] {
         streamed = false;
         break;
       case 'user':
-        for (const b of Array.isArray(m.message?.content) ? m.message.content : []) if (b.type === 'tool_result') out.push({ type: 'tool_result', id: String(b.tool_use_id), ok: !b.is_error });
+        for (const b of Array.isArray(m.message?.content) ? m.message.content : []) if (b.type === 'tool_result') out.push({ type: 'tool_result', id: String(b.tool_use_id), ok: !b.is_error, ...(b.is_error && wasDenied(b.content) ? { denied: true } : {}) });
         break;
       case 'result':
         if (!m.is_error && m.subtype === 'success') out.push({ type: 'done' });

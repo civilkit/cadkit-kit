@@ -207,6 +207,36 @@ export function workPlanes(up: 'y' | 'z', datum: Array<{ id: string; frame: { o:
   ];
 }
 
+// ---- the three axis panels ("glass"): the plane the next point lands on is the red (X), green (Y) or blue (Z) panel through the last point ----
+
+export type Axis = 'x' | 'y' | 'z';
+export const AXES: readonly Axis[] = ['x', 'y', 'z'];
+export const AXIS_NORMAL: Record<Axis, P3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+/** The panel colours: the usual red, green and blue of the X, Y and Z axes. */
+export const AXIS_COLOUR: Record<Axis, string> = { x: '#ff4d4d', y: '#3fd07a', z: '#4d8dff' };
+/** Which world axis a plane's normal runs along, or null for a slanted plane (a datum plane at an angle). */
+export function axisOfNormal(n: P3): Axis | null {
+  for (const a of AXES) if (Math.abs(Math.abs(dot(n, AXIS_NORMAL[a])) - 1) < 1e-6) return a;
+  return null;
+}
+/** The work plane for an axis: the first plane (ground, then the standard ones, then the datum planes) whose normal runs along it; null when none does. */
+export function planeForAxis(planes: WorkPlane[], axis: Axis): WorkPlane | null {
+  return planes.find((w) => axisOfNormal(w.n) === axis) ?? null;
+}
+/** The distance along a plane's normal at which the plane passes through `p`. */
+export function offsetThrough(plane: WorkPlane, p: P3): number { return dot(sub(p, plane.o), plane.n); }
+/** The last point of the draft (where the panels stand), or null when it has none. */
+export function anchorOf(draft: Draft3): P3 | null {
+  const q = draft.points[draft.points.length - 1];
+  return q ? posOf(q) : null;
+}
+/** The four corners of a square panel of half-size `half` standing at `centre` with normal `n`. */
+export function panelCorners(centre: P3, n: P3, half: number): P3[] {
+  const u = inPlane(n), v = cross(n, u);
+  const c = (a: number, b: number): P3 => [centre[0] + (u[0] * a + v[0] * b) * half, centre[1] + (u[1] * a + v[1] * b) * half, centre[2] + (u[2] * a + v[2] * b) * half];
+  return [c(-1, -1), c(1, -1), c(1, 1), c(-1, 1)];
+}
+
 /** Where a ray meets a plane lifted by `offset` along its normal; null when parallel (edge-on) or behind. */
 export function rayOnPlane(ray: { o: P3; d: P3 }, plane: WorkPlane, offset: number): P3 | null {
   const dn = dot(ray.d, plane.n);

@@ -57,7 +57,10 @@ export async function pluginOps(registry: PluginRegistry, full: Doc, sel: Plugin
   let autoSkipped = trim?.skipped.length ? trim.skipped.map((s) => s.what) : [];
   if (autoSkipped.length && r.errors.length) { r = await runScript(p.script, host, {}, { prefix: { features: before, seq } }); autoSkipped = []; }
   if (r.errors.length) return { ok: false, message: r.errors.map((e) => e.message).join('; '), issues: [] };
-  if (!r.ops.length) return { ok: false, message: 'the generator added nothing', issues: [] };
+  // a run that only colours or names bodies (appearance, bodyNames) adds no feature and is still a result
+  const rd = (r.document ?? {}) as Doc;
+  const onlyExtras = (['appearance', 'bodyNames'] as const).some((k) => rd[k] && Object.keys(rd[k]!).length);
+  if (!r.ops.length && !onlyExtras) return { ok: false, message: 'the generator added nothing', issues: [] };
   const group = sel.edit?.group ?? wizardGroupName(doc.features as never, found.decl.title);
   let ops = groupOps(r.ops as EditOp[], group);
   if (gone.size) {

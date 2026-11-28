@@ -3,6 +3,7 @@
 import { isPartFormat } from '../partVersion';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { mateEditorOpen } from './state';
 import type { EditOp } from '@ck/session';
 import { InlineName, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from '../i18n';
@@ -400,6 +401,7 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
   const mates = doc.features.filter((f) => f.type === 'mate');
   const liftedMates = useMemo(() => expandFlexibleSubassemblyMates(doc).liftedMates, [doc]);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
+  useEffect(() => { mateEditorOpen.value = editing !== null; return () => { mateEditorOpen.value = false; }; }, [editing]);
   const [draft, setDraft] = useState<MateDraft>(() => newDraft());
   const [picking, setPicking] = useState<RefKey | null>(null);
   const [selMate, setSelMate] = useState<string | null>(null);
@@ -454,7 +456,7 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
   const selectMate = (id: string) => {
     setSelMate(id);
     const m = doc.features.find((f) => f.id === id) as Record<string, unknown> | undefined;
-    const names = (['a', 'a2', 'b', 'b2', 'c'] as const).map((k) => m?.[k]).filter((n): n is string => typeof n === 'string' && faces.has(n));
+    const names = (['a', 'a2', 'b', 'b2', 'c', 'd'] as const).map((k) => m?.[k]).filter((n): n is string => typeof n === 'string' && faces.has(n));
     host.select(names);
   };
   const kdef = mateKind(draft.kind);

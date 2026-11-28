@@ -23,6 +23,7 @@ import { faceMoveOps } from '../triball/ops';
 import { MIN_SIZE, type HandleSession } from './session';
 import { placementSession, type Placement } from './placement';
 import { threadLengthSession, type ThreadHandleCtx } from './threadHandle';
+import { holePlaceSession, type HolePlaceCtx } from './holePlace';
 import { depthArrowSession, type DepthArrowCtx } from './depthArrow';
 import { thinOf } from '../thinRules';
 import { clampToTip } from '@kit/viewdata';
@@ -45,6 +46,10 @@ export interface PlanCtx {
   placement?: Placement | null;
   /** The Thread editor is open on a thread: its length handle (the only handle shown while an editor is open). */
   thread?: ThreadHandleCtx | null;
+  /** The Hole editor is open on a hole that sits on a face: the handle that slides it round the surface (holePlace.ts). */
+  holePlace?: HolePlaceCtx | null;
+  /** The direction the camera looks along (the hole handle is dragged in the plane facing it). */
+  viewDir?: Vec3 | null;
   /** An Extrude / Cut card is open on a blind or mid-plane extrude: the depth arrow on its preview (depthArrow.ts). */
   depthArrow?: DepthArrowCtx | null;
   /** The depth at which a tapered extrude closes to a tip (the kernel's `limits`), when it has one. */
@@ -231,6 +236,7 @@ const fmt = (v: number): string => String(Math.round(v * 100) / 100);
 /** The handle session for the selection, or null (nothing selected, a sketch or the Editor open, handles off, or no gesture for this selection). */
 export function planHandles(c: PlanCtx): HandleSession | null {
   if (c.enabled && !c.sketching && c.editingId && c.thread && c.thread.id === c.editingId) return threadLengthSession(c.thread);
+  if (c.enabled && !c.sketching && c.editingId && c.holePlace && c.holePlace.id === c.editingId && c.mesh) return holePlaceSession(c.holePlace, c.mesh, c.viewDir);
   if (c.enabled && !c.sketching && c.editingId && c.depthArrow && c.depthArrow.id === c.editingId) return depthArrowSession(c.depthArrow);
   if (!c.enabled || c.sketching || c.editingId || !c.doc || !c.mesh || !c.selection.length) return null;
   if (c.selection.includes(BODY)) return c.placement ? placementSession(c.placement, c.box) : null;

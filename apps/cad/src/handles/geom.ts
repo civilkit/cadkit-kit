@@ -34,6 +34,40 @@ export function faceInfo(m: MeshLike, name: string): FaceInfo | null {
   return { name, centroid: V.mul(c, 1 / area), normal, planar, area };
 }
 
+/** The point of a face's triangles nearest to `p` (a true projection onto the surface, not the nearest corner) and the surface normal there (the corner normals blended). Null when the face is not on the mesh. */
+export function nearestOnFace(m: MeshLike, name: string, p: Vec3): { point: Vec3; normal: Vec3 } | null {
+  let best: { point: Vec3; normal: Vec3 } | null = null, bd = Infinity;
+  for (const t of trianglesOf(m, name)) {
+    const a = pos(m, t, 0), b = pos(m, t, 1), c = pos(m, t, 2);
+    const { point, w } = closestOnTriangle(p, a, b, c);
+    const d = V.len(V.sub(point, p));
+    if (d < bd) {
+      bd = d;
+      const n = V.add(V.add(V.mul(nor(m, t, 0), w[0]), V.mul(nor(m, t, 1), w[1])), V.mul(nor(m, t, 2), w[2]));
+      best = { point, normal: V.len(n) > 1e-9 ? V.norm(n) : V.norm(V.cross(V.sub(b, a), V.sub(c, a))) };
+    }
+  }
+  return best;
+}
+/** The point of triangle abc nearest to p, with its barycentric weights (Ericson, Real-Time Collision Detection). */
+function closestOnTriangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3): { point: Vec3; w: [number, number, number] } {
+  const ab = V.sub(b, a), ac = V.sub(c, a), ap = V.sub(p, a);
+  const d1 = V.dot(ab, ap), d2 = V.dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return { point: a, w: [1, 0, 0] };
+  const bp = V.sub(p, b), d3 = V.dot(ab, bp), d4 = V.dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return { point: b, w: [0, 1, 0] };
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); return { point: V.add(a, V.mul(ab, v)), w: [1 - v, v, 0] }; }
+  const cp = V.sub(p, c), d5 = V.dot(ab, cp), d6 = V.dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return { point: c, w: [0, 0, 1] };
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return { point: V.add(a, V.mul(ac, w)), w: [1 - w, 0, w] }; }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return { point: V.add(b, V.mul(V.sub(c, b), w)), w: [0, 1 - w, w] }; }
+  const den = 1 / (va + vb + vc), v = vb * den, w = vc * den;
+  return { point: V.add(a, V.add(V.mul(ab, v), V.mul(ac, w))), w: [1 - v - w, v, w] };
+}
+
 /** The vertex of the face nearest to `p` and its normal (the surface normal near that point). */
 export function surfaceNear(m: MeshLike, name: string, p: Vec3): { point: Vec3; normal: Vec3 } | null {
   let best: { point: Vec3; normal: Vec3 } | null = null, bd = Infinity;

@@ -19,3 +19,4 @@ export { sanitizeCosmeticKnurls, cosmeticToOpts, type CosmeticKnurl } from './co
 export { SHEET_CATALOG, SHEET_REQUESTS, SHEET_FEATURE_TYPES, SHEET_COMING_TYPES, SHEET_ERROR_CODES, ruleAdvice, type SheetFeatureDoc, type SheetField, type SheetStatus } from './sheetCatalog';
 export type { SheetPick } from './features/sheet';
 export { openSheetEdges, type CurveIn, type IntersectionReport } from './features/procedural';
+export * from './exportHistory';

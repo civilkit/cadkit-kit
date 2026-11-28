@@ -4,6 +4,133 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.29 - 2026-11-28
+
+- **Print the plate from a phone or tablet.** Where the browser has the system share sheet and can share files (Safari on iPhone and iPad, Chrome on Android), the Print Plate dialog has "Share to slicer..." that opens the share sheet with the plate .3mf, so you can pick your slicer app or Save to Files. The share sheet depends on your browser and the apps installed, and has not yet been tried on a real iPhone or iPad.
+- **Move and turn parts on the print plate.** Tap a part in the preview to select it, drag it with a finger or the mouse, then use Turn 90 or Arrange again. Parts closer than the spacing get a red outline, an "Overlaps" badge and a warning (export is not blocked), and a part bigger than the bed shows "Too large" and is left out of the file. Edits survive changes to spacing, bed and included parts; Arrange again resets them all, and closing the dialog starts from the automatic layout. With 14 or more parts the labels overlap.
+- **The print dialog is made for fingers.** On touch screens and screens up to 820 px every control is 44 px, checkboxes 24 px and field text 16 px so iOS does not zoom; the preview is at most 30% of the screen height on a phone, labels are 11 px and a small part gets its label above and a 30 px tap area. On a phone the footer takes about a fifth of the screen.
+- **"Send to Slicer" no longer shows where it only downloaded.** With no share sheet and no detected desktop slicer the button is hidden; use Export Plate (.3mf). Desktop with a detected slicer is unchanged.
+- **The phone File menu has Print Plate / Send to Slicer...** It could not be reached on a phone before.
+- **A heat-set insert can come with its bolt.** The Heat-set insert panel has "Also add the bolt" (head type, and the thickness of the part clamped under the head): a bolt of the insert's size, head on top of that part, screwed in the whole length of the insert and the shortest standard length that holds them but not longer than the hole is deep, as its own body in the insert's folder. A clamped thickness outside 0 to 50 mm is refused in words. "Use a heat-set insert instead" on a hole opens the same panel.
+- **Opening a feature's sketch keeps your edits.** With a feature's panel open and changes not yet confirmed, opening its sketch accepts them first and says so; if the feature refuses them, the panel stays open with the refusal and the sketch does not open.
+- **Undo and Redo keep the automatic backup in step.** After Undo takes the part back to its saved or restored state, the stored copy is rewritten (a saved file's copy is removed), so reloading and pressing Restore no longer brings an undone edit back. The undo steps themselves are still not kept across a reload.
+- **A Motion Min above Max is refused in words.** It reads "Min must be below Max: the range was left as it was", and the box shows the range as it is.
+- **A shell wall of 0 or less says so under its row.** An own wall that is not above 0 shows a sentence under that row in the editor. The reason an Add button is greyed in the nut, standoff and heat-set insert panels now sits above the buttons.
+- **A Python program that calls itself without end no longer stops the import.** That part is skipped and the rest of the program still imports; the notice shows the first skipped item with its line ("a function calls itself without end ... add a condition that stops it") and the report holds the full list.
+- **A greyed suggested mate shows its reason.** The reason is written under the item in the menu, not only in a tooltip.
+- **Cell grid.** Pick a face and choose Cell grid (Home > Pattern, or Features > Modify) to cut a whole grid of vents or perforations as one feature. It starts as a honeycomb of 6 by 4 holes going through; choose hexagon, circle, rectangle or slot cells, their size, the wall between them or the centre pitch, stagger, rows and columns or an area to fill (leave the width empty on a cylinder to go all the way round), a border, a turn and through or blind. A line shows the live cell count. Only whole cells are cut, at most 1000 per feature, and a ring of vents on a tube took about 4 seconds to rebuild in our test; larger grids take longer. On a cylinder, hexagon, circle and slot cells are fitted curves, so the removed volume can be about 2% off an ideal cell, and the feature may carry a note saying so (rectangles are exact).
+- **Center between mate.** A new mate puts a part midway between two walls and keeps it there when the width between them changes, where a Distance mate keeps one gap. Pick the two walls, then the part's two faces (in the mate editor, or in Face mode where the suggestion menu offers it). The faces must be flat and parallel, in pairs; the mate leaves 3 degrees of freedom. Two new samples, "Assembly: a pin to centre in a slot" and "Assembly: a pin 3 mm from one wall", show the difference.
+- **A second fillet can end on an earlier fillet.** A larger fillet on the vertical concave edges after a smaller round (an R10 after an R5 on a wheel-like plate) now builds, where it was refused with "ends on a curved face such as an earlier fillet". The new blend stops at the top of the plate and does not climb the earlier round.
+- **A shell can open at a dome (a spherical cap shallower than a hemisphere).** A full hemisphere on a cylinder is still refused for now. The side wall of a cone is still refused ("Opening this face would leave the rest of the body as loose plates"): open an end face instead. A cone end cap, and a cone with a point apex opened at its side, were not tried.
+- **Delete face with healing works next to free-form faces.** Removing a fillet or chamfer on a spline-profile block or a lofted taper gives the sharp edge back. A free-form wall with nothing left to meet now says the faces do not meet, instead of saying healing is unsupported.
+- **A result that may be broken now shows a gentle warning.** After a feature, the body is checked; if it left an open gap ("This feature left an open gap, so the body is not a closed solid."), a stray edge, a body inside out or several separate solids, the feature keeps its result and carries a warning with advice. A deeper check says "The result of this feature has surfaces that may not fit together." It runs only on results under 300 faces, and the whole check gives up after 300 ms.
+
+## 0.8.28 - 2026-11-28
+
+- **One Undo takes back a feature you just made and edited.** While the panel of a feature you have just made is still open, the changes you accept there join the step that made it, so one Undo removes the whole feature. This does not apply once you have done anything else since, such as another feature, a sketch edit or a material change.
+- **A heat-set insert longer than its blind hole is refused in words.** "Use a heat-set insert instead" on a blind hole now says "The N mm insert is longer than the M mm hole it goes into: pick a smaller insert size, or make the hole deeper first.", and Add insert stays off until the size fits. An insert narrower than the hole it would go into is refused too ("The hole is already 5.5 mm wide, wider than the 4 mm hole an M3 insert needs ... Pick a larger size").
+- **Narrowing a Motion range takes the slider value with it.** If the value was outside the new Min or Max, it moves to the nearest end and the part follows.
+- **Insert from the Library ends click-to-place.** Clicking a card and then pressing Insert puts the part in at once and no longer leaves the placement mode armed.
+- **A wall thickness that is not above 0 says so.** A shell wall reads "the wall of the picked face must be greater than 0" with the advice "Enter a number above 0."
+- **A Motion sweep with a tiny tolerance can no longer freeze the tab.** Such a tolerance (the button asks for none; an assistant or script can) used to send the search for where a driver stops round without end; it is now floored and capped.
+- **Delete face with healing has a work limit.** It tries at most 16 ways of closing the gap (4 on a body with a very large number of faces) and stops sooner if the build's time budget runs out, keeping the best result found; if none worked, you get the usual refusal.
+- **A revolve with a region on each side of the axis checks overlap exactly.** An L-shaped region with the far region sitting in its notch revolves again; a real overlap is still refused.
+- **A shell or Delete face with a malformed setting is refused by name.** A wrong-shaped own-wall list, or a Delete face mode that is not a text, now says which field is wrong instead of being ignored.
+- **A fillet round a boss with a sharp corner is refused at once.** It reads "A fillet at the foot of a boss can't go round a sharp corner in the boss outline" and no longer runs for minutes.
+- **A free-form edge no longer crashes the rounding code.** A smooth outline whose pieces are quadratic could stop the build; it now builds.
+- **A chamfer on a free-form edge names the real reason.** An equal-distance chamfer that cannot follow the edge reads "A chamfer can't follow this curved edge here" instead of talking about two distances.
+
+## 0.8.27 - 2026-11-28
+
+- **Fasten this hole offers a heat-set insert for a blind hole.** "Use a heat-set insert instead" opens the Heat-set insert panel on that hole with the nearest size picked. The bolt is not threaded into the insert by this step.
+- **A pocket for the nut, for printed parts.** With a nut on a through hole, "Cut a pocket for the nut (printed parts)" cuts a hex pocket from the far face (0.3 mm wider than the nut across the flats, 0.4 mm deeper than it is thick) and sinks the nut into it, with no washer under it. It refuses in plain words if the part is too thin or the far side already has a recess.
+- **Suggested mates grey out what cannot work.** A kind is greyed out, with the reason as a tooltip, when the two faces already have a mate between them or the two parts are locked; the solver still has the last word. The menu now opens mid-screen when there was no pointer to place it by, and a refused mate keeps the two faces picked.
+- **The hide-sketch setting no longer misfires across documents.** Another document's F1 and F2 do not count as new features, and a one-time notice says why a sketch left the view.
+- **The chat says more truthfully what it did.** It says it can change or remove existing features, and the card shows what changed. A call to a tool that does not exist reads "Tried a tool that is not available (<tool>); it carried on" instead of "it did not work", and "Undo this turn" is refused unless it is the same document and the same last edit.
+- **A library assembly's Motion and meshes come in with one undo step.** Undo takes the part, its Motion and its meshes together, and Redo restores them.
+- **Escape in the library search clears the text first,** then closes.
+- **A Motion value typed past Min or Max is held at that end.**
+- **Python import stops runaway programs with plain messages.** A `range()` of more than 100,000 numbers, a step of 0 and loops of more than 1,000,000 steps in all are skipped and counted; the notice says each joint adds a 1 mm joint pin body; and a program that calls itself without end reads "a function calls itself without end, or the program nests too deeply".
+
+## 0.8.26 - 2026-11-28
+
+- **Suggested mates.** In an assembly, pick a face of one part and then a face of another (for example the wall of a hole and the shaft of a bolt): a small menu by the pointer offers the mates that fit, such as Concentric, Hinge, Tangent, Distance and Gear for two round faces, or Coincident, Parallel, Distance, Perpendicular and Angle for two flat ones. One click adds the mate. It stays away in sketches, while the mate panel or a feature is being edited, and for two faces of the same part.
+- **The chat can edit existing features.** With "Allow it to change this document" ticked, the assistant can change a value, replace or remove a feature, and see what you have selected, not only add features. A tool it is not permitted to use now shows "This assistant is not allowed to use <tool> here" instead of "it did not work".
+- **Library assemblies keep their Motion when inserted.** The drivers and studies come along, pointing at the mates under their new ids; your document's own Motion is kept. Open as new document already did this.
+- **A setting to hide a sketch once a feature is made from it.** Settings > Sketching > "Hide a sketch in the view once a feature is made from it" (off by default); the eye in the tree brings the sketch back.
+- **A tooltip stuck on a button that switched itself off no longer stays.** It closes on the next pointer move.
+- **"Use the largest size" works for one own wall of a per-face shell.** The advice reads "Set the own wall thickness to N mm or less", and the button writes N into the row that was refused.
+- **A fillet or chamfer refused on a body of more than 600 faces names a size that builds.** The size is found by a short search (up to 6 builds, about 3 seconds), so "Use the largest size" now works on large bodies too.
+
+## 0.8.25 - 2026-11-27
+
+- **Delete face can heal the gap.** In Face mode, select faces, choose Delete face and set Mode to "Delete and heal the gap": the neighbouring faces close it, so removing a hole, boss, pocket or an edge blend leaves a solid. It refuses free-form (spline) neighbours and more than four runs of faces around one gap, and the face names must match exactly.
+- **A shell can give chosen faces their own wall thickness.** In the Shell panel, select faces in the view and press "Add the selected faces", then set each one's thickness. It works for inward shells, and was tested on planar and cylindrical faces; a face left open, a face listed twice and other unsupported cases are refused in plain words, and "Use the largest size" is not offered for these walls yet.
+- **The chat ends a turn with "What changed this turn".** The card lists the features the turn added (and any it changed or removed), with one "Undo this turn" button that takes the whole turn back. If the part has changed since, it says so and undoes nothing.
+- **A round dimension flips between radius and diameter from its chip.** Hover a radius or diameter dimension in a sketch and press the small R or Ø button at the end of its label. It is one undo step, and Enter or Space works on the focused button.
+- **The Bodies panel accepts any feature id,** so parts generated with ids such as c6_F2 get their bodies, origins and show/hide behaviour like any other part.
+- **Refusals for Delete face healing and per-face shells read as plain sentences,** each with what to try instead.
+
+## 0.8.24 - 2026-11-27
+
+- **A hole on a curved face goes where you click.** With the Hole tool, click the side of a cylinder: the hole is placed at that spot, not at the middle of the face, and a diamond handle on the surface slides it round and along the face while the X, Y and Z fields follow. It is drilled along the surface normal there.
+- **Isolate keeps the selected bodies solid and ghosts the rest.** In the Bodies panel, select what to keep and press Isolate: the other bodies are drawn faint instead of hidden, a pill says how many are kept, and Exit puts the view back. It changes the view only.
+- **Open Sand3D CAD programs (.py).** [Sand3D](https://github.com/Sandflow-ai/sand3d) is Sandflow's open collection of more than 120,000 programs that write 3D objects as short Python programs, in six datasets on Hugging Face: [CAD parts](https://huggingface.co/datasets/Sandflow/sand3d-cad), [mechanisms](https://huggingface.co/datasets/Sandflow/sand3d-automate), [articulated objects](https://huggingface.co/datasets/Sandflow/sand3d-articraft), [Objaverse objects](https://huggingface.co/datasets/Sandflow/sand3d-objaverse), [SimReady assets](https://huggingface.co/datasets/Sandflow/sand3d-simready) and [nature](https://huggingface.co/datasets/Sandflow/sand3d-nature) (code Apache-2.0, datasets CC-BY-4.0). CivilKit's importer is built for the CAD parts and mechanisms; articulated objects are only partly supported, and the Objaverse, SimReady and nature programs have not been tried. Open or drop one of its `.py` programs and it becomes a part, or an assembly with one part per group, colours, body names, hinge mates and stored Motion studies. The program is read, never run. It covers single parts and articulated assemblies only: shapes it cannot build (torus, spline, loft, mirror), joints that are not hinges and some holes and bevels are skipped and counted in the notice, and about a quarter of sampled programs differ from the reference by more than 0.2% in volume, because of bevel picks and skipped features. Hinges that hang off each other get one study each: play them one at a time. A library of more than 20,000 parts converted from the CAD set with this importer is being published separately: each builds without kernel errors in CivilKit, though some details such as certain fillets and chamfers are simplified or left out.
+- **The foot of a spline boss can be filleted.** On a free-form (spline) boss standing on a free-form base, the concave edge where they meet takes a fillet; a radius that is too large is refused with the largest radius that works. A boss whose outline has a sharp corner is still refused.
+- **A pose in Motion drives a whole chain of hinges, and a driven distance mate moves.** A hinge or slot the pose does not list keeps its relative value. Slot chains and a few other articulated cases are not covered yet.
+- **The largest size offered for a fillet or chamfer is the thinnest adjoining face** and builds without running off it; a result that ran off a face now says so in plain words.
+- **Exact bounds for bulging faces.** The bounding box in the agent's facts is exact for sphere, torus, revolved and free-form faces instead of a sample of their edges.
+- **Export history as script.** File > Export writes the whole history as a script that keeps every feature id. Paste it into the Script tab and run it to rebuild the same tree; anything that cannot be carried over is listed.
+- **The Motion timeline's Play and Pause are one round icon button,** and a new fold button reduces the bar to the play button and the scrubber.
+- **Escape in an editor leaves an open menu, list or popover alone,** so it closes that first instead of cancelling the editor.
+- **Cancelling a feature that was refused on its first try leaves nothing to redo.** The draft is undone and forgotten, and Ctrl+Z and Redo no longer bring it back.
+- **The problem flyout outlines the fields** the kernel names in its error while the problem is shown.
+- **A too-large chamfer offers "Use the largest size"** and puts that value in the distance field.
+- **An empty sketch's status popup says nothing is drawn yet** instead of "Fully defined".
+- **The Impeller wizard opens from the command search.**
+- **MCP replies carry structuredContent** next to the text, errors keep their code, message and hint as fields, and list_schemas returns every tool with its input schema.
+- **Plugins: a plugin saved by 0.8.22 under a wrong owner id is found again,** and a plugin refusal written as "[code] cause. Fix: action" reads as two plain sentences.
+
+## 0.8.23 - 2026-11-27
+
+- **3D sketch axis panels.** While you draw a 3D sketch, red X, green Y and blue Z glass panels stand at the last point, the one you chose stronger. The X, Y and Z buttons in "Where you click" (and the X, Y and Z keys) pick which panel the next point lands on, so it is clear which plane each point is in.
+- **Two-distance and distance-angle chamfers on a free-form rim.** The Chamfer panel allows them on a spline rim: on the closed-spline part, a 6 mm and 3 mm chamfer builds with Errors 0. The panel also asks the kernel which chamfer types it refuses, and greys those out with the reason.
+- **A plugin's install card says what the app cannot run yet.** If a plugin asks for commands this app does not run, the card lists them once, in words, and says an entry that uses one stops with an error. The plugin's owner is read from a real copyright line instead of licence boilerplate.
+- **The Generative Design Engine plugin installs and runs its materials list, material report and solver benchmark.** Its optimisation entries (Optimise plate, bar bracket) are too slow here for a useful resolution and are being improved; a plugin that runs out of time gets a plain message with what to try. Apply material still fails.
+- **Escape cancels a new Hole,** like the other editors, and a chamfer refusal no longer reads "chamfer or chamfer".
+- **A folded side panel comes back** when you use Catalog or another command that needs it, and no stray resize corner shows with a folded panel.
+- **Messages use the kernel's own cause and action** when they are plain, and the largest size is read from the kernel's values when it sends one.
+
+## 0.8.22 - 2026-11-27
+
+- **The Fillet panel says what the kernel refuses.** Pick edges and the panel asks the kernel which options work for them: Variable radius, Full round and the Conic, Chordal and Curvature profiles grey out with the kernel's reason, so a refusal no longer comes after a wait. A new **Sharp corners** choice (Crease/mitre or Smooth blend) sets how a rim round meets a corner.
+- **A hole on a curved face needs no sketch.** With the Hole tool, click a cylinder's side face: the hole sits on the face and drills along its surface normal, and a Place section sets where (around and along the axis on a cylinder, X, Y, Z elsewhere). A hole placed off the face says so in words.
+- **The editor card sits 12 px from the side panel** with the same corner radius, and the floating panel handle is gone; the top-bar button folds and reopens the side panel.
+- **Plugins: the Hex nuts plugin builds nuts.** The app now runs the sketch and revolve commands it needs, accepts licence files such as LICENSE-MIT and LICENSE-APACHE, names a plugin that cannot install (and why), and shows a toast when a plugin's Add fails. The Generative Design Engine installs; its materials, material report and solver benchmark run.
+- **The Thread panel has a Thread ends choice** (Plain or Chamfered) when the thread is modelled.
+- **Cancelling a new feature leaves nothing to redo,** and the "Selection lost" note after a fillet is plain words and no longer counts as an alert.
+- **Two-distance and angle chamfers on free-form (spline) rims,** thread end chamfers, smoother corner patches, mesh-to-features and clearer error details are in the kernel; most have no panel entry yet.
+
+## 0.8.21 - 2026-11-26
+
+- **Escape closes an open editor from anywhere.** With a new Fillet or Plane card open, click on empty space and press Escape: the card closes and the new feature is removed, as the red X does. A text box or dialog keeps its own Escape.
+- **An empty sketch says "Empty".** The sketch status badge reads "Empty" until something is drawn, instead of "Fully defined".
+- **Undo and Redo are dim when there is nothing to undo or redo.**
+- **The Tray wizard stops typed grid sizes at 20,** with a note under the field. Typing 99999 into its width used to freeze the page.
+- **The chamfer refusal says "distance"** instead of "radius".
+- **The search box label fits on a tablet and phone.** "Search commands" shows whole; the key hint is hidden on touch layouts.
+
+## 0.8.20 - 2026-11-26
+
+- **A very large round on a free-form outline rebuilds in seconds.** On a part drawn from a closed spline with tight bends, a 24.9 mm round on the top rim used to take about 100 seconds to rebuild and about as long again to export; it now takes a few seconds in the app, and the 15 mm round about a second. The 10 mm chamfer on the same rim builds and meshes as a closed solid instead of being refused.
+- **Unsupported round profiles on a free-form rim refuse at once.** Conic, chordal, G2 and variable-radius rounds on a spline rim now say so in a fraction of a second, with a plain reason, instead of after several seconds; a size that is too large names the largest size that works.
+- **A new feature's red X removes it.** Start a Fillet or a Plane and press the red X in its card: the feature is gone, and Undo does not bring it back. On a feature you are editing, X still just closes the card.
+- **Project curve on a cylinder opens as Wrap.** Pick the round face and the card starts with the Wrap method, so the curve wraps around the cylinder with its lengths kept. A refused first try opens its editor with the problem icon instead of a bare error.
+- **Typed lengths in the wizards stop at 5000 mm,** with a plain note under the field, in Case, Tray, Bearing, Screw, Spring, Washer, Marine, Propeller, Impeller, Knurl, Nut and Insert. Fields with their own range keep their own message.
+- **A too-large round says what to set.** "Set the radius to 29.68 mm or less." names the field, with a button to use the largest size.
+- **No "Opened 0 features" note for an empty part,** and the Tray flyout sits level with its icon.
+- **Holes follow a curved face (kernel).** A hole placed on a curved face runs along the local normal, and a pattern about a face can use a hole as its seed; there is no toolbar entry for this yet.
+
 ## 0.8.19 - 2026-11-26
 
 - **A pattern of holes rebuilds far faster.** A hole feature with a linear pattern of 50 copies on a 600 by 500 mm plate went from about 2.6 seconds to about 28 milliseconds in a native test, with identical volume, faces and names in 14 comparison cases (grids, rows, overlapping copies, circular and boss patterns). The browser build is faster too, but we have no before and after number for it.

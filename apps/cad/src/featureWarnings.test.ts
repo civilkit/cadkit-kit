@@ -46,10 +46,10 @@ describe('feature warnings', () => {
 
   it('an unknown code: the generic line with the kernel sentence, so nothing is dropped', () => {
     const e = warningEntries(warningsById([['F2', { code: 'endRefRelinked', params: { from: 'F1.S.e2', to: 'F2.S.e3' } }]]), feats);
-    expect(e).toEqual([{ featureId: 'F2', label: 'Box', code: 'endRefRelinked', text: 'This feature built with a warning: endRefRelinked', advice: '' }]);
+    expect(e).toEqual([{ featureId: 'F2', label: 'Box', code: 'endRefRelinked', text: 'This feature built, but with a warning.', advice: '' }]);
     // the {feature, code, message} shape, the kernel's message as the advice line
     const m = warningEntries(warningsById([{ feature: 'F2', code: 'mystery', message: 'something odd happened' }]), feats);
-    expect(m.map((x) => [x.text, x.advice])).toEqual([['This feature built with a warning: mystery', 'Something odd happened.']]);
+    expect(m.map((x) => [x.text, x.advice])).toEqual([['This feature built, but with a warning.', 'Something odd happened.']]);
   });
 
   it('two warnings on one feature: two entries, the tooltip lists them one per line', () => {
@@ -59,7 +59,7 @@ describe('feature warnings', () => {
     const tips = warningTips(entries);
     expect(Object.keys(tips)).toEqual(['F3']);
     expect(tips.F3.code).toBe('blendRoundsCross');
-    expect(tips.F3.hint.split('\n')).toEqual([`${entries[0].text} ${advice}`, 'This feature built with a warning: mystery. A second note.']);
+    expect(tips.F3.hint.split('\n')).toEqual([`${entries[0].text} ${advice}`, 'This feature built, but with a warning. A second note.']);
   });
 
   it('thread warnings keep their own kernel text (the thread editor acts on them), no generic wrapper', () => {

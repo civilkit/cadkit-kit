@@ -27,6 +27,32 @@ describe('MotionPanel', () => {
     expect(calls.shown).toEqual([['F1', 'F2']]);
   });
 
+  it('Enter in the Max box applies the range at once (a slider value past it comes in)', async () => {
+    const { store } = setup();
+    const { container, findByLabelText } = render(<MotionPanel store={store} />);
+    const slider = (await findByLabelText('Slot Slide')) as HTMLInputElement;
+    store.setRange('F3', { min: 0, max: 150 });
+    store.setValue('F3', 120);
+    await waitFor(() => expect(store.values.value.F3).toBe(120));
+    const max = container.querySelector('input[aria-label="Max"]') as HTMLInputElement;
+    max.value = '80';
+    fireEvent.keyDown(max, { key: 'Enter' });
+    expect(store.values.value.F3).toBe(80);
+    expect(slider).toBeTruthy();
+  });
+
+  it('a Min above Max is refused in words and the box goes back to the range as it is', async () => {
+    const { store } = setup();
+    const { container, findByLabelText } = render(<MotionPanel store={store} />);
+    await findByLabelText('Slot Slide');
+    store.setRange('F3', { min: 0, max: 100 });
+    const min = container.querySelector('input[aria-label="Min"]') as HTMLInputElement;
+    min.value = '500';
+    fireEvent.keyDown(min, { key: 'Enter' });
+    await waitFor(() => expect(container.querySelector('[data-testid="range-note"]')!.textContent).toMatch(/Min must be below Max/));
+    expect(min.value).toBe('0');
+  });
+
   it('Find limits says both stops in words and Use as range keeps them', async () => {
     const { store, calls } = setup();
     const { container, findByText } = render(<MotionPanel store={store} />);
@@ -186,6 +212,26 @@ describe('MotionTimeline on a small or short screen', () => {
     expect(container.querySelector('.mtl-tracks [data-track="F3"]')).not.toBeNull();
     expect(more.querySelector('select[aria-label="Clip format"]')).not.toBeNull();
     expect(more.textContent).toContain('Delete key');
+  });
+
+  it('Play is an icon button that stands out, and the fold button keeps the transport and the scrubber while the rest waits', async () => {
+    mm(false);
+    const { store } = setup();
+    const { container, findByText } = render(<MotionTimeline store={store} hasClip />);
+    fireEvent.click(await findByText('New study'));
+    await waitFor(() => expect(container.querySelector('[data-track="F3"]')).not.toBeNull());
+    const play = container.querySelector('button.mtl-play')!;
+    expect(play.getAttribute('aria-label')).toBe('Play');
+    expect(play.querySelector('svg')).not.toBeNull();
+    const root = container.querySelector('.motion-tl')!;
+    expect(root.classList.contains('folded')).toBe(false);
+    fireEvent.click(container.querySelector('button.mtl-fold')!);
+    await waitFor(() => expect(root.classList.contains('folded')).toBe(true));
+    expect(container.querySelector('button.mtl-play')).not.toBeNull();
+    expect(container.querySelector('.mtl-scrub')).not.toBeNull();
+    expect(container.querySelector('button.mtl-fold')!.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(container.querySelector('button.mtl-fold')!);
+    await waitFor(() => expect(root.classList.contains('folded')).toBe(false));
   });
 
   it('shows every control inline on a roomy screen', async () => {

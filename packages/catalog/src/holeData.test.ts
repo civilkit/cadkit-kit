@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import {
-  CUSTOM, DEFAULT_PREFS, ISO_SIZES, ISO_TABLE, defaultDepth, effectiveFit, holeDiameter, loadHolePrefs, newHole, patchEnd, patchFit, patchKind, patchSize, saveHolePrefs, sizeChoice,
+  newHoleOnFace, CUSTOM, DEFAULT_PREFS, ISO_SIZES, ISO_TABLE, defaultDepth, effectiveFit, holeDiameter, loadHolePrefs, newHole, patchEnd, patchFit, patchKind, patchSize, saveHolePrefs, sizeChoice,
 } from './holeData';
 
 const HOLE_RS = resolve(process.env.CK_REBUILD ?? resolve(__dirname, '../../../../kernel'), 'crates/ck-model/src/features/hole.rs');
@@ -96,5 +96,14 @@ describe('new hole and remembered defaults', () => {
     expect(loadHolePrefs()).toEqual(DEFAULT_PREFS);
     localStorage.setItem('kit.hole.prefs', 'not json');
     expect(loadHolePrefs()).toEqual(DEFAULT_PREFS);
+  });
+});
+
+describe('a hole on a curved face', () => {
+  it('has the face and a place instead of a sketch: the clicked world point, else (a cylinder) going round it from the first axis', () => {
+    expect(newHoleOnFace('F2.S.e1', { surface: 'cylinder', at: [1, 2, 3] }, DEFAULT_PREFS)).toEqual({ type: 'hole', face: 'F2.S.e1', at: [1, 2, 3], kind: 'simple', size: 'M6', fit: 'normal', end: 'through' });
+    expect(newHoleOnFace('F2.S.e1', { surface: 'cylinder', at: null }, DEFAULT_PREFS)).toMatchObject({ face: 'F2.S.e1', around: 0 });
+    expect(newHoleOnFace('F2.S.e2', { surface: 'sphere', at: [1, 2, 3] }, DEFAULT_PREFS)).toEqual({ type: 'hole', face: 'F2.S.e2', at: [1, 2, 3], kind: 'simple', size: 'M6', fit: 'normal', end: 'through' });
+    expect(newHoleOnFace('F2.S.e2', { surface: 'sphere', at: null }, DEFAULT_PREFS)).toMatchObject({ around: 0 });
   });
 });

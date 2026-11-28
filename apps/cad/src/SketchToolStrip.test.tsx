@@ -199,6 +199,16 @@ describe('sketchRibbonGroups (the contextual Sketch tab)', () => {
     expect(groups.map((g) => g.id)).not.toContain('Make');
     expect(container.querySelector('[data-slot="sketch-extrude"] button')).toBeNull();
   });
+  it('an empty sketch: the badge says "Empty", not "Fully defined" (nothing is drawn, so nothing is defined)', async () => {
+    const { SketchStatus } = await import('./SketchBar');
+    const c = { ...controls(), status: { dof: 0, fullyDefined: true, conflicts: [], redundant: [], solved: true, state: 'full', residual: 0 } as never };
+    const full = render(<SketchStatus {...c} empty={false} width={2701} />);
+    expect(full.container.querySelector('.dof-chip')!.textContent).toBe('Fully defined');
+    cleanup();
+    const empty = render(<SketchStatus {...c} empty width={2701} />);
+    expect(empty.container.querySelector('.dof-chip')!.textContent).toBe('Empty');
+    expect(empty.container.querySelector('.dof-chip')!.getAttribute('title')).toMatch(/Nothing is drawn/);
+  });
   it('the Status group: badge opens the constraint list, Fully define, Snaps', async () => {
     const { c, container } = await draw();
     expect(container.querySelector('.dof-chip')!.textContent).toBe('3 DOF');

@@ -50,10 +50,18 @@ export function Tip(p: { label: string; keys?: string; hint?: string; side?: Tip
     if (!shown) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') hideAll(); };
     const onDown = (e: Event) => { if (touch && anchor && !anchor.contains(e.target as Node)) hideAll(); };
+    // a disabled button gets no pointerleave from the browser: a tip opened while it was still enabled (the command ran and switched itself off under the pointer)
+    // would stay for good. A pointer that is no longer over the anchor, or an anchor that left the page, closes it.
+    const onMove = (e: PointerEvent) => {
+      if (!hover || touch) return;
+      const r = anchor?.getBoundingClientRect();
+      if (!anchor || !anchor.isConnected || !r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) setHover(false);
+    };
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', onDown, true);
-    return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true); };
-  }, [shown, touch, anchor]);
+    document.addEventListener('pointermove', onMove, true);
+    return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('pointermove', onMove, true); };
+  }, [shown, touch, anchor, hover]);
 
   // The bubble is rendered into a host element on the page body (a hand-made portal: preact/compat would also remap
   // focus and change events), so a scrolling or blurred toolbar cannot clip it. Positioned right after it is drawn.

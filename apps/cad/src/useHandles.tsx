@@ -13,6 +13,7 @@ import { depthArrowKey, type DepthArrowCtx } from './handles/depthArrow';
 import { MoveFields } from './handles/MoveFields';
 import { scopeOf } from './variables';
 import type { ThreadHandleCtx } from './handles/threadHandle';
+import type { HolePlaceCtx } from './handles/holePlace';
 import type { HandleCommit, HandleSession } from './handles/session';
 import { ContextMenu } from './ContextMenu';
 import { SNAP_PX } from './catalog/placer';
@@ -39,6 +40,8 @@ export interface HandlesDeps {
   enabled: boolean;
   /** The Thread editor is open on this thread: the length handle at its far end (see handles/threadHandle.ts). */
   thread?: ThreadHandleCtx | null;
+  /** The Hole editor is open on a hole that sits on a face: the handle that slides it round the surface (see handles/holePlace.ts). */
+  holePlace?: HolePlaceCtx | null;
   /** An Extrude / Cut card is open on a blind or mid-plane extrude: the depth arrow (see handles/depthArrow.ts). */
   depthArrow?: DepthArrowCtx | null;
   /** A handle gesture that edits the open editor's draft (the thread length) hands its patch here instead of committing. */
@@ -89,6 +92,8 @@ export function useHandles(p: HandlesDeps) {
       editingId: ref.current.editingId, sketching: ref.current.sketching, enabled: ref.current.enabled,
       placement: null,   // the kernel has no moveBody yet: the placement gizmo stays off
       thread: ref.current.thread ?? null,
+      holePlace: ref.current.holePlace ?? null,
+      viewDir: (ref.current.viewport()?.rayAt(window.innerWidth / 2, window.innerHeight / 2)?.d as [number, number, number] | undefined) ?? null,
       depthArrow: ref.current.depthArrow ?? null,
       tipLimit: (id) => controller.tipLimit(id),
     };
@@ -111,6 +116,7 @@ export function useHandles(p: HandlesDeps) {
   const th = p.thread;
   const threadKey = th ? [th.id, th.entry.start, th.entry.dir, th.entry.length, th.maxLength].join('|') : '';
   const arrowKey = depthArrowKey(p.depthArrow);
+  const placeKey = p.holePlace ? [p.holePlace.id, p.holePlace.face, ...p.holePlace.at].join('|') : '';
   useEffect(() => {
     const vp = p.viewport();
     if (!vp || dragging.current) return;
@@ -121,7 +127,7 @@ export function useHandles(p: HandlesDeps) {
     const doc = p.controller.document();
     const onShape = s?.kind === 'size-box' && s.target ? (face: string) => ownerShape(doc, face) === s.target : null;
     vp.setHandles(s ? s.specs : null, s ? runner.current!.sink(s) : null, onShape);
-  }, [sel, p.store.mode.value, p.controller.revision, p.editingId, p.selectedId, p.sketching, p.enabled, threadKey, arrowKey, tick, about]);
+  }, [sel, p.store.mode.value, p.controller.revision, p.editingId, p.selectedId, p.sketching, p.enabled, threadKey, arrowKey, placeKey, tick, about]);
   useEffect(() => () => { p.viewport()?.setHandles(null, null); }, []);
 
   // Keyboard: Tab opens the typed move; arrow keys nudge the shape by the grid step (Shift 10x, Alt 0.1x). A burst of presses is one edit.

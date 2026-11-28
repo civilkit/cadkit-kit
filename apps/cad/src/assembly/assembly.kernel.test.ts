@@ -40,6 +40,17 @@ describe('assembly against the kernel', () => {
     expect((await c.edit([{ op: 'remove', id: mateId }])).ok).toBe(true);
     expect(c.components().find((x) => x.id === id)?.dof).toBe(6);
   });
+  it('Center between puts a second bolt midway between the block faces and leaves three degrees of freedom', async () => {
+    const { c } = await load(sample());
+    const bolt = (c.document()!.features[1] as unknown as { part: Record<string, unknown> }).part;
+    expect((await c.edit([{ op: 'add', feature: insertFeature(bolt, { ...NO_PLACEMENT, dx: 100 }, { name: 'Bolt 2' }) }])).ok).toBe(true);
+    const id = c.document()!.features.at(-1)!.id;
+    const m = newDraft('center');
+    m.refs = { a: 'F2.C0@F1.1', b: 'F2.C1@F1.1', c: `F2.C0@${id}.1`, d: `F2.C1@${id}.1` };
+    const r = await c.edit([{ op: 'add', feature: mateFeature(m) }]);
+    expect(r.ok, JSON.stringify(r).slice(0, 300)).toBe(true);
+    expect(c.components().find((x) => x.id === id)?.dof).toBe(3);
+  });
   it('the kernel rejects a kind it does not solve (angle, hinge) with mateGeometry and leaves the document', async () => {
     const { c } = await load(sample());
     const before = c.document()!.features.length;

@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { useSignals } from '../useSignals';
 import type { ChatSession } from './chatSession';
 import { textAttrs } from '@kit/ui';
+import { shownFields, type CardEntry, type TurnCard } from './turnCard';
 
 export interface ChatLink {
   state: Signal<LinkState>;
@@ -30,7 +31,9 @@ export function setupPrompt(origin: string): string {
   return `Set up the CivilKit CAD local service in ~/civilkit-cad. Clone ${REPO} to ~/civilkit-cad/kit and ${REPO_KERNEL} to ~/civilkit-cad/kernel (git pull if they already exist). Run npm install in kit, and npm install then npm run build in kernel/packages. Download ${WASM_URL} to ~/civilkit-cad/ck_wasm.wasm. Then run CK_WASM=$HOME/civilkit-cad/ck_wasm.wasm node ~/civilkit-cad/kit/packages/mcp/bin/ck-mcp.mjs ${pairArgs(origin)} and show me the pairing code it prints. Leave it running.`;
 }
 
-const KNOWN = ['state', 'screenshot', 'run_script', 'undo', 'redo', 'docs', 'list_methods'];
+const KNOWN = ['state', 'screenshot', 'run_script', 'edit', 'selection', 'batch', 'undo', 'redo', 'docs', 'list_methods'];
+const REAL = [...KNOWN, 'status', 'bodies', 'measure', 'clearance', 'interference', 'thickness', 'draft', 'dfm', 'section'];
+const isKnownTool = (name: string): boolean => REAL.includes(name.replace(/^app_/, ''));
 const toolLabel = (name: string): string => { const n = name.replace(/^app_/, ''); return KNOWN.includes(n) ? t(`chat.tool.${n}`) : t('chat.tool.other', { name }); };
 
 /** The chat: set-up card while the local service is not linked, then the conversation. */
@@ -64,8 +67,10 @@ export function ChatPanel(p: { session: ChatSession; link: ChatLink; origin?: st
       <div class="tb-note" data-tone={allow ? 'warn' : undefined}>{t(allow ? 'chat.edit.on' : 'chat.edit.off')}</div>
       <div class="chat-log" role="log" aria-live="polite" ref={log} data-testid="chat-log">
         {s.items.value.length === 0 ? <div class="tb-note">{t('chat.empty')}</div> : null}
-        {s.items.value.map((i) => i.kind === 'tool'
-          ? <div key={i.id} class="chat-tool" data-state={i.state}>{i.state === 'failed' ? t('chat.tool.failed', { what: toolLabel(i.name) }) : toolLabel(i.name) + (i.state === 'running' ? '...' : '')}</div>
+        {s.items.value.map((i) => i.kind === 'changes'
+          ? <ChangesCard key={i.id} card={i.card} undone={i.undone} busy={s.busy.value} onUndo={() => void s.undoTurn(i.id)} />
+          : i.kind === 'tool'
+          ? <div key={i.id} class="chat-tool" data-state={i.state === 'failed' && !isKnownTool(i.name) ? 'skipped' : i.state}>{i.state === 'denied' ? t('chat.tool.denied', { name: i.name.replace(/^app_/, '') }) : i.state === 'failed' && !isKnownTool(i.name) ? t('chat.tool.unknown', { name: i.name }) : i.state === 'failed' ? t('chat.tool.failed', { what: toolLabel(i.name) }) : toolLabel(i.name) + (i.state === 'running' ? '...' : '')}</div>
           : <div key={i.id} class={'chat-msg chat-' + i.kind} role={i.kind === 'error' ? 'alert' : undefined}>
               {i.kind === 'user' || i.kind === 'assistant' ? <b>{t(i.kind === 'user' ? 'chat.you' : 'chat.assistant')}</b> : null}
               <span class="chat-text">{i.text}</span>
@@ -81,6 +86,30 @@ export function ChatPanel(p: { session: ChatSession; link: ChatLink; origin?: st
           : <button class="rb-btn" data-testid="chat-send" disabled={!text.trim()} onClick={go}>{t('chat.send')}</button>}
       </div>
       <details class="chat-privacy tb-note"><summary>{t('chat.privacy.title')}</summary>{t('chat.privacy')}</details>
+    </div>
+  );
+}
+
+const fieldText = (c: { key: string; from?: string; to?: string }): string => (c.from !== undefined && c.to !== undefined ? `${c.key} ${c.from} → ${c.to}` : c.to !== undefined ? `${c.key} ${c.to}` : c.key);
+function ChangesGroup(p: { title: string; entries: CardEntry[] }): JSX.Element | null {
+  if (!p.entries.length) return null;
+  return (
+    <div class="chat-changes-group"><b>{p.title} ({p.entries.length})</b>
+      <ul>{p.entries.map((e) => { const { shown, more } = shownFields(e); return (
+        <li key={e.id}>{e.label}{shown.length ? <span class="chat-changes-fields"> — {shown.map(fieldText).join(', ')}{more ? ' ' + t('chat.changes.more', { n: more }) : ''}</span> : null}</li>); })}</ul>
+    </div>
+  );
+}
+/** After a turn that changed the part: what was added, changed and removed, and one Undo for the whole turn. */
+function ChangesCard(p: { card: TurnCard; undone: boolean; busy: boolean; onUndo: () => void }): JSX.Element {
+  return (
+    <div class="chat-changes" data-testid="chat-changes" data-undone={p.undone ? 'true' : undefined}>
+      <b>{t('chat.changes.title')}</b>
+      <ChangesGroup title={t('chat.changes.added')} entries={p.card.added} />
+      <ChangesGroup title={t('chat.changes.changed')} entries={p.card.changed} />
+      <ChangesGroup title={t('chat.changes.removed')} entries={p.card.removed} />
+      {p.undone ? <div class="tb-note">{t('chat.changes.undone')}</div>
+        : <button class="rb-btn" data-testid="chat-undo-turn" title={t('chat.changes.undo.tip')} disabled={p.busy} onClick={p.onUndo}>{t('chat.changes.undo')}</button>}
     </div>
   );
 }

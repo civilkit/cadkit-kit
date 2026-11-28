@@ -80,12 +80,13 @@ export function managedPaths(type: string): Set<string> {
     case 'extrude': return new Set(['end', 'depth', 'flip', 'draft', 'draftOut', 'endRef', 'endOffset', 'start', 'startRef', 'startOffset', 'twist', 'twistCentre', 'endScale', 'thin', 'op', 'body', 'target']);
     case 'revolve': return new Set(['end', 'angle', 'flip', 'thin', 'op', 'body', 'target']);
     case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle']);
-    case 'fillet': return new Set(['radius', 'filletType', 'radii', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
-    case 'shell': return new Set(['thickness', 'outward', 'inside']);
+    case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
+    case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
     case 'rib': return new Set(['side', 'fillet', 'draft', 'target']);
     case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing']);
     case 'sweep': return new Set(['sketch', 'path', 'guides', 'twist', 'op', 'body', 'target']);
     case 'sphere': return new Set(['center', 'radius', 'op', 'body']);
+    case 'cellGrid': return new Set(['shape', 'size', 'web', 'pitch', 'stagger', 'margin', 'angle', 'rows', 'columns', 'area', 'depth', 'keepPartial']);
     case 'combine': return new Set(['op', 'keepTools']);
     case 'moveFace': return new Set(['continue', 'taper']);   // the Continue choice (and, once Straight, the taper) sit in the Press Pull form; Offset keeps the generic fields
     case 'pressPull': return new Set(['continue', 'distance', 'taper', 'mode', 'translate', 'flip']);
@@ -443,4 +444,33 @@ export function scaleTaperAngle(reach: unknown, endScale: unknown, distance: unk
   if (typeof reach !== 'number' || typeof endScale !== 'number' || typeof distance !== 'number') return null;
   if (!(reach > 0) || !(endScale > 0) || !Number.isFinite(distance) || distance === 0) return null;
   return (Math.atan((reach * (endScale - 1)) / Math.abs(distance)) * 180) / Math.PI;
+}
+
+
+/** One option of the kernel's blendOptions answer: allowed, or refused with a reason in plain words. */
+export interface BlendOption { ok: boolean; reason?: string }
+/** The kernel's blendOptions answer (the part the Fillet panel uses). */
+export interface BlendOptionsReply {
+  fillet?: { circular?: BlendOption; conic?: BlendOption; chordal?: BlendOption; curvature?: BlendOption; variableRadius?: BlendOption; fullRound?: BlendOption };
+  chamfer?: { equal?: BlendOption; distances?: BlendOption; angle?: BlendOption; variable?: BlendOption };
+}
+/** The reason a fillet profile is refused for the picked edges, or '' when it is fine or the kernel has not answered. */
+export function profileRefusal(reply: BlendOptionsReply | null | undefined, profile: string): string {
+  const key = ({ circular: 'circular', conic: 'conic', chord: 'chordal', curvature: 'curvature' } as Record<string, 'circular' | 'conic' | 'chordal' | 'curvature'>)[profile];
+  const o = key ? reply?.fillet?.[key] : undefined;
+  return o && o.ok === false ? (o.reason ?? '') || 'Not available for these edges.' : '';
+}
+/** The reason a fillet option (variable radius, full round) is refused, or ''. */
+export function filletRefusal(reply: BlendOptionsReply | null | undefined, which: 'variableRadius' | 'fullRound'): string {
+  const o = reply?.fillet?.[which];
+  return o && o.ok === false ? (o.reason ?? '') || 'Not available for these edges.' : '';
+}
+/** The corner style of a fillet (the kernel's `cornerStyle`): mitre is the default and is not written. */
+export const CORNER_STYLES = ['mitre', 'smooth'] as const;
+export const cornerStyleOf = (eff: Record<string, unknown>): (typeof CORNER_STYLES)[number] => (eff.cornerStyle === 'smooth' ? 'smooth' : 'mitre');
+export const cornerStylePatch = (v: string): Record<string, unknown> => ({ cornerStyle: v === 'smooth' ? 'smooth' : null });
+/** The reason a chamfer type (equal, distances, angle) is refused for the picked edges, or '' when it is fine or the kernel has not answered. */
+export function chamferRefusal(reply: BlendOptionsReply | null | undefined, type: string): string {
+  const o = reply?.chamfer?.[type as 'equal' | 'distances' | 'angle'];
+  return o && o.ok === false ? (o.reason ?? '') || 'Not available for these edges.' : '';
 }

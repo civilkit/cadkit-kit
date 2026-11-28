@@ -458,3 +458,27 @@ describe('a click on the greyed confirm button', () => {
     expect(document.querySelector('[data-testid="problem-popover"]')!.textContent).toContain('The fillet is too wide.');
   });
 });
+
+describe('Escape from anywhere while the editor is open', () => {
+  const feature = { id: 'F3', type: 'fillet', radius: 2 };
+  it('cancels when the focus is outside the card; a text box elsewhere and an open dialog keep their Escape', () => {
+    let cancelled = 0;
+    render(<FeatureEditor feature={feature} onDraft={() => {}} onConfirm={() => {}} onCancel={() => { cancelled++; }} />);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(cancelled).toBe(1);
+    const box = document.createElement('input'); document.body.appendChild(box);
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(cancelled).toBe(1);   // a text box elsewhere keeps it
+    box.remove();
+    const dlg = document.createElement('div'); dlg.setAttribute('role', 'dialog'); document.body.appendChild(dlg);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(cancelled).toBe(1);   // an open dialog keeps it
+    dlg.remove();
+  });
+  it('a key inside the card cancels once (the card handles it, not the page as well)', () => {
+    let cancelled = 0;
+    const r = render(<FeatureEditor feature={feature} onDraft={() => {}} onConfirm={() => {}} onCancel={() => { cancelled++; }} />);
+    fireEvent.keyDown(r.container.querySelector('.fedit')!, { key: 'Escape' });
+    expect(cancelled).toBe(1);
+  });
+});

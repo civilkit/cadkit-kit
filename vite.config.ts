@@ -51,6 +51,7 @@ export default defineConfig(({ command }) => ({
       '@kit/platform': here('./packages/platform/src/index.ts'),
       '@kit/io': here('./packages/io/src/index.ts'),
       '@kit/fcstd': here('./packages/fcstd/src/index.ts'),
+      '@kit/pycad': here('./packages/pycad/src/index.ts'),
       '@kit/f3d': here('./packages/f3d/src/index.ts'),
       '@kit/ipt': here('./packages/ipt/src/index.ts'),
       '@kit/aec': here('./packages/aec/src/index.ts'),

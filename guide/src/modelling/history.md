@@ -38,6 +38,10 @@ Hovering or selecting a row shows buttons on its right:
 
 When several rows are selected, the buttons act on all of them.
 
+## One Undo for a feature you just made
+
+When you make a feature and then change it in its panel, the changes you accept join the step that made it, so one **Undo** removes the feature, not just the last change. This holds while the panel of the new feature is still open and the feature is still the newest step in the History. It does not apply to a feature that was already in the tree and that you reopen, and it stops once something else has been done after the feature (another feature, a sketch edit, a material or document-field change) or a sketch is open. If the panel's changes are refused, the feature stays as it was first made and the refusal is shown.
+
 ## Rename
 
 Select a feature and press **F2**, or choose **Home > Edit > Rename**. Type a name and press Enter. Esc cancels. An empty or unchanged name cancels. Renaming is one undo step. A generated name for a plane or a sketch, such as "Plane 10 from Front", keeps following its settings until you give it a name of your own.
@@ -108,11 +112,13 @@ Rebuild builds the part again from the document and shows "Rebuilt". Use it when
 
 **The History log.** Open the drawer (**View > Workspace > Toggle drawer**, or the backslash key) and choose **History** for a log of every edit. Filter by All, You, Agent (edits made through the MCP server, see [Agents and the MCP server](../automation/mcp.md)) or Failed. Click an entry to go back to that step: the later steps are undone, and Redo can bring them back. A "model is here" line shows where you are. Rejected edits appear in the log marked failed, so you can see what was refused.
 
-Each open part (tab) has its own undo history. A part restored after a crash comes back without its undo steps.
+Each open part (tab) has its own undo history. A part restored after a crash comes back without its undo steps. The browser backup follows Undo and Redo: if Undo takes the part back to the state of the file you last saved, the backup is removed, and if it takes a part you restored back to its restored state, the backup is rewritten to that state. Reloading and choosing **Restore** therefore no longer brings back an edit you had undone.
 
 ## Editing an earlier feature
 
 Double-click a row, click its Edit button, or double-click one of its faces in the view (not while sketching). The Editor opens on that feature, with a live preview. Everything after it is rebuilt as you type.
+
+If you open the feature's own sketch while its panel has changes you have not yet confirmed (a depth you typed, a flipped side), those changes are accepted first, as if you had pressed the tick, and a notice says "Your changes to the feature were kept before the sketch opened". If the feature refuses them, you get the one refusal notice, the panel stays open on the same values, nothing is added or changed, and the sketch does not open.
 
 ![The Extrude editor with the depth reduced to 2 mm: a note says the edit would break the rim fillet that comes later, and the Confirm tick is greyed.](../img/edit-breaks-model.png)
 

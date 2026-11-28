@@ -44,6 +44,17 @@ describe('createAutosaver', () => {
     let f: (() => void) | null = null; let n = 0;
     return { timers: { set: (fn: () => void) => { f = fn; return ++n; }, clear: () => { f = null; } }, fire: () => { const g = f; f = null; g?.(); }, pending: () => f !== null };
   };
+  it('wrote() says a copy is there, so Undo back to the clean state can rewrite it (not leave the undone edit to come back on reload)', () => {
+    const kv = fakeKV(); const m = manual();
+    const a = createAutosaver(kv, { timers: m.timers, now: () => 1 });
+    expect(a.wrote()).toBe(false);
+    a.schedule(() => ({ name: 'P', doc: doc(3) })); m.fire();      // an edit adds a feature
+    expect(a.wrote()).toBe(true);
+    a.schedule(() => ({ name: 'P', doc: doc(2) })); m.fire();      // Ctrl+Z took it back: the copy follows
+    expect(readAutosave(kv)!.doc).toEqual(doc(2));
+    a.clear();
+    expect(a.wrote()).toBe(false);
+  });
   it('debounces to the last schedule, skips unchanged documents and clears', () => {
     const kv = fakeKV(); const m = manual();
     const a = createAutosaver(kv, { timers: m.timers, now: () => 1 });

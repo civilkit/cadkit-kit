@@ -16,7 +16,14 @@ describe('store', () => {
     const dropped = s.dropMissing(new Set(['F2.C0']));
     expect(dropped).toEqual(['F2.C1']);
     expect(s.selection.value).toEqual(['F2.C0']);
-    expect(s.notices.value.at(-1)?.text).toMatch(/F2\.C1/);
+    expect(s.notices.value.at(-1)?.text).toBe('Selection lost: 1 face no longer exists');   // in words, no internal id
+    expect(s.notices.value.at(-1)?.level).toBe('info');
+  });
+  it('names a mixed loss in words: faces, edges and others, never the ids', () => {
+    const s = createStore();
+    s.select(['F2.C1', 'F2.C1|F2.S.e3#9', 'F2.S.e3|F2.C0#1', 'Body 2']);
+    s.dropMissing(new Set());
+    expect(s.notices.value.at(-1)?.text).toBe('Selection lost: 1 face, 2 edges and 1 other item no longer exist');
   });
   it('toggles display layers without touching the others', () => {
     const s = createStore();

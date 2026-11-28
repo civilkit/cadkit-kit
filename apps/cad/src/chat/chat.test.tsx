@@ -6,6 +6,7 @@ import '../i18n';
 import { ChatPanel, setupCommand, setupPrompt, type ChatLink } from './ChatPanel';
 import { contextText, createChatSession } from './chatSession';
 import { claudeCodeProvider } from './claudeCode';
+import { turnCard } from './turnCard';
 import { ChatError, type ChatEvent, type ChatProvider, type ChatTurn } from './types';
 
 afterEach(cleanup);
@@ -204,5 +205,73 @@ describe('claude code provider (against a fake fetch)', () => {
     const ac = new AbortController(); ac.abort();
     const err = await claudeCodeProvider({ endpoint: ep, fetch: (async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); }) as never }).send(turn(ac.signal), () => {}).catch((e) => e);
     expect(err.code).toBe('aborted');
+  });
+});
+
+describe('a refused tool', () => {
+  it('is shown as not allowed here, not as a tool that did not work', async () => {
+    const p = fake((_t, emit) => { emit({ type: 'tool', id: 'a', name: 'facts' }); emit({ type: 'tool_result', id: 'a', ok: false, denied: true }); emit({ type: 'tool', id: 'b', name: 'app_state' }); emit({ type: 'tool_result', id: 'b', ok: false }); });
+    const s = session(p);
+    const r = render(<ChatPanel session={s} link={link()} />);
+    await s.send('go');
+    await waitFor(() => expect(r.container.querySelectorAll('.chat-tool').length).toBe(2));
+    const tools = [...r.container.querySelectorAll('.chat-tool')].map((e) => e.textContent);
+    expect(tools[0]).toBe('This assistant is not allowed to use facts here');
+    expect(tools[1]).toMatch(/did not work/);
+  });
+});
+
+describe('a tool name that does not exist', () => {
+  it('is shown calmly, not as a failed tool', async () => {
+    const p = fake((_t, emit) => { emit({ type: 'tool', id: 'a', name: 'inspect' }); emit({ type: 'tool_result', id: 'a', ok: false }); });
+    const s = session(p);
+    const r = render(<ChatPanel session={s} link={link()} />);
+    await s.send('go');
+    await waitFor(() => expect(r.container.querySelectorAll('.chat-tool').length).toBe(1));
+    const el = r.container.querySelector('.chat-tool')!;
+    expect(el.textContent).toMatch(/not available \(inspect\)/);
+    expect(el.getAttribute('data-state')).toBe('skipped');
+  });
+});
+
+describe('the what-changed card', () => {
+  const feat = (id: string, type: string, extra: Record<string, unknown> = {}) => ({ id, type, ...extra });
+  it('lists what a turn added, changed and removed, with old and new values', () => {
+    const before = [feat('F1', 'extrude', { depth: 10, name: 'Plate' }), feat('F2', 'hole', { diameter: 4 })];
+    const after = [feat('F1', 'extrude', { depth: 12, name: 'Plate' }), feat('F3', 'fillet', { radius: 1 })];
+    const c = turnCard(before, after, 5)!;
+    expect(c.added).toEqual([{ id: 'F3', label: 'fillet' }]);
+    expect(c.changed).toEqual([{ id: 'F1', label: 'Plate (extrude)', changes: [{ key: 'depth', from: '10', to: '12' }] }]);
+    expect(c.removed).toEqual([{ id: 'F2', label: 'hole' }]);
+    expect(turnCard(before, structuredClone(before), 5)).toBeNull();
+  });
+
+  it('shows the card after a turn, undoes it once, and refuses when the part moved on', async () => {
+    let features: Array<Record<string, unknown>> = [feat('F1', 'extrude', { depth: 10 })];
+    let len = 1; let undone = 0;
+    const p = fake(() => { features = [...features, feat('F2', 'hole', { diameter: 5 })]; len = 2; });
+    const s = createChatSession({
+      provider: p, context: () => ({ selection: [], script: '' }), storage: mem(),
+      turn: {
+        begin: () => ({ features: structuredClone(features), historyLength: len }),
+        end: (m) => turnCard(m.features, features, len),
+        undo: async (m, c) => { if (len !== c.endLength) return false; features = m.features; len = m.historyLength; undone++; return true; },
+      },
+    });
+    await s.send('add a hole');
+    const card = s.items.value.find((i) => i.kind === 'changes');
+    expect(card && card.kind === 'changes' && card.card.added.map((e) => e.id)).toEqual(['F2']);
+    await s.undoTurn(card!.id);
+    expect(undone).toBe(1);
+    expect(s.items.value.find((i) => i.kind === 'changes')).toMatchObject({ undone: true });
+    await s.undoTurn(card!.id);
+    expect(undone).toBe(1);   // already undone: nothing more
+    // a second turn, then the user edits, then Undo this turn is refused with a note
+    await s.send('again');
+    const card2 = s.items.value.filter((i) => i.kind === 'changes')[1]!;
+    len = 9;
+    await s.undoTurn(card2.id);
+    expect(undone).toBe(1);
+    expect(s.items.value[s.items.value.length - 1]).toMatchObject({ kind: 'note' });
   });
 });

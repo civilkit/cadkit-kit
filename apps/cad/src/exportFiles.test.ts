@@ -105,3 +105,15 @@ describe('exportObj with bodies', () => {
     expect(String(exportObj({ positions: cube() }, 'P', [{ name: 'a', positions: cube() }]).file?.data)).toContain('o P');
   });
 });
+
+describe('export history as a script', () => {
+  it('a file named after the part, the skipped list as a second notice, nothing for an empty document', async () => {
+    const { exportScript } = await import('./exportFiles');
+    const r = exportScript({ name: 'My part', features: [{ type: 'sketch', id: 'F1', plane: { kind: 'std', id: 'front' }, points: [], entities: [] }, { type: 'extrude', id: 'F2', op: 'add', sketch: 'F1', end: 'blind', depth: 5 }] }, 'My part');
+    expect(r.file!.name).toBe('My part.script.js');
+    expect(String(r.file!.data)).toMatch(/\.sketchFeature\('front'/);
+    expect(String(r.file!.data)).toMatch(/\.feature\(\{[\s\S]*"id": "F2"/);
+    expect(r.notices.map((n) => n.key)).toEqual(['io.doneScript']);
+    expect(exportScript({ features: [] }, 'x').file).toBeUndefined();
+  });
+});

@@ -29,12 +29,18 @@
   "chat.model.sonnet"
  ],
  "chat.tool.${n}": [
+  "chat.tool.batch",
   "chat.tool.docs",
+  "chat.tool.edit",
   "chat.tool.list_methods",
+  "asm.mate.blocked.same",
+  "asm.mate.blocked.locked",
   "chat.tool.other",
+  "chat.tool.unknown",
   "chat.tool.redo",
   "chat.tool.run_script",
   "chat.tool.screenshot",
+  "chat.tool.selection",
   "chat.tool.state",
   "chat.tool.undo"
  ],
@@ -249,6 +255,16 @@
   "opt.thicken.axis.y",
   "opt.thicken.axis.z"
  ],
+ "opt.fillet.cornerStyle.+": [
+  "opt.fillet.cornerStyle.mitre",
+  "opt.fillet.cornerStyle.smooth"
+ ],
+ "opt.cellGrid.shape.+": [
+  "opt.cellGrid.shape.circle",
+  "opt.cellGrid.shape.hex",
+  "opt.cellGrid.shape.rect",
+  "opt.cellGrid.shape.slot"
+ ],
  "opt.fillet.profile.+": [
   "opt.fillet.profile.chord",
   "opt.fillet.profile.circular",
@@ -446,6 +462,27 @@
   "gear.type.rackTip",
   "gear.type.spur",
   "gear.type.spurTip"
+ ],
+ "sk3d.axis.+": [
+  "sk3d.axis.x",
+  "sk3d.axis.y",
+  "sk3d.axis.z"
+ ],
+ "sk3d.axis.tip.+": [
+  "sk3d.axis.tip.x",
+  "sk3d.axis.tip.y",
+  "sk3d.axis.tip.z"
+ ],
+ "hole.place.+": [
+  "hole.place.x",
+  "hole.place.y",
+  "hole.place.z"
+ ],
+ "thread.end.+": [
+  "thread.end.chamfer",
+  "thread.end.chamferTip",
+  "thread.end.plain",
+  "thread.end.plainTip"
  ],
  "hole.type.+": [
   "hole.type.cbore",
@@ -801,6 +838,7 @@
   "cmd.export-dxf-views",
   "cmd.export-glb",
   "cmd.export-obj",
+  "cmd.export-script",
   "cmd.export-step",
   "cmd.export-stl",
   "cmd.export-stl-ascii",
@@ -1076,6 +1114,7 @@
   "cmd.export-dxf-views",
   "cmd.export-glb",
   "cmd.export-obj",
+  "cmd.export-script",
   "cmd.export-step",
   "cmd.export-stl",
   "cmd.export-stl-ascii"
@@ -1371,6 +1410,7 @@
   "rb.export-dxf-views",
   "rb.export-glb",
   "rb.export-obj",
+  "rb.export-script",
   "rb.export-step",
   "rb.export-stl",
   "rb.export-stl-ascii",
@@ -1906,6 +1946,8 @@
  ],
  "fasten.issue.+": [
   "fasten.issue.size",
+  "fasten.issue.pocketThin",
+  "fasten.issue.pocketFar",
   "fasten.issue.head",
   "fasten.issue.length",
   "fasten.issue.tapNut",
@@ -2208,6 +2250,9 @@
  ],
  "insert.issue.+": [
   "insert.issue.clearance",
+  "insert.issue.insertLong",
+  "insert.issue.boltClamp",
+  "insert.issue.insertHoleWide",
   "insert.issue.holeDepth",
   "insert.issue.holeDiameter",
   "insert.issue.length",

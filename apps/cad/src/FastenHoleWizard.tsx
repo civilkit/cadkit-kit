@@ -11,6 +11,7 @@ import {
   autoLength, BOLT_SIZES, BOLT_TYPES, defaultParams, effectiveParams, groupsFor, matchSize, nutAllowed, planHole, resolveTargets, STANDARD_LENGTHS,
   type FastenParams, type FastenScope, type FastenTarget, type WasherChoice,
 } from './fasten';
+import { planNutPocket } from './nutPocket';
 import { HelpButton } from './HelpButton';
 
 export interface FastenHoleWizardProps {
@@ -26,6 +27,8 @@ export interface FastenHoleWizardProps {
   onDraft(targets: FastenTarget[]): void;
   onApply(targets: FastenTarget[]): void;
   onCancel(): void;
+  /** Fit a heat-set insert in this hole instead (blind holes): the Heat-set insert panel opens on it */
+  onInsert?(face: string): void;
   /** The live preview's failure, or null when it is current. */
   hint?: string | null;
 }
@@ -45,6 +48,8 @@ export function FastenHoleWizard(p: FastenHoleWizardProps): JSX.Element {
   const nutWhy = nutAllowed(ref);
   const eff = effectiveParams(ref, params);
   const auto = autoLength(ref, eff);
+  const pk = eff.nut && eff.pocket ? planNutPocket(ref, eff.size) : null;
+  const pocket = pk && pk.ok ? pk.plan : null;
   const targets = useMemo(() => resolveTargets(ref, eff, groups, scope), [ref, JSON.stringify(eff), groups, scope.identical, scope.selected, scope.pattern]);
   const issues = targets.flatMap((x, i) => planHole(x.hole, x.params).issues.map((is) => ({ ...is, i })));
   const issue = issues[0] ?? null;
@@ -123,7 +128,17 @@ export function FastenHoleWizard(p: FastenHoleWizardProps): JSX.Element {
             <option value="hex">{t('fasten.nut.hex')}</option>
           </select>
         ))}
+        {eff.nut && !ref.farRecess ? check('pocket', t('fasten.pocket'), !!params.pocket, (v) => change({ pocket: v }), t('fasten.pocketTip')) : null}
+        {eff.nut && ref.farRecess ? <div class="thread-hint" data-testid="fasten-pocket-far">{t('fasten.pocketFar')}</div> : null}
+        {eff.nut && eff.pocket && params.washer === 'both' ? <div class="thread-hint" data-testid="fasten-pocket-washer">{t('fasten.pocketNoWasher')}</div> : null}
+        {eff.nut && eff.pocket && pocket ? <div class="thread-hint" data-testid="fasten-pocket-why">{t('fasten.pocketWhy', { flats: g(pocket.flats), depth: g(pocket.depth) })}</div> : null}
         {nutWhy ? <div class="thread-hint" data-testid="fasten-nut-why">{t(nutWhy === 'blind' ? 'fasten.nutWhy.blind' : 'fasten.nutWhy.tap')}</div> : null}
+        {!ref.through && p.onInsert ? (
+          <div class="fedit-fld fasten-insert" data-path="insert">
+            <button type="button" class="fedit-card-btn" data-testid="fasten-insert" title={t('fasten.insertTip')} onClick={() => p.onInsert!(ref.face)}>{t('fasten.insert')}</button>
+            <div class="thread-hint">{t('fasten.insertWhy')}</div>
+          </div>
+        ) : null}
         {ref.bothOpen ? check('flip', t('fasten.flip'), flip, setFlip, t('fasten.flipTip')) : null}
         {nIdent + nSel + nPat > 0 ? <div class="thread-hint">{t('fasten.scope')}</div> : null}
         {nIdent > 0 ? check('identical', t(nIdent === 1 ? 'fasten.scope.identical1' : 'fasten.scope.identical', { count: nIdent }), scope.identical, (v) => setScope({ ...scope, identical: v }), t('fasten.scope.identicalTip')) : null}

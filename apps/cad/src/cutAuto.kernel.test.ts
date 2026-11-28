@@ -58,6 +58,19 @@ describe('cut direction auto', { skip: !process.env.CK_WASM }, () => {
   }, 60000);
 });
 
+describe('cancelling a refused draft', { skip: !process.env.CK_WASM }, () => {
+  it('undo-and-forget removes it: nothing left to undo back to it, nothing to redo', async () => {
+    const c = await world([...BLOCK, plane('P', 80), rect('F4', { kind: 'feature', id: 'P' }, 5)]);
+    const n = c.document()!.features.length;
+    const cut: Wire = { type: 'extrude', op: 'cut', sketch: 'F4', end: 'blind', depth: 10 };
+    expect((await c.edit([{ op: 'add', feature: { ...cut, suppressed: true, draftNew: true } as never }])).ok).toBe(true);
+    expect(c.document()!.features.length).toBe(n + 1);
+    await c.undoAndForget();
+    expect(c.document()!.features.length).toBe(n);
+    expect(c.canRedo()).toBe(false);
+  }, 60000);
+});
+
 describe('a shell the kernel refuses', { skip: !process.env.CK_WASM }, () => {
   it('too thick: refused with a structured code; a draft keeps the editor open and a thinner wall builds', async () => {
     const c = await world(BLOCK);

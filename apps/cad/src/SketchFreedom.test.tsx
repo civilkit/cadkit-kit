@@ -138,6 +138,15 @@ describe('the badge popover', () => {
     fireEvent.click(container.querySelector('[data-action="dof-close"]')!);
     expect(container.querySelector('.dof-pop')).toBeNull();
   });
+  it('an empty sketch opens a popup that says nothing is drawn, not "Fully defined"', () => {
+    const full = { ...st, dof: 0, state: 'full', fullyDefined: true } as SketchSolverStatus;
+    const { container } = render(<DofBadge status={full} empty list={<div>Fully defined</div>} />);
+    expect(container.querySelector('.dof-chip')!.textContent).toBe('Empty');
+    fireEvent.click(container.querySelector('.dof-chip')!);
+    const pop = container.querySelector('.dof-pop')!;
+    expect(pop.querySelector('[data-testid="dof-pop-empty"]')!.textContent).toBe('Nothing is drawn in this sketch yet');
+    expect(pop.textContent).not.toMatch(/Fully defined/);
+  });
   it('a chip inside it still applies its suggestion', () => {
     const onRun = vi.fn();
     const { container } = render(<DofBadge status={st} list={list(false, onRun)} />);

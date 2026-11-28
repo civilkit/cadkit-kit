@@ -1,7 +1,7 @@
 // The Motion list in the left panel: a slider per drivable mate, the clearance, Find limits with what it found, what the pose on screen touches, Reset.
 // The studies and the clip export live in the timeline along the bottom of the viewport (MotionTimeline). A view of the motion store.
 import type { JSX } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { numberAttrs } from '@kit/ui';
 import { poseProblem, rangeOf } from '@kit/motion';
 import { t } from '../i18n';
@@ -22,6 +22,13 @@ export interface MotionPanelProps {
 
 export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJointChange, onPluginJointReset }: MotionPanelProps): JSX.Element {
   useEffect(() => store.use(), [store]);
+  const [rangeNote, setRangeNote] = useState<string | null>(null);
+  /** Apply a typed Min or Max; a refused one puts the box back to the range as it is and says why. */
+  const setRangeIn = (input: HTMLInputElement, mate: string, key: 'min' | 'max'): void => {
+    const ok = store.setRange(mate, { [key]: parseFloat(input.value) });
+    setRangeNote(ok ? null : t('motion.rangeOrder'));
+    if (!ok) { const dr = store.drivers.value?.find((x) => x.mate === mate); if (dr) input.value = String(rangeOf(dr, store.motion.value.drivers)[key]); }
+  };
   const s = useSig(() => ({
     drivers: store.drivers.value, values: store.values.value, motion: store.motion.value, found: store.found.value, finding: store.finding.value, clearance: store.clearance.value,
     problem: store.problem.value, contact: store.contact.value, posed: store.pose.value !== null,
@@ -49,8 +56,9 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
                     <span class="mtl-num">{store.label(d.mate)} ({v.toFixed(d.kind === 'angle' ? 1 : 2)}{u})</span>
                     <input type="range" min={r.min} max={r.max} step={d.kind === 'angle' ? 1 : 0.5} value={v} aria-label={store.label(d.mate)} onInput={(ev) => store.setValue(d.mate, parseFloat((ev.target as HTMLInputElement).value))} />
                     <input {...numberAttrs('signed')} type="number" step="any" value={v} aria-label={t('motion.value')} onInput={(ev) => store.setValue(d.mate, parseFloat((ev.target as HTMLInputElement).value))} />
-                    <label class="asm-f"><span>{t('motion.min')}</span><input {...numberAttrs('signed')} type="number" step="any" value={r.min} aria-label={t('motion.min')} onChange={(ev) => store.setRange(d.mate, { min: parseFloat((ev.target as HTMLInputElement).value) })} /></label>
-                    <label class="asm-f"><span>{t('motion.max')}</span><input {...numberAttrs('signed')} type="number" step="any" value={r.max} aria-label={t('motion.max')} onChange={(ev) => store.setRange(d.mate, { max: parseFloat((ev.target as HTMLInputElement).value) })} /></label>
+                    <label class="asm-f"><span>{t('motion.min')}</span><input {...numberAttrs('signed')} type="number" step="any" value={r.min} aria-label={t('motion.min')} onChange={(ev) => setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'min')} onKeyDown={(ev) => { if (ev.key === 'Enter') setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'min'); }} /></label>
+                    <label class="asm-f"><span>{t('motion.max')}</span><input {...numberAttrs('signed')} type="number" step="any" value={r.max} aria-label={t('motion.max')} onChange={(ev) => setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'max')} onKeyDown={(ev) => { if (ev.key === 'Enter') setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'max'); }} /></label>
+                    {rangeNote ? <div class="thread-hint warn" role="alert" data-testid="range-note">{rangeNote}</div> : null}
                     <div class="asm-bar">
                       <button class="btn" disabled={s.finding !== null} onClick={() => void store.findLimits(d.mate)}>{s.finding === d.mate ? t('motion.finding') : t('motion.find')}</button>
                       <button class="btn" disabled={!f?.min || !f.max} onClick={() => store.useAsRange(d.mate)} title={t('motion.useRangeTip')}>{t('motion.useRange')}</button>

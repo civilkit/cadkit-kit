@@ -18,7 +18,7 @@ export function nearestInsertSize(diameter: number): string {
   return best;
 }
 
-export function seatParams(hole: Pick<FastenHole, 'mouth' | 'out' | 'diameter'>, size?: string): { ok: true; params: InsertParams } | { ok: false; reason: SeatRefusal } {
+export function seatParams(hole: Pick<FastenHole, 'mouth' | 'out' | 'diameter'> & Partial<Pick<FastenHole, 'through' | 'thickness'>>, size?: string): { ok: true; params: InsertParams } | { ok: false; reason: SeatRefusal } {
   if (!(hole.diameter > 0)) return { ok: false, reason: 'diameter' };
   const into: [number, number, number] = [-hole.out[0], -hole.out[1], -hole.out[2]];
   const len = Math.hypot(...into) || 1;
@@ -28,6 +28,6 @@ export function seatParams(hole: Pick<FastenHole, 'mouth' | 'out' | 'diameter'>,
   const d = insertDefaults(sz);
   return {
     ok: true,
-    params: { ...DEFAULT_INSERT, size: sz, ...d, hole: hole.diameter < d.holeDiameter - 0.01, origin: hole.mouth.map(r4) as [number, number, number], axis: found[0] },
+    params: { ...DEFAULT_INSERT, size: sz, ...d, hole: hole.diameter < d.holeDiameter - 0.01, origin: hole.mouth.map(r4) as [number, number, number], axis: found[0], fitDiameter: r4(hole.diameter), ...(hole.through === false && hole.thickness ? { fitDepth: r4(hole.thickness) } : {}) },
   };
 }

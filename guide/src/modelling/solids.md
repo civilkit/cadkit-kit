@@ -134,7 +134,7 @@ The axis is the first construction line of the sketch. With none, the app says "
 | Flip direction | Turn the other way. Not shown for Mid plane. | Off |
 | Thin wall, Shapes | As for Extrude. | Off, all |
 
-A full 360 degree turn has no end caps. A profile that crosses the axis fails with "the profile crosses the axis": move it to one side. Revolve has no draft and no other end conditions. See [revolve](/docs/cad/kernel/format/features-solids.html#revolve) in the kernel book.
+A full 360 degree turn has no end caps. A profile that crosses the axis fails with "the profile crosses the axis": move it to one side. A sketch may hold regions on both sides of the axis; they are revolved together, and refused with "The shapes on the two sides of the axis turn through the same space" only when their (radius, height) shapes really overlap. An L-shaped region with the other region in its notch does not overlap. Revolve has no draft and no other end conditions. See [revolve](/docs/cad/kernel/format/features-solids.html#revolve) in the kernel book.
 
 ## Sweep
 
@@ -252,6 +252,31 @@ Wrap lays lettering or closed shapes from a flat sketch onto a cylinder and cuts
 - **Taper** (degrees) slopes the walls. **Flip direction** mirrors the shape round the cylinder. **tolerance** (0.001 by default) is under Other.
 
 A shape wider than one turn of the cylinder is refused, as is one that runs off the face; the message says which shape and by how much. Wrap works on cylinder faces for now; cone and free-form faces come later.
+
+## Cell grid
+
+A cell grid cuts a grid of vents or perforations (honeycomb, round, square or slotted holes) into a flat face, or round the wall of a cylinder, as ONE feature, so a speaker cover or a pen holder takes one edit instead of dozens of copies. Pick the face and choose **Cell grid** (**Home > Pattern**: the **Linear** button's list holds Linear, Circular, Path and Cell grid; also under **Features > Modify**). It starts as a honeycomb of 6 columns by 4 rows going through the part. In the editor a line shows the live cell count.
+
+- **Cell shape** and **Cell size** (rectangles and slots also have a height). **Spacing by** chooses between the **Wall width** left between cells and the centre-to-centre pitch; **Stagger every second row** gives the honeycomb look.
+- **How many:** **Rows and columns**, or **Fill an area** (width, height and a shift). On a cylinder, leave the area width empty to go all the way round: the column count becomes a whole number and the spacing widens a little to close the ring.
+- **Border kept solid**, **Turn grid** and **Depth** (through the wall, or blind to a depth).
+
+Only whole cells are cut: a cell that would cross the edge of the face is left out. On a cylinder, hexagon, circle and slot cells are fitted curves, so the removed volume can differ from an ideal cell by about 2%; rectangles are exact. A feature holds at most 1000 cells, and a part that is solid under the face needs a blind depth. A sketch region cannot be filled with cells here; use rows and columns or an area. A ring of vents on a tube took about 4 seconds to rebuild in our test, and larger grids take longer; the editor shows "Building..." while it works. A cell that would cross the seam of a cylinder wall that is only part of a turn has not been tried; a full ring is fine.
+
+On a cylinder the fitted curves can add a note to the feature, "the wrap was fitted with curves on part of the face". It is information, not a fault: the shape is within 0.001 mm of the ideal.
+
+When a grid cannot be cut, the message says why and what to change:
+
+| The message says | Do this |
+|---|---|
+| the cells are larger than the spacing between them, so they overlap | Increase the wall width, or make the cells smaller. |
+| the wall between neighbouring cells is thinner than 0.02 mm | Increase the wall width, or make the cells smaller. |
+| not even one whole cell fits in the area | Make the cells or the border smaller, or the area larger. |
+| some cells would fall outside the face | Use fewer rows and columns, a smaller area or a smaller border. |
+| the grid has more cells than one feature can cut (1000) | Use larger cells, or fewer of them. |
+| a cell grid can only be cut into a flat face or the wall of a cylinder | Pick a flat face, or the outside or inside of a cylinder. |
+| the part is solid under this face, so there is no wall to cut through | Give a blind depth, or pick the wall of a hollow part. |
+| the cells can't be cut here | Use fewer or smaller cells, or a larger border. |
 
 ## Split face
 

@@ -4,6 +4,7 @@
 import type { EditOp } from '@ck/session';
 import { t } from './i18n';
 import { groupOps, wizardGroupName } from './wizardGroup';
+import { insertBoltOps, type BoltType } from './fasten';
 import {
   INSERT_SIZES, NUT_SIZES, NUT_STANDARD, NUT_TYPES, STANDOFF_SIZES, heatSetInsertEditOps, minorInternal, nutEditOps, nutGeometry, standoffEditOps,
   type FastenerThread, type HeatSetInsertOpts, type NutOpts, type NutType, type StandoffEnds, type StandoffKind, type StandoffOpts,
@@ -141,6 +142,15 @@ export interface InsertParams {
   /** the centre of the hole mouth */
   origin: Origin;
   axis: FastenerAxis;
+  /** the depth of the existing blind hole this insert is going into (from "Use a heat-set insert instead"), mm */
+  fitDepth?: number;
+  /** the diameter of the existing hole the insert is going into, mm */
+  fitDiameter?: number;
+  /** also add the bolt that screws into the insert (its own body, in the same folder) */
+  bolt?: boolean;
+  boltType?: BoltType;
+  /** the thickness of the part the bolt clamps on top of the hole's mouth, mm (0: the head sits on the mouth) */
+  boltClamp?: number;
 }
 export const insertDefaults = (size: string): Pick<InsertParams, 'outer' | 'length' | 'holeDiameter' | 'holeDepth' | 'rings'> => {
   const r = INSERT_SIZES[size];
@@ -160,6 +170,9 @@ export function insertIssue(p: InsertParams): FastenerIssue | null {
   if (!(p.length > 0)) return bad('length', 'The length must be more than 0');
   if (!(p.holeDiameter > 0) || p.holeDiameter > p.outer) return bad('holeDiameter', 'The hole must be smaller than the insert, or equal', { outer: p.outer });
   if (!(p.holeDepth >= p.length)) return bad('holeDepth', 'The hole must be at least as deep as the insert is long', { length: p.length });
+  if (p.bolt && !(Number.isFinite(p.boltClamp ?? 0) && (p.boltClamp ?? 0) >= 0 && (p.boltClamp ?? 0) <= 50)) return bad('boltClamp', 'The clamped part must be between 0 and 50 mm thick', { max: 50 });
+  if (p.fitDiameter !== undefined && p.holeDiameter < p.fitDiameter - 0.01) return bad('insertHoleWide', 'The hole is already wider than this insert needs', { hole: Math.round(p.fitDiameter * 100) / 100, size: p.size, need: p.holeDiameter });
+  if (p.fitDepth !== undefined && p.length > p.fitDepth + 1e-6) return bad('insertLong', 'The insert is longer than the hole it goes into', { length: p.length, depth: Math.round(p.fitDepth * 100) / 100 });
   const c = clearanceIssue(p.thread, p.clearance);
   if (c) return c;
   try { heatSetInsertEditOps(insertOpts(p), 1); } catch (e) { return kernelIssue(e); }
@@ -173,7 +186,9 @@ export function insertSummary(p: InsertParams): { interference: number; bore: nu
 }
 export function insertOps(doc: Doc & { features: Array<{ id?: string; group?: unknown }> }, p: InsertParams): EditOp[] {
   const group = wizardGroupName(doc.features, t('insert.title'));
-  return groupOps(heatSetInsertEditOps(insertOpts(p, group), nextSeq(doc)) as unknown as EditOp[], group);
+  const ops = heatSetInsertEditOps(insertOpts(p, group), nextSeq(doc)) as unknown as EditOp[];
+  if (p.bolt) ops.push(...insertBoltOps(doc, ops, { size: p.size, type: p.boltType ?? 'cap', clamp: p.boltClamp ?? 0, length: p.length, mouth: p.origin, into: AXIS_VEC[p.axis], limit: p.fitDepth ?? p.holeDepth }).ops);
+  return groupOps(ops, group);
 }
 /** The names of the document's bodies (the ones made with newBody), for the insert's "cut the hole into" list. */
 export function bodyNames(features: ReadonlyArray<{ op?: string; body?: unknown }>): string[] {

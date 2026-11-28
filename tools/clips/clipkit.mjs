@@ -89,3 +89,14 @@ export function kit(rec, ctx) {
   };
   return k;
 }
+
+/** Real left-button events for a clip without drags: a plain move has no button held (buttons 0), a release has buttons 0 (page.mouse sends buttons 1 for both, which makes the app see a drag). */
+export function realButtons(page) {
+  let held = false;
+  page.mouse = async (type, x, y, button = 'left') => {
+    if (type === 'mousePressed') held = button === 'left';
+    const buttons = type === 'mousePressed' ? (button === 'left' ? 1 : 0) : type === 'mouseMoved' && held ? 1 : 0;
+    await page.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? (held ? 'left' : 'none') : button, buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+    if (type === 'mouseReleased') held = false;
+  };
+}

@@ -46,7 +46,7 @@ export default {
     const SLOT = (s) => `document.querySelector('.slot[data-slot="${s}"] .slot-btn')`;
     const RIBBON = `document.querySelector('.ribbon-wrap .rb-groups')`;
 
-    const HANDLE = `document.querySelector('[data-testid="nav-handle"]')`;
+    const HANDLE = `document.querySelector('[data-testid="nav-toggle"]')`;
     await rec.begin();
     await rec.wait(2600);                        // the layout: the tree docked, the tool column, the undo and redo card
     await k.snap('30a-open');

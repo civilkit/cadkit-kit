@@ -123,6 +123,7 @@ const ICONS: Record<string, string> = {
   'export-urdf': P(HEX) + T(Y) + O(12, 8.5, 2) + A('M12 10.5v5M9 15.5h6', 1.75) + D(9, 15.5) + D(15, 15.5),
   'export-step': P(HEX) + T(Y) + A('M12 12 19.8 7.5M12 12 4.2 7.5M12 12v9', 2.25),
   'export-dxf-sketch': P('M6 3h8l4 4v14H6z') + T('M14 3v4h4') + O(11, 14, 2.5) + A('M8.5 18.5 16 18.5'),
+  'export-script': P('M5 3h9l5 5v13H5z') + A('M14 3v5h5', 1.15) + A('M8.5 13l-2 2 2 2M15.5 13l2 2-2 2M12.5 12l-1.5 6', 1.4),
   'export-dxf-views': P('M4 11h10v9H4z') + P('M4 4h10v5H4z') + P('M16 11h5v9h-5z') + A('M4 9v2M14 9v2', 1.15),
   palette: O(10.5, 10.5, 6.5) + P('M15.3 15.3 20.5 20.5'),
   'panel-left': P('M3.5 5h17v14h-17z') + P('M9.5 5v14'),
@@ -297,6 +298,7 @@ const ICONS: Record<string, string> = {
   'add-pipe': P('M3 17c0-6 7-3 9-8s5-4 9-4') + C('M3 20c0-6 7-3 9-8s5-4 9-4'),
   'add-coil': P('M5 6c4-2 10-2 14 0M5 10c4-2 10-2 14 0M5 14c4-2 10-2 14 0M5 18c4-2 10-2 14 0'),
   'add-bounding-solid': P('M4 4h16v16H4z') + C('M8 8h8v8H8z') + A('M4 4l4 4M20 4l-4 4M4 20l4-4M20 20l-4-4'),
+  'add-cell-grid': P('M4 6h16v12H4z') + T('M8 9.5l1.5-.9 1.5.9v1.8l-1.5.9-1.5-.9zM13 9.5l1.5-.9 1.5.9v1.8l-1.5.9-1.5-.9zM10.5 13.5l1.5-.9 1.5.9v1.8L12 16.2l-1.5-.9z'),
   'add-wrap': P('M5 6c4 2 10 2 14 0v12c-4 2-10 2-14 0z') + A('M8 11c2 1 6 1 8 0') + T('M8 14.5c2 1 6 1 8 0'),
   'add-dome': P('M4 18h16') + A('M5 18a7 7 0 0 1 14 0'),
   'add-split-face': P('M4 6h16v12H4z') + A('M12 3v18', 2),
@@ -467,6 +469,7 @@ export function featureIconName(type: string, op?: string): string {
     case 'mirror': return 'feature-mirror';
     case 'knit': return 'feature-knit';
     case 'wrap': return 'add-wrap';
+    case 'cellGrid': return 'add-cell-grid';
     case 'projectCurve': return 'add-project-curve';
     case 'editCurve': return 'add-edit-curve';
     case 'offsetCurve': return 'add-offset-curve';

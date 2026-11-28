@@ -1,7 +1,7 @@
 // Insert a library part into the open document: the part's features are appended after the existing ones as ONE DocPatch (one undo
 // step) with the part's variables renamed under a prefix that cannot clash and its feature ids renumbered after the document's.
 // `place` (see place.ts) moves the renumbered features onto the drop target; without it the part stays at its own origin.
-// Nothing from the part is executed; `script`, configurations and viewer fields of the part are not carried over.
+// Nothing from the part is executed; `script`, configurations and viewer fields of the part are not carried over. Its Motion (drivers, studies) is: see carriedMotion.
 import type { PartDoc } from '@ck/part-model';
 import type { DocPatch } from '../docFields';
 import { evalExpr, resolveVariables } from '@kit/ui';
@@ -102,6 +102,30 @@ export function buildInsert(doc: PartDoc, part: PartDoc, meta: InsertMeta, place
     patch: { variables, append: placed, seq: start + placed.length, ...(Object.keys(blobs).length ? { blobs } : {}) },
     entry, idMap: Object.fromEntries(idMap), variableMap: Object.fromEntries(varMap),
   };
+}
+
+/** The part's Motion (drivers and studies) as it reads in the document the part was inserted into: every mate and feature id in it goes through `idMap`, and
+ *  the document's own Motion is kept (drivers added after its own; a study whose id is taken gets a free one). Null when the part has no Motion. */
+export function carriedMotion(current: unknown, partMotion: unknown, idMap: Record<string, string>): Obj | null {
+  if (!partMotion || typeof partMotion !== 'object') return null;
+  const theirs = partMotion as Obj;
+  const drivers = Array.isArray(theirs.drivers) ? theirs.drivers : [];
+  const studies = Array.isArray(theirs.studies) ? theirs.studies : [];
+  if (!drivers.length && !studies.length) return null;
+  const map = (s: string): string => idMap[s] ?? s.replace(ID_IN_STRING, (m) => idMap[m] ?? m);
+  const mine = (current && typeof current === 'object' ? current : { version: 1 }) as Obj;
+  const haveDrivers = Array.isArray(mine.drivers) ? mine.drivers as Obj[] : [];
+  const haveStudies = Array.isArray(mine.studies) ? mine.studies as Obj[] : [];
+  const taken = new Set(haveStudies.map((s) => String(s.id)));
+  const newStudies = (mapStrings(structuredClone(studies), map) as Obj[]).map((s) => {
+    let id = String(s.id ?? 'study');
+    if (taken.has(id)) { let n = 2; while (taken.has(`${id}_${n}`)) n++; id = `${id}_${n}`; }
+    taken.add(id);
+    return { ...s, id };
+  });
+  const newDrivers = mapStrings(structuredClone(drivers), map) as Obj[];
+  const seen = new Set(haveDrivers.map((d) => String(d.mate)));
+  return { ...mine, version: 1, drivers: [...haveDrivers, ...newDrivers.filter((d) => !seen.has(String(d.mate)))], ...(haveStudies.length || newStudies.length ? { studies: [...haveStudies, ...newStudies] } : {}) };
 }
 
 // ---- provenance: the document's `sources` field ----

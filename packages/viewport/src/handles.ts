@@ -33,6 +33,11 @@ export interface HandleSpec {
   follow?: boolean;
   /** `wire` only: segment end points, two per segment, in world space. */
   lines?: Vec3[];
+  /** `wire` only: a translucent panel (the corners of a convex polygon in order, world space) drawn behind the lines: "glass". `fillOpacity` is 0..1 (default 0.15). */
+  fill?: Vec3[];
+  /** A wire whose points are offsets from `origin` in screen pixels: it keeps the same size on screen at any zoom. */
+  screen?: boolean;
+  fillOpacity?: number;
   /** `label` only: the text, and the handle whose value typing into it sets. */
   text?: string;
   forId?: string;
@@ -288,4 +293,11 @@ export function hitHandle(specs: HandleSpec[], project: Project, px: number, py:
     if (!best || pr < best.pr || (pr === best.pr && d < best.d)) best = { id: s.id, d, pr };
   }
   return best?.id ?? null;
+}
+
+/** The triangles (as index triples) that fill a convex polygon of `n` corners: a fan from the first corner. */
+export function fanTriangles(n: number): Array<[number, number, number]> {
+  const out: Array<[number, number, number]> = [];
+  for (let i = 1; i + 1 < n; i++) out.push([0, i, i + 1]);
+  return out;
 }

@@ -38,7 +38,7 @@ html.navy .vz-back, html.coal .vz-back, html.ayu .vz-back { --vz-card: #1b2028; 
 .vz-btn:focus-visible, .vz-video:focus-visible, .vz-enlarge:focus-visible, .vz-ready:focus-visible { outline: 3px solid var(--vz-accent, #5aa9ff); outline-offset: 2px; }
 .vz-close { position: absolute; top: 8px; right: 8px; height: 40px; }
 .vz-note { margin: 0; color: var(--vz-dim); font-size: 14.4px; }
-.vz-caption { margin: 0; color: var(--vz-dim); font-size: 14.4px; max-width: 70ch; max-height: 120px; overflow: auto; }
+.vz-caption { margin: 0; color: var(--vz-dim); font-size: 14.4px; max-width: none; white-space: pre-line; max-height: 120px; overflow: auto; }
 .vz-caption[hidden], .vz-note[hidden], .vz-btn[hidden] { display: none; }
 @media (max-width: 640px) {
   .vz-box { width: 100vw; height: auto; border-radius: 0; border-left: 0; border-right: 0; padding: 8px 0 12px; gap: 6.4px; }
@@ -48,7 +48,7 @@ html.navy .vz-back, html.coal .vz-back, html.ayu .vz-back { --vz-card: #1b2028; 
   .vz-video { width: 100vw; max-width: 100vw; border-radius: 0; }
   .vz-prev, .vz-next { position: absolute; top: 8px; z-index: 1; opacity: 0.9; min-width: 40px; height: 40px; }
   .vz-prev { left: 6.4px; } .vz-next { right: 6.4px; }
-  .vz-caption { max-height: 22vh; }
+  .vz-caption { max-height: 36vh; }
 }
 @media (max-height: 520px) and (min-width: 641px) {
   .vz-video { width: min(var(--vz-w, 960px), calc(100vw - 128px), calc((100vh - 104px) * var(--vz-r, 1.7778))); }

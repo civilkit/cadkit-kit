@@ -12,6 +12,17 @@ const items: MenuItem[] = [
   { id: 'c', label: 'Shell', enabled: true },
 ];
 
+describe('ContextMenu reasons', () => {
+  const rows: MenuItem[] = [{ id: 'x', label: 'Coincident', enabled: false, reason: 'These faces already have a mate.' }, { id: 'y', label: 'Distance', enabled: true }];
+  it('shows a disabled row\'s reason under it when asked, and only then', () => {
+    render(<ContextMenu x={1} y={1} items={rows} showReasons onRun={() => {}} onClose={() => {}} />);
+    expect(screen.getByTestId('ctx-why').textContent).toBe('These faces already have a mate.');
+    cleanup();
+    render(<ContextMenu x={1} y={1} items={rows} onRun={() => {}} onClose={() => {}} />);
+    expect(screen.queryByTestId('ctx-why')).toBeNull();
+  });
+});
+
 describe('ContextMenu', () => {
   it('lists the rows with keys and a hint, and runs a clicked row', () => {
     const onRun = vi.fn();

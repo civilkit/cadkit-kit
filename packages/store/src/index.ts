@@ -141,7 +141,11 @@ export function createStore(initialDisplay: Partial<Display> = {}, initialWorksp
       const dropped = selection.value.filter((n) => !existing.has(n));
       if (dropped.length) {
         selection.value = selection.value.filter((n) => existing.has(n));
-        notify(`Selection lost: ${dropped.join(', ')} no longer exists`, 'warn');
+        // in words, never the internal ids: a fillet or a shell uses up the faces and edges that were picked for it, which is expected, so it is a note and not an alert
+        const edges = dropped.filter((n) => /[|#]/.test(n)).length, faces = dropped.filter((n) => !/[|#]/.test(n) && n.includes('.')).length, others = dropped.length - edges - faces;
+        const part = (n: number, one: string, many: string): string[] => (n ? [`${n} ${n === 1 ? one : many}`] : []);
+        const what = [...part(faces, 'face', 'faces'), ...part(edges, 'edge', 'edges'), ...part(others, 'other item', 'other items')];
+        notify(`Selection lost: ${what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what.at(-1)}` : what[0]} no longer ${dropped.length === 1 ? 'exists' : 'exist'}`, 'info');
       }
       return dropped;
     },

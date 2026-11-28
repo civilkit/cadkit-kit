@@ -11,10 +11,10 @@ const hole = (face: string, over: Partial<FastenHole> = {}): FastenHole => ({
   face, diameter: 5.5, kind: 'plain', out: [0, 0, 1], mouth: [20, 15, 12], seat: [20, 15, 12], exit: [20, 15, 0], through: true, thickness: 12, grip: 12, seatDepth: 0,
   recessDiameter: null, openFace: 'P.C1', exitFace: 'P.C0', bothOpen: true, farRecess: false, ...over,
 });
-function mount(all: FastenHole[], pick = all[0].face, extra: { selected?: FastenHole[]; pattern?: FastenHole[]; hint?: string } = {}) {
+function mount(all: FastenHole[], pick = all[0].face, extra: { selected?: FastenHole[]; pattern?: FastenHole[]; hint?: string; onInsert?: (f: string) => void } = {}) {
   const drafts: FastenTarget[][] = [], applies: FastenTarget[][] = [];
   let cancelled = 0;
-  const r = render(<FastenHoleWizard pick={pick} all={all} selected={extra.selected} pattern={extra.pattern} hint={extra.hint}
+  const r = render(<FastenHoleWizard pick={pick} all={all} selected={extra.selected} pattern={extra.pattern} hint={extra.hint} onInsert={extra.onInsert}
     read={(f, flip) => { const h = all.find((x) => x.face === f); return h ? (flip && h.bothOpen ? { ...h, out: [0, 0, -1], mouth: [20, 15, 0], seat: [20, 15, 0], exit: [20, 15, 12] } : h) : null; }}
     onDraft={(d) => drafts.push(d)} onApply={(d) => applies.push(d)} onCancel={() => { cancelled++; }} />);
   const q = (sel: string) => r.container.querySelector(sel) as HTMLElement;
@@ -23,6 +23,48 @@ function mount(all: FastenHole[], pick = all[0].face, extra: { selected?: Fasten
   return { r, drafts, applies, cancelled: () => cancelled, q, select, input };
 }
 const four = (over: Partial<FastenHole> = {}) => ['F4.S.h1', 'F4.S.h1@F9.1', 'F4.S.h1@F9.2', 'F4.S.h1@F9.3'].map((f) => hole(f, over));
+
+describe('FastenHoleWizard nut pocket', () => {
+  it('the pocket choice appears with a nut, says its size, and goes into the targets', () => {
+    const m = mount([hole('F4.S.h1', { bothOpen: false })]);
+    expect(m.q('[data-path="pocket"]')).toBeNull();
+    fireEvent.change(m.select('nut'), { target: { value: 'hex' } });
+    const box = m.q('[data-path="pocket"] input') as HTMLInputElement;
+    fireEvent.click(box);
+    expect(m.q('[data-testid="fasten-pocket-why"]').textContent).toMatch(/8\.3 mm across the flats, 5\.1 mm deep/);
+    expect(m.drafts.at(-1)![0].params).toMatchObject({ nut: true, pocket: true });
+  });
+  it('says it takes two undo steps, why there is no pocket on a far recess, and that the nut washer is dropped', () => {
+    const m = mount([hole('F4.S.h1', { bothOpen: false })]);
+    fireEvent.change(m.select('nut'), { target: { value: 'hex' } });
+    fireEvent.change(m.select('washer'), { target: { value: 'both' } });
+    fireEvent.click(m.q('[data-path="pocket"] input'));
+    expect(m.q('[data-testid="fasten-pocket-why"]').textContent).toMatch(/two undo steps/);
+    expect(m.q('[data-testid="fasten-pocket-washer"]').textContent).toMatch(/no washer under the nut/);
+    cleanup();
+    const far = mount([hole('F4.S.h1', { bothOpen: false, farRecess: true })]);
+    fireEvent.change(far.select('nut'), { target: { value: 'hex' } });
+    expect(far.q('[data-path="pocket"]')).toBeNull();
+    expect(far.q('[data-testid="fasten-pocket-far"]').textContent).toMatch(/already has a recess/);
+  });
+  it('a thin part blocks adding and says why', () => {
+    const m = mount([hole('F4.S.h1', { bothOpen: false, thickness: 6, grip: 6 })]);
+    fireEvent.change(m.select('nut'), { target: { value: 'hex' } });
+    fireEvent.click(m.q('[data-path="pocket"] input'));
+    expect(m.q('[data-issue="pocketThin"]')).not.toBeNull();
+  });
+});
+
+describe('FastenHoleWizard insert choice', () => {
+  it('a blind hole offers a heat-set insert and hands the hole over; a through hole does not', () => {
+    const got: string[] = [];
+    const blind = mount([hole('F4.S.h1', { through: false, exit: null, exitFace: null, bothOpen: false })], undefined, { onInsert: (f) => got.push(f) });
+    fireEvent.click(blind.q('[data-testid="fasten-insert"]'));
+    expect(got).toEqual(['F4.S.h1']);
+    cleanup();
+    expect(mount([hole('F4.S.h1')], undefined, { onInsert: () => undefined }).q('[data-testid="fasten-insert"]')).toBeNull();
+  });
+});
 
 describe('FastenHoleWizard', () => {
   it('starts from the hole: hex bolt for a plain hole, M5 clearance for 5.5 mm, the auto length, and previews at once', () => {

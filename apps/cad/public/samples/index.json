@@ -1096,6 +1096,30 @@
   ]
  },
  {
+  "id": "assembly-centred-pin",
+  "title": "Assembly: a pin to centre in a slot",
+  "file": "assembly-centred-pin.ckpart",
+  "detail": "Assembly: a pin to centre in a slot (the slot width is the variable 'slot'; pick the two walls, then the pin's two sides, and choose Center between)",
+  "category": "fasteners",
+  "tags": [
+   "mates",
+   "assembly",
+   "parametric"
+  ]
+ },
+ {
+  "id": "assembly-pin-distance-mate",
+  "title": "Assembly: a pin 3 mm from one wall",
+  "file": "assembly-pin-distance-mate.ckpart",
+  "detail": "Assembly: a pin 3 mm from one wall (the same slot with a Distance mate: change the slot width and the pin drifts off centre)",
+  "category": "fasteners",
+  "tags": [
+   "mates",
+   "assembly",
+   "parametric"
+  ]
+ },
+ {
   "id": "loft-bottle",
   "title": "Loft bottle",
   "file": "loft-bottle.ckpart",

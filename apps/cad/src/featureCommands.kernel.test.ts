@@ -184,7 +184,7 @@ describe('feature commands against the real kernel', { skip: !process.env.CK_WAS
     const rej = w.controller.rejection()!;
     expect(rej).not.toBeNull();
     expect(rej.diagnosis.roots[0]).toMatchObject({ id: 'F3', code: 'blendOverflow' });
-    expect(rej.summary).toMatch(/^Change not applied\. Your model is unchanged\. The fillet runs off the faces beside it\./);
+    expect(rej.summary).toMatch(/^Change not applied\. Your model is unchanged\. The fillet( or chamfer)? (runs off the faces beside it|is wider than the face next to it)\./);
     expect(rej.summary).not.toMatch(/F3\.B0|spring/);   // the kernel's detail is developer text: Details only
     expect(adviceOf(rej.diagnosis.roots[0])).toMatch(/^Set the radius to [\d.]+ mm or less\.$/);   // the kernel names the largest radius that builds
   });

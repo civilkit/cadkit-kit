@@ -194,6 +194,11 @@ export function ThreadEditor(p: ThreadEditorProps): JSX.Element {
             onChange={(v) => change({ start: v === 'open' ? null : v })} />
         ) : null}
         <ModelRow on={modeled} seconds={sec} onChange={(on) => { saveThreadPrefs({ modeled: on }); change({ modeled: on }); }} />
+        {modeled ? (
+          <Seg name="end" label={t('thread.end')} value={eff.end === 'chamfer' ? 'chamfer' : 'plain'}
+            options={(['plain', 'chamfer'] as const).map((v) => ({ value: v, text: t('thread.end.' + v), tip: t('thread.end.' + v + 'Tip') }))}
+            onChange={(v) => change({ end: v === 'plain' ? null : 'chamfer' })} />
+        ) : null}
         {modeled ? <ClearanceRow dir={clearance.dir} mm={clearance.mm || lastClearance.current} onDir={(d) => change(patchClearance(d, lastClearance.current))} onValue={(v) => { lastClearance.current = v; change(patchClearance(clearance.dir, v)); }} /> : null}
         {modeled && p.entryModeled === false && f.modeled === true
           ? <div class="thread-fit warn" role="status" data-testid="thread-notbuilt" data-warning="threadModelFallback">{notBuilt ? t('thread.modeled.notBuilt', { reason: notBuilt }) : t('thread.modeled.notBuiltUnknown')}</div> : null}

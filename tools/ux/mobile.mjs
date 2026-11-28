@@ -1048,7 +1048,7 @@ const OVERLAP_AUDIT = `(() => {
   const vw = innerWidth, vh = innerHeight;
   const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const s = getComputedStyle(n); if (s.display === 'none' || s.visibility === 'hidden') return false; } return true; };
   const name = (e) => { let s = e.tagName.toLowerCase(); const c = (typeof e.className === 'string' ? e.className : '').trim().split(/\\s+/).filter(Boolean).slice(0, 2); return s + (c.length ? '.' + c.join('.') : '') + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label') + ']' : ''); };
-  const SEL = ['.toast', '.update-note', '.busy-overlay', '.sketch-fields', '.selmodes', '.sketch-bar-wrap', '.face-sketch-chip', '.undo-card', '.tool-rail', '.nav-handle', '.vn-btn', '.viewcube', '.cube-tools', '.display-btn', '.sel-list', '.sketch-palette',
+  const SEL = ['.toast', '.update-note', '.busy-overlay', '.sketch-fields', '.selmodes', '.sketch-bar-wrap', '.face-sketch-chip', '.undo-card', '.tool-rail', '[data-testid="nav-toggle"]', '.vn-btn', '.viewcube', '.cube-tools', '.display-btn', '.sel-list', '.sketch-palette',
     '.start-card', '.handle-hint', '.sizebox-about', '.sizebox-ask', '.quick-measure', '.analysis-legend', '.bottom-nav', '.sheet', '.sketch-actions', '.text-panel', '.pattern-panel', '.tree-wrap.floating', '.insp-wrap.floating'];
   // what the eye sees: the rect cut by every scrolling or clipping ancestor (a region scrolls what does not fit); nothing left means it is not on screen
   const seen = (e, r) => { let x0 = r.left, y0 = r.top, x1 = r.right, y1 = r.bottom; for (let n = e.parentElement; n && n.nodeType === 1; n = n.parentElement) { const s = getComputedStyle(n); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue; const b = n.getBoundingClientRect(); x0 = Math.max(x0, b.left); y0 = Math.max(y0, b.top); x1 = Math.min(x1, b.right); y1 = Math.min(y1, b.bottom); } return x1 - x0 > 1 && y1 - y0 > 1 ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : null; };
@@ -1145,11 +1145,11 @@ async function overlayFlows(page, url, o) {
 
   // 2. the fold (a phone folds its sheet instead: the bottom bar is its handle)
   if (!phone) {
-    const handle = await rectOf(page, '.nav-handle');
-    check(id, 'nav-handle', 'the handle on the panel edge is there' + (touch ? ` and at least ${MIN_TARGET} px` : ''), !!handle && (!touch || (handle.w >= MIN_TARGET - 0.5 && handle.h >= MIN_TARGET - 0.5)), JSON.stringify(handle));
-    await tapOn(page, '.nav-handle'); await sleep(700);
+    const handle = await rectOf(page, '[data-testid="nav-toggle"]');
+    check(id, 'nav-handle', 'the panel toggle in the top bar is there' + (touch ? ` and at least ${MIN_TARGET} px` : ''), !!handle && (!touch || (handle.w >= MIN_TARGET - 0.5 && handle.h >= MIN_TARGET - 0.5)), JSON.stringify(handle));
+    await tapOn(page, '[data-testid="nav-toggle"]'); await sleep(700);
     await shot(page, `${id}-ov-3-nav-hidden`);
-    a = await page.eval(`(() => { const t = document.querySelector('.tree-wrap'), vp = document.getElementById('vp'), r = document.querySelector('.tool-rail'), h = document.querySelector('.nav-handle'); const b = (e) => e && e.getBoundingClientRect(); return { treeShown: !!t && getComputedStyle(t).visibility !== 'hidden' && b(t).width > 1, vpL: Math.round(b(vp).left), vpW: Math.round(b(vp).width), railW: r ? Math.round(b(r).width) : null, mode: document.getElementById('app').dataset.railmode, handleOn: !!h && b(h).width > 0 && b(h).left >= 0, stored: JSON.parse(localStorage.getItem('cad.workspace') || '{}').leftCollapsed }; })()`);
+    a = await page.eval(`(() => { const t = document.querySelector('.tree-wrap'), vp = document.getElementById('vp'), r = document.querySelector('.tool-rail'), h = document.querySelector('[data-testid="nav-toggle"]'); const b = (e) => e && e.getBoundingClientRect(); return { treeShown: !!t && getComputedStyle(t).visibility !== 'hidden' && b(t).width > 1, vpL: Math.round(b(vp).left), vpW: Math.round(b(vp).width), railW: r ? Math.round(b(r).width) : null, mode: document.getElementById('app').dataset.railmode, handleOn: !!h && b(h).width > 0 && b(h).left >= 0, stored: JSON.parse(localStorage.getItem('cad.workspace') || '{}').leftCollapsed }; })()`);
     check(id, 'nav-hidden', 'the panel is hidden and the canvas takes its width', !a.treeShown && a.vpL <= 1, JSON.stringify(a));
     check(id, 'nav-hidden', 'the tool column shrinks to its compact form (Plasticity: it is the only tool surface)', a.mode === 'compact' && a.railW !== null && a.railW <= 64, JSON.stringify(a));
     check(id, 'nav-hidden', 'a handle to bring the panel back is on the screen', a.handleOn);
@@ -1172,8 +1172,8 @@ async function overlayFlows(page, url, o) {
     for (let i = 0; i < 80 && !(await page.eval(`!!document.querySelector('.status')`)); i++) await sleep(150);
     for (let i = 0; i < 20; i++) { if (await rectOf(page, 'button', 'Restore')) { await tapOn(page, 'button', 'Restore'); break; } await sleep(150); }
     await idle(page); await sleep(800);
-    check(id, 'nav-reload', 'after a reload the panel is still hidden, with its handle', (await page.eval(`document.getElementById('app')?.dataset.nav`)) === 'hidden' && !!(await rectOf(page, '.nav-handle')));
-    await tapOn(page, '.nav-handle'); await sleep(600);
+    check(id, 'nav-reload', 'after a reload the panel is still hidden, with its handle', (await page.eval(`document.getElementById('app')?.dataset.nav`)) === 'hidden' && !!(await rectOf(page, '[data-testid="nav-toggle"]')));
+    await tapOn(page, '[data-testid="nav-toggle"]'); await sleep(600);
     check(id, 'nav-reload', 'the handle brings it back', (await page.eval(`document.getElementById('app')?.dataset.nav`)) === 'open');
   }
 
@@ -1194,7 +1194,7 @@ async function overlayFlows(page, url, o) {
     check(id, 'sketch-all', 'every overlay stays on the screen in a sketch', r.offscreen.length === 0, r.offscreen.slice(0, 4).join('; '));
     await page.eval(`document.querySelectorAll('[data-fake]').forEach((e) => e.remove())`);
     if (!phone) {
-      await tapOn(page, '.nav-handle'); await sleep(700);
+      await tapOn(page, '[data-testid="nav-toggle"]'); await sleep(700);
       await undoRedo('sketch-nav-toggled');
       await shot(page, `${id}-ov-6-sketch-nav-toggled`);
       r = await page.eval(OVERLAP_AUDIT);

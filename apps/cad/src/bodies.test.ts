@@ -16,6 +16,9 @@ describe('body keys', () => {
     expect(keyOf(['F5.+x', 'F5.-x', 'F12.a'])).toBe('@body:F12.a');   // plain string order
     expect(originOf(['F12.a', 'F5.+x', 'F9.b'])).toBe('F5');           // numeric order for the owner
     expect(originOf(['x', 'y'])).toBeNull();
+    // a generated part names its features anything: the origin is still found, and numbers sort by their trailing digits
+    expect(originOf(['c6_F12.S.e1', 'c6_F5.+x'])).toBe('c6_F5');
+    expect(originOf(['jk_j4c_P.S.e1@c6_F2.1'])).toBe('jk_j4c_P@c6_F2');
   });
   it('lists the lumps ordered by creating feature with default names, volumes and the hidden flag', () => {
     const rows = listBodies(model().bodies(), { view: { hiddenBodies: ['@body:F5.+x'] } }, { volumes: faceVolumes(model().data.mesh) });

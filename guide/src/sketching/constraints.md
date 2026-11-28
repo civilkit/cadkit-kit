@@ -69,6 +69,10 @@ A body edge you click is projected as fixed, dashed reference geometry (the same
 
 A value can be a number, an expression such as `=width*2+3`, or the name of a variable. A dimension linked this way shows `fx`. See [Equations and variables](../modelling/equations.md).
 
+### Switch radius and diameter
+
+Hover a radius or diameter dimension in the view. A small round button at the right end of its label shows **Ø** on a radius and **R** on a diameter. Click it to turn the dimension into the other one in place, at the same size. It is one undo step, and you can reach it with the keyboard: Tab to the button, then Enter or Space. It is the same change as the right-click menu's, without the menu. Other dimensions (distances, angles) have no such button.
+
 ### Change or delete a dimension
 
 - **Double-click** the dimension label in the view, type a new value and press `Enter`.
@@ -102,6 +106,7 @@ The **Status** group of the **Editing** tab shows a chip with the state of the s
 | Chip | Meaning |
 | --- | --- |
 | `N DOF` | The sketch is under-defined. N is the number of **degrees of freedom**: the number of independent ways the shape can still move or change size. |
+| **Empty** | Nothing is drawn in the sketch yet. |
 | **Fully defined** | Nothing can move: every point and every size is fixed by constraints. |
 | **Over-constrained** | Some constraints conflict with, or repeat, others. |
 

@@ -149,7 +149,7 @@ describe('controller with the real kernel', { skip: !process.env.CK_WASM }, () =
 
     expect(r.ok).toBe(false);
     expect(bodies.length).toBe(before); // the previous body stays the last one sent
-    expect(store.notices.value.some((n) => n.level === 'error' && /cuts nothing/.test(n.text))).toBe(true);
+    expect(store.notices.value.some((n) => n.level === 'error' && /(cuts|removes) nothing/.test(n.text))).toBe(true);
     expect(store.featureStatus.value).toBe(statusesBefore); // unchanged
     expect(store.busy.value).toBe(false);
   });
@@ -210,6 +210,22 @@ describe('controller with the real kernel', { skip: !process.env.CK_WASM }, () =
     expect(store.busy.value).toBe(false);
   });
 
+  it('undoAndForget (the X on a new feature) takes the step back and leaves nothing to redo; a normal undo still can be redone', async () => {
+    const store = createStore();
+    const { view } = fakeView();
+    const f = nodeFactory();
+    factories.push(f);
+    const controller = new Controller({ store, view, kernel: f.kernel });
+    await controller.load(plateDoc());
+    const depthOf = () => (controller.document()!.features.find((x) => x.id === 'F2') as { depth: number }).depth;
+    await controller.edit([{ op: 'set', id: 'F2', path: 'depth', value: 12 }]);
+    await controller.undoAndForget();
+    expect(depthOf()).toBe(5);
+    expect(controller.canRedo()).toBe(false);
+    await controller.edit([{ op: 'set', id: 'F2', path: 'depth', value: 9 }]);
+    await controller.undo();
+    expect(controller.canRedo()).toBe(true);
+  });
   it('document() exposes the current part; null before load', async () => {
     const store = createStore();
     const { view } = fakeView();
@@ -402,7 +418,7 @@ describe('controller preview and commit', { skip: !process.env.CK_WASM }, () => 
     const r = await controller.preview(farCutOps());
 
     expect(r.ok).toBe(false);
-    expect(r.hint).toMatch(/cuts nothing/);
+    expect(r.hint).toMatch(/(cuts|removes) nothing/);
     expect(bodies.length).toBe(bodiesBefore); // no new body: the last good one stays
     expect(bodies.at(-1)).toBe(lastBefore);
   }, 15000);

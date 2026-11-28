@@ -42,7 +42,7 @@ describe('Sketch3dPanel', () => {
   it('claims the pointer and shows the work plane; releases both when it goes', () => {
     const m = mount();
     expect(m.host.placement).not.toBeNull();
-    expect(m.host.specs.map((s) => s.id)).toContain('sk3d:plane');
+    expect(m.host.specs.map((s) => s.id)).toEqual(expect.arrayContaining(['sk3d:panel:x', 'sk3d:panel:y', 'sk3d:panel:z']));
     m.r.unmount();
     expect(m.host.placement).toBeNull();
     expect(m.host.specs).toEqual([]);
@@ -294,6 +294,45 @@ describe('snap priority and hover equality', () => {
   });
 });
 
+describe('the axis panels', () => {
+  it('the red, green and blue panels stand at the last point and the chosen one is drawn stronger', () => {
+    const m = mount();
+    m.tap(0, 0); m.tap(50, 20);
+    const panel = (a: string) => m.host.specs.find((x) => x.id === 'sk3d:panel:' + a)!;
+    expect(panel('x').color).toBe('#ff4d4d'); expect(panel('y').color).toBe('#3fd07a'); expect(panel('z').color).toBe('#4d8dff');
+    expect(panel('y').fillOpacity!).toBeGreaterThan(panel('x').fillOpacity!);   // the ground is the Y panel in a Y-up document
+    const centre = (sp: HandleSpec): number[] => [0, 1, 2].map((i) => sp.fill!.reduce((acc, q) => acc + q[i], 0) / sp.fill!.length);
+    expect(panel('x').origin).toEqual([50, 0, 20]);   // stands at the second point
+    expect(panel('x').screen).toBe(true);   // its corners are pixel offsets, so it is the same size on screen at any zoom
+    expect(centre(panel('x'))).toEqual([0, 0, 0]);
+    expect(Math.max(...panel('x').fill!.flat().map(Math.abs))).toBeLessThanOrEqual(20);   // about 34 px, not the size of the model
+    expect(panel('x').fill).toHaveLength(4);
+  });
+  it('the X chip puts the next point on the red panel through the last point', () => {
+    const m = mount();
+    m.tap(0, 0); m.tap(50, 20);
+    fireEvent.click(m.r.container.querySelector('.sk3d-pchip[data-axis="x"]')!);
+    expect(m.r.container.querySelector('.sk3d-pchip[data-axis="x"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(m.host.specs.find((x) => x.id === 'sk3d:panel:x')!.fillOpacity!).toBeGreaterThan(m.host.specs.find((x) => x.id === 'sk3d:panel:y')!.fillOpacity!);
+    (m.host.api as { rayAt: unknown }).rayAt = (x: number, y: number) => ({ o: [100, x, y] as P3, d: [-1, 0, 0] as P3 });   // now looking along -X: the red panel faces the viewer
+    m.tap(10, 30);
+    expect(m.points()).toEqual(['p1', 'p2', 'p3']);
+    expect(m.input('p3', 'x').value).toBe('50');   // on the panel through p2
+    expect(m.input('p3', 'y').value).toBe('10');
+    expect(m.input('p3', 'z').value).toBe('30');
+  });
+  it('the keys X, Y and Z pick a panel, but not while typing in a field', () => {
+    const m = mount();
+    fireEvent.keyDown(window, { key: 'z' });
+    expect(m.r.container.querySelector('.sk3d-pchip[data-axis="z"]')!.getAttribute('aria-checked')).toBe('true');
+    fireEvent.keyDown(window, { key: 'x' });
+    expect(m.r.container.querySelector('.sk3d-pchip[data-axis="x"]')!.getAttribute('aria-checked')).toBe('true');
+    const field = m.r.container.querySelector('input[type="number"]') as HTMLInputElement;
+    fireEvent.keyDown(field, { key: 'y' });
+    expect(m.r.container.querySelector('.sk3d-pchip[data-axis="x"]')!.getAttribute('aria-checked')).toBe('true');
+  });
+});
+
 describe('handleSpecs', () => {
   const plane = workPlanes('y', [])[0];
   it('draws the curves, the rubber band to the cursor and the snap cross', () => {
@@ -302,7 +341,7 @@ describe('handleSpecs', () => {
     const b = withPoint(d, [10, 0, 0]); d = b.draft;
     const specs = handleSpecs({ draft: d, stroke: { mode: 'line', ids: [a.id, b.id], degree: 3 }, cursor: { pos: [20, 0, 10], kind: 'plane' }, selected: b.id, plane, offset: 0, wpp: () => 1 });
     const ids = specs.map((s) => s.id);
-    expect(ids).toEqual(expect.arrayContaining(['sk3d:plane', 'sk3d:wire', 'sk3d:rubber', 'sk3d:snap', 'p:p1', 'p:p2']));
+    expect(ids).toEqual(expect.arrayContaining(['sk3d:panel:x', 'sk3d:panel:y', 'sk3d:panel:z', 'sk3d:wire', 'sk3d:rubber', 'sk3d:snap', 'p:p1', 'p:p2']));
     expect(specs.find((s) => s.id === 'p:p2')!.color).not.toBe(specs.find((s) => s.id === 'p:p1')!.color);   // the selected point is marked
     expect(specs.find((s) => s.id === 'sk3d:rubber')!.lines).toEqual([[10, 0, 0], [20, 0, 10]]);
   });

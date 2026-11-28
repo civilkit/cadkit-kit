@@ -31,6 +31,8 @@ If an edit would break the model, it is not applied: "This edit was not applied;
 | the fill boundary is not valid | The edges around the hole no longer form one closed loop. Pick the edges again. |
 | the surfaces do not cut each other | The trim tool no longer crosses the surface. Move the tool. |
 
+**Gentle warnings after a feature.** After a feature that changes a body, the result is checked. If something is wrong the feature keeps its result and shows a warning; it is not a failure and later features still run. The warning says one of: "This feature left an open gap, so the body is not a closed solid." (the advice is "Check the sketch for gaps or overlaps, or change the size."), "This feature left a stray edge that belongs to no face.", "This feature left edges shared by more than two faces.", "This feature left a body that is inside out or has no volume.", "This feature left several separate solids in one body.", or "The result of this feature is not a valid solid." A second, deeper check can say "The result of this feature has surfaces that may not fit together." (the advice is "Check the result, or change the size or the selected faces."). The deeper check runs only on results under 300 faces, and the whole check gives up after 300 ms.
+
 When none of these fits, the generic advice is: undo the last change, or adjust the values of the feature until it builds again.
 
 See also [Checks and diagnostics](../analysis/checks.md).
@@ -68,6 +70,10 @@ You selected two or more faces to round but none of them meet along an edge. Sel
 ## A variable change was refused
 
 "The part would not rebuild with that change, so nothing was changed." The new value breaks a feature (for example a hole bigger than its plate). Try a value nearer the old one, or fix the feature the value feeds.
+
+## The view shows an old shape after editing a feature back
+
+If you change a value in a feature panel (a fillet radius, for example), commit it with Tab or by clicking away, and then change it back to an earlier value the same way, the 3D view can keep showing the shape of the value in between, while the panel and the model have the right value (**Evaluate > Mass** reads the right volume). Press **Rebuild** and the view catches up. Committing with **Enter** refreshes the view each time. This is a display problem only; the model itself is not affected.
 
 ## Imports fail
 

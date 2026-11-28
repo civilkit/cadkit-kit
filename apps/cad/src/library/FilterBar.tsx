@@ -39,7 +39,8 @@ export function FilterBar(p: FilterBarProps) {
   return (
     <div class="lf" data-testid="lib-filterbar">
       <input {...textAttrs} type="search" enterKeyHint="search" class="lf-search bosl-search" autofocus={p.autofocus} value={p.q} placeholder={p.placeholder ?? t('library.search')} aria-label={p.placeholder ?? t('library.search')}
-        onInput={(e) => p.onQ((e.currentTarget as HTMLInputElement).value)} />
+        onInput={(e) => p.onQ((e.currentTarget as HTMLInputElement).value)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && p.q) { e.preventDefault(); e.stopPropagation(); p.onQ(''); } }} />
       <div class="lib-filters">
         {p.onSource ? (
           <div class="bosl-cats" role="tablist" aria-label={t('library.source')}>

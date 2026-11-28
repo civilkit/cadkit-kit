@@ -59,6 +59,32 @@ describe('author release -> our package', () => {
     expect(c.notes.join(' ')).toMatch(/taken from the LICENSE file: TomasDJo/);
   });
 
+  it('warns about commands the plugin may call that this app does not run', async () => {
+    const c = await convertRelease(release({ runtime: { module: 'woodwork.wasm', commands: ['solid.box', 'document.inspect', 'sketch.nonesuch', 'face.nonesuch'], entries: [{ name: 'cabinet', effect: 'create', input_schema: { type: 'object', properties: {} } }] } }), fake);
+    if ('error' in c) throw new Error(c.error);
+    expect(c.notes.join(' | ')).toMatch(/asks for 2 commands this app does not run yet \(sketch\.nonesuch, face\.nonesuch\): an entry that uses one of them stops with an error/);
+    const ok = await convertRelease(release({ runtime: { module: 'woodwork.wasm', commands: ['solid.box'], entries: [{ name: 'cabinet', effect: 'create', input_schema: { type: 'object', properties: {} } }] } }), fake);
+    if ('error' in ok) throw new Error(ok.error);
+    expect(ok.notes.join(' | ')).not.toMatch(/does not run yet/);
+  });
+
+  it('finds the licence in LICENSE-MIT and LICENSE-APACHE (a suffix is fine), and does not say the licence is missing', async () => {
+    const rel = release({ license: undefined });
+    rel.delete('LICENSE');
+    rel.set('LICENSE-APACHE', enc('                                 Apache License\n                           Version 2.0, January 2004\n\n   Copyright [yyyy] [name of copyright owner]'));
+    rel.set('LICENSE-MIT', enc('MIT License\n\nCopyright (c) 2026 TomasDJo\n\nPermission is hereby granted, free of charge, to any person'));
+    const c = await convertRelease(rel, fake);
+    if ('error' in c) throw new Error(c.error);
+    expect(c.notes.join(' ')).not.toMatch(/no licence/);
+    expect(c.notes.join(' ')).toMatch(/taken from the LICENSE file: TomasDJo/);
+    // the long Apache text names no holder ("the copyright owner or entity authorized by ..."): nobody is made up from it
+    const apacheOnly = release({ license: undefined });
+    apacheOnly.set('LICENSE', enc('Apache License\nVersion 2.0\n"Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.'));
+    const d = await convertRelease(apacheOnly, fake);
+    if ('error' in d) throw new Error(d.error);
+    expect(d.notes.join(' ')).not.toMatch(/taken from the LICENSE file/);
+  });
+
   it('pins the author\'s own files, not the converted ones', async () => {
     const a = await convertRelease(release(), fake), b = await convertRelease(release(), async () => new Map([['component.js', enc('different')], ['component.core.wasm', wasmBytes]]));
     if ('error' in a || 'error' in b) throw new Error('conversion failed');
@@ -114,10 +140,10 @@ describe('author release -> our package', () => {
     expect(notes).toMatch(/built for commands@0\.2; this app has only been tested with commands@0\.1/);
   });
 
-  it('when no entry survives, the error says why', async () => {
+  it('when no entry survives, the error names the plugin and its version and says why', async () => {
     const entries = [{ name: 'seat', effect: 'edit', slots: [{ name: 'Seat…' }], input_schema: { required: ['edges'], properties: { edges: { type: 'array', title: 'Edges', 'x-solidcraft-selection': { version: 1, accept: ['sketch_curve'] } } } } }];
     const c = await convertRelease(release({ capabilities: ['commands@0.2'], runtime: { module: 'woodwork.wasm', entries } }), fake);
-    expect('error' in c && c.error).toMatch(/^the plugin has no entry this app can run: Seat: parameter "edges": it takes sketch_curve, which this app cannot pick yet$/);
+    expect('error' in c && c.error).toMatch(/^Woodwork 0\.1\.7 has no entry this app can run: Seat: parameter "edges": it takes sketch_curve, which this app cannot pick yet$/);
   });
 
   it('the manager converts in plan() and tells the dialog where the package came from', async () => {

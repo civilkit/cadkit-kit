@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bsplineSamples, circumcentre, splineSamples, arcSamples } from './curves';
 import {
   draftOf, emptyDraft, entityPolyline, finishStroke, isSplinePath, movePoint, normalPlane, removePoint, sketch3dCurves, sketch3dFeature, sketch3dOps, snapRay, strokeReady,
-  withPoint, withStroke, workPlanes, rayOnPlane, fitDraftToSurface, resample, type Draft3, type P3, type Stroke,
+  anchorOf, axisOfNormal, offsetThrough, panelCorners, planeForAxis, withPoint, withStroke, workPlanes, rayOnPlane, fitDraftToSurface, resample, type Draft3, type P3, type Stroke,
 } from './model';
 
 const draftWith = (pts: Array<[number, number, number]>): { d: Draft3; ids: string[] } => {
@@ -274,5 +274,32 @@ describe('mesh surface: snapping and fitting', () => {
     expect(r).toHaveLength(5);
     expect(r[2]).toEqual([10, 0, 0]);
     expect(r[4]).toEqual([10, 10, 0]);
+  });
+});
+
+describe('the axis panels', () => {
+  const planes = workPlanes('z', []);
+  it('names the axis a plane runs along, and null for a slanted one', () => {
+    expect(axisOfNormal([0, 0, 1])).toBe('z'); expect(axisOfNormal([1, 0, 0])).toBe('x'); expect(axisOfNormal([0, -1, 0])).toBe('y');
+    expect(axisOfNormal([0.6, 0.8, 0])).toBeNull();
+  });
+  it('finds a work plane for each axis (the ground is the Z plane in a Z-up document)', () => {
+    expect(planeForAxis(planes, 'z')!.id).toBe('ground');
+    expect(planeForAxis(planes, 'x')!.id).toBe('right');
+    expect(planeForAxis(planes, 'y')!.id).toBe('top');
+    expect(planeForAxis(planes.filter((w) => w.id === 'right'), 'z')).toBeNull();
+  });
+  it('the plane through a point is its distance along the normal; the anchor is the last point', () => {
+    expect(offsetThrough(planes[0], [3, 4, 12])).toBe(12);
+    const a = withPoint(emptyDraft(), [1, 2, 3]), b = withPoint(a.draft, [4, 5, 6]);
+    expect(anchorOf(b.draft)).toEqual([4, 5, 6]);
+    expect(anchorOf(emptyDraft())).toBeNull();
+  });
+  it('a panel is a square of the given half size standing at the point, in its plane', () => {
+    const c = panelCorners([10, 0, 0], [1, 0, 0], 5);
+    expect(c).toHaveLength(4);
+    for (const q of c) expect(q[0]).toBeCloseTo(10, 9);
+    const xs = c.map((q) => Math.hypot(q[1], q[2]));
+    for (const d of xs) expect(d).toBeCloseTo(5 * Math.SQRT2, 9);
   });
 });

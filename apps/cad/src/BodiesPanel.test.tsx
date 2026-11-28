@@ -164,3 +164,18 @@ describe('BodiesPanel', () => {
     expect(setup().r.container.querySelector('.bodies-edit')).toBeNull();
   });
 });
+
+describe('BodiesPanel Isolate', () => {
+  it('the Isolate button runs the isolate action; while isolating a pill says how many stay solid and Exit runs the exit', () => {
+    const onIsolate = vi.fn(), onExitIsolate = vi.fn();
+    const { r } = setup({ onIsolate, onExitIsolate });
+    expect(r.container.querySelector('[data-testid="isolated-pill"]')).toBeNull();
+    fireEvent.click(r.container.querySelector('[data-action="isolate"]')!);
+    expect(onIsolate).toHaveBeenCalledTimes(1);
+    r.rerender(<BodiesPanel {...setup({ onIsolate, onExitIsolate }).p} isolated={2} />);
+    const pill = r.container.querySelector('[data-testid="isolated-pill"]')!;
+    expect(pill.textContent).toContain('Isolated: 2 kept solid');
+    fireEvent.click(pill.querySelector('[data-action="exit-isolate"]')!);
+    expect(onExitIsolate).toHaveBeenCalledTimes(1);
+  });
+});

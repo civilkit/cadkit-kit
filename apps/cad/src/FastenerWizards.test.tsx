@@ -125,6 +125,21 @@ describe('InsertWizard', () => {
     const unknown = mount<InsertParams>(InsertWizard, DEFAULT_INSERT);   // bodies not known: not judged
     expect(unknown.input('hole').disabled).toBe(false);
   });
+  it('a part whose body has no name (most parts) can still cut the hole: the box shows what the draft does', () => {
+    const m = mount<InsertParams>(InsertWizard, { ...DEFAULT_INSERT, hole: true }, { bodies: [], canCut: true });
+    expect(m.input('hole').disabled).toBe(false);
+    expect(m.input('hole').checked).toBe(true);
+    const none = mount<InsertParams>(InsertWizard, { ...DEFAULT_INSERT, hole: true }, { bodies: [], canCut: false });
+    expect(none.input('hole').disabled).toBe(true);
+  });
+  it('Also add the bolt: the type and the clamped thickness appear and go into the draft', () => {
+    const m = mount<InsertParams>(InsertWizard, DEFAULT_INSERT);
+    expect(m.q('[data-path="boltType"]')).toBeNull();
+    fireEvent.click(m.input('bolt'));
+    expect(m.drafts.at(-1)).toMatchObject({ bolt: true });
+    expect(m.q('[data-path="boltClamp"]')).not.toBeNull();
+    expect(m.q('[data-testid="insert-bolt-note"]')!.textContent).toMatch(/M3 bolt/);
+  });
   it('a hole that does not fit the insert blocks Add', () => {
     const m = mount<InsertParams>(InsertWizard, DEFAULT_INSERT);
     const before = m.drafts.length;

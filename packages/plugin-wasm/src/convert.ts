@@ -4,6 +4,7 @@
 // every file. The transpiler (jco's bindgen, about 6 MB of wasm) is loaded only when such a release is installed.
 import { sha256Hex, packageHash, stripWrapper, type ParamDef } from '@kit/plugin';
 import { schemaToParams } from './schema';
+import { READS, STUBBED, SUPPORTED } from './interpreter';
 
 /** Turns a component into the files of its JavaScript form (name -> bytes). The default is jco's bindgen; a test passes its own. */
 export type Transpile = (component: Uint8Array) => Promise<Map<string, Uint8Array>>;
@@ -39,13 +40,14 @@ export function isRelease(input: Map<string, Uint8Array>): boolean {
 /** The licence id from a LICENSE text (the common ones); null when it is not one of them. */
 function licenceOf(text: string): string | null {
   if (/MIT License|Permission is hereby granted, free of charge/i.test(text)) return 'MIT';
-  if (/Apache License,? Version 2\.0/i.test(text)) return 'Apache-2.0';
+  if (/Apache License,?\s+Version 2\.0/i.test(text)) return 'Apache-2.0';
   if (/Redistribution and use in source and binary forms/i.test(text)) return /Neither the name/i.test(text) ? 'BSD-3-Clause' : 'BSD-2-Clause';
   if (/Mozilla Public License,? v?\.? ?2\.0/i.test(text)) return 'MPL-2.0';
   return null;
 }
 /** "Copyright (c) 2026 TomasDJo" -> "TomasDJo" */
-const holderOf = (text: string): string | null => /copyright\s*(?:\(c\)|©)?\s*(?:\d{4}(?:\s*[-,]\s*\d{4})*)?\s*,?\s*([^\n]+)/i.exec(text)?.[1]?.trim().replace(/\.$/, '') || null;
+// only a real notice line ("Copyright (c) 2026 Name", "Copyright 2026 Name", "© 2026 Name"): the boilerplate of a long licence ("the copyright owner or entity ...", "Copyright [yyyy] [name]") names nobody
+const holderOf = (text: string): string | null => /(?:copyright\s*(?:\(c\)|©)?|©)\s*\d{4}(?:\s*[-,]\s*\d{4})*\s*,?\s+([^\n\[]+)/i.exec(text)?.[1]?.trim().replace(/\.$/, '') || null;
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '');
 
 /** Entries this app cannot run yet: an importer (another component world, it opens a file as a new design) and
@@ -80,9 +82,11 @@ export async function convertRelease(input: Map<string, Uint8Array>, transpile: 
   const sourceHash = await packageHash(Object.fromEntries(files));
   const notes: string[] = [];
 
-  const licFile = [...files.keys()].find((n) => /^(license|licence|copying)(\.(md|txt))?$/i.test(n));
-  const licText = licFile ? decode(files.get(licFile)!) : '';
-  const holder = holderOf(licText);
+  // LICENSE, LICENCE, COPYING, with an extension or a suffix (LICENSE-MIT, LICENSE-APACHE, LICENSE.txt); with several, the first one whose licence is recognised gives the licence
+  const licFiles = [...files.keys()].filter((n) => /^(license|licence|copying)([-_.][a-z0-9._-]*)?$/i.test(n)).sort();
+  const licTexts = licFiles.map((n) => decode(files.get(n)!));
+  const licText = licTexts.find((x) => licenceOf(x)) ?? licTexts[0] ?? '';
+  const holder = licTexts.map(holderOf).find((h) => h && !h.startsWith('[')) ?? null;
   const owner = slug(theirs.author ?? holder ?? '') || 'community';
   const name = slug(theirs.id ?? theirs.name ?? '') || 'plugin';
   const id = `${owner}.${name}`;
@@ -98,6 +102,9 @@ export async function convertRelease(input: Map<string, Uint8Array>, transpile: 
   const caps = Array.isArray(theirs.capabilities) ? theirs.capabilities.filter((c): c is string => typeof c === 'string') : [];
   const other = caps.filter((c) => !TESTED_CAPABILITIES.includes(c));
   if (other.length) notes.push(`built for ${other.join(', ')}; this app has only been tested with ${TESTED_CAPABILITIES.join(', ')}`);
+  // commands the plugin may call that this app does not run: an entry that reaches one stops with an error, so say so before it is installed
+  const cannot = (rt.commands ?? []).filter((c) => !SUPPORTED.has(c) && !STUBBED.has(c) && !READS.has(c));
+  if (cannot.length) notes.push(`asks for ${cannot.length === 1 ? 'a command' : `${cannot.length} commands`} this app does not run yet (${cannot.slice(0, 6).join(', ')}${cannot.length > 6 ? ', ...' : ''}): an entry that uses ${cannot.length === 1 ? 'it' : 'one of them'} stops with an error`);
   const skipped = rt.entries.filter(leftOut);
   if (skipped.length) notes.push(`left out, this app cannot run them yet: ${skipped.map(title).join(', ')}`);
   // an entry whose form this app cannot draw (a selection list, say) is left out on its own; the rest of the plugin still installs
@@ -107,19 +114,19 @@ export async function convertRelease(input: Map<string, Uint8Array>, transpile: 
     try { generators.push({ id: e.name, entry: e.name, title: title(e), ...(e.effect === 'read' ? { effect: 'read' as const } : {}), params: schemaToParams(e.input_schema, entryNotes) as ParamDef[], ...(slotsOf(e).length ? { slots: slotsOf(e) } : {}) }); notes.push(...entryNotes.map((n) => `${title(e)}, ${n.charAt(0).toLowerCase()}${n.slice(1)}`)); }
     catch (err) { notes.push(`left out ${title(e)}: ${(err as Error).message}`); }
   }
-  if (!generators.length) return { error: `the plugin has no entry this app can run${notes.filter((n) => n.startsWith('left out')).length ? `: ${notes.filter((n) => n.startsWith('left out')).map((n) => n.replace(/^left out /, '')).join('; ')}` : ''}` };
+  if (!generators.length) return { error: `${[theirs.name ?? theirs.id, theirs.version].filter((x) => typeof x === 'string' && x).join(' ') || 'the plugin'} has no entry this app can run${notes.filter((n) => n.startsWith('left out')).length ? `: ${notes.filter((n) => n.startsWith('left out')).map((n) => n.replace(/^left out /, '')).join('; ')}` : ''}` };
 
   const grants = (rt.permissions?.files ?? []).filter((f) => typeof f?.name === 'string' && /^[a-z][a-z0-9_-]{0,39}$/.test(f.name)).slice(0, 8).map((f) => ({ name: f.name!, ...(f.read ? { read: true } : {}), ...(f.write ? { write: true } : {}) }));
   const pkg = new Map<string, Uint8Array>();
   for (const [n, b] of out) if (!n.endsWith('.d.ts')) pkg.set(n, b);
-  if (licFile) pkg.set(licFile, files.get(licFile)!);
+  for (const f of licFiles) pkg.set(f, files.get(f)!);   // every licence file travels with the package
   const cores = [...pkg.keys()].filter((n) => n.endsWith('.wasm')).sort();
   const hashes: Record<string, string> = {};
   for (const n of [...pkg.keys()].sort()) hashes[n] = await sha256Hex(pkg.get(n)!);
   const manifest = {
     id, name: theirs.name ?? name, version: theirs.version ?? '0.0.0', ...(license ? { license } : {}),
     ...(theirs.description ? { description: theirs.description } : {}), ...(theirs.author ?? holder ? { author: theirs.author ?? holder } : {}), ...(theirs.homepage ? { homepage: theirs.homepage } : {}),
-    wasm: { js: 'component.js', cores, commands: rt.commands ?? [], ...(grants.length ? { files: grants } : {}), limits: { deadlineMs: rt.limits?.deadline_ms ?? 30000, maxCommands: 256 } },
+    wasm: { js: 'component.js', cores, commands: rt.commands ?? [], ...(grants.length ? { files: grants } : {}), limits: { deadlineMs: Math.min(Math.max(Number(rt.limits?.deadline_ms) || 30000, 1), 120000), maxCommands: 256 } },
     contributes: { generators }, files: hashes,
   };
   pkg.set('plugin.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n'));

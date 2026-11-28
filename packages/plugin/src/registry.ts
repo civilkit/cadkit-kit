@@ -43,6 +43,8 @@ export interface Plugin { manifest: PluginManifest; generate: Readonly<Record<st
 export interface RunRecord { plugin: string; generator: string; params: Values; /** what the generator asked to keep (see GenerateContext.remember) */ meta?: Record<string, unknown>; /** the id of the first feature the run added: finds the folder again after it is renamed */ first?: string }
 export type Prepared = { ok: true; script: string; values: Values; record: RunRecord } | { ok: false; issues: ParamIssue[]; message: string };
 
+/** The owner id 0.8.22 made from the first sentence of an Apache licence. */
+const JUNK_OWNER = 'owner-or-entity-authorized-by.';
 export class PluginRegistry {
   private readonly list = new Map<string, Plugin>();
 
@@ -64,10 +66,17 @@ export class PluginRegistry {
 
   remove(id: string): boolean { return this.list.delete(id); }
   plugins(): Plugin[] { return [...this.list.values()]; }
-  get(id: string): Plugin | undefined { return this.list.get(id); }
+  /** The plugin saved documents name by `id`. 0.8.22 could read the owner from licence boilerplate ("owner-or-entity-authorized-by.<name>"): such an id finds the one installed plugin of that name. */
+  get(id: string): Plugin | undefined {
+    const direct = this.list.get(id);
+    if (direct || !id.startsWith(JUNK_OWNER)) return direct;
+    const name = id.slice(JUNK_OWNER.length);
+    const same = this.plugins().filter((p) => p.manifest.id.slice(p.manifest.id.indexOf('.') + 1) === name);
+    return same.length === 1 ? same[0] : undefined;
+  }
   generators(): Array<{ plugin: Plugin; decl: GeneratorDecl }> { return this.plugins().flatMap((plugin) => plugin.manifest.contributes.generators.map((decl) => ({ plugin, decl }))); }
   find(pluginId: string, generatorId: string): { plugin: Plugin; decl: GeneratorDecl } | undefined {
-    const plugin = this.list.get(pluginId);
+    const plugin = this.get(pluginId);
     const decl = plugin?.manifest.contributes.generators.find((g) => g.id === generatorId);
     return plugin && decl ? { plugin, decl } : undefined;
   }
@@ -83,8 +92,8 @@ export class PluginRegistry {
     const pv = ctx.preview ? previewValues(f.decl.params, c.values) : { values: c.values, skipped: [] as string[] };
     if (pv.skipped.length) meta = { previewSkipped: pv.skipped };
     try { script = await f.plugin.generate[generatorId](pv.values, { ...ctx, remember: (m) => { meta = { ...(meta ?? {}), ...m }; } }); } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      return { ok: false, issues: [], message: `the generator failed: ${message}` };
+      const message = (e instanceof Error ? e.message : String(e)).replace(/\s*\[[a-z][a-z0-9_]*\]\s*$/, '');   // a plugin's trailing code tag stays out of the sentence
+      return { ok: false, issues: [], message: `The generator failed: ${message}` };
     }
     return { ok: true, script, values: c.values, record: { plugin: `${pluginId}@${f.plugin.manifest.version}`, generator: generatorId, params: c.values, ...(meta ? { meta } : {}) } };
   }

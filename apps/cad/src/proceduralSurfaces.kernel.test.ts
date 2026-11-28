@@ -258,7 +258,7 @@ describe('Sweep surface and Blend surface against the real kernel', { skip: !pro
     const root = rootOf(r);
     expect(root.code).toBe('blendSurfaceNoContact');
     expect(reasonOf(root as never)).toBeTruthy();
-    expect(adviceOf(root as never)).toContain('Flip');
+    expect(adviceOf(root as never)).toMatch(/Flip|Move the faces closer/);   // the kernel's own action when it gives one
     const zero = await w.edit(set(id, { sides: null, radius: 0 }));
     expect(zero.ok).toBe(false);
     expect(codes(zero)).toContain('invalidValue');

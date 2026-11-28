@@ -1,0 +1,112 @@
+// Mate: Center between (0.8.29): the 'Centred pin in a slot' sample. Top view, Face mode: pick the two slot walls (the second with Shift), then the pin's two sides (turning the view between the picks);
+// the menu offers Center between: the pin sits midway between the walls. Then the block's variable 'slot' goes from 16 to 30 and the pin stays centred. Load-tolerant (see clipkit.mjs).
+import { readFileSync } from 'node:fs';
+import { openDoc, kit, PRESET, realButtons } from './clipkit.mjs';
+
+const sample = () => JSON.parse(readFileSync(new URL('../../apps/cad/public/samples/assembly-centred-pin.ckpart', import.meta.url), 'utf8'));
+const N = (n, d) => Number(process.env[n] ?? d);
+const P = (n, d) => (process.env[n] ?? d).split(',').map(Number);
+
+export default {
+  id: 'center-between',
+  viewport: [1600, 1000],
+  async run(rec, ctx) {
+    const { page } = ctx;
+    await ctx.openApp();
+    const doc = sample();
+    await openDoc(ctx, doc, { workspace: PRESET, name: doc.name });
+    await page.eval(`document.querySelector('.start-close')?.click(); 0`);
+    const k = kit(rec, ctx); realButtons(page);
+    await page.eval(`(() => { const st = document.createElement('style'); st.textContent = '.toast{display:none !important}'; document.head.appendChild(st); return 1; })()`);
+    const noTip = () => rec.skip(() => page.eval(`document.querySelectorAll('.tip').forEach((e) => e.remove()); 0`));
+    const hold = async (ms) => { await noTip(); for (let t = 0; t < ms * 0.35; t += 250) await rec.wait(250); };
+    const text = (expr) => rec.skip(() => page.eval(`String((${expr}) ?? '')`));
+    const shiftClick = async (cx, cy, hold2 = 700) => { await k.glide(cx, cy, 3); await k.step(async () => { for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: cx, y: cy, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1, modifiers: 8 }); await k.sleep(400); }, hold2); };
+    await k.settle(800);
+    await page.eval(`document.querySelector('button[aria-label="Fit"]')?.click(); 0`);
+    await k.settle(800);
+    await k.snap('160a-start');
+    const sel = () => text(`document.querySelector('.status')?.innerText.replace(/\\s+/g, ' ')`);
+    const TOP = () => k.click(1512, 148, 'left', 700);
+    if (process.env.STOP === 'a') return { id: 'center-between', dry: true };
+    await rec.begin();
+    rec.x = 1450; rec.y = 330;
+    await k.caption('Centred pin in a slot: the pin sits off to one side', 1);
+    await hold(2500);
+    await k.caption('Top view, Face mode: pick the two slot walls (Shift for the second)', 2);
+    await TOP();
+    await k.hop(1450, 400);
+    await k.settle(800);
+    await k.click(...P('FACEBTN', '730,70'), 'left', 400);
+    const [lx, ly] = P('WL', '861,320'), [rx, ry] = P('WR', '988,320');
+    await k.click(lx, ly, 'left', 700);
+    await shiftClick(rx, ry, 900);
+    console.error('SEL2', await sel());
+    await k.snap('160d-wall2');
+    rec.mark('poster2');
+    await k.caption('Turn the view: the picks stay. Now the pin\'s two sides', 3);
+    await k.clickEl(`document.querySelector('button[aria-label="Home view"]')`, 'left', 800);
+    await k.hop(1450, 400);
+    const [p1x, p1y] = P('PS1', '832,648');
+    await shiftClick(p1x, p1y, 800);
+    for (let i = 0; i < 2; i++) await k.clickEl(`document.querySelector('button[aria-label="Turn view right"]')`, 'left', 500);
+    await k.hop(1450, 400);
+    await k.settle(800);
+    const [p2x, p2y] = P('PS2', '1076,480');
+    await shiftClick(p2x, p2y, 900);
+    console.error('SEL4', await sel());
+    await k.snap('160h-side2');
+    await k.waitUi(`!!document.querySelector('.ctx-menu')`, 'the mate menu', 15000);
+    await k.caption('Four faces: the menu offers Mate: Center between', 4);
+    await hold(2500);
+    await k.clickEl(k.menuItem(/Center between/), 'left', 800);
+    await k.settle(2000);
+    await k.hop(1450, 300);
+    await k.caption('The pin sits midway between the walls', 5);
+    await TOP();
+    await k.hop(1450, 400);
+    await k.settle(800);
+    await k.snap('160k-top');
+    rec.mark('poster');
+    await hold(3500);
+    await k.caption('Open the block part, Variables: slot is 16 mm', 6);
+    await k.clickEl(`document.querySelector('button[aria-label="Clear"], .sel-clear') || document.body`, 'left', 100).catch(() => {});
+    await k.clickEl(`document.querySelector('.tree .row[data-id="F1"]')`, 'left', 700);
+    await k.clickEl(`document.querySelector('.tree .row[data-id="F1"] button[aria-label="Edit"]')`, 'left', 700);
+    await k.waitUi(`!![...document.querySelectorAll('button')].find((b) => /Edit this part/.test(b.textContent))`, 'the part card', 30000);
+    await k.clickEl(`[...document.querySelectorAll('button')].find((b) => /Edit this part/.test(b.textContent))`, 'left', 900);
+    await k.waitUi(`!!document.querySelector('button[aria-label="Variables"]')`, 'the part', 60000);
+    await k.settle(1200);
+    await k.clickEl(`document.querySelector('button[aria-label="Variables"]')`, 'left', 900);
+    await k.waitUi(`!!document.querySelector('input[aria-label="Expression"]')`, 'the variable', 30000);
+    await k.hop(1450, 400);
+    await noTip();
+    await k.snap('160o-vars');
+    await hold(1500);
+    await k.caption('Change slot from 16 to 30', 7);
+    {
+      const W = `document.querySelector('input[aria-label="Expression"]')`;
+      const r0 = await k.rect(W);
+      await k.click(r0.x, r0.y, 'left', 300);
+      await k.step(() => page.eval(`(() => { const i = ${W}; i.focus(); i.select(); })()`), 250);
+      await k.typeOut('30', 300);
+      await k.key('Tab');
+      await k.settle(1500);
+      await k.hop(1450, 400);
+      await noTip();
+      await k.snap('160p-30');
+      console.error('EXPR', await text(`${W}.value`));
+    }
+    await hold(2000);
+    await k.clickEl(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Done')`, 'left', 900);
+    await k.settle(2500);
+    await k.hop(1450, 400);
+    await noTip();
+    await k.snap('160q-back');
+    await k.caption('The slot is 30 mm and the pin stays centred', 8);
+    await hold(5000);
+    await k.snap('160r-end');
+    if (process.env.CLIP_DRY) return { id: 'center-between', dry: true };
+    return rec.finish('center-between', ctx.outDir, ctx.posterDir);
+  },
+};

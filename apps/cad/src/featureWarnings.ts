@@ -18,7 +18,7 @@ export interface WarningEntry {
 /** Thread warnings carry their own sentences and are acted on in the thread editor (Use M6, the fit line): kept as the kernel wrote them. */
 const OWN_TEXT = /^(thread|meshToSolidReport)/;
 /** Warnings that only inform (a summary of what a feature did): the tree marks them with an info badge, not an alert. */
-export const INFO_WARNING = /^meshToSolidReport$/;
+export const INFO_WARNING = /^(meshToSolidReport|wrapApproximated)$/;
 
 const num = (x: number): string => String(Math.round(x * 1000) / 1000);
 

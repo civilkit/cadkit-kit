@@ -2,6 +2,7 @@
 // length), the scoop radius, the end walls, wall and floor, magnet holes, the printer bed (the part is checked against it) and where the tray stands. Every change goes to onDraft with
 // the whole record (the app previews it live in the viewport, debounced by the controller); Add tray commits the features as one tree folder, Escape / the cross cancels. Rules: tray.ts.
 import { useEffect, useState } from 'preact/hooks';
+import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
 import { Icon , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
@@ -18,13 +19,13 @@ export interface TrayWizardProps {
   hint?: string | null;
 }
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
+function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; cap?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
   return (
     <label class="fedit-fld" data-path={p.name}>
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-num">
         <input type="number" inputMode="decimal" enterKeyHint="done" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(v); }} />
+          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
         {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
       </span>
     </label>
@@ -69,10 +70,10 @@ export function TrayWizard(p: TrayWizardProps): JSX.Element {
           </select>
         </label>
         <div class="thread-hint">{t('tray.size')}</div>
-        <Num name="widthUnits" label={t('tray.widthUnits')} min={0.5} step={0.5} value={draft.widthUnits} hintText={t('tray.unitsTip')} onChange={(v) => change({ widthUnits: v })} />
-        <Num name="lengthUnits" label={t('tray.lengthUnits')} min={0.5} step={0.5} value={draft.lengthUnits} hintText={t('tray.unitsTip')} onChange={(v) => change({ lengthUnits: v })} />
+        <Num name="widthUnits" cap={20} label={t('tray.widthUnits')} min={0.5} step={0.5} value={draft.widthUnits} hintText={t('tray.unitsTip')} onChange={(v) => change({ widthUnits: v })} />
+        <Num name="lengthUnits" cap={20} label={t('tray.lengthUnits')} min={0.5} step={0.5} value={draft.lengthUnits} hintText={t('tray.unitsTip')} onChange={(v) => change({ lengthUnits: v })} />
         {isTray ? (
-        <Num name="heightUnits" label={t('tray.heightUnits')} min={1} step={1} value={draft.heightUnits} hintText={t('tray.heightTip')} onChange={(v) => change({ heightUnits: v })} />
+        <Num name="heightUnits" cap={30} label={t('tray.heightUnits')} min={1} step={1} value={draft.heightUnits} hintText={t('tray.heightTip')} onChange={(v) => change({ heightUnits: v })} />
         ) : null}
         {isTray ? (
         <Num name="scoopRadius" label={t('tray.scoopRadius')} unit="mm" min={0} step={0.5} value={draft.scoopRadius} hintText={t('tray.scoopRadiusTip')} onChange={(v) => change({ scoopRadius: v })} />

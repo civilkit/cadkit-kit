@@ -114,7 +114,7 @@
    "id": "part.sketchFeature",
    "kind": "method",
    "domain": "sketch",
-   "signature": ".sketchFeature(on: Plane | OffsetPlane | FaceSel, json: { points: Array<Record<string, unknown>>; entities: Array<Record<string, unknown>>; constraints?: Array<Record<string, unknown>> })",
+   "signature": ".sketchFeature(on: Plane | OffsetPlane | FaceSel, json: { points: Array<Record<string, unknown>>; entities: Array<Record<string, unknown>>; constraints?: Array<Record<string, unknown>>; id?: string; plane?: Record<string, unknown>; name?: string; suppressed?: boolean; group?: string })",
    "summary": "Append a raw sketch (points, entities, constraints) on a plane.",
    "description": "For sketches the builder cannot draw: pass the kernel's sketch JSON { points, entities, constraints? } and the plane ('front' | 'top' | 'right', at(plane, offset) or face(sel)). The next extrude, cut, revolve or rib consumes it. Point ids and entity ids are yours; remember the origin point O exists only if you declare it.",
    "parameters": [
@@ -126,7 +126,7 @@
     },
     {
      "name": "json",
-     "type": "{ points: Array<Record<string, unknown>>; entities: Array<Record<string, unknown>>; constraints?: Array<Record<string, unknown>> }",
+     "type": "{ points: Array<Record<string, unknown>>; entities: Array<Record<string, unknown>>; constraints?: Array<Record<string, unknown>>; id?: string; plane?: Record<string, unknown>; name?: string; suppressed?: boolean; group?: string }",
      "optional": false,
      "description": "{ points: [{ id, x, y }], entities: [{ id, type, ... }], constraints?: [] }",
      "properties": [
@@ -145,6 +145,36 @@
       {
        "name": "constraints",
        "type": "Array<Record<string, unknown>>",
+       "optional": true,
+       "description": ""
+      },
+      {
+       "name": "id",
+       "type": "string",
+       "optional": true,
+       "description": ""
+      },
+      {
+       "name": "plane",
+       "type": "Record<string, unknown>",
+       "optional": true,
+       "description": ""
+      },
+      {
+       "name": "name",
+       "type": "string",
+       "optional": true,
+       "description": ""
+      },
+      {
+       "name": "suppressed",
+       "type": "boolean",
+       "optional": true,
+       "description": ""
+      },
+      {
+       "name": "group",
+       "type": "string",
        "optional": true,
        "description": ""
       }

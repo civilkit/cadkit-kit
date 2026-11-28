@@ -196,6 +196,54 @@ describe('chamfer options', () => {
   });
 });
 
+describe('fillet options from the kernel (blendOptions)', () => {
+  const EDGE = { faces: ['F2.C1', 'F2.S.e1'], at: [10, 0, 5] };
+  const REPLY = { fillet: { circular: { ok: true }, conic: { ok: false, reason: 'A conic round needs a smooth edge.' }, chordal: { ok: true }, curvature: { ok: true }, variableRadius: { ok: false, reason: 'A variable radius needs one edge.' }, fullRound: { ok: true } } };
+  const mountWith = async (feature: Wire, reply: unknown) => {
+    const calls: unknown[][] = [];
+    const actions = { blendOptions: async (...a: unknown[]) => { calls.push(a); return reply as never; } };
+    const r = render(<FeatureEditor feature={feature} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, null, actions as never)} />);
+    await new Promise((res) => setTimeout(res, 10));
+    return { ...r, calls };
+  };
+  it('asks the kernel for the picked edges and greys out what it refuses, with its reason', async () => {
+    const m = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [EDGE] }, REPLY);
+    expect(m.calls[0]).toEqual(['fillet', [EDGE], 'F3']);
+    const opts = [...(m.container.querySelector('[data-path="profile"] select') as HTMLSelectElement).options];
+    expect(opts.map((o) => o.disabled)).toEqual([false, true, false, false]);
+    expect(opts[1].title).toBe('A conic round needs a smooth edge.');
+    expect(opts[1].textContent).toMatch(/not for these edges/);
+    const variable = m.container.querySelector('[data-path="filletType"] input') as HTMLInputElement;
+    expect(variable.disabled).toBe(true);
+    expect((m.container.querySelector('[data-path="filletType"]') as HTMLElement).title).toBe('A variable radius needs one edge.');
+    expect((m.container.querySelector('[data-path="fullRound"] input') as HTMLInputElement).disabled).toBe(false);
+  });
+  it('the chamfer panel greys out the types the kernel refuses for the picked edges, with its reason', async () => {
+    const reply = { chamfer: { equal: { ok: true }, distances: { ok: false, reason: 'Two distances need a straight edge or a spline rim.' }, angle: { ok: true } } };
+    const m = await mountWith({ type: 'chamfer', id: 'F3', distance: 2, edges: [EDGE] }, reply);
+    expect(m.calls[0]).toEqual(['chamfer', [EDGE], 'F3']);
+    const opts = [...(m.container.querySelector('[data-path="chamferType"] select') as HTMLSelectElement).options];
+    expect(opts.map((o) => o.disabled)).toEqual([false, true, false]);
+    expect(opts[1].title).toBe('Two distances need a straight edge or a spline rim.');
+  });
+  it('without picked edges or an answer nothing is greyed out', async () => {
+    const m = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [] }, null);
+    expect(m.calls.length).toBe(0);
+    expect([...(m.container.querySelector('[data-path="profile"] select') as HTMLSelectElement).options].some((o) => o.disabled)).toBe(false);
+  });
+  it('the sharp corners choice writes smooth, and removes the field for the default mitre', () => {
+    const m = mount({ type: 'fillet', id: 'F3', radius: 2, edges: [] });
+    expect(m.texts(m.sel('cornerStyle'))).toEqual(['Crease (mitre)', 'Smooth blend']);
+    fireEvent.change(m.sel('cornerStyle'), { target: { value: 'smooth' } });
+    expect(m.drafts.at(-1)).toMatchObject({ cornerStyle: 'smooth' });
+    cleanup();
+    const n = mount({ type: 'fillet', id: 'F3', radius: 2, edges: [], cornerStyle: 'smooth' });
+    expect(n.sel('cornerStyle').value).toBe('smooth');
+    fireEvent.change(n.sel('cornerStyle'), { target: { value: 'mitre' } });
+    expect(n.drafts.at(-1)).toMatchObject({ cornerStyle: null });
+  });
+});
+
 describe('fillet options', () => {
   const FI = { type: 'fillet', id: 'F3', radius: 2, edges: [] };
   it('variable radius swaps the radius for a start and an end radius', () => {
@@ -231,6 +279,29 @@ describe('shell options', () => {
     fireEvent.click(m.box('outward'));
     expect(m.drafts.at(-1)).toEqual({ outward: true });
     expect(m.q('faces')).not.toBeNull();   // the face list keeps its pick button
+  });
+
+  it('own walls: the selected faces are added (not an open face, not twice), each with a wall of its own, and the last one removed clears the field', () => {
+    const actions = { selectedFaces: () => ['F2.C1', 'F2.C2~1', 'F2.C3', 'F3.S.e1'], closeWithLine: () => {}, asSurface: () => {} };
+    const m = mount({ type: 'shell', id: 'F3', faces: ['F2.C1'], thickness: 2, faceThickness: [{ face: 'F2.C3', thickness: 5 }] }, { options: (a) => optionsFor(a, null, actions as never) });
+    expect(m.num('faceThickness.0.thickness').value).toBe('5');
+    expect(m.q('faceThickness.raw')).toBeNull();                      // the raw field is not shown next to the list
+    fireEvent.click(m.container.querySelector('[data-act="add-own-wall"]')!);
+    expect(m.drafts.at(-1)).toEqual({ faceThickness: [{ face: 'F2.C3', thickness: 5 }, { face: 'F2.C2', thickness: 2 }] });   // C1 is open, C3 is there already, the ~1 split suffix is dropped, a face the shell made itself is left out
+    fireEvent.click(m.container.querySelectorAll('[data-path="faceThickness"] [data-act="remove"]')[0]!);
+    expect(m.drafts.at(-1)).toEqual({ faceThickness: [{ face: 'F2.C2', thickness: 2 }] });
+  });
+
+  it('an own wall of 0 or less says so inline, under its row (not only behind the header icon)', () => {
+    const m = mount({ type: 'shell', id: 'F3', faces: ['F2.C1'], thickness: 2, faceThickness: [{ face: 'F2.C3', thickness: 0 }, { face: 'F2.C2', thickness: 3 }] });
+    const bad = m.container.querySelectorAll('[data-testid="own-wall-bad"]');
+    expect(bad).toHaveLength(1);
+    expect(bad[0].textContent).toMatch(/more than 0 mm/);
+  });
+
+  it('own walls are for inward shells: with Grow outward on the list is gone', () => {
+    const m = mount({ type: 'shell', id: 'F3', faces: ['F2.C1'], thickness: 2, outward: true });
+    expect(m.q('faceThickness')).toBeNull();
   });
 });
 
@@ -664,9 +735,9 @@ describe('wrap: what the kernel builds (audit)', () => {
 });
 
 describe('free-text Mode boxes the kernel cannot take (audit)', () => {
-  it('Delete face: Mode is a list of what the kernel does (Delete), not a text box that invites fill or heal', () => {
+  it('Delete face: Mode is a list of what the kernel does (Delete, Heal), not a text box that invites fill', () => {
     const m = mount({ type: 'deleteFace', id: 'F4', faces: ['F2.C1'], mode: 'delete' });
-    expect(m.texts(m.sel('mode'))).toEqual(['Delete']);
+    expect(m.texts(m.sel('mode'))).toEqual(['Delete', 'Delete and heal the gap']);
   });
   it('Press Pull Offset: Mode is a list; a translate a file holds stays visible', () => {
     const m = mount({ type: 'moveFace', id: 'F4', faces: ['F2.C1'], mode: 'offset', distance: 2 });
@@ -716,6 +787,13 @@ describe('reference plane modes (the kernel reads: offset: base+offset+flip; ang
     expect(m.texts(m.sel('base2'))[0]).toBe('Choose the second plane...');
     fireEvent.change(m.sel('base2'), { target: { value: 'std:front' } });
     expect(m.drafts.at(-1)).toMatchObject({ base2: { kind: 'std', id: 'front' } });
+  });
+  it('a Midplane with no second plane says what is missing under the field', () => {
+    const m = mountPlane({ mode: 'mid', base: { kind: 'std', id: 'top' } });
+    const note = m.container.querySelector('[data-testid="plane-base2-missing"]');
+    expect(note!.textContent).toBe('A midplane needs two planes, and the second one is not chosen. Choose the second plane.');
+    const done = mountPlane({ mode: 'mid', base: { kind: 'std', id: 'top' }, base2: { kind: 'std', id: 'front' } });
+    expect(done.container.querySelector('[data-testid="plane-base2-missing"]')).toBeNull();
   });
   it('Perpendicular shows the axis and flip, no angle or offset', () => {
     const m = mountPlane({ mode: 'perpendicular', axis: { kind: 'axis', axis: 'y' } });
