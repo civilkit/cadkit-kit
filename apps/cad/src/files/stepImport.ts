@@ -65,8 +65,11 @@ export function viewOfImport(rep: Awaited<ReturnType<Session['importStep']>>): S
     box: body?.box ?? surfaces[0]?.box ?? { min: [0, 0, 0], max: [0, 0, 0] },
     sketches: [], curves: [], planes: [], markers: [],
   };
-  const view = (withSurfaces(solid as never, surfaces) ?? solid) as ViewBody;
   const parts = parseParts((rep as { import?: { parts?: unknown } }).import?.parts);
+  const view = (withSurfaces(solid as never, surfaces) ?? solid) as ViewBody;
+  // which body each solid face belongs to and the file's name for it: the tree lists the bodies of a view-only import by these
+  if (Array.isArray(body?.faceBody) && Array.isArray(body?.bodyNames)) Object.assign(view, { faceBody: body!.faceBody, bodyNames: body!.bodyNames });
+  else { const g = bodiesByPart(solid.mesh.faceIds ?? [], parts); if (g) Object.assign(view, g); }
   const look = stepViewLook(body, solid.mesh.faceIds ?? [], parts);
   return { ok: true, view, faces: solidFaces + surfaceFaces, edges: view.edges.length, parts, ...(look ? { look } : {}) };
 }
@@ -75,4 +78,22 @@ export function viewOfImport(rep: Awaited<ReturnType<Session['importStep']>>): S
 function countSurfaceFaces(raw: unknown): number {
   if (!Array.isArray(raw)) return 0;
   return raw.reduce((n, p) => n + (Array.isArray(p) && p[1] && Array.isArray((p[1] as { faces?: unknown[] }).faces) ? (p[1] as { faces: unknown[] }).faces.length : 0), 0);
+}
+
+/** When the kernel gives no body index for the faces, group them by the part they came from: a face of part k is named `I<k>.…` and the import report lists the parts in that order, each with its label.
+ *  Null when a face does not follow that naming (then the selection model groups by connected faces as before). */
+export function bodiesByPart(faceIds: readonly string[], parts: readonly ImportPart[]): { faceBody: number[]; bodyNames: Array<string | null> } | null {
+  if (!faceIds.length || !parts.length) return null;
+  const faceBody: number[] = [];
+  const bodyNames: Array<string | null> = [];
+  for (const id of faceIds) {
+    const m = /^I(\d+)\./.exec(id);
+    if (!m) return null;
+    const k = Number(m[1]) - 1;
+    if (k < 0 || k >= parts.length) return null;
+    faceBody.push(k);
+    bodyNames[k] = parts[k].label.trim() || null;
+  }
+  for (let i = 0; i < parts.length; i++) bodyNames[i] ??= null;
+  return { faceBody, bodyNames };
 }

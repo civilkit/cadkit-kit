@@ -6,7 +6,7 @@ import { t } from './i18n';
 import { groupOps, wizardGroupName } from './wizardGroup';
 import { cosmeticToOpts, knurlCosmeticRecord, knurlEditOps, type CosmeticKnurl, type KnurlOpts } from '@kit/script';
 import type { EdgeLike } from './threadData';
-import { cylinderOfFace } from './threadData';
+import { coneOfFace, cylinderOfFace } from './threadData';
 import { seatOnFace, type FaceMesh } from './bearing';
 
 export type KnurlAxis = 'x' | 'y' | 'z';
@@ -17,7 +17,7 @@ export const KNURL_METHODS = ['faceted', 'boolean'] as const;
 /** An end of the cylinder that is a flat face across its axis: the face name and its position along the axis. The band is built from the nearer one, so it keeps its distance from it when the part is edited. */
 export interface KnurlEnd { face: string; at: number }
 /** The cylinder being knurled, in world coordinates. `center` is the axis position across it: [x, y] for z, [x, z] for y, [y, z] for x. `ends` are its flat end faces (none when an end is a chamfer, a fillet or a cone, or the faces were not known). */
-export interface KnurlTarget { axis: KnurlAxis; center: [number, number]; radius: number; from: number; to: number; ends?: KnurlEnd[] }
+export interface KnurlTarget { axis: KnurlAxis; center: [number, number]; radius: number; /** the radius at `to` when the face is a cone or frustum (`radius` is then the radius at `from`); absent for a cylinder */ radius2?: number; from: number; to: number; ends?: KnurlEnd[] }
 /** What the user chose; the target comes from the picked face. */
 export interface KnurlParams {
   pattern: (typeof KNURL_PATTERNS)[number];
@@ -50,7 +50,7 @@ const round3 = (v: number): number => Math.round(v * 1000) / 1000 + 0;
  */
 export function knurlTarget(face: string, edges: EdgeLike[], mesh?: FaceMesh | null): { target: KnurlTarget } | { reason: 'notCylinder' | 'oblique' | 'internal' } {
   const cyl = cylinderOfFace(face, edges);
-  if (!cyl) return { reason: 'notCylinder' };
+  if (!cyl) return coneTarget(face, edges, mesh) ?? { reason: 'notCylinder' };
   if (cyl.internal) return { reason: 'internal' };
   const d = cyl.axisDir;
   const k = [0, 1, 2].find((i) => Math.abs(Math.abs(d[i]) - 1) < 1e-3);
@@ -67,6 +67,21 @@ export function knurlTarget(face: string, edges: EdgeLike[], mesh?: FaceMesh | n
   const center: [number, number] = axis === 'z' ? [c[0], c[1]] : axis === 'y' ? [c[0], c[2]] : [c[1], c[2]];
   const ends = endFaces(face, edges, axis, k, [lo, hi], mesh ?? null);
   return { target: { axis, center: [round3(center[0]), round3(center[1])], radius: round3(cyl.radius), from: round3(lo), to: round3(hi), ...(ends.length ? { ends } : {}) } };
+}
+
+/** The target of a cone or frustum face with its axis along a world axis: the radius at each end of its axial range (`radius` at `from`, `radius2` at `to`). Null when the face is not one. */
+function coneTarget(face: string, edges: EdgeLike[], mesh?: FaceMesh | null): { target: KnurlTarget } | { reason: 'oblique' } | null {
+  const cone = coneOfFace(face, edges);
+  if (!cone) return null;
+  const d = cone.axisDir;
+  const k = [0, 1, 2].find((i) => Math.abs(Math.abs(d[i]) - 1) < 1e-3);
+  if (k === undefined) return { reason: 'oblique' };
+  const [lo, hi, rLo, rHi] = cone.c1[k] <= cone.c2[k] ? [cone.c1[k], cone.c2[k], cone.r1, cone.r2] : [cone.c2[k], cone.c1[k], cone.r2, cone.r1];
+  const c = cone.c1;
+  const axis: KnurlAxis = (['x', 'y', 'z'] as const)[k];
+  const center: [number, number] = axis === 'z' ? [c[0], c[1]] : axis === 'y' ? [c[0], c[2]] : [c[1], c[2]];
+  const ends = endFaces(face, edges, axis, k, [lo, hi], mesh ?? null);
+  return { target: { axis, center: [round3(center[0]), round3(center[1])], radius: round3(rLo), radius2: round3(rHi), from: round3(lo), to: round3(hi), ...(ends.length ? { ends } : {}) } };
 }
 
 /** The flat faces across the axis at the two ends of the cylinder face: the face on the other side of the circular edge at that end, when it is flat, faces along the axis and lies there. */
@@ -101,7 +116,7 @@ export function knurlAnchor(p: KnurlParams): KnurlEnd | null {
   return [...ends].sort((a, b) => Math.abs(gap(a)) - Math.abs(gap(b)) || moves(a) - moves(b) || b.at - a.at)[0];
 }
 
-export type KnurlIssueCode = 'noTarget' | 'count' | 'depth' | 'range' | 'kernel';
+export type KnurlIssueCode = 'noTarget' | 'count' | 'depth' | 'range' | 'cone' | 'kernel';
 export interface KnurlIssue { code: KnurlIssueCode; params: Record<string, string | number>; message: string }
 
 /** Whether the method choice applies: only V diamond and pyramid can be built as faces. */
@@ -116,7 +131,7 @@ export function knurlOpts(p: KnurlParams): KnurlOpts | null {
   const [from, to] = p.range ?? [t.from, t.to];
   const anchor = knurlAnchor(p);
   return {
-    axis: t.axis, center: t.center, radius: t.radius, from, to,
+    axis: t.axis, center: t.center, radius: t.radius, ...(t.radius2 !== undefined ? { radius2: t.radius2 } : {}), from, to,
     pattern: p.pattern, profile: p.profile, count: p.count, depth: p.depth,
     ...(p.pattern === 'diamond' ? { helixAngle: p.helixAngle } : {}),
     ...(p.angle !== undefined ? { angle: p.angle } : {}),
@@ -162,7 +177,9 @@ export function knurlIssue(p: KnurlParams): KnurlIssue | null {
   const bad = (code: KnurlIssueCode, message: string, params: Record<string, string | number> = {}): KnurlIssue => ({ code, params, message });
   if (!p.target) return bad('noTarget', 'Pick a cylindrical face to knurl');
   if (!Number.isInteger(p.count) || p.count < 3) return bad('count', 'The number of grooves must be a whole number of 3 or more');
-  if (!(p.depth > 0) || p.depth >= p.target.radius) return bad('depth', 'The depth must be more than 0 and less than the radius', { radius: p.target.radius });
+  const rSmall = Math.min(p.target.radius, p.target.radius2 ?? p.target.radius);
+  if (p.target.radius2 !== undefined && (p.pattern === 'straight' || p.profile !== 'v' || p.cosmetic || (knurlHasMethod(p) && p.method !== 'faceted'))) return bad('cone', 'A cone is knurled with the diamond or pyramid pattern, V grooves, as a real cut (not Draw only)');
+  if (!(p.depth > 0) || p.depth >= rSmall) return bad('depth', 'The depth must be more than 0 and less than the radius', { radius: rSmall });
   const [from, to] = p.range ?? [p.target.from, p.target.to];
   if (!(to > from)) return bad('range', 'The end of the knurled band must be beyond its start');
   try { if (p.cosmetic) knurlCosmetic(p); else knurlOps({ features: [] }, p); } catch (e) { return bad('kernel', (e as Error).message.replace(/^knurl\(\): /, '')); }
@@ -194,6 +211,15 @@ export function knurlOps(doc: { features: Array<{ id?: string; group?: unknown }
     adds[0].feature[KNURL_MARK] = mark;
   }
   return groupOps(ops, group ? group.keep : wizardGroupName(doc.features, t('knurl.title')));
+}
+
+/** The parameters the wizard starts from for a picked face: a groove count and depth that suit the (smaller) radius, and for a cone or frustum the faceted diamond V cut,
+ *  which is what a cone allows (the defaults, straight and cosmetic, would be refused at once). */
+export function startParams(target: KnurlTarget, base: KnurlParams = DEFAULT_KNURL): KnurlParams {
+  const rSmall = Math.min(target.radius, target.radius2 ?? target.radius);
+  const count = suggestCount(rSmall);
+  const cone = target.radius2 !== undefined ? { pattern: base.pattern === 'straight' ? 'diamond' as const : base.pattern, profile: 'v' as const, method: 'faceted' as const, cosmetic: false } : {};
+  return { ...base, ...cone, target, count, depth: suggestDepth(rSmall, count) };
 }
 
 /** Grooves per ... for a start: about one groove every 1.5 mm of circumference, rounded to a multiple of 2 and kept in 8..120. */

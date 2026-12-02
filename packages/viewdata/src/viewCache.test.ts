@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canonicalJson, createBuildId, createViewCache, decodeSnapshot, checkEmbedded, embedSnapshot, embeddedSnapshot, encodeSnapshot, findSnapshot, keepSnapshot, takeEmbedded, memoryViewBackend, pruneViews, recipeKey,
+  canonicalJson, createBuildId, createViewCache, decodeSnapshot, checkEmbedded, embedSnapshot, embeddedSnapshot, encodeSnapshot, findSnapshot, findView, keepSnapshot, shouldEmbed, readEmbedMode, toggledEmbedMode, embedModeAfterSaveAs, capEmbedded, sayTooBigOnce, EMBED_AUTO_MS, EMBED_MAX_BYTES, takeEmbedded, memoryViewBackend, pruneViews, recipeKey,
   type ViewData, type ViewSnapshot,
 } from './viewCache';
 
@@ -151,6 +151,19 @@ describe('findSnapshot / keepSnapshot', () => {
     expect(await findSnapshot(c, build('wasm:2'), d)).toBeNull();
     expect(await findSnapshot(c, build(null), d)).toBeNull();
   });
+  it('findView: the exact build first, else the same recipe from another build as provisional; never another recipe', async () => {
+    const c = createViewCache(memoryViewBackend());
+    const d = doc();
+    await keepSnapshot(c, build('wasm:1'), d, data());
+    expect(await findView(c, build('wasm:1'), d)).toMatchObject({ provisional: false });
+    const p = await findView(c, build('wasm:2'), d);
+    expect(p).toMatchObject({ provisional: true, snapshot: { build: 'wasm:1' } });
+    expect(await findView(c, build('wasm:2'), doc({ features: [{ id: 'F1', type: 'sketch', w: 2 }] }))).toBeNull();
+    expect(await findView(c, build(null), d)).toBeNull();
+    // the real build's view replaces it under the new build
+    await keepSnapshot(c, build('wasm:2'), d, data());
+    expect(await findView(c, build('wasm:2'), d)).toMatchObject({ provisional: false });
+  });
   it('nothing is stored without a kernel id or a view', async () => {
     const be = memoryViewBackend(); const c = createViewCache(be);
     await keepSnapshot(c, build(null), doc(), data());
@@ -209,9 +222,18 @@ describe('why a stored view in a file is not used', () => {
   it('says recipe for an edited part', async () => {
     expect(await checkEmbedded(build('wasm:1'), doc({ features: [{ id: 'F1', type: 'sketch', w: 2 }] }), await stored())).toEqual({ ok: false, reason: 'recipe' });
   });
-  it('says build for another kernel build (also when the part was edited too)', async () => {
-    expect(await checkEmbedded(build('wasm:2'), doc(), await stored())).toEqual({ ok: false, reason: 'build' });
-    expect(await checkEmbedded(build('wasm:2'), doc({ name: 'Q' }), await stored())).toEqual({ ok: false, reason: 'build' });
+  it('another kernel build: the view of the same recipe is a provisional preview; an edited recipe is still refused', async () => {
+    const r = await checkEmbedded(build('wasm:2'), doc(), await stored());
+    expect(r.ok && r.provisional).toBe(true);
+    expect(r.ok && r.snapshot.build).toBe('wasm:1');   // the snapshot keeps the build that made it
+    expect(r.ok && r.snapshot.data.status).toEqual(data().status);
+    expect(await checkEmbedded(build('wasm:2'), doc({ name: 'Q' }), await stored())).toEqual({ ok: false, reason: 'recipe' });
+    // the exact-match helper never hands out a provisional view
+    expect(await embeddedSnapshot(build('wasm:2'), doc(), await stored())).toBeNull();
+  });
+  it('the same build is not provisional', async () => {
+    const r = await checkEmbedded(build('wasm:1'), doc(), await stored());
+    expect(r).toMatchObject({ ok: true, provisional: false });
   });
   it('says version for a view format this code does not know', async () => {
     expect(await checkEmbedded(build('wasm:1'), doc(), { ...(await stored()), version: 99 })).toEqual({ ok: false, reason: 'version' });
@@ -225,10 +247,72 @@ describe('why a stored view in a file is not used', () => {
   it('a record whose inner key or build disagrees with the field is corrupt', async () => {
     const inner = await embedSnapshot(build('wasm:9'), doc(), data());
     expect(await checkEmbedded(build('wasm:1'), doc(), { ...inner!, build: 'wasm:1' })).toEqual({ ok: false, reason: 'corrupt' });
+    expect(await checkEmbedded(build('wasm:2'), doc(), { ...inner!, build: 'wasm:1' })).toEqual({ ok: false, reason: 'corrupt' });
+  });
+  it('a provisional view still has to decode: version and corrupt are refused for any build', async () => {
+    const f = await stored();
+    expect(await checkEmbedded(build('wasm:2'), doc(), { ...f, version: 99 })).toEqual({ ok: false, reason: 'version' });
+    expect(await checkEmbedded(build('wasm:2'), doc(), { ...f, data: 'AAAA' })).toEqual({ ok: false, reason: 'corrupt' });
   });
   it('has no reason (so no notice) when the file carries no view, or the kernel build is unknown', async () => {
     expect(await checkEmbedded(build('wasm:1'), doc(), undefined)).toEqual({ ok: false, reason: null });
     expect(await checkEmbedded(build('wasm:1'), doc(), null)).toEqual({ ok: false, reason: null });
     expect(await checkEmbedded(build(null), doc(), await stored())).toEqual({ ok: false, reason: null });
+  });
+});
+
+describe('when a save carries the view', () => {
+  it('auto: a part whose build took 3 s or more, or a file that came with a view; always and never override', () => {
+    expect(shouldEmbed('auto', { openedWithView: false, buildMs: null })).toBe(false);
+    expect(shouldEmbed('auto', { openedWithView: false, buildMs: EMBED_AUTO_MS - 1 })).toBe(false);
+    expect(shouldEmbed('auto', { openedWithView: false, buildMs: EMBED_AUTO_MS })).toBe(true);
+    expect(EMBED_AUTO_MS).toBe(3000);
+    expect(shouldEmbed('auto', { openedWithView: false, buildMs: 555_000 })).toBe(true);
+    expect(shouldEmbed('auto', { openedWithView: true, buildMs: 10 })).toBe(true);
+    expect(shouldEmbed('always', { openedWithView: false, buildMs: 0 })).toBe(true);
+    expect(shouldEmbed('never', { openedWithView: true, buildMs: 555_000 })).toBe(false);   // an explicit off wins
+  });
+  it('the stored preference: auto by default; the old key counts only as an explicit on', () => {
+    expect(readEmbedMode(null, null)).toBe('auto');
+    expect(readEmbedMode(null, '1')).toBe('always');
+    expect(readEmbedMode(null, '0')).toBe('auto');   // also written by every default Save As: mostly the old default, not a choice
+    expect(readEmbedMode('never', '1')).toBe('never');
+    expect(readEmbedMode('auto', '0')).toBe('auto');   // the new key, once written, wins over the old one
+  });
+  it('the stored preference is unchecked data: only the known values count', () => {
+    for (const junk of ['bogus', '', 'NEVER', ' auto', 'true', '1', 0, 1, true, {}, ['auto'], undefined]) {
+      expect(readEmbedMode(junk, null)).toBe('auto');
+    }
+    for (const junk of ['true', 'on', ' 1', '01', 'off', '', 1, 0, false, null, undefined, {}]) {
+      expect(readEmbedMode(null, junk)).toBe('auto');
+    }
+    expect(readEmbedMode('bogus', '1')).toBe('always');   // a broken new key falls back to the old one
+    expect(readEmbedMode('bogus', '0')).toBe('auto');
+  });
+  it('the menu toggle and the Save As box', () => {
+    // a quick part (auto would not embed): on is an explicit always, and off again is back to auto
+    expect(toggledEmbedMode(false, false)).toBe('always');
+    expect(toggledEmbedMode(true, false)).toBe('auto');
+    // a slow part (auto embeds): off is an explicit never, and on again is back to auto
+    expect(toggledEmbedMode(true, true)).toBe('never');
+    expect(toggledEmbedMode(false, true)).toBe('auto');
+    expect(embedModeAfterSaveAs('auto', true, true)).toBe('auto');    // left as it was: the preference stays
+    expect(embedModeAfterSaveAs('auto', false, false)).toBe('auto');
+    expect(embedModeAfterSaveAs('auto', true, false)).toBe('never');  // unticked: explicit off
+    expect(embedModeAfterSaveAs('never', false, true)).toBe('always');
+  });
+  it('a view over the cap is not embedded and its size is reported', () => {
+    const e = { format: 'ck-view' as const, version: 1, key: 'k', build: 'b', data: 'x'.repeat(100) };
+    expect(capEmbedded(e, 100)).toEqual({ view: e, tooBig: null });
+    expect(capEmbedded(e, 99)).toEqual({ view: null, tooBig: 100 });
+    expect(capEmbedded(null)).toEqual({ view: null, tooBig: null });
+    expect(EMBED_MAX_BYTES).toBe(64 * 1024 * 1024);
+  });
+  it('the too-big notice is said once per document in a session, not on every save', () => {
+    const said = new Set<string>();
+    expect(sayTooBigOnce(said, 'Big')).toBe(true);
+    expect(sayTooBigOnce(said, 'Big')).toBe(false);
+    expect(sayTooBigOnce(said, 'Big')).toBe(false);
+    expect(sayTooBigOnce(said, 'Other')).toBe(true);
   });
 });

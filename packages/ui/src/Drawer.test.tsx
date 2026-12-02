@@ -106,3 +106,24 @@ describe('StatusBar items', () => {
     expect(container.textContent).not.toContain('Ready');
   });
 });
+
+describe('HistoryLog later features', () => {
+  const withLater: HistoryEntry[] = [{
+    id: '1', author: 'you', time: '09:12', title: 'Set F2 depth', chips: ['1 lost a reference'], laterHead: 'Later features (2)',
+    later: [{ id: 'F3', state: 'lost', label: 'F3: lost a reference' }, { id: 'F4', state: 'unchanged', label: 'F4: no face changed' }],
+  }];
+  it('lists them and a click on a row selects that feature without going to the step', () => {
+    const onSel = vi.fn(), onGoto = vi.fn();
+    const { container } = render(<HistoryLog entries={withLater} here={1} filter="All" onFilter={() => {}} onGoto={onGoto} onSelectFeature={onSel} />);
+    expect(container.querySelector('details.later')!.hasAttribute('open')).toBe(true);
+    fireEvent.click(screen.getByText('F3: lost a reference'));
+    expect(onSel).toHaveBeenCalledWith('F3');
+    expect(onGoto).not.toHaveBeenCalled();
+    expect(container.querySelectorAll('.later-row.unchanged').length).toBe(1);
+  });
+  it('stays closed when nothing needs a look', () => {
+    const clean: HistoryEntry[] = [{ ...withLater[0]!, later: [{ id: 'F4', state: 'unchanged', label: 'F4: no face changed' }] }];
+    const { container } = render(<HistoryLog entries={clean} here={1} filter="All" onFilter={() => {}} onGoto={() => {}} />);
+    expect(container.querySelector('details.later')!.hasAttribute('open')).toBe(false);
+  });
+});

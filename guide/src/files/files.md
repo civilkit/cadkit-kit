@@ -62,7 +62,7 @@ The app asks before it throws changes away.
 
 ## Autosave and restore
 
-While a part has unsaved changes, the app copies it into your browser's storage a moment after your last edit, and when you switch away from the page. If the page crashes or is closed, the next start offers **Restore your last session?** with three buttons:
+While a part is untitled or has unsaved changes, the app copies it into your browser's storage a moment after your last edit, and when you switch away from the page. If the page crashes or is closed, the next start offers **Restore your last session?** with three buttons:
 
 - **Restore** brings back each changed part in a tab of its own, marked as changed. The tab that was active is shown again.
 - **Start new** forgets the stored session.
@@ -70,7 +70,7 @@ While a part has unsaved changes, the app copies it into your browser's storage 
 
 The dialog does not close on Escape, so a stray key cannot discard it. Save, Open, Library and New clear the stored session.
 
-Imported meshes and STEP data are stored compressed (see [Imported meshes and STEP data in the file](#imported-meshes-and-step-data-in-the-file)), so a part with a scan still fits. Limits: autosave skips a part whose text is over about 3 MB, and a notice tells you to save to a file. When only the packed meshes are too big for the browser's storage (about 2 MB of them), the backup leaves the meshes out, says so once, and keeps the rest; the STEP data of an imported solid is always kept. It also warns if the browser has no room or has autosave switched off. Undo history is not stored: a restored part starts with a clean history. The stored copy does follow Undo and Redo, so an edit you took back is not restored (see [History and undo](../modelling/history.md)). Component tabs (see [Assemblies and mates](../assemblies/assemblies.md)) are not stored.
+Imported meshes and STEP data are stored compressed (see [Imported meshes and STEP data in the file](#imported-meshes-and-step-data-in-the-file)), so a part with a scan still fits. Limits: autosave skips a part whose text is over about 3 MB, and a notice tells you to save to a file. When only the packed meshes are too big for the browser's storage (about 2 MB of them), the backup leaves the meshes out, says so once, and keeps the rest; the STEP data of an imported solid is always kept. It also warns if the browser has no room or has autosave switched off. Undo history is not stored: a restored part starts with a clean history. Only untitled and changed tabs are stored: a part saved to a file and not changed has no recovery copy. The stored copy does follow Undo and Redo, so an edit you took back is not restored (see [History and undo](../modelling/history.md)). Component tabs (see [Assemblies and mates](../assemblies/assemblies.md)) are not stored.
 
 ### Recover earlier versions
 
@@ -121,13 +121,22 @@ Programs that read `.ckpart` as text (scripts, other tools) need the file decomp
 
 ## Save the built geometry in the file
 
-A large part takes a while to rebuild, and the app caches the finished view in the browser so the second open is instant. A file opened on another computer, or after the cache is cleared, would still rebuild. **More file actions > Save geometry in file** makes the file carry the finished view, so it shows the model and the tree about a second after you open it. The model still rebuilds behind it and replaces the view.
+A large part takes a while to rebuild, and the app caches the finished view in the browser so the second open is quick. A file opened on another computer, or after the cache is cleared, would still rebuild from nothing. A file that carries the finished view shows the model and the tree within a few seconds of opening (in our tests about 3 seconds for a part of 2,800 features). The model still rebuilds behind it and replaces the view.
 
-- It is a cache, never an input. If you edit the file elsewhere, or open it in a different build of the app, the stored view is ignored and the part rebuilds normally. Deleting the field is always safe.
-- If the file carries a stored view that cannot be used, the app shows a short notice and rebuilds. The notice says which of four things happened: the part was edited after the view was stored, the view is from a different kernel build, the view has a format this version does not know, or it could not be read. A file with no stored view gives no notice.
+While that happens the status bar says **Rebuilding** instead of Ready, and a **Cached view** chip is shown. You can look around, but picking and editing wait until the real build ends.
+
+**More file actions > Save geometry in file** is a toggle with three settings behind it, remembered between sessions:
+
+- **Automatic** (the default): a save keeps the view when the last full build of the part took about 3 seconds or more, or when the file was opened with its view. Quick parts are saved without it.
+- **Always** and **Never**: the toggle switches between them and Automatic. Save as has a box for the same choice.
+- A view over 64 MB is left out, with a notice once for that part.
+
+- It is a cache, never an input. If you edit the file elsewhere, the stored view is ignored and the part rebuilds normally. Deleting the field is always safe.
+- A view saved by another build of the app is shown as a preview and replaced when the build ends. It is never kept as that build's own view.
+- If the file carries a stored view that cannot be used, the app shows a short notice and rebuilds. The notice says which of three things happened: the part was edited after the view was stored, the view has a format this version does not know, or it could not be read. A file with no stored view gives no notice.
+- If the real build fails, the stored view is taken off the screen with its error counts and the failure is shown.
 - Files written by an AI agent through the MCP `export` tool with `cache: true` carry the same stored view.
 - It makes files bigger. As a guide, a part with about 185,000 triangles adds about 3.4 MB of text to a recipe of about 2 MB. Combined with `.gz` it is smaller than without compression, but it does not compress as well as the recipe.
-- It is off by default. The choice is remembered, and a file that was opened with its view keeps it when saved.
 - Autosave never writes the view.
 
 ## Next

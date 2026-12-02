@@ -10,6 +10,9 @@ export interface HistoryEntry {
   chips?: string[];
   ops?: string;
   failed?: boolean;
+  /** The features after this edit and what it did to each (the kit works it out). */
+  later?: Array<{ id: string; state: 'changed' | 'moved' | 'lost' | 'unchanged'; label: string }>;
+  laterHead?: string;
 }
 export type HistoryFilter = 'All' | 'You' | 'Agent' | 'Failed';
 
@@ -19,7 +22,7 @@ const keep = (f: HistoryFilter, e: HistoryEntry) =>
 /** Vertical edit log, oldest first. `here` is how many entries are applied: the "model is here" line sits after them. */
 export function HistoryLog(p: {
   entries: HistoryEntry[]; here: number; filter: HistoryFilter;
-  onFilter(f: HistoryFilter): void; onGoto(count: number): void;
+  onFilter(f: HistoryFilter): void; onGoto(count: number): void; onSelectFeature?(id: string): void;
 }): JSX.Element {
   const rows: JSX.Element[] = [];
   const line = <div class="here-line" key="here">{t('ui.history.here')}</div>;
@@ -36,6 +39,12 @@ export function HistoryLog(p: {
             <div class="hd"><b>{e.title}</b><span>{e.author === 'agent' ? t('ui.history.agent') : t('ui.history.you')} · {e.time}</span></div>
             {e.reason ? <div class="why">{'\u201c'}{e.reason}{'\u201d'}</div> : null}
             {(e.chips ?? []).map((c) => <span key={c} class={'chipx' + (e.failed ? ' bad' : '')}>{c}</span>)}
+            {e.later?.length ? (
+              <details class="later" onClick={(ev) => ev.stopPropagation()} open={e.later.some((x) => x.state !== 'unchanged')}>
+                <summary>{e.laterHead}</summary>
+                {e.later.map((x) => <button key={x.id} class={'later-row ' + x.state} onClick={() => p.onSelectFeature?.(x.id)}>{x.label}</button>)}
+              </details>
+            ) : null}
             {e.ops ? <details><summary>{t('ui.history.ops')}</summary><code>{e.ops}</code></details> : null}
           </div>
         </div>,

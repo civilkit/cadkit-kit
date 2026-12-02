@@ -168,6 +168,22 @@ describe('sweeps, lofts and sketches against the kernel', { skip: !process.env.C
     clean(r.rows); expect(errors).toEqual([]);
     near(volume, 2891.1061, 1e-3);
   });
+  it('profiles "curves" of a tube section: the listed outline with the shape inside it as a hole, and a shape beside it left out', async () => {
+    // a square tube: outline 10 x 10 (listed), inside 6 x 6 (not listed, a hole as in their app), swept 14 along e1: (100 - 36) x 14
+    const sq = (k: string, h: number, at: number) => ({ pts: [[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y], i) => ({ id: `${k}${i}`, pos: [x, y] })), at });
+    const o = sq('o', 5, 1), n = sq('n', 3, 5);
+    const lines = (k: string, at: number) => [0, 1, 2, 3].map((i) => ({ id: `${k}${i + 1}`, type: 'line', a: at + i, b: at + ((i + 1) % 4) }));
+    const tube = { id: 2, name: 'Tube', type: 'sketch', suppressed: false, plane: XZ, sketch: { points: [{ id: 'origin', pos: [0, 0] }, ...o.pts, ...n.pts, { id: 'c', pos: [20, 0] }], curves: [...lines('l', 1), ...lines('m', 5)], constraints: [] } };
+    const curves = { type: 'curves', loops: [['l1', 'l2', 'l3', 'l4']] };
+    const one = await build([path, tube, sweep({ path: ['e1'], profiles: curves })]);
+    clean(one.r.rows); expect(one.errors).toEqual([]);
+    near(one.volume, 64 * 14);
+    // a circle beside the outline is not part of the profile: the same tube
+    const beside = { ...tube, sketch: { ...tube.sketch, curves: [...tube.sketch.curves, { id: 'x1', type: 'circle', c: 9, r: 2 }] } };
+    const two = await build([path, beside, sweep({ path: ['e1'], profiles: curves })]);
+    clean(two.r.rows); expect(two.errors).toEqual([]);
+    near(two.volume, 64 * 14);
+  });
   it('a twist about a straight path keeps the volume of a round wire', async () => {
     // the kernel twists along one piece of path only; a path of several pieces is its limit, reported when the part is rebuilt
     const { volume, errors } = await build([path, wire, sweep({ twist: '90 deg', path: ['e1'] })]);

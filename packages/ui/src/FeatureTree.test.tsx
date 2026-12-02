@@ -566,3 +566,35 @@ describe('FeatureTree folder switch', () => {
     expect(container.querySelector('.folder-sup')).toBeNull();
   });
 });
+
+describe('FeatureTree: a family that starts folded', () => {
+  const rows = [
+    { id: 'P1', type: 'plane' as const, under: 'S1' },
+    { id: 'S1', type: 'sketch', uses: ['P1'] },
+    { id: 'E1', type: 'extrude', uses: ['S1'], under: 'C1' },
+    { id: 'C1', type: 'combine', foldedAtStart: true },
+  ];
+  const mount = (status: Array<{ id: string; ok: boolean; hint?: string }> = [], selectedId: string | null = null) => render(
+    <FeatureTree rows={rows} status={status as never} selectedId={selectedId} partName="doc-a" onSelect={() => {}} onMove={() => {}} onRemove={() => {}} onToggleSuppress={() => {}} />,
+  );
+  const ids = (c: Element) => [...c.querySelectorAll('.row[data-id]')].map((e) => (e as HTMLElement).dataset.id);
+  it('shows only the root, opens with its chevron and remembers that for the document', () => {
+    try { localStorage.clear(); } catch { /* none */ }
+    const a = mount();
+    expect(ids(a.container)).toEqual(['C1']);
+    fireEvent.click(a.container.querySelector('.row-chev')!);
+    expect(ids(a.container)).toEqual(['C1', 'E1', 'S1', 'P1']);
+    cleanup();
+    expect(ids(mount().container)).toEqual(['C1', 'E1', 'S1', 'P1']);   // remembered
+  });
+  it('selecting a hidden child reveals it; a failing helper opens its parent', async () => {
+    try { localStorage.clear(); } catch { /* none */ }
+    const a = mount([], 'P1');
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(ids(a.container)).toEqual(['C1', 'E1', 'S1', 'P1']);
+    cleanup(); try { localStorage.clear(); } catch { /* none */ }
+    const b = mount([{ id: 'E1', ok: false, hint: 'bad' }]);
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(ids(b.container)).toContain('E1');
+  });
+});

@@ -12,6 +12,8 @@ import { autoBalloons, autoDims, centerFeatures, dimFromPicks, pickPolys, pickSh
 import { cacheViews, addAux, addDetail, addProjected, addSection, fetchViews, moveView, nudgeClear, sideOfPoint, standardViews, type DrawingQuery } from './layout';
 import { dataOf, dimMeasure, placer, refreshDims, renderSheet, toSvg, viewBox, type BomRow, type Prim } from './render';
 import { hitAnnotation } from './hit';
+import { drawingHistory } from './history';
+import { hitTolMm, isDoubleTap, pinchCam, zoomAbout, type Cam, type Pt } from './gesture';
 import { holeInfos } from './kernel';
 import { viewFailureText } from './viewError';
 import { settleCallouts } from './placement';
@@ -58,6 +60,9 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   const dataRef = useRef(data); dataRef.current = data;
   const lastFail = useRef('');
   const [sel, setSel] = useState<Sel>(null);
+  const selRef = useRef<Sel>(null); selRef.current = sel;
+  const selAtDown = useRef<Sel>(null);   // the selection before the first finger of a gesture: a pinch that starts on a view gives it back
+  const openPending = useRef(false);
   const [tool, setTool] = useState<Tool>('select');
   const [busy, setBusy] = useState(false);
   const [lost, setLost] = useState(0);
@@ -71,8 +76,17 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   const camRef = useRef(cam); camRef.current = cam;
   const stage = useRef<HTMLDivElement>(null);
   const sheetEl = useRef<HTMLDivElement>(null);
-  const drag = useRef<null | { kind: 'pan'; x: number; y: number; cx: number; cy: number } | { kind: 'item'; sel: NonNullable<Sel>; start: V2; moved: boolean; base: DrawingDoc } | { kind: 'detail'; view: string; c: V2 } | { kind: 'projParent'; view: string }>(null);
+  const drag = useRef<null | { kind: 'pan'; x: number; y: number; cx: number; cy: number } | { kind: 'item'; sel: NonNullable<Sel>; start: V2; moved: boolean; base: DrawingDoc } | { kind: 'detail'; view: string; c: V2 } | { kind: 'projParent'; view: string } | { kind: 'pinch'; cam: Cam; ids: [number, number]; a0: Pt; b0: Pt }>(null);
+  // fingers down on the stage (client px), a tap waiting for its finger to lift, and the last tap (for the double tap)
+  const ptrs = useRef(new Map<number, Pt>());
+  const tap = useRef<null | { id: number; x: number; y: number; shift: boolean; cam: Cam }>(null);
+  const lastTap = useRef<null | { t: number; x: number; y: number }>(null);
+  const fitK = useRef(1);
   const projParent = useRef<string | null>(null);
+  // Shift as a button: the radius of a circle, a note with a leader, a horizontal cut (a touch screen has no Shift key)
+  const [alt, setAlt] = useState(false);
+  const altRef = useRef(false); altRef.current = alt;
+  const [askStd, setAskStd] = useState(false);   // Standard views over a sheet that already has views: asks first
   const pitchesRef = useRef<Record<string, number>>({});
 
   // undo / redo of sheet edits (the part has its own history: Ctrl+Z here is the sheet's). Typing in one field is one step.
@@ -89,6 +103,9 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   const quiet = (next: DrawingDoc) => { docRef.current = next; setDoc(next); host.onChange(next); };
   const undo = () => { const p = undoStack.current.pop(); if (!p) return; redoStack.current.push(docRef.current); docRef.current = p; setDoc(p); host.onChange(p); setSel(null); };
   const redo = () => { const p = redoStack.current.pop(); if (!p) return; undoStack.current.push(docRef.current); docRef.current = p; setDoc(p); host.onChange(p); setSel(null); };
+  // the app's Undo / Redo act on this sheet while it is open
+  drawingHistory.current = { undo, redo, canUndo: () => undoStack.current.length > 0, canRedo: () => redoStack.current.length > 0 };
+  useEffect(() => () => { drawingHistory.current = null; }, []);
   const update = (fn: (d: DrawingDoc) => DrawingDoc, coalesce = false) => commit(fn(docRef.current), coalesce);
 
   // ---- keep the title block's part-derived fields and the views in step with the part -------------------------------------
@@ -144,6 +161,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   const fit = () => {
     const el = stage.current; if (!el || !el.clientWidth) return;
     const k = Math.min((el.clientWidth - 40) / (size[0] * PX), (el.clientHeight - 40) / (size[1] * PX));
+    fitK.current = k;
     setCam({ k, x: (el.clientWidth - size[0] * PX * k) / 2, y: (el.clientHeight - size[1] * PX * k) / 2 });
   };
   useEffect(() => { fit(); }, [doc.sheet.size, doc.sheet.orientation]);
@@ -261,7 +279,8 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   const out = (k: keyof typeof files) => async () => { if (!doc.views.length) { note('drawing.msg.noViews', 'warn'); return; } try { await files[k](); } catch (e) { host.notify((e as Error).message, 'error'); } };
 
   // ---- pointer ------------------------------------------------------------------------------------------------------------
-  const tol = () => 5 / (PX * camRef.current.k);
+  const ptrType = useRef('mouse');
+  const tol = () => hitTolMm(ptrType.current, size, camRef.current.k, PX);
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const el = stage.current!.getBoundingClientRect();
@@ -274,7 +293,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   };
   useEffect(() => { const el = stage.current; if (!el) return; el.addEventListener('wheel', onWheel, { passive: false }); return () => el.removeEventListener('wheel', onWheel); }, []);
 
-  const onDown = async (e: PointerEvent) => {
+  const pickDown = async (e: { clientX: number; clientY: number; button: number; shiftKey: boolean; pointerId: number; currentTarget: EventTarget | null }) => {
     if (e.button === 1 || e.button === 2) { drag.current = { kind: 'pan', x: e.clientX, y: e.clientY, cx: camRef.current.x, cy: camRef.current.y }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); return; }
     const pt = mm(e);
     const d = docRef.current;
@@ -296,7 +315,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
       const hitE = pickTarget(g, v, toView(v, pt), tol() / viewScale(d, v), viewScale(d, v));
       if (!hitE) { if (pend) finishDim(); else note('drawing.msg.noEdge', 'warn'); return; }
       if (!pickShape(g, v, hitE.pick)) { note('drawing.msg.cantDim', 'warn'); return; }
-      const cur = pend && pend.view === v.id ? pend : { view: v.id, picks: [] as DimPick[], radial: e.shiftKey };
+      const cur = pend && pend.view === v.id ? pend : { view: v.id, picks: [] as DimPick[], radial: e.shiftKey || altRef.current };
       const picks = [...cur.picks, hitE.pick];
       if (picks.length >= 2) { setPend(null); addDim(v, picks, cur.radial); } else setPend({ ...cur, picks });
       return;
@@ -304,7 +323,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     if (!v && tool !== 'note' && tool !== 'finish' && tool !== 'fcf' && !(tool === 'proj' && projParent.current)) return;
     if (tool === 'note' || tool === 'finish' || tool === 'fcf') {
       const id = newId('N', d.notes.map((x) => x.id));
-      const lead = (e.shiftKey || tool === 'finish') && v ? pt : undefined;
+      const lead = (e.shiftKey || altRef.current || tool === 'finish') && v ? pt : undefined;
       const style = tool === 'note' ? undefined : tool;
       const text = tool === 'finish' ? 'Ra 1.6' : tool === 'fcf' ? 'POS|0.1|A' : 'NOTE';
       commit({ ...d, notes: [...d.notes, { id, text, ...(style ? { style } : {}), pos: lead ? [pt[0] + (tool === 'finish' ? 14 : 20), pt[1] - (tool === 'finish' ? 10 : 14)] : pt, ...(lead ? { leader: lead, view: v!.id } : {}) }] });
@@ -316,7 +335,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
       setSel({ kind: 'balloon', id });
     } else if (tool === 'section' && v) {
       const q = needQuery(); if (!q) return;
-      const horiz = e.shiftKey;
+      const horiz = e.shiftKey || altRef.current;
       const vp = toView(v, pt);
       setBusy(true);
       try {
@@ -357,6 +376,49 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     }
   };
 
+  /** Stage-relative position of a client point. */
+  const rel = (x: number, y: number): Pt => { const r = stage.current!.getBoundingClientRect(); return { x: x - r.left, y: y - r.top }; };
+  const zoomBy = (f: number) => { const el = stage.current; if (!el) return; userCam.current = true; setCam(zoomAbout(camRef.current, f, el.clientWidth / 2, el.clientHeight / 2)); };
+  /** Tools that act on a tap: with a finger they wait for the finger to lift, so a second finger (a pinch) or a drag (a pan) does not place anything. */
+  const TAP_TOOLS = new Set(['dim', 'note', 'finish', 'fcf', 'balloon', 'section', 'proj', 'aux']);
+  const onDown = (e: PointerEvent) => {
+    ptrType.current = e.pointerType || 'mouse';
+    if (ptrs.current.size === 0) selAtDown.current = selRef.current;
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.current.size >= 2) {
+      // a second finger: whatever the first one started (a view drag, a detail circle, a pending tap) is cancelled and the two fingers zoom and pan
+      const dr = drag.current;
+      if (dr?.kind === 'item' && dr.moved) { docRef.current = dr.base; setDoc(dr.base); }
+      tap.current = null; setGhost(null);
+      if (e.pointerType === 'touch' && dr?.kind !== 'pinch') setSel(selAtDown.current);   // the first finger of a pinch may have picked what is under it: a pinch never selects
+      const ids = [...ptrs.current.keys()].slice(0, 2) as [number, number];
+      if (dr?.kind !== 'pinch') { drag.current = { kind: 'pinch', cam: camRef.current, ids, a0: rel(ptrs.current.get(ids[0])!.x, ptrs.current.get(ids[0])!.y), b0: rel(ptrs.current.get(ids[1])!.x, ptrs.current.get(ids[1])!.y) }; userCam.current = true; }
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
+    if (e.pointerType === 'touch') {
+      const now = { t: Date.now(), x: e.clientX, y: e.clientY };
+      const double = tool === 'select' && isDoubleTap(lastTap.current, now);
+      lastTap.current = now;
+      if (double) {
+        // a double tap on bare stage or bare sheet: zoom in there, or back to the whole sheet when already zoomed
+        const pt = mm(e);
+        if (!hitAnnotation(prims, pt, tol()) && !viewAt(pt)) {
+          lastTap.current = null;
+          if (camRef.current.k > fitK.current * 1.5) { userCam.current = false; fit(); }
+          else { const q = rel(e.clientX, e.clientY); userCam.current = true; setCam(zoomAbout(camRef.current, 2.5, q.x, q.y)); }
+          return;
+        }
+      }
+      if (TAP_TOOLS.has(tool)) {
+        tap.current = { id: e.pointerId, x: e.clientX, y: e.clientY, shift: e.shiftKey, cam: camRef.current };
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+    void pickDown(e);
+  };
+
   const addDim = (v: DView, picks: DimPick[], radial: boolean) => {
     const g = dataOf({ doc: docRef.current, data: dataRef.current }, v)!;
     const nd = dimFromPicks(g, v.id, picks, { radial, v, scale: viewScale(docRef.current, v), others: docRef.current.dims.filter((x) => x.view === v.id) });
@@ -375,7 +437,20 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   };
 
   const onMove = (e: PointerEvent) => {
+    if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const tp = tap.current;
+    if (tp && tp.id === e.pointerId) {
+      // a finger that has travelled is a pan, not a tap
+      if (Math.hypot(e.clientX - tp.x, e.clientY - tp.y) < 8) return;
+      tap.current = null;
+      drag.current = { kind: 'pan', x: tp.x, y: tp.y, cx: tp.cam.x, cy: tp.cam.y };
+    }
     const dr = drag.current;
+    if (dr?.kind === 'pinch') {
+      const a = ptrs.current.get(dr.ids[0]), b = ptrs.current.get(dr.ids[1]);
+      if (a && b) setCam(pinchCam(dr.cam, dr.a0, dr.b0, rel(a.x, a.y), rel(b.x, b.y)));
+      return;
+    }
     if (dr?.kind === 'pan') { setCam({ ...camRef.current, x: dr.cx + e.clientX - dr.x, y: dr.cy + e.clientY - dr.y }); return; }
     const pt = mm(e);
     const d = docRef.current;
@@ -429,7 +504,13 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     } else if (ghost) setGhost(null);
   };
   const onUp = async (e: PointerEvent) => {
-    const dr = drag.current; drag.current = null;
+    ptrs.current.delete(e.pointerId);
+    if (openPending.current && ptrs.current.size === 0) { openPending.current = false; setTimeout(() => { if (selRef.current) setPropsOpen(true); }, 350); }
+    const tp = tap.current;
+    if (tp && tp.id === e.pointerId) { tap.current = null; await pickDown({ clientX: tp.x, clientY: tp.y, button: 0, shiftKey: tp.shift, pointerId: e.pointerId, currentTarget: e.currentTarget }); return; }
+    const dr = drag.current;
+    if (dr?.kind === 'pinch') { if (ptrs.current.size < 2) drag.current = null; return; }
+    drag.current = null;
     if (!dr) return;
     if (dr.kind === 'item') { if (dr.moved) { remember(dr.base); host.onChange(docRef.current); } return; }
     if (dr.kind === 'detail') {
@@ -443,6 +524,14 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
       setGhost(null);
       if (res) { commit(res.doc); setSel({ kind: 'view', id: res.view.id }); setTool('select'); }
     }
+  };
+  const onCancel = (e: PointerEvent) => {
+    ptrs.current.delete(e.pointerId);
+    if (tap.current?.id === e.pointerId) tap.current = null;
+    const dr = drag.current;
+    if (dr?.kind === 'item' && dr.moved) { docRef.current = dr.base; setDoc(dr.base); }
+    if (dr && (dr.kind !== 'pinch' || ptrs.current.size < 2)) drag.current = null;
+    setGhost(null);
   };
   const onDbl = () => { if (sel) { const el = document.querySelector<HTMLInputElement>('.dwg-props [data-focus]'); el?.focus(); el?.select?.(); } };
 
@@ -477,12 +566,31 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     const v = doc.views.find((x) => x.id === sel.view); const g = v && dataOf({ doc, data }, v);
     return v && g ? centerFeatures(g, v, viewScale(doc, v)).find((f) => f.id === sel.id) : undefined;
   })();
+  // the panel puts what is selected first: Sheet and Title block fold away while something is selected, and the panel scrolls to the top so the editor is in sight
+  const hasSelBlock = !!(selView || selDim || selNote || selBal || selCenter);
+  const selBlock = useRef<HTMLDivElement>(null);
+  // narrow screens: the panel is a drawer under the sheet, shut until something is selected (or the handle is tapped)
+  const [propsOpen, setPropsOpen] = useState(false);
+  // the drawer opens when the finger is lifted, not under it: it moves the layout, and the tap's click would land on the handle and shut it again
+  useEffect(() => { if (hasSelBlock && ptrs.current.size > 0) openPending.current = true; else setPropsOpen(hasSelBlock); }, [hasSelBlock, sel?.id]);
+  const propsEl = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (hasSelBlock && propsEl.current) propsEl.current.scrollTop = 0; }, [sel?.kind, sel?.id]);
+  // a field that takes the focus (the soft keyboard is about to cover the lower half of the screen) is scrolled to the middle of the panel
+  const keepFieldVisible = (e: Event) => {
+    const el = e.target as HTMLElement | null;
+    if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
+  };
   const setView = (id: string, patch: Partial<DView>) => update((d) => ({ ...d, views: d.views.map((v) => (v.id === id ? { ...v, ...patch } : v)) }));
   const tb = (id: Tool, label: string, tip: string, onPick?: () => void) => (
     <button class={'dwg-btn' + (tool === id ? ' on' : '')} aria-pressed={tool === id} title={tip} onClick={() => { projParent.current = null; setPend(null); setGhost(null); setTool(id); onPick?.(); }}>{label}</button>
   );
-  const hint = tool === 'dim' ? t('drawing.status.hint.pickDim') : tool === 'proj' ? t('drawing.status.hint.projected') : tool === 'section' ? t('drawing.status.hint.section') : tool === 'detail' ? t('drawing.status.hint.detail') : tool === 'aux' ? t('drawing.status.hint.aux') : tool === 'note' ? t('drawing.status.hint.note') : tool === 'balloon' ? t('drawing.status.hint.balloon') : tool === 'finish' ? t('drawing.finish.tip') : tool === 'fcf' ? t('drawing.fcf.tip') : '';
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const hint = tool === 'dim' ? t(coarse ? 'drawing.status.hint.pickDimTouch' : 'drawing.status.hint.pickDim') : tool === 'proj' ? t('drawing.status.hint.projected') : tool === 'section' ? t('drawing.status.hint.section') : tool === 'detail' ? t('drawing.status.hint.detail') : tool === 'aux' ? t('drawing.status.hint.aux') : tool === 'note' ? t('drawing.status.hint.note') : tool === 'balloon' ? t('drawing.status.hint.balloon') : tool === 'finish' ? t('drawing.finish.tip') : tool === 'fcf' ? t('drawing.fcf.tip') : '';
   const [addName, setAddName] = useState('left');
+  useEffect(() => { setAlt(false); }, [tool]);
+  const cancelTool = () => { setPend(null); projParent.current = null; setGhost(null); setAlt(false); setTool('select'); };
+  const altLabel = tool === 'dim' ? t('drawing.chip.radius') : tool === 'section' ? t('drawing.chip.horizontal') : tool === 'note' ? t('drawing.chip.leader') : null;
 
   return (
     <div id="dwg" role="region" aria-label={t('drawing.title')}>
@@ -490,7 +598,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
         <button class="dwg-btn" onClick={host.close}>{'← ' + t('drawing.back')}</button>
         {tb('select', t('drawing.select'), t('drawing.select'))}
         <span class="dwg-sep" />
-        <button class="dwg-btn" title={t('drawing.standard.tip')} onClick={doStandard} disabled={!host.hasBody}>{t('drawing.standard')}</button>
+        <button class="dwg-btn" title={t('drawing.standard.tip')} onClick={() => { if (docRef.current.views.length) setAskStd(true); else void doStandard(); }} disabled={!host.hasBody}>{t('drawing.standard')}</button>
         <select class="dwg-sel" aria-label={t('drawing.addView')} value={addName} onChange={(e) => setAddName((e.target as HTMLSelectElement).value)}>{STD_NAMES.map((n) => <option value={n} key={n}>{STD_FRAMES[n].label}</option>)}</select>
         <button class="dwg-btn" onClick={() => addStdView(addName)} disabled={!host.hasBody}>{t('drawing.addView')}</button>
         {tb('proj', t('drawing.projected'), t('drawing.projected.tip'))}
@@ -517,7 +625,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
         <button class="dwg-btn" title="Ctrl+Z" onClick={undo}>{t('drawing.undo')}</button>
         <button class="dwg-btn" title="Ctrl+Y" onClick={redo}>{t('drawing.redo')}</button>
       </div>
-      <div class="dwg-stage" ref={stage} onPointerDown={onDown as never} onPointerMove={onMove as never} onPointerUp={onUp as never} onDblClick={onDbl} onContextMenu={(e) => e.preventDefault()} data-tool={tool}>
+      <div class="dwg-stage" ref={stage} onPointerDown={onDown as never} onPointerMove={onMove as never} onPointerUp={onUp as never} onPointerCancel={onCancel as never} onDblClick={onDbl} onContextMenu={(e) => e.preventDefault()} data-tool={tool}>
         <div class="dwg-sheet" ref={sheetEl} style={{ width: size[0] * PX + 'px', height: size[1] * PX + 'px', transform: `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` }} dangerouslySetInnerHTML={{ __html: svg }} />
         <svg class="dwg-over" style={{ width: size[0] * PX + 'px', height: size[1] * PX + 'px', transform: `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` }} viewBox={`0 0 ${size[0]} ${size[1]}`}>
           {ghost && ghost.kind === 'line' ? <polyline points={ghost.pts.join(' ')} fill="none" stroke="#0b74dc" stroke-width="0.5" stroke-dasharray="3 1.5" /> : null}
@@ -532,19 +640,28 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
         </svg>
         {!doc.views.length && !busy ? <div class="dwg-empty">{host.hasBody ? t('drawing.empty') : t('drawing.noPart')}</div> : null}
         <div class="dwg-status">{busy ? t('drawing.status.loading') : lost ? t('drawing.status.lost', { count: lost }) : hint}</div>
+        {askStd || tool !== 'select' || pend ? (
+          <div class="dwg-chips" role="toolbar" aria-label={t('drawing.chip.label')} onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+            {askStd ? <>
+              <span class="dwg-chip-q">{t('drawing.chip.replaceAsk')}</span>
+              <button class="dwg-btn" onClick={() => { setAskStd(false); void doStandard(); }}>{t('drawing.chip.replace')}</button>
+              <button class="dwg-btn" onClick={() => setAskStd(false)}>{t('drawing.chip.keep')}</button>
+            </> : <>
+              {pend ? <button class="dwg-btn on" onClick={finishDim}>{t('drawing.chip.done')}</button> : null}
+              {altLabel ? <button class="dwg-btn" aria-pressed={alt} onClick={() => setAlt(!alt)}>{altLabel}</button> : null}
+              <button class="dwg-btn" onClick={cancelTool}>{tool === 'select' ? t('drawing.chip.cancelDim') : t('drawing.chip.cancel')}</button>
+            </>}
+          </div>
+        ) : null}
+        <div class="dwg-zoom" onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>
+          <button class="dwg-btn" aria-label={t('drawing.zoomOut')} title={t('drawing.zoomOut')} onClick={() => zoomBy(1 / 1.5)}>{'\u2212'}</button>
+          <button class="dwg-btn" aria-label={t('drawing.zoomIn')} title={t('drawing.zoomIn')} onClick={() => zoomBy(1.5)}>+</button>
+          <button class="dwg-btn" aria-label={t('drawing.fit')} title={t('drawing.fit')} onClick={() => { userCam.current = false; fit(); }}>{'\u25A3'}</button>
+        </div>
       </div>
-      <div class="dwg-props">
-        <h4>{t('drawing.sheet')}</h4>
-        <label>{t('drawing.sheet.size')}<select value={doc.sheet.size} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, size: (e.target as HTMLSelectElement).value } }))}>{SHEET_NAMES.map((n) => <option key={n}>{n}</option>)}</select></label>
-        <label>{t('drawing.sheet.orientation')}<select value={doc.sheet.orientation} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, orientation: (e.target as HTMLSelectElement).value as 'landscape' | 'portrait' } }))}><option value="landscape">{t('drawing.sheet.landscape')}</option><option value="portrait">{t('drawing.sheet.portrait')}</option></select></label>
-        <label>{t('drawing.sheet.scale')}<select value={doc.sheet.scale} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, scale: (e.target as HTMLSelectElement).value } }))}>{(SCALES.includes(doc.sheet.scale) ? SCALES : [doc.sheet.scale, ...SCALES]).map((n) => <option key={n}>{n}</option>)}</select></label>
-        <label>{t('drawing.sheet.units')}<select value={doc.sheet.units} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, units: (e.target as HTMLSelectElement).value as 'mm' | 'in' } }))}><option>mm</option><option>in</option></select></label>
-        <label>{t('drawing.sheet.projection')}<select value={doc.sheet.projection} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, projection: (e.target as HTMLSelectElement).value as 'third' | 'first' } }))}><option value="third">{t('drawing.sheet.third')}</option><option value="first">{t('drawing.sheet.first')}</option></select></label>
-        <h4>{t('drawing.titleBlock')}</h4>
-        {(['title', 'partNo', 'material', 'author', 'date', 'revision', 'mass', 'company'] as const).map((k) => (
-          <label key={k}>{t('drawing.field.' + k)}<input {...textAttrs} data-field={k} type="text" value={doc.title[k]} onInput={(e) => update((d) => ({ ...d, title: { ...d.title, [k]: (e.target as HTMLInputElement).value } }), true)} /></label>
-        ))}
-        {sel?.kind === 'title' ? <div class="dwg-hint">{t('drawing.titleBlock')}</div> : null}
+      <div class="dwg-props" ref={propsEl} onFocusIn={keepFieldVisible} data-open={propsOpen ? 'true' : 'false'}>
+        <button class="dwg-props-handle" aria-expanded={propsOpen} onClick={() => setPropsOpen(!propsOpen)}>{selView ? `${t('drawing.kind.' + selView.kind)}: ${selView.label}` : selDim ? t('drawing.dim') : selNote ? t('drawing.note') : selBal ? t('drawing.balloon') : selCenter ? t('drawing.center.mark') : t('drawing.panel')}<span aria-hidden="true">{propsOpen ? '\u25BE' : '\u25B4'}</span></button>
+        <div class="dwg-sel-block" ref={selBlock}>
         {selView ? (
           <>
             <h4>{t('drawing.kind.' + selView.kind)}: {selView.label}</h4>
@@ -585,6 +702,22 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
             <label>{t('drawing.balloon.number')}<input {...numberAttrs('integer')} data-focus type="number" min={1} value={selBal.n} onInput={(e) => update((d) => ({ ...d, balloons: d.balloons.map((x) => (x.id === selBal.id ? { ...x, n: Math.max(1, Math.round(Number((e.target as HTMLInputElement).value) || 1)) } : x)) }))} /></label>
           </>
         ) : null}
+        </div>
+        <details class="dwg-fold" key={hasSelBlock ? 'closed' : 'open'} open={!hasSelBlock}>
+          <summary>{t('drawing.sheetAndTitle')}</summary>
+          <h4>{t('drawing.sheet')}</h4>
+          <label>{t('drawing.sheet.size')}<select value={doc.sheet.size} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, size: (e.target as HTMLSelectElement).value } }))}>{SHEET_NAMES.map((n) => <option key={n}>{n}</option>)}</select></label>
+          <label>{t('drawing.sheet.orientation')}<select value={doc.sheet.orientation} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, orientation: (e.target as HTMLSelectElement).value as 'landscape' | 'portrait' } }))}><option value="landscape">{t('drawing.sheet.landscape')}</option><option value="portrait">{t('drawing.sheet.portrait')}</option></select></label>
+          <label>{t('drawing.sheet.scale')}<select value={doc.sheet.scale} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, scale: (e.target as HTMLSelectElement).value } }))}>{(SCALES.includes(doc.sheet.scale) ? SCALES : [doc.sheet.scale, ...SCALES]).map((n) => <option key={n}>{n}</option>)}</select></label>
+          <label>{t('drawing.sheet.units')}<select value={doc.sheet.units} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, units: (e.target as HTMLSelectElement).value as 'mm' | 'in' } }))}><option>mm</option><option>in</option></select></label>
+          <label>{t('drawing.sheet.projection')}<select value={doc.sheet.projection} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, projection: (e.target as HTMLSelectElement).value as 'third' | 'first' } }))}><option value="third">{t('drawing.sheet.third')}</option><option value="first">{t('drawing.sheet.first')}</option></select></label>
+          <h4>{t('drawing.titleBlock')}</h4>
+          {(['title', 'partNo', 'material', 'author', 'date', 'revision', 'mass', 'company'] as const).map((k) => (
+            <label key={k}>{t('drawing.field.' + k)}<input {...textAttrs} data-field={k} type="text" value={doc.title[k]} onInput={(e) => update((d) => ({ ...d, title: { ...d.title, [k]: (e.target as HTMLInputElement).value } }), true)} /></label>
+          ))}
+
+          {sel?.kind === 'title' ? <div class="dwg-hint">{t('drawing.titleBlock')}</div> : null}
+        </details>
         {bom.length ? (
           <>
             <h4>{t('drawing.bom')}</h4>

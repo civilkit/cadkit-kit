@@ -275,24 +275,55 @@ describe('parse: layout', () => {
 });
 
 describe('parse: errors are plain words with the line', () => {
-  it('class, try and with', () => {
+  it('class and try', () => {
     const c = err('x = 1\n\nclass A:\n    pass\n');
     expect(c.line).toBe(3);
     expect(c.message).toContain("'class'");
     expect(c.message).toContain('does not read');
     expect(err('try:\n    x = 1\nexcept E:\n    pass\n')).toMatchObject({ line: 1 });
-    const w = err('a = 1\nwith open(f) as g:\n    pass\n');
-    expect(w.line).toBe(2);
-    expect(w.message).toContain("'with'");
   });
 
-  it('decorators, yield, raise, bitwise operators, ** keyword arguments', () => {
+  it('decorators, yield, ** keyword arguments', () => {
     expect(err('@cache\ndef f(): pass\n').message).toContain('decorator');
     expect(err('def f():\n    yield 1\n').line).toBe(2);
-    expect(err('raise ValueError("x")\n').message).toContain("'raise'");
-    expect(err('x = a | b\n').message).toContain("'|'");
-    expect(err('x = a << 2\n').message).toContain("'<<'");
     expect(err('f(**opts)\n').message).toContain('keyword arguments');
+  });
+});
+
+describe('parse: with, raise, bitwise operators, ..., sets, dictionary comprehensions, imports', () => {
+  it('a with block holds its items and its body', () => {
+    const w = first('with s3d.facets(12, smooth=True), open(f) as g:\n    x = 1\n    y = 2\n');
+    expect(w).toMatchObject({ k: 'with', items: [{ e: { k: 'call' } }, { e: { k: 'call' }, as: { k: 'name', id: 'g' } }], line: 1 });
+    expect((w as Extract<Stmt, { k: 'with' }>).body).toHaveLength(2);
+    expect(first('with (a as b, c):\n    pass\n')).toMatchObject({ k: 'with', items: [{ as: { id: 'b' } }, { e: { id: 'c' } }] });
+  });
+  it('raise, with or without a value', () => {
+    expect(first('raise ValueError("x")\n')).toMatchObject({ k: 'raise', e: { k: 'call' } });
+    expect(first('raise\n')).toMatchObject({ k: 'raise' });
+    expect(first('raise E from err\n')).toMatchObject({ k: 'raise', e: { k: 'name', id: 'E' } });
+  });
+  it('bitwise operators with Python precedence, and ~', () => {
+    expect(rhs('a | b & c')).toMatchObject({ k: 'bin', op: '|', r: { k: 'bin', op: '&' } });
+    expect(rhs('a << 2 | 1')).toMatchObject({ k: 'bin', op: '|', l: { k: 'bin', op: '<<' } });
+    expect(rhs('a | (b < 6)')).toMatchObject({ k: 'bin', op: '|', r: { k: 'cmp' } });
+    expect(rhs('~a')).toMatchObject({ k: 'unary', op: '~' });
+    expect(first('m |= x\n')).toMatchObject({ k: 'augassign', op: '|' });
+  });
+  it('... and numpy-style indexing', () => {
+    expect(rhs('a[..., None]')).toMatchObject({ k: 'index', idx: { k: 'tuple', items: [{ k: 'ellipsis' }, { k: 'const', v: null }] } });
+    expect(first('def f():\n    ...\n')).toMatchObject({ k: 'def', body: [{ k: 'expr', e: { k: 'ellipsis' } }] });
+  });
+  it('sets, set and dictionary comprehensions', () => {
+    expect(rhs('{1, 2}')).toMatchObject({ k: 'set', items: [{ k: 'num' }, { k: 'num' }] });
+    expect(rhs('{x for x in y}')).toMatchObject({ k: 'set', items: [{ k: 'star', e: { k: 'comp' } }] });
+    expect(rhs('{k: v for k, v in y}')).toMatchObject({ k: 'dictcomp', key: { k: 'name', id: 'k' }, gens: [{ target: { k: 'tuple' } }] });
+  });
+  it('a lambda with default values', () => {
+    expect(rhs('lambda x, s=2: x * s')).toMatchObject({ k: 'lambda', params: ['x', 's'], defaults: [undefined, { k: 'num', v: 2 }] });
+  });
+  it('imports say which module each name is', () => {
+    expect(first('import numpy as np, random\n')).toMatchObject({ k: 'import', names: ['np', 'random'], mods: [{ name: 'np', mod: 'numpy' }, { name: 'random', mod: 'random' }] });
+    expect(first('from math import sin as s, pi\n')).toMatchObject({ mods: [{ name: 's', mod: 'math', attr: 'sin' }, { name: 'pi', mod: 'math', attr: 'pi' }] });
   });
 
   it('layout and syntax mistakes carry the line and no stack text', () => {

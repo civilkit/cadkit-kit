@@ -1,6 +1,6 @@
-# Python CAD programs
+# Sand3D programs
 
-A Python CAD program is a short text file (`.py`) that describes a part, or a machine made of several parts, as a list of calls such as `extrude`, `hole`, `group` and `joint`. CadKit CAD opens these files and turns them into a normal part or assembly that you can look at and edit.
+A Sand3D program is a short text file (`.py`) that describes a part, or a machine made of several parts, as a list of calls such as `extrude`, `hole`, `group` and `joint`. CadKit CAD opens these files and turns them into a normal part or assembly that you can look at and edit.
 
 The app never runs Python. It reads the text with its own parser, works out the numbers and the calls it understands, and builds the result with the kernel. A program cannot do anything on your computer by being opened.
 
@@ -8,7 +8,9 @@ The app never runs Python. It reads the text with its own parser, works out the 
 
 The program format is the one used by [Sand3D](https://github.com/Sandflow-ai/sand3d), an open collection of more than 120,000 programs that write 3D objects as short Python programs, in six datasets by Sandflow on Hugging Face: CAD parts ([sand3d-cad](https://huggingface.co/datasets/Sandflow/sand3d-cad)), mechanisms ([sand3d-automate](https://huggingface.co/datasets/Sandflow/sand3d-automate)), articulated objects ([sand3d-articraft](https://huggingface.co/datasets/Sandflow/sand3d-articraft)), Objaverse objects ([sand3d-objaverse](https://huggingface.co/datasets/Sandflow/sand3d-objaverse)), SimReady assets ([sand3d-simready](https://huggingface.co/datasets/Sandflow/sand3d-simready)) and nature ([sand3d-nature](https://huggingface.co/datasets/Sandflow/sand3d-nature)). Sand3D's code is Apache-2.0 and its datasets are CC-BY-4.0. Only the idea and the call names are used here; no Sand3D code, datasets or models are copied into CivilKit. See `THIRD_PARTY.md`.
 
-CivilKit's importer is built for the CAD parts and mechanisms. Articulated objects are only partly supported, and the Objaverse, SimReady and nature programs have not been tried.
+Sand3D is a third-party library by Sandflow (Apache-2.0; the datasets are CC BY 4.0). CivilKit reads programs written for it and is not affiliated with Sandflow.
+
+CivilKit's importer is built for the CAD parts and mechanisms. Articulated objects are only partly supported, and the Objaverse and SimReady programs have not been tried. A few programs of the nature kind (scenes made of organic shapes) open whole: see [Nature programs](#nature-programs-organic-shapes) below.
 
 ### A parts library made with it
 
@@ -23,7 +25,7 @@ For a single part, the program's top-level constants appear by name in the Varia
 Use the same routes as any other file:
 
 1. Choose **Open** in the top bar and pick the `.py` file, or drag the file onto the window.
-2. The app checks that the text looks like a Python CAD program. If it is some other Python file, you get the notice "FILE is a Python file but not a CAD program this app can read, so it was not opened", and nothing is opened.
+2. The app checks that the text looks like a Sand3D program. If it is some other Python file, you get the notice "FILE is a Python file but not a Sand3D program this app can read, so it was not opened", and nothing is opened.
 3. The result opens as a new part, named after the file, and the view fits to it.
 
 If a line of the program is not valid in the Python subset the app reads, the import stops with "Could not import FILE" and the line number. If nothing at all can be built, you get that message too.
@@ -32,24 +34,104 @@ If a line of the program is not valid in the Python subset the app reads, the im
 
 - **A single part** when the program describes one body: the program's variables become variables of the part (so a dimension written with a variable stays an expression), and each shape becomes a feature in the tree. Names given to bodies in the program are kept as body names.
 - **An articulated assembly** when the program groups its shapes and joins them with joints: one part per group, placed where the program puts them at rest, each part with its own feature tree.
-- **Colours** from the program's materials are applied to the faces.
+- **Materials.** `material(shape, kind, color=, roughness=, metallic=, opacity=)` sets the look of the body: its colour, how rough or shiny it is, whether it is metal, and how see-through. Each of Sand3D's 22 kinds (oak, steel, chrome, glossy_plastic, rubber, glass and so on) has its own colour and finish; `glossy_plastic` has a clear coat. The colours are also written into a STEP file when you export one.
 - **Hinges.** Each revolute (turning) joint becomes a hinge mate between the two parts, with the joint's range as the limits. Each of the two parts gets a tiny marker pin that carries the hinge; it shows up in the Bodies list as "joint pin", and the import notice says so. The pins are 1 mm bodies and are counted in the mass.
-- **Motion studies.** The program's hinges are stored as Motion studies, so you can press Play in the Motion tab at once. See [Motion studies](../assemblies/motion.md).
+- **Slides.** Each prismatic (sliding) joint becomes a rail: two coincident mates that leave one freedom, along the joint's axis, and a distance mate that is its Motion driver, with the joint's range in mm as its limits. Each of the two parts gets a 1 mm "slider rail" body.
+- **Joints that follow another.** A joint written with `follows=` (the other joint's name, or the part it moves) and `ratio=` keeps its own hinge or slide and is coupled to the joint it follows: two hinges by a gear mate (a negative ratio turns the other way), a hinge and a slide by a rack and pinion mate. You drive the joint at the head of the chain and the others move with it. When a slide leads and hinges follow it, the app drives the first of those hinges (over the slide's range times the ratio) and the slide moves with it: the motion is the same, and the rack and pinion mate carries the slide's name. A slide that follows another slide has no such mate: it keeps its own driver, with the leader's range times the ratio, and the Motion studies move the two together. The relation is also kept on the joint's mate (`follows`, `followRatio`).
+- **Motion studies.** The program's joints are stored as Motion studies, so you can press Play in the Motion tab at once: "Move all joints" runs every driven joint over its whole range, and when joints hang off or follow each other there is also one study for each joint that leads. `pose(part, value)` sets the value of that joint's driver and adds a "Posed" study that moves the mechanism there; the parts themselves are built at rest. See [Motion studies](../assemblies/motion.md).
 
-A notice says what happened: "Imported FILE from a Python CAD program: N steps built", with ", M skipped" when something was left out.
+A notice says what happened: "Imported FILE from a Sand3D program: N steps built", with ", M skipped" when something was left out.
 
 ## What is skipped
 
 Anything the app does not understand is left out and counted, and the rest is still built. Left out today:
 
-- shapes and calls the app cannot build yet: for example a torus, a spline, a loft, a mirrored copy, an extrude up to another shape, a twisted extrude;
-- holes and bevels on shapes whose size or direction it cannot work out, and bevels (chamfer or fillet) of edges other than the top, bottom or sides of a plain extruded shape;
-- slide joints and other joints that are not hinges: they are listed in the report as not driven, and do not move in the Motion timeline;
-- a joint that follows another joint, or is not placed on a frame made with `local()`;
+- shapes and calls the app cannot build yet: for example an extrude up to another shape, a twisted extrude, a loft that follows its path or closes into a ring, a closed hollow of a turned or straight shape (`shell` without `open="top"`; a loft can be hollowed closed);
+- shapes the program never joins to the rest: only the last shape made, or the shapes joined, cut or attached to each other, are in the part, and the notice names the others;
+- holes and bevels on shapes whose size or direction it cannot work out, and bevels (chamfer or fillet) of edges other than the top, bottom or sides of a plain extruded, turned or lofted shape (see below);
+- joints that are not hinges or slides: they are listed in the report and do not move;
+- a joint that is not placed on a frame made with `local()`, `bbox()` or `face()`, and the coupling of a joint that follows one the program does not have: the parts are all still built, the joint or the coupling is left out and the report says which;
+- `seat()` does not cut its cavity;
 - a `range()` of more than 100,000 numbers, a `range()` with a step of 0, and loops that run more than 1,000,000 steps in all: that statement is skipped with a plain message instead of freezing the app, and the rest is still built;
 - a function that calls itself without end (more than 200 calls deep): the part that calls it is skipped, and the rest of the program still imports. The notice names the first skipped item with its line; the rest are in the import report.
 
 The notice gives the number skipped and the first skipped item, not the whole list (that is in the import report), so open the program beside the result to find what is missing.
+
+## Loft, wire and spline
+
+These build like the other shapes:
+
+- `s3d.loft(name, section, section, ...)` makes one solid through two or more outlines. Each section is a `rect`, `circle` or `ellipse` outline placed with `s3d.at(outline, z=...)`. A loft with options, or through anything that is not a placed outline, is skipped with a reason.
+- `s3d.spline([(x, y, z), ...])` is a smooth path through points in 3D, and `s3d.wire(name, path, diameter)` sweeps a round wire of that diameter along it. A spline with tangents, a closed spline, or a wire with a fillet is skipped with a reason.
+- A 2D spline works inside a `poly()` outline, through its points and from its first point to its last.
+
+Example, a vase lofted from a square, a circle and an ellipse:
+
+```python
+import sand3d as s3d
+
+s3d.loft("vase",
+         s3d.at(s3d.rect(40, 40), z=0),
+         s3d.at(s3d.circle(30), z=30),
+         s3d.at(s3d.ellipse(50, 20), z=60))
+```
+
+As with the other shapes, the kernel can still refuse a part that uses one of these; the import then builds the part again without that verb and says so in the import report.
+
+## Split, shell, fillet and soften
+
+- `split(shape, frame, keep="above")` cuts the shape by the plane of the frame and keeps the side its normal points to (`"above"`), the other side (`"below"`), or both. With `keep="both"` you get the two halves as a group.
+- `fillet(shape, r, edges=...)` and `chamfer` work on a box, on any straight extruded shape (a cylinder's rims, a slot), on a turned shape and on a loft. On a turned shape `"top"` and `"bottom"` are the edges at the highest and lowest level of its outline and `"side"` the ones between. On a loft `"bottom"` is the rim of its first section and `"top"` the rim of its last. `soften(shape, r)` rounds every edge.
+- `shell(shape, wall)` of a loft through stations hollows it, closed or open at `"top"`, `"bottom"` or both. The hollow is a smaller loft through the same stations, so **the wall is approximate**: it is measured in the planes of the stations, not square to the surface, and is thinner where the skin leans. The import report says so for each such shell.
+- Round a loft **before** you cut or split it. A fillet of a loft that was already cut or split is left out, with the reason in the report, because the result would not be a valid solid. The chamfer of a smooth loft's rim is left out for the same kind of reason.
+- `at()` after `transform()` sets its values in the frame the shape was placed in, as Sand3D's guide describes it: a wheel turned with `transform(wheel, ry=90)` and then placed with `at(wheel, y=, z=)` goes to that y and z. Earlier it went along its turned axes.
+
+## Torus, ellipse and intersect
+
+A torus, an ellipse and an intersect build like the other shapes:
+
+- `torus(name, ring_diameter, tube_diameter)` makes a ring that sits on the ground plane like the sphere and the cylinder; the tube must be thinner than the ring.
+- `ellipse(width, height)` is an outline for `extrude` and the like. A chamfer or fillet of an elliptical rim is skipped, with a reason, because the kernel cannot blend an ellipse edge.
+- `intersect(shape, other, ...)` keeps only what the shapes have in common. An intersect with a shape that has other operations on it is skipped with a reason.
+
+The kernel can still refuse a part that uses one of these (a torus joined into other shapes, for example). The import then **builds that part again without the verb** that the kernel could not combine, keeps the verb in the other parts of an assembly, and says so in the import report ("the kernel could not build this part with torus: skipped there"). A program never gets more kernel errors than it had without these verbs. Check the report for what was left out.
+
+A list comprehension counts its steps against the same loop cap as `for` loops, so a huge range, nested or not, stops with a plain message instead of freezing the tab.
+
+### Arcs are in degrees
+
+The angles of `arc()` in an outline are **degrees**. Before 0.8.30 they were read as radians, so arcs in outlines came out wrong. In our check of about 2,000 programs with an arc in an outline, about three in four came out with a different profile, and most of those still built with no error: import such a program again. Library parts converted by the separate hub converter are not affected.
+
+## Nature programs (organic shapes)
+
+The nature programs describe scenes, such as a bamboo footbridge, a castle tree house, a water fountain and a growing rack of potted plants. They use more calls than a CAD part does, and thousands of shapes. Seven such programs were tried, and each opens as an assembly whose parts all build without a kernel error. What you get is close to the program, not the same, and the import report says where it differs.
+
+The four programs named above are Sandflow's own: [Sand3D Nature programs](https://huggingface.co/datasets/Sandflow/sand3d-nature) by Sandflow, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). CivilKit builds them as solids, so what it shows is modified by the import (see the differences below). The programs are not part of CivilKit, and CivilKit is not affiliated with Sandflow.
+
+Built as the program writes them:
+
+- `loft` through `station` sections, `wire` with one diameter or a diameter law, `revolve`, `tube`, `cone`, `torus`, `hull` (the convex solid through its points);
+- `shell(shape, wall, open="top")` of a turned or a straight shape, and `offset` of an outline;
+- places: `grid`, `ring`, `along`, `Frames`, `jitter`, `vary`, `snap`, `scatter`, `bbox`, `face`, `edge("top")`, `local`, and `at` with `on=`, `scale=` and `anchor=`;
+- `branches` (the axes of a shrub, to make wires of) and `tufts` (grass).
+
+Different from the program, each said in the report:
+
+- `displace` and `bend` are not made: the shape is built without them.
+- Inside `facets(n)` with n of 12 or fewer, round and smooth shapes (loft sections, cylinders, cones, balls, wires along a curve) are drawn with n flat sides, as Sand3D draws them.
+- A blade of `tufts` is a thin three-sided spike with a volume. Sand3D's blades are flat ribbons.
+- `lay` moves a piece as a whole onto the surface. It is not draped over it.
+- A scale that differs by direction is made for balls, hulls, boxes and lofts through stations. For other shapes it is skipped.
+- A wire through points with sharp corners is built as one straight piece between each two points, with a ball in each corner. `wire(fillet=)` does not round the corners to the radius asked for.
+- Random values (`vary`, `jitter`, `scatter`, `noise`, numpy's generators) come from the importer's own generators: the counts and the spreads are the program's, the single values are not Sand3D's.
+- A colour given as a function is read once, at the middle of the shape, so the shape has one flat colour.
+- The inside of a `shell` of a curved outline follows the outline with short straight pieces.
+
+### Very large programs are built lighter
+
+The view fails on a single mesh of about 2 million triangles. Before it builds anything the importer works out about how many triangles the program will draw. When that is more than 1.5 million it builds the program lighter, one step at a time, until it fits: smooth and round shapes are drawn with fewer flat sides (first 12, then 8, then 6), and very many blades of grass are thinned out. The notice and the first line of the report then start with "made lighter" and give the number before and after.
+
+If the program is still too large after the last step, the report says so. If the view then fails, the notice says how many triangles the program was expected to draw. Make the program lighter (fewer copies, or a smaller count in `facets`) and open it again.
 
 ## Check the result
 
@@ -65,19 +147,19 @@ On a sample of programs, about a quarter differ from the reference by more than 
 
 `packages/pycad/samples/two_link_arm.py` is a small program of ours: a rectangular base with a round post, and two links on top, joined by two hinges called "shoulder" and "elbow". Each link is a group with a colour (dark grey base, orange lower link, blue upper link).
 
-Opened, it becomes an assembly of three parts, with two hinge mates and the limits from the program (the shoulder from -20 to 80 degrees, the elbow from -90 to 90). The elbow hangs off the lower link, so the hinges are chained: the app stores one Motion study for each hinge instead of one that moves both.
+Opened, it becomes an assembly of three parts, with two hinge mates and the limits from the program (the shoulder from -20 to 80 degrees, the elbow from -90 to 90). The elbow hangs off the lower link, so the hinges are chained: the app stores a "Move all joints" study and one more study for each hinge.
 
 ## Common problems
 
 | Problem | What to do |
 |---|---|
-| "is a Python file but not a CAD program" | The file does not use the program format this app reads. Only programs written with the Sand3D-style calls open. |
+| "is a Python file but not a Sand3D program" | The file does not use the program format this app reads. Only programs written with the Sand3D-style calls open. |
 | "Could not import ... line N" | The Python at that line uses something outside the supported subset. Simplify that line, or remove it. |
 | "a function calls itself without end (more than 200 calls deep): add a condition that stops it" | A function in the program calls itself with no stopping condition. That part is skipped and the rest of the program still imports. The notice after the import gives the number skipped and the first skipped item (for example "First one: line 3: a function calls itself without end ..."); the full list is in the import report. Add a condition that stops the recursion. |
 | "a function calls itself without end, or the program nests too deeply" | The program nests deeper than the reader can follow. Flatten the nesting. |
 | Some parts or holes are missing | Read the skipped count in the notice and compare with the program: the unsupported calls above are the usual cause. |
-| Two hinges do not move together | Chained hinges (one hangs off the other) each get their own study. Play them one at a time. |
-| A slide joint does not move | Only hinges are driven in the Motion timeline so far. |
+| A joint has no slider in the Motion tab | It follows another joint. Drive that one. |
+| Only some of the parts are there | The program's function stopped at a call the app cannot read before it reached `assembly()`. The groups made up to there are shown; the notice gives the line. |
 | A size is a little off | Check the key sizes against the program, as above. |
 
 ## Next

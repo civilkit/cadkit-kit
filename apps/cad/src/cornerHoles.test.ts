@@ -4,6 +4,29 @@ import { DEFAULT_CORNER, effectiveInset, faceOutline, placeCornerHoles, readCorn
 const R = { minX: -30, minY: -20, maxX: 30, maxY: 20 };
 const key = (p: { x: number; y: number }) => `${p.x},${p.y}`;
 
+describe('placeCornerHoles: corners switched off', () => {
+  const rect = { minX: 0, minY: 0, maxX: 60, maxY: 40 };
+  it('two corners off leave the two on the other side', () => {
+    const r = placeCornerHoles(rect, { inset: 5, nx: 2, ny: 2, off: ['BL', 'TL'] });
+    expect(r.issues).toEqual([]);
+    expect(r.points).toEqual([{ x: 55, y: 5 }, { x: 55, y: 35 }]);
+  });
+  it('an off corner of a bigger grid keeps the side holes', () => {
+    const r = placeCornerHoles(rect, { inset: 5, nx: 3, ny: 2, off: ['BL'] });
+    expect(r.points).toHaveLength(5);
+    expect(r.points.some((p) => p.x === 5 && p.y === 5)).toBe(false);
+  });
+  it('all four off is refused in words', () => {
+    const r = placeCornerHoles(rect, { inset: 5, nx: 2, ny: 2, off: ['BL', 'BR', 'TL', 'TR'] });
+    expect(r.points).toEqual([]);
+    expect(r.issues[0]).toMatchObject({ code: 'noHoles', level: 'error' });
+  });
+  it('the record keeps off corners and ignores unknown ones', () => {
+    expect(readCornerHoles({ cornerHoles: { inset: 5, off: ['TR', 'XX', 'BL'] } })?.off).toEqual(['BL', 'TR']);
+    expect(readCornerHoles({ cornerHoles: { inset: 5 } })?.off).toBeUndefined();
+  });
+});
+
 describe('placeCornerHoles', () => {
   it('2 x 2 is the four corners', () => {
     const r = placeCornerHoles(R, { inset: 5, nx: 2, ny: 2 });

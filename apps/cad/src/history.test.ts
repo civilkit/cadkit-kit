@@ -44,3 +44,20 @@ describe('toEntries', () => {
     expect(e[0].failed).toBe(true);
   });
 });
+
+describe('toEntries with later-feature summaries', () => {
+  it('adds the chips and the list to the edit that has one', () => {
+    const rec = { id: 'r1', author: 'user', time: 0, ops: [{ op: 'set', id: 'F2', path: 'depth', value: 30 }] } as never;
+    const e = toEntries([rec], [], { r1: [{ id: 'F3', state: 'moved', text: 'position (a) -> (b)' }, { id: 'F4', state: 'unchanged' }] })[0]!;
+    expect(e.chips!.length).toBe(2);
+    expect(e.later!.map((x) => x.state)).toEqual(['moved', 'unchanged']);
+    expect(e.later![0]!.label).toContain('F3');
+    expect(e.later![0]!.label).toContain('position (a) -> (b)');
+  });
+  it('a clean edit says how many later features it left alone; no summary adds nothing', () => {
+    const rec = { id: 'r1', author: 'user', time: 0, ops: [{ op: 'set', id: 'F2', path: 'depth', value: 30 }] } as never;
+    const clean = toEntries([rec], [], { r1: [{ id: 'F3', state: 'unchanged' }, { id: 'F4', state: 'unchanged' }] })[0]!;
+    expect(clean.chips![1]).toMatch(/2/);
+    expect(toEntries([rec])[0]!.later).toBeUndefined();
+  });
+});

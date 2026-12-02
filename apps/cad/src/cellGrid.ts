@@ -7,6 +7,14 @@ type Wire = Record<string, unknown>;
 /** The most cells one feature can cut (the kernel answers cellGridTooMany above it). */
 export const MAX_CELLS = 1000;
 
+/** What is wrong with the typed counts, before the kernel is asked: no rows or columns, or more cells than one feature can cut. Null when the counts are fine (or a fill by area has none). */
+export function countProblem(eff: { rows?: unknown; columns?: unknown }): { kind: 'none' } | { kind: 'tooMany'; cells: number } | null {
+  const r = Number(eff.rows), c = Number(eff.columns);
+  if (!Number.isFinite(r) || !Number.isFinite(c)) return null;
+  if (r < 1 || c < 1) return { kind: 'none' };
+  return r * c > MAX_CELLS ? { kind: 'tooMany', cells: Math.round(r) * Math.round(c) } : null;
+}
+
 /** A new grid: honeycomb holes through the picked face, sized from the body so the first result is visible and fits a face of ordinary size. */
 export function newCellGrid(face: string, cell: number): Wire {
   const size = +cell.toPrecision(3);
@@ -61,8 +69,9 @@ export function areaPatch(eff: Wire, key: 'width' | 'height' | 'dx' | 'dy', v: n
   const a = areaOf(eff);
   const next: Wire = { height: a.height, offset: [...a.offset] };
   if (a.width !== null) next.width = a.width;
-  if (key === 'width') { if (v === '' || v === null) delete next.width; else next.width = v; }
-  else if (key === 'height') next.height = v;
+  // the kernel refuses an area of 0 (invalidValue): an empty or zero width means all the way round, an empty or zero height changes nothing
+  if (key === 'width') { if (v === '' || v === null || !(Number(v) > 0)) delete next.width; else next.width = v; }
+  else if (key === 'height') { if (Number(v) > 0) next.height = v; }
   else (next.offset as unknown[])[key === 'dx' ? 0 : 1] = v;
   return { area: next };
 }
@@ -71,9 +80,9 @@ export function areaPatch(eff: Wire, key: 'width' | 'height' | 'dx' | 'dy', v: n
 export const isThrough = (eff: Wire): boolean => eff.depth === 'through' || eff.depth === undefined || eff.depth === null;
 
 /** The live count line from the kernel's marker, or null before there is one. */
-export interface CellMarker { cells: number; columns: number; rows: number; shape: string; surface: string }
+export interface CellMarker { cells: number; columns: number; rows: number; shape: string; surface: string; /** keepPartial: cells trimmed by the face edge, and slivers too small to cut that were dropped */ partialCells?: number; droppedSlivers?: number }
 export function markerOf(m: unknown): CellMarker | null {
   if (!m || typeof m !== 'object') return null;
   const o = m as Wire;
-  return typeof o.cells === 'number' ? { cells: o.cells, columns: Number(o.columns) || 0, rows: Number(o.rows) || 0, shape: String(o.shape ?? ''), surface: String(o.surface ?? '') } : null;
+  return typeof o.cells === 'number' ? { cells: o.cells, columns: Number(o.columns) || 0, rows: Number(o.rows) || 0, shape: String(o.shape ?? ''), surface: String(o.surface ?? ''), ...(typeof o.partialCells === 'number' ? { partialCells: o.partialCells } : {}), ...(typeof o.droppedSlivers === 'number' ? { droppedSlivers: o.droppedSlivers } : {}) } : null;
 }

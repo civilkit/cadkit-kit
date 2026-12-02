@@ -94,6 +94,10 @@
   "check.severity.info",
   "check.severity.warn"
  ],
+ "opt.fillet.law.+": [
+  "opt.fillet.law.linear",
+  "opt.fillet.law.smooth"
+ ],
  "shortcuts.group.+": [
   "shortcuts.group.general",
   "shortcuts.group.model",
@@ -119,48 +123,55 @@
   "light.studio",
   "light.technical"
  ],
-  "impeller.issue.+": [
-   "impeller.issue.bore",
-   "impeller.issue.exducer",
-   "impeller.issue.hubLength",
-   "impeller.issue.inducer",
-   "impeller.issue.mainBlades",
-   "impeller.issue.notNumber",
-   "impeller.issue.rootEmbed",
-   "impeller.issue.splitters",
-   "impeller.issue.splitterStart",
-   "impeller.issue.span",
-   "impeller.issue.stations",
-   "impeller.issue.stationsLoose",
-   "impeller.issue.thick",
-   "impeller.issue.thinTip",
-   "impeller.issue.tipThick",
-   "impeller.issue.tipThicker",
-   "impeller.issue.tight",
-   "impeller.issue.wrap",
-   "impeller.issue.wrapHigh"
-  ],
-  "impeller.preset.+": [
-   "impeller.preset.comp5",
-   "impeller.preset.comp7",
-   "impeller.preset.wide9"
-  ],
-  "impeller.step.+": [
-   "impeller.step.blade",
-   "impeller.step.hub",
-   "impeller.step.review"
-  ],
-  "cornerHoles.issue.+": [
+ "impeller.issue.+": [
+  "impeller.issue.bore",
+  "impeller.issue.exducer",
+  "impeller.issue.hubLength",
+  "impeller.issue.inducer",
+  "impeller.issue.mainBlades",
+  "impeller.issue.notNumber",
+  "impeller.issue.rootEmbed",
+  "impeller.issue.splitters",
+  "impeller.issue.splitterStart",
+  "impeller.issue.span",
+  "impeller.issue.stations",
+  "impeller.issue.stationsLoose",
+  "impeller.issue.thick",
+  "impeller.issue.thinTip",
+  "impeller.issue.tipThick",
+  "impeller.issue.tipThicker",
+  "impeller.issue.tight",
+  "impeller.issue.wrap",
+  "impeller.issue.wrapHigh"
+ ],
+ "impeller.preset.+": [
+  "impeller.preset.comp5",
+  "impeller.preset.comp7",
+  "impeller.preset.wide9"
+ ],
+ "impeller.step.+": [
+  "impeller.step.blade",
+  "impeller.step.hub",
+  "impeller.step.review"
+ ],
+ "cornerHoles.corner.+": [
+  "cornerHoles.corner.BL",
+  "cornerHoles.corner.BR",
+  "cornerHoles.corner.TL",
+  "cornerHoles.corner.TR"
+ ],
+ "cornerHoles.issue.+": [
   "cornerHoles.issue.count",
   "cornerHoles.issue.inset",
   "cornerHoles.issue.insetTooLarge",
   "cornerHoles.issue.noFace",
   "cornerHoles.issue.noFillet",
+  "cornerHoles.issue.noHoles",
   "cornerHoles.issue.outline",
   "cornerHoles.issue.size",
   "cornerHoles.issue.wall"
-  ],
-  "marine.issue.+": [
+ ],
+ "marine.issue.+": [
   "marine.issue.blades",
   "marine.issue.bore",
   "marine.issue.chord",
@@ -258,6 +269,14 @@
  "opt.fillet.cornerStyle.+": [
   "opt.fillet.cornerStyle.mitre",
   "opt.fillet.cornerStyle.smooth"
+ ],
+ "opt.cellGrid.fit.problem.+": [
+  "opt.cellGrid.fit.problem.counts",
+  "opt.cellGrid.fit.problem.noFit",
+  "opt.cellGrid.fit.problem.rim",
+  "opt.cellGrid.fit.problem.tooMany",
+  "opt.cellGrid.fit.problem.tooSmall",
+  "opt.cellGrid.fit.problem.wallThin"
  ],
  "opt.cellGrid.shape.+": [
   "opt.cellGrid.shape.circle",
@@ -798,9 +817,9 @@
   "cmd.add-gear",
   "cmd.add-gear-pair",
   "cmd.add-helix",
-   "cmd.add-hole",
-   "cmd.add-impeller",
-   "cmd.add-knit",
+  "cmd.add-hole",
+  "cmd.add-impeller",
+  "cmd.add-knit",
   "cmd.add-lip",
   "cmd.add-loft",
   "cmd.add-lpattern",
@@ -1842,6 +1861,7 @@
   "prop.twist.pitchTip"
  ],
  "knurl.issue.+": [
+  "knurl.issue.cone",
   "knurl.issue.count",
   "knurl.issue.depth",
   "knurl.issue.noTarget",
@@ -2561,5 +2581,11 @@
   "app.profile.edit",
   "app.profile.load",
   "app.profile.rebuild"
+ ],
+ "history.later.+": [
+  "history.later.changed",
+  "history.later.lost",
+  "history.later.moved",
+  "history.later.unchanged"
  ]
 }

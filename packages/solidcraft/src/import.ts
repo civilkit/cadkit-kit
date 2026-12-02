@@ -8,10 +8,13 @@ import { zipFile } from '@kit/fcstd';
 import { evalExpr, ExprError, kernelExpr, namesIn, usableName } from './expr';
 import { bodyLooks, type ScLook } from './appearance';
 import { followSketches, strandedSketches, STD_PLANES } from './follow';
+import { closureOf, finalBodies, NUDGE, nudgeOf, tangentCylinders, type Tangent } from './nudge';
 
 export type V3 = [number, number, number];
 export type FeatureJson = Record<string, unknown>;
-export interface ScPart { format: 'ck-part'; version: number; name: string; features: FeatureJson[]; seq: number; variables?: Array<{ name: string; expr: string }>; blobs?: Record<string, string>; appearance?: Record<string, ScLook>; view?: { hiddenBodies: string[] } }
+/** The body rules the importer's parts are built for: 2 is join-by-default (a join of a body that does not touch keeps the target's name). */
+export const BODY_RULES = 2;
+export interface ScPart { format: 'ck-part'; version: number; bodyRules?: number; name: string; features: FeatureJson[]; seq: number; variables?: Array<{ name: string; expr: string }>; blobs?: Record<string, string>; appearance?: Record<string, ScLook>; view?: { hiddenBodies: string[] } }
 
 /** One line of the import report: what became of one feature of the file. */
 export interface ScRow {
@@ -22,15 +25,35 @@ export interface ScRow {
   status: 'converted' | 'unsupported' | 'skipped';
   /** Why a feature was not converted (unsupported) or left alone (skipped). */
   reason?: string;
-  /** Things dropped from a feature that was converted (a constraint kind we do not carry): the geometry is kept as stored. */
+  /** Things dropped from a feature that was converted (a constraint kind we do not carry): the geometry is kept as stored. Sorted by `noteKind`. */
   notes?: string[];
+  /** For a body transfer: how many bodies it moved (to where their component is placed now; see `transferPoses`). */
+  moved?: number;
 }
+/**
+ * What a note of a row is about: `constraint`, a sketch constraint not carried (the geometry is kept as stored); `wholeCut`, a cut that takes
+ * every profile of a sketch with an outline round other shapes, so it could remove the whole body; `other`, anything else (a font, a thread...).
+ */
+export type ScNoteKind = 'constraint' | 'wholeCut' | 'nudged' | 'other';
+/** The note of a cut that selects all profiles of a sketch holding an outline around other shapes. */
+export const WHOLE_CUT_NOTE = 'this cut selects all profiles of its sketch (the file does not name them), and the sketch has an outline around other shapes, so it could remove the whole body';
+const CONSTRAINT_DROPPED = / constraint dropped \(/;
+/** The end of the note of a cylinder the importer moved 0.01 mm off a face it only touched (see `importOne`): a change of the geometry, always listed. */
+export const NUDGE_NOTE_END = 'a stopgap until the kernel handles that contact';
+export const noteKind = (note: string): ScNoteKind => (note === WHOLE_CUT_NOTE ? 'wholeCut' : CONSTRAINT_DROPPED.test(note) ? 'constraint' : note.endsWith(NUDGE_NOTE_END) ? 'nudged' : 'other');
+/** The summary of the rows: counts by status, all notes, and the notes by kind. */
+export interface ScSummary { converted: number; unsupported: number; skipped: number; notes: number; constraints: number; wholeCuts: number; /** bodies moved by body transfers: the rule is inferred from the files, so the app says so */ transferMoves: number }
+const summarize = (rows: ScRow[]): ScSummary => {
+  const count = (st: ScRow['status']) => rows.filter((r) => r.status === st).length;
+  const all = rows.flatMap((r) => r.notes ?? []);
+  return { converted: count('converted'), unsupported: count('unsupported'), skipped: count('skipped'), notes: all.length, constraints: all.filter((x) => noteKind(x) === 'constraint').length, wholeCuts: all.filter((x) => noteKind(x) === 'wholeCut').length, transferMoves: rows.reduce((a, r) => a + (r.moved ?? 0), 0) };
+};
 export interface ScImport {
   name: string;
   /** The part, or null when the file is refused as a whole (see `refused`). */
   part: ScPart | null;
   rows: ScRow[];
-  summary: { converted: number; unsupported: number; skipped: number; notes: number };
+  summary: ScSummary;
   /** False when any feature was not converted: the geometry is then partial. */
   geometryComplete: boolean;
   /** Set when nothing was imported: not a SolidCraft file, an unknown format version family, units, or an assembly. */
@@ -86,6 +109,12 @@ export interface ImportOpts {
   volumeOf?: (part: ScPart) => Promise<{ volume: number | null; errors: number }>;
   /** The file's axes are already Y up (set from the file by `importSolidcraftDocument`; see `fromSolidWorks`). */
   yUp?: boolean;
+  /**
+   * The errors of a part regenerated in the kernel (feature id, error code, the faces it names). With it, a cylinder whose side only touches a
+   * flat face of its body along a line, where the kernel's join or cut then fails on those faces, is moved 0.01 mm off the face (to its own axis
+   * side) and the row says so: a stopgap for contacts the kernel cannot close. Only the part of the tree that builds the body is regenerated.
+   */
+  regenErrors?: (part: ScPart) => Promise<Array<{ feature: string; code: string; faces?: string[]; at?: number[] }>>;
   /** Called as the features are read (feature number, number of features); the importer gives the page a turn between calls so it can draw them. */
   onProgress?: (done: number, total: number) => void;
   /** Aborting it stops the import at the next feature: the result is refused with the reason "cancelled". */
@@ -96,6 +125,8 @@ export interface ImportOpts {
 type Rec = Record<string, any>;
 
 class Unsupported extends Error {}
+/** The key under which `importComponents` hands a body transfer its worked-out motion (`TransferPose`) to `importOne`. */
+const POSE = Symbol('transferPose');
 
 /**
  * SolidCraft is Z-up and this kit is Y-up, so every point of the file is rotated by -90 degrees about X: (x, y, z) -> (x, z, -y).
@@ -120,6 +151,17 @@ const frameFor = (yUp: boolean) => (p: V3): V3 => (yUp ? [p[0], p[1], p[2]] : [p
 export const toYUp = frameFor(false);
 const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** x0 (square to the unit axis a) turned `deg` degrees right-handed about a: where a helix with that start angle starts, which is the same
+ * for either hand (the kernel's helix puts its start at x cos s + y sin s of its sketch frame, y = a x x). Quarter turns are exact, and
+ * a whole number of turns gives x0 itself back. */
+export const turnAbout = (x0: V3, a: V3, deg: number): V3 => {
+  const q = ((deg % 360) + 360) % 360;
+  if (q === 0) return x0;
+  const y0 = cross3(a, x0);
+  const r = (q * Math.PI) / 180;
+  const [c, s] = q === 90 ? [0, 1] : q === 180 ? [-1, 0] : q === 270 ? [0, -1] : [Math.cos(r), Math.sin(r)];
+  return [x0[0] * c + y0[0] * s, x0[1] * c + y0[1] * s, x0[2] * c + y0[2] * s];
+};
 
 /** SolidCraft's origin planes: in-plane axes u, v in their world (the normal is u x v). */
 const SC_PLANE: Record<string, { u: V3; v: V3 }> = {
@@ -257,22 +299,24 @@ function sampleBSpline(cv: V3[], p: number, knots?: number[]): V3[] {
   return Array.from({ length: m + 1 }, (_, i) => at(i === m ? t1 : t0 + ((t1 - t0) * i) / m));
 }
 
+/** The bounding box of a sketch curve in its sketch: [x0, y0, x1, y1] (an arc runs counter-clockwise from a to b). */
+function geoBox(g: Geo): [number, number, number, number] {
+  if (g.type === 'circle') return [g.c[0] - g.r, g.c[1] - g.r, g.c[0] + g.r, g.c[1] + g.r];
+  if (g.type === 'line') return [Math.min(g.a[0], g.b[0]), Math.min(g.a[1], g.b[1]), Math.max(g.a[0], g.b[0]), Math.max(g.a[1], g.b[1])];
+  const r = Math.hypot(g.a[0] - g.c[0], g.a[1] - g.c[1]), a0 = Math.atan2(g.a[1] - g.c[1], g.a[0] - g.c[0]);
+  let sw = Math.atan2(g.b[1] - g.c[1], g.b[0] - g.c[0]) - a0;
+  while (sw <= 1e-12) sw += 2 * Math.PI;
+  const xs: number[] = [], ys: number[] = [];
+  for (let i = 0; i <= 32; i++) { xs.push(g.c[0] + r * Math.cos(a0 + (sw * i) / 32)); ys.push(g.c[1] + r * Math.sin(a0 + (sw * i) / 32)); }
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
 /**
  * True when a sketch looks like the outline of a part with smaller shapes inside it: some curves reach the sketch's overall bounding box
  * and at least one other curve lies strictly inside it. A cut that selects "all" regions of such a sketch removes the outline's whole area.
+ * Construction curves (`skip`) bound no region, so they are left out: a slot with its centre line drawn as construction is one region.
  */
-function hasEnclosingOutline(geo: Map<string, Geo>): boolean {
-  const box = (g: Geo): [number, number, number, number] => {
-    if (g.type === 'circle') return [g.c[0] - g.r, g.c[1] - g.r, g.c[0] + g.r, g.c[1] + g.r];
-    if (g.type === 'line') return [Math.min(g.a[0], g.b[0]), Math.min(g.a[1], g.b[1]), Math.max(g.a[0], g.b[0]), Math.max(g.a[1], g.b[1])];
-    const r = Math.hypot(g.a[0] - g.c[0], g.a[1] - g.c[1]), a0 = Math.atan2(g.a[1] - g.c[1], g.a[0] - g.c[0]);
-    let sw = Math.atan2(g.b[1] - g.c[1], g.b[0] - g.c[0]) - a0;
-    while (sw <= 1e-12) sw += 2 * Math.PI;
-    const xs: number[] = [], ys: number[] = [];
-    for (let i = 0; i <= 32; i++) { xs.push(g.c[0] + r * Math.cos(a0 + (sw * i) / 32)); ys.push(g.c[1] + r * Math.sin(a0 + (sw * i) / 32)); }
-    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  };
-  const boxes = [...geo.values()].map(box);
+function hasEnclosingOutline(geo: Map<string, Geo>, skip: Set<string> = new Set()): boolean {
+  const boxes = [...geo].filter(([id]) => !skip.has(id)).map(([, g]) => geoBox(g));
   if (boxes.length < 2) return false;
   const lo = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1]))], hi = [Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
   const tol = 1e-6 * Math.max(1, hi[0] - lo[0], hi[1] - lo[1]);
@@ -398,7 +442,34 @@ function axisOf(dir: V3, what: string, toYUp: (p: V3) => V3): { axis: 'x' | 'y' 
   return { axis: 'xyz'[i] as 'x' | 'y' | 'z', neg: d[i] < 0 };
 }
 
-const refuse = (name: string, why: string): ScImport => ({ name, part: null, rows: [], summary: { converted: 0, unsupported: 0, skipped: 0, notes: 0 }, geometryComplete: false, refused: why });
+/**
+ * A rigid motion of theirs (`M4`) as the motion of a `moveBody` in our world: a turn about an axis through the origin (degrees), then a translation.
+ * Refused when it is not a rotation (a scale or a mirror) or is a half turn, whose axis the matrix does not give cleanly.
+ */
+function rigidMove(m: M4, toYUp: (p: V3) => V3): { rotate?: { axis: V3; origin: V3; angle: number }; translate?: V3 } {
+  const e: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const ye = e.map(toYUp);   // the columns of the turn into our axes; it is orthogonal, so its inverse is its transpose
+  const back = (q: V3): V3 => [dot3(ye[0], q), dot3(ye[1], q), dot3(ye[2], q)];
+  const g = (q: V3): V3 => toYUp(apply4(m, back(q)));
+  const t = g([0, 0, 0]);
+  const c = e.map((q) => { const p = g(q); return [p[0] - t[0], p[1] - t[1], p[2] - t[2]] as V3; });   // c[j] = the image of our axis j
+  const M = [0, 1, 2].map((i) => [0, 1, 2].map((j) => c[j][i]));   // column form: q' = M q + t
+  const ortho = [0, 1, 2].every((i) => [0, 1, 2].every((j) => Math.abs(dot3(c[i], c[j]) - (i === j ? 1 : 0)) < 1e-6));
+  if (!ortho || dot3(cross3(c[0], c[1]), c[2]) < 0) throw new Unsupported('a body transfer that scales or mirrors the bodies');
+  const cos = Math.max(-1, Math.min(1, (M[0][0] + M[1][1] + M[2][2] - 1) / 2));
+  const v: V3 = [M[2][1] - M[1][2], M[0][2] - M[2][0], M[1][0] - M[0][1]];
+  const sin = Math.hypot(...v) / 2;
+  const out: { rotate?: { axis: V3; origin: V3; angle: number }; translate?: V3 } = {};
+  if (sin > 1e-12 || cos < 0) {
+    if (sin < 1e-6) throw new Unsupported('a body transfer that turns the bodies half round');
+    const angle = (Math.atan2(sin, cos) * 180) / Math.PI;
+    out.rotate = { axis: v.map((x) => clean(x / (2 * sin))) as V3, origin: [0, 0, 0], angle: clean(angle) };
+  }
+  if (t.some((x) => clean(x) !== 0)) out.translate = t.map(clean) as V3;
+  return out;
+}
+
+const refuse = (name: string, why: string): ScImport => ({ name, part: null, rows: [], summary: summarize([]), geometryComplete: false, refused: why });
 
 /** True when the bytes look like a plain JSON document (older files are the bare document, newer ones a zip around it). */
 const looksLikeJson = (b: Uint8Array): boolean => {
@@ -441,7 +512,7 @@ export async function importSolidcraftDocument(doc: Rec, name = 'SolidCraft part
   const inner: ImportOpts = {
     ...opts, yUp: opts.yUp ?? fromSolidWorks(doc),
     resolver: timed(opts.resolver), faceResolver: timed(opts.faceResolver), rimResolver: timed(opts.rimResolver), axisFaceResolver: timed(opts.axisFaceResolver),
-    normalizeStep: timed(opts.normalizeStep), volumeOf: timed(opts.volumeOf),
+    normalizeStep: timed(opts.normalizeStep), volumeOf: timed(opts.volumeOf), regenErrors: timed(opts.regenErrors),
   };
   const t0 = Date.now();
   const r = doc.occurrences?.length ? await importComponents(doc, name, inner) : await importOne(doc, name, inner);
@@ -456,6 +527,85 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 const row4 = (m: number[][], i: number): V3 => [m[i][0], m[i][1], m[i][2]];
+
+/** A rigid motion of theirs as a 4 x 4 matrix of row vectors (a point p goes to p R + t; the rows are the images of the axes, then the translation). */
+type M4 = number[][];
+const IDENTITY4: M4 = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+const mul4 = (a: M4, b: M4): M4 => a.map((r) => [0, 1, 2, 3].map((j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j] + r[3] * b[3][j]));
+/** The inverse of a rigid motion (rotation rows transposed, translation turned back). */
+const inv4 = (m: M4): M4 => {
+  const r = [0, 1, 2].map((i) => [0, 1, 2].map((j) => m[j][i]));
+  const t = [0, 1, 2].map((j) => -(m[3][0] * r[0][j] + m[3][1] * r[1][j] + m[3][2] * r[2][j]));
+  return [[...r[0], 0], [...r[1], 0], [...r[2], 0], [...t, 1]];
+};
+const apply4 = (m: M4, p: V3): V3 => [0, 1, 2].map((j) => p[0] * m[0][j] + p[1] * m[1][j] + p[2] * m[2][j] + m[3][j]) as V3;
+const isMatrix4 = (m: unknown): m is M4 => Array.isArray(m) && m.length === 4 && m.every((r) => Array.isArray(r) && r.length === 4 && r.every((x) => Number.isFinite(Number(x))));
+/** A body transfer that moves its bodies by less than this (mm, at the points that built them) is taken as the identity. */
+export const TRANSFER_MOVE_TOLERANCE = 0.02;
+/** How a transfer moves its bodies, worked out from the whole document (`transferPoses`): per body the motion in the frame of the part it is built in, and how far it moves. */
+interface TransferPose { moves?: Array<{ body: string; m: M4; dist: number }>; refuse?: string }
+/** The points the file gives for a body (where its features stand: bases, centres, corners, sketch plane origins), to measure how far a motion moves it. */
+function anchorsOf(doc: Rec): Map<string, V3[]> {
+  const out = new Map<string, V3[]>();
+  const pt = (v: unknown): V3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (v as V3) : null);
+  for (const f of doc.features as Rec[]) {
+    const bodies = ['body_names', 'participants', 'targets'].flatMap((k) => (Array.isArray(f[k]) ? (f[k] as unknown[]).filter((b): b is string => typeof b === 'string') : []));
+    if (!bodies.length) continue;
+    const pts = [pt(f.base), pt(f.center), pt(f.corner), pt(f.plane?.plane?.origin)].filter((p): p is V3 => !!p);
+    const b = pt(f.base), a = pt(f.axis), h = Number(f.height);
+    if (b && a && Number.isFinite(h)) { const l = Math.hypot(...a) || 1; pts.push([b[0] + (a[0] / l) * h, b[1] + (a[1] / l) * h, b[2] + (a[2] / l) * h]); }
+    for (const nm of bodies) out.set(nm, [...(out.get(nm) ?? []), ...pts]);
+  }
+  return out;
+}
+/**
+ * Where the transferred bodies end up. A body transfer hands bodies to a component and stores how their coordinates change, so that they stay
+ * where they are at that moment: its transform is the inverse of the pose the component had then (in a front suspension the stored turns are about
+ * the free spin axis of a ball-jointed tie rod, which only the joint solver moves). The component is placed by its occurrence, which may have
+ * moved since; so the body is at its built place times the transform times the occurrence's transform now. The bodies stay in the part they are
+ * built in, so each is moved there by that motion, in the frame of that part (whose own occurrence is undone). Refused for a component placed more
+ * than once or inside another one.
+ */
+function transferPoses(doc: Rec, where: Map<Rec, number | undefined>): Map<Rec, TransferPose> {
+  const occs = (doc.occurrences ?? []) as Rec[];
+  const placed = new Set<number>(occs.map((o) => o.component as number));
+  const root = (c: unknown) => c === undefined || c === null || c === 0;
+  const poseOf = (c: unknown): M4 | string => {
+    if (root(c)) return IDENTITY4;
+    const mine = occs.filter((o) => o.component === c);
+    if (mine.length !== 1) return mine.length ? 'the component is placed more than once' : 'the component is not placed';
+    const o = mine[0];
+    if (typeof o.parent === 'number' && placed.has(o.parent) && o.parent !== o.component) return 'the component sits inside another component';
+    return isMatrix4(o.transform) ? (o.transform as number[][]).map((r) => r.map(Number)) : 'the component has no placement';
+  };
+  const anchors = anchorsOf(doc);
+  /** per body: who owns it now, the transforms of its transfers so far, and the motion already applied to it */
+  const state = new Map<string, { owner: unknown; acc: M4; applied: M4 }>();
+  const out = new Map<Rec, TransferPose>();
+  for (const f of doc.features as Rec[]) {
+    if (f.type !== 'body_transfer' || f.suppressed) continue;
+    const bodies = Array.isArray(f.bodies) ? (f.bodies as unknown[]).filter((b): b is string => typeof b === 'string') : [];
+    const t = f.transform === undefined ? IDENTITY4 : isMatrix4(f.transform) ? (f.transform as number[][]).map((r) => r.map(Number)) : null;
+    const to = poseOf(f.to), home = poseOf(where.get(f));
+    const why = !t ? 'a body transfer whose transform is not a 4 x 4 matrix' : typeof to === 'string' ? `a body transfer to a component that cannot be followed: ${to}` : typeof home === 'string' ? `a body transfer from a part that cannot be followed: ${home}` : null;
+    if (why) { out.set(f, { refuse: why }); continue; }
+    const moves: Array<{ body: string; m: M4; dist: number }> = [];
+    let refuse: string | undefined;
+    for (const b of bodies) {
+      const st = state.get(b) ?? { owner: where.get(f), acc: IDENTITY4, applied: IDENTITY4 };
+      if (!(root(st.owner) && root(f.from)) && st.owner !== f.from) { refuse = `a body transfer of "${b}" from a component that does not own it`; break; }
+      const acc = mul4(st.acc, t!);
+      const target = mul4(mul4(acc, to as M4), inv4(home as M4));
+      const m = mul4(inv4(st.applied), target);
+      const pts = anchors.get(b) ?? [];
+      const dist = Math.max(0, ...(pts.length ? pts : [[0, 0, 0] as V3]).map((p) => { const q = apply4(m, p); return Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); }));
+      moves.push({ body: b, m, dist });
+      state.set(b, { owner: f.to, acc, applied: dist < TRANSFER_MOVE_TOLERANCE ? st.applied : target });
+    }
+    out.set(f, refuse ? { refuse } : { moves });
+  }
+  return out;
+}
 
 /** The bodies a join, cut or intersect may change: its own `targets`, else its `participants` (what their evaluator does); empty means the bodies of its own component. */
 const cutTargets = (f: Rec): string[] => {
@@ -484,7 +634,11 @@ function partsOf(doc: Rec): Map<Rec, number | undefined> {
   const out = new Map<Rec, number | undefined>();
   for (const f of doc.features as Rec[]) {
     let part = f.component as number | undefined;
-    if (f.type !== 'body_transfer') {
+    if (f.type === 'body_transfer') {
+      // a transfer runs where its bodies are, so it can move them there (see `transferPoses`)
+      const homes = [...new Set(names(f.bodies).filter((b) => home.has(b)).map((b) => home.get(b)))];
+      if (homes.length === 1) part = homes[0];
+    } else {
       const refs = ['bodies', 'target', 'tools', 'targets', 'participants'].flatMap((k) => names(f[k]));
       const foreign = [...new Set(refs.filter((b) => home.has(b) && home.get(b) !== part).map((b) => home.get(b)))];
       if (foreign.length === 1 && placedAtIdentity(part) && placedAtIdentity(foreign[0])) part = foreign[0];
@@ -509,7 +663,8 @@ async function importComponents(doc: Rec, name: string, opts: ImportOpts): Promi
   const yUp = !!opts.yUp, toYUp = frameFor(yUp);
   const comps = new Map<number, Rec>((doc.components ?? []).map((c: Rec) => [c.id as number, c]));
   const where = partsOf(doc);
-  const sub = (component: number | undefined): Rec => ({ ...doc, components: undefined, occurrences: undefined, assembly: undefined, features: (doc.features as Rec[]).filter((f) => where.get(f) === component) });
+  const poses = transferPoses(doc, where);
+  const sub = (component: number | undefined): Rec => ({ ...doc, components: undefined, occurrences: undefined, assembly: undefined, features: (doc.features as Rec[]).filter((f) => where.get(f) === component).map((f) => (poses.has(f) ? { ...f, [POSE]: poses.get(f) } : f)) });
   const root = await importOne(sub(undefined), name, opts);
   if (!root.part) return root;
   const rows = [...root.rows];
@@ -606,7 +761,7 @@ async function importComponents(doc: Rec, name: string, opts: ImportOpts): Promi
     const pa = j.a?.snap?.type === 'circle_center' ? j.a.snap.pick : undefined, pb = j.b?.snap?.type === 'circle_center' ? j.b.snap.pick : undefined;
     let why = 'kept as the pose it was saved in; the joint (and so its motion) is not imported';
     if (j.kind === 'revolute' && ia && ib && Array.isArray(pa) && Array.isArray(pb) && opts.axisFaceResolver) {
-      const names = await opts.axisFaceResolver({ format: 'ck-part', version: 1, name, features, seq: rootHost.part.seq }, [{ insert: ia, point: toYUp(pa as V3).map(clean) as V3 }, { insert: ib, point: toYUp(pb as V3).map(clean) as V3 }]).catch(() => [null, null]);
+      const names = await opts.axisFaceResolver({ format: 'ck-part', version: 1, bodyRules: BODY_RULES, name, features, seq: rootHost.part.seq }, [{ insert: ia, point: toYUp(pa as V3).map(clean) as V3 }, { insert: ib, point: toYUp(pb as V3).map(clean) as V3 }]).catch(() => [null, null]);
       if (names[0] && names[1]) {
         features.push({ type: 'mate', id: nid(), name: row.name, kind: 'hinge', a: names[0], b: names[1] });
         rows.push({ ...row, status: 'converted', notes: ['hinge mate on the two cylinders; the saved angle is kept as the pose, its limits are not imported'] });
@@ -619,7 +774,7 @@ async function importComponents(doc: Rec, name: string, opts: ImportOpts): Promi
   const final = finish(rootHost);
   const count = (s: ScRow['status']) => rows.filter((r) => r.status === s).length;
   const unsupported = count('unsupported');
-  return { name, part: { ...final, format: 'ck-part', version: 1, name }, rows, summary: { converted: count('converted'), unsupported, skipped: count('skipped'), notes: rows.reduce((a, r) => a + (r.notes?.length ?? 0), 0) }, geometryComplete: unsupported === 0 };
+  return { name, part: { ...final, format: 'ck-part', version: 1, bodyRules: BODY_RULES, name }, rows, summary: summarize(rows), geometryComplete: unsupported === 0 };
 }
 
 async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScImport> {
@@ -672,7 +827,7 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
   const features: FeatureJson[] = [];
   /** STEP texts of the imported geometry, by the SHA-256 of the text (the key the kernel checks). */
   const blobs: Record<string, string> = {};
-  const part = (): ScPart => ({ format: 'ck-part', version: 1, name, features, seq: 1, ...(variables.length ? { variables } : {}), ...(Object.keys(blobs).length ? { blobs } : {}) });
+  const part = (): ScPart => ({ format: 'ck-part', version: 1, bodyRules: BODY_RULES, name, features, seq: 1, ...(variables.length ? { variables } : {}), ...(Object.keys(blobs).length ? { blobs } : {}) });
   const rows: ScRow[] = [];
   let n = 0;
   const nid = () => `F${++n}`;
@@ -681,7 +836,7 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
    * The file refers to bodies by name (a target, a move, a combine, a remove, an intersect) or makes several: then every new body is a
    * named `newBody` lump, so what comes later can find it. A file of one body keeps the plain output (`add`).
    */
-  const namedBodies = (doc.features as Rec[]).some((q) => !q.suppressed && (['move', 'scale', 'combine', 'remove'].includes(q.type) || (q.type === 'mirror' && Array.isArray(q.bodies) && q.bodies.length > 0) || q.operation === 'intersect' || cutTargets(q).length > 0))
+  const namedBodies = (doc.features as Rec[]).some((q) => !q.suppressed && (['move', 'scale', 'combine', 'remove'].includes(q.type) || (q[POSE as unknown as string] as TransferPose | undefined)?.moves?.some((x) => x.dist >= TRANSFER_MOVE_TOLERANCE) || (q.type === 'mirror' && Array.isArray(q.bodies) && q.bodies.length > 0) || q.operation === 'intersect' || cutTargets(q).length > 0))
     || (doc.features as Rec[]).filter((q) => !q.suppressed && (q.operation === 'new_body' || q.type === 'import')).length > 1;
   /** names of the bodies alive, in creation order; `bodyCount` is how many were ever made (unnamed ones are Body1, Body2, ... in that order) */
   let live: string[] = [];
@@ -693,14 +848,46 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
   let newName: string | undefined;
   let after: Array<() => FeatureJson> = [];
   /** sketch id (theirs) -> our sketch feature, its curve ids, the sketch JSON (to add an axis line) and its placement */
-  const sketches = new Map<number | string, { id: string; entityOf: Map<string, string>; placed: Placed; plane: Record<string, unknown>; geo: Map<string, Geo>; json: { points: FeatureJson[]; entities: FeatureJson[] } }>();
+  const sketches = new Map<number | string, { id: string; entityOf: Map<string, string>; placed: Placed; plane: Record<string, unknown>; geo: Map<string, Geo>; construction?: Set<string>; json: { points: FeatureJson[]; entities: FeatureJson[] } }>();
   /** feature name (theirs) -> the ids of the features it made (ours), for patterns and mirrors */
   const named = new Map<string, string[]>();
   /** Surface bodies of the file (surface extrude) by body name, to the feature that makes them: what a thicken refers to. */
   const surfaceBodies = new Map<string, string>();
   /** Features that act on named bodies through a tool body of their own: what a mirror of them needs (the tool body is kept until it is mirrored). */
   const targeted = new Map<string, { tool: string; op: string; targets: string[] }>();
-  const mirroredFeatures = new Set<string>(((doc.features as Rec[]) ?? []).filter((x) => x.type === 'mirror').flatMap((x) => (x.features as string[] | undefined) ?? []));
+  /**
+   * The features a pattern or a mirror repeats, as names: files list them by name or (newer files, `features: [86]`) by their numeric id, which is
+   * read as the name of the feature with that id. A name that is also a number keeps its meaning as a name when a feature is called that.
+   */
+  const nameOfId = new Map<string, string>(((doc.features as Rec[]) ?? []).filter((x) => x.id !== undefined && x.name !== undefined).map((x) => [String(x.id), String(x.name)]));
+  const featureNames = new Set<string>(((doc.features as Rec[]) ?? []).map((x) => String(x.name)));
+  const seedNames = (list: unknown): string[] => (Array.isArray(list) ? list : []).map((x) => {
+    const k = String(x);
+    return typeof x === 'number' || !featureNames.has(k) ? nameOfId.get(k) ?? k : k;
+  });
+  /** How many mirrors and circular feature patterns still to come repeat each feature: a tool body is kept until the last of them has used it. */
+  const repeatsLeft = new Map<string, number>();
+  for (const x of (doc.features as Rec[]) ?? []) {
+    if (x.suppressed) continue;
+    const repeats = x.type === 'mirror' ? !(Array.isArray(x.bodies) && x.bodies.length) : x.type === 'pattern' && x.pattern?.type === 'circular' && !(Array.isArray(x.bodies) && x.bodies.length);
+    if (repeats) for (const nm of new Set(seedNames(x.features))) repeatsLeft.set(nm, (repeatsLeft.get(nm) ?? 0) + 1);
+  }
+  /** A mirror or pattern has used the tool body of `nm`: removed after the last one. */
+  const releaseTool = (nm: string, by: string): void => {
+    const t = targeted.get(nm);
+    const left = (repeatsLeft.get(nm) ?? 1) - 1;
+    repeatsLeft.set(nm, left);
+    if (t && left <= 0) features.push({ type: 'deleteBody', id: nid(), name: `${by} (${nm} tool)`, mode: 'delete', bodies: [{ body: t.tool }] });
+  };
+  /** Features that worked on named bodies through a tool body and a combine: a pattern of one needs the tool body repeated (not done yet). */
+  const toolMade = new Set<string>();
+  /** The features of ours a pattern repeats: refused when one is not there or works through a tool body. */
+  const patternSeeds = (names: string[]): string[] => names.flatMap((nm) => {
+    const ids = named.get(nm);
+    if (!ids) throw new Unsupported(`pattern of "${nm}", which was not imported`);
+    if (toolMade.has(nm)) throw new Unsupported(`a pattern of "${nm}", which adds to or cuts named bodies through a tool body: repeating the tool body is not supported yet`);
+    return ids;
+  });
   /** Their feature id -> our id of the extrude it became, for the names the file gives to caps (`F2:top`). */
   const ourExtrude = new Map<number, string>();
   /** Their extrude id -> their sketch id (a side face `F2:side:l5` is the line l5 of that sketch). */
@@ -742,7 +929,8 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
       named.forEach(alive);
       const tool = `__tool${n + 1}`, cop = op === 'join' ? 'union' : op;
       newName = tool;
-      const keep = mirroredFeatures.has(String(f.name));
+      const keep = repeatsLeft.has(String(f.name));
+      toolMade.add(String(f.name));
       if (keep) targeted.set(String(f.name), { tool, op: cop, targets: [...named] });
       after = named.map((t, i) => () => ({ type: 'combine', id: nid(), name: `${f.name}${named.length > 1 ? ` (${t})` : ''}`, op: cop, target: { body: t }, tools: [{ body: tool }], keepTools: i < named.length - 1 || keep }));
       return 'newBody';
@@ -989,7 +1177,8 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
       else if (c.type === 'arc') geo.set(String(c.id), { type: 'arc', a: at(c.a), b: at(c.b), c: at(c.c) });
       else if (c.type === 'circle') geo.set(String(c.id), { type: 'circle', c: at(c.c), r: Number(c.r) });
     }
-    sketches.set(f.id, { id, entityOf: new Map(curves.map((c, i) => [String(c.id), textCurve(c) ?? eid(i)])), placed, plane, geo, json: { points: outPts, entities: kept } });
+    const construction = new Set(curves.filter((c) => c.construction).map((c) => String(c.id)));
+    sketches.set(f.id, { id, entityOf: new Map(curves.map((c, i) => [String(c.id), textCurve(c) ?? eid(i)])), placed, plane, geo, construction, json: { points: outPts, entities: kept } });
     return { notes };
   };
 
@@ -998,28 +1187,57 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
    * its place on the path and extruded the same way. Instances are `spacing` apart along one line or arc, the first being the seed itself;
    * the seed does not turn (round seeds look the same turned, so no orientation is needed).
    */
-  /** A circular pattern of features about a coordinate axis through the origin: the kernel's `cpattern` (it turns only about the world axes). */
+  /**
+   * A circular pattern of features: the kernel's `cpattern`, about a world axis when theirs is one through the origin, else about a free axis
+   * (`{kind: 'axis', point, dir}`, any point and direction).
+   */
   const featureCircularPattern = (f: Rec, pt: Rec, names: string[]): string[] => {
-    const seeds = names.flatMap((nm) => named.get(nm) ?? (() => { throw new Unsupported(`pattern of "${nm}", which was not imported`); })());
+    const tools = names.filter((nm) => targeted.has(nm));
+    const seeds = patternSeeds(names.filter((nm) => !targeted.has(nm)));
     const ax = pt.axis as V3 | undefined, org = (pt.origin as V3 | undefined) ?? [0, 0, 0];
     if (!ax || Math.hypot(ax[0], ax[1], ax[2]) < 1e-9) throw new Unsupported('a circular pattern without an axis');
-    const a = axisOf(ax, 'a circular pattern axis', toYUp), at = toYUp(org), k = 'xyz'.indexOf(a.axis);
-    if (at.some((c, i) => i !== k && Math.abs(c) > 1e-6)) throw new Unsupported('a circular pattern of features about an axis that does not pass through the origin');
+    const at = toYUp(org), dir = unit(toYUp(ax));
+    const k = [0, 1, 2].find((i) => Math.abs(Math.abs(dir[i]) - 1) < 1e-6);
+    const onWorldAxis = k !== undefined && at.every((c, i) => i === k || Math.abs(c) <= 1e-6);
     const count = num(pt.count, 'pattern count'), angle = pt.angle === undefined ? 360 : num(pt.angle, 'pattern angle');
     if (!(count >= 2) || !Number.isInteger(count)) throw new Unsupported('a pattern with a single instance');
     if (!(Math.abs(angle) > 0)) throw new Unsupported('a circular pattern of no angle');
-    const id = nid();
-    features.push({ type: 'cpattern', id, name: f.name, seeds, axis: { kind: 'axis', axis: a.axis }, count, angle: Math.abs(angle), equal: true, ...(a.neg !== angle < 0 ? { reverse: true } : {}) });
-    named.set(f.name, [id]);
+    const made: string[] = [];
+    if (seeds.length) {
+      const id = nid();
+      const axis = onWorldAxis ? { kind: 'axis', axis: 'xyz'[k!] } : { kind: 'axis', point: at.map(clean), dir: dir.map(clean) };
+      const neg = onWorldAxis && dir[k!] < 0;
+      features.push({ type: 'cpattern', id, name: f.name, seeds, axis, count, angle: Math.abs(angle), equal: true, ...(neg !== angle < 0 ? { reverse: true } : {}) });
+      made.push(id);
+    }
+    // a seed that joins or cuts named bodies through a tool body: turned copies of the tool body, then one combine of all of them with each target
+    const step = Math.abs(Math.abs(angle) - 360) < 1e-9 ? angle / count : angle / (count - 1);
+    for (const nm of tools) {
+      const t = targeted.get(nm)!;
+      const copies: string[] = [];
+      for (let i = 1; i < count; i++) {
+        const body = `${t.tool}c${i}`;
+        features.push({ type: 'moveBody', id: nid(), name: `${f.name} (${nm} ${i + 1})`, bodies: [{ body: t.tool }], copy: true, body, rotate: { axis: dir.map(clean), origin: at.map(clean), angle: clean(step * i) } });
+        copies.push(body);
+      }
+      t.targets.forEach((tg, i) => {
+        const id = nid();
+        features.push({ type: 'combine', id, name: `${f.name} (${nm}${t.targets.length > 1 ? `, ${tg}` : ''})`, op: t.op, target: { body: tg }, tools: copies.map((b) => ({ body: b })), keepTools: i < t.targets.length - 1 });
+        made.push(id);
+      });
+      releaseTool(nm, String(f.name));
+    }
+    if (!made.length) throw new Unsupported('a pattern with nothing to repeat');
+    named.set(f.name, made);
     return [];
   };
   // A circular pattern of whole bodies: rotated copies about an axis that may lie anywhere (the kernel's own circular pattern only turns about the world axes).
   const circularPattern = (f: Rec, pt: Rec): string[] => {
     const srcs = Array.isArray(f.bodies) ? (f.bodies as string[]) : [];
-    const seedNames = Array.isArray(f.features) ? (f.features as string[]) : [];
-    if (!srcs.length && seedNames.length) return featureCircularPattern(f, pt, seedNames);
+    const seedList = seedNames(f.features);
+    if (!srcs.length && seedList.length) return featureCircularPattern(f, pt, seedList);
     if (!srcs.length) throw new Unsupported('a circular pattern of no body');
-    if (seedNames.length) throw new Unsupported('a circular pattern of features together with bodies');
+    if (seedList.length) throw new Unsupported('a circular pattern of features together with bodies');
     for (const b of srcs) if (!live.includes(b)) throw new Unsupported(`"${f.name}" repeats the body "${b}", which does not exist at this point`);
     const ax = pt.axis as V3 | undefined, org = (pt.origin as V3 | undefined) ?? [0, 0, 0];
     if (!ax || Math.hypot(ax[0], ax[1], ax[2]) < 1e-9) throw new Unsupported('a circular pattern without an axis');
@@ -1062,9 +1280,8 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
     const world = (q: P2): V3 => { const [x, y] = mapXY(ps.placed, q[0], q[1]); return [0, 1, 2].map((k) => x * frame.x[k] + y * frame.y[k] + ps.placed.offset * frame.z[k]) as V3; };
     const origin = world(at(0));
     const out: string[] = [];
-    for (const nm of (f.features as string[] | undefined) ?? []) {
-      const seedIds = named.get(nm);
-      if (!seedIds) throw new Unsupported(`pattern of "${nm}", which was not imported`);
+    for (const nm of seedNames(f.features)) {
+      const seedIds = patternSeeds([nm]);
       for (const sid of seedIds) {
         const ex = features.find((q) => q.id === sid);
         const sk = ex && features.find((q) => q.type === 'sketch' && q.id === ex.sketch);
@@ -1250,7 +1467,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
           features.push(extrudeOf(f, sk.id, ext.through_all ? 'through' : Math.abs(dist) * half, true, s.placed.sign, regions, { end: ext.through_all ? 'throughBoth' : 'mid' }));
         } else features.push(extrudeOf(f, sk.id, ext.through_all ? 'through' : dist2 === undefined && reachDepth === undefined && dist > 0 ? field(ext.distance, 'extrude distance') : total, forward, s.placed.sign, regions, taper !== 0 ? { draft: Math.abs(taper), draftOut: taper > 0 } : {}));
         named.set(f.name, [features[features.length - 1].id as string]);
-        if (f.profiles?.type === 'all' && f.operation === 'cut' && hasEnclosingOutline(s.geo)) stops.push('all profiles selected; the file does not name the regions, and the sketch holds an outline around other shapes, so this cut can remove the whole body');
+        if (f.profiles?.type === 'all' && f.operation === 'cut' && hasEnclosingOutline(s.geo, s.construction)) stops.push(WHOLE_CUT_NOTE);
         return stops;
       }
       case 'surface_extrude': {
@@ -1295,9 +1512,11 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         return f.symmetric ? [] : [`${f.name}: thickened on the front side of the surface (its natural normal); the file's own side is not read, so check it and switch to Back if the wall grew the wrong way`];
       }
       case 'box': {
-        // a rectangle on their XY plane at z = corner z, extruded up
-        const [cx, cy, cz] = f.corner as V3;
+        // a rectangle on their XY plane at z = corner z, extruded up; a `centred` box has its centre at `corner` (all three axes) instead of its corner
         const L = num(f.length, 'box length'), W = num(f.width, 'box width'), H = num(f.height, 'box height');
+        const c0 = f.corner as V3;
+        if (f.centred !== undefined && typeof f.centred !== 'boolean') throw new Unsupported(`a box centred as ${JSON.stringify(f.centred)}`);
+        const [cx, cy, cz] = f.centred === true ? [clean(c0[0] - L / 2), clean(c0[1] - W / 2), clean(c0[2] - H / 2)] : c0;
         const pl = placeOf('XY', cz);
         const plane = planeRef(pl);
         const sid = nid();
@@ -1556,11 +1775,13 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         const xAxis: V3 = [1, 0, 0], kx = dot3(a, xAxis);
         const x0 = Math.hypot(...cross3(a, xAxis)) > 1e-6 ? unit([xAxis[0] - a[0] * kx, xAxis[1] - a[1] * kx, xAxis[2] - a[2] * kx]) : unit(cross3(a, toYUp([0, 1, 0]))), y0 = cross3(a, x0);
         const op = operation(f);
+        const start = f.start_angle === undefined ? 0 : num(f.start_angle, 'coil start angle');
+        // the section's plane holds the axis and the helix start, so the sweep starts square to the section whatever the start angle
+        const xs = turnAbout(x0, a, start);
         const across = nid(), through = nid(), helixSketch = nid(), helix = nid(), wire = nid();
         features.push({ type: 'plane', id: across, mode: 'frame', origin: o.map(clean), xDir: x0.map(clean), yDir: y0.map(clean) });
-        features.push({ type: 'plane', id: through, mode: 'frame', origin: o.map(clean), xDir: x0.map(clean), yDir: a.map(clean) });
+        features.push({ type: 'plane', id: through, mode: 'frame', origin: o.map(clean), xDir: xs.map(clean), yDir: a.map(clean) });
         features.push({ type: 'sketch', id: helixSketch, name: `${f.name} helix`, plane: { kind: 'feature', id: across }, points: [{ id: 'O', x: 0, y: 0, fixed: true }, { id: 'p1', x: 0, y: 0 }], entities: [{ id: 'e1', type: 'circle', c: 'p1', r: clean(rc) }], constraints: [] });
-        const start = f.start_angle === undefined ? 0 : num(f.start_angle, 'coil start angle');
         features.push({ type: 'helix', id: helix, name: `${f.name} path`, sketch: helixSketch, definedBy: 'pitchRevs', pitch: clean(pitch), revolutions: clean(turns), startAngle: clean(start), ...(f.clockwise === true ? { leftHand: true } : {}) });
         const h = size / 2;
         const section = sect === 'square'
@@ -1575,7 +1796,24 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
       case 'sweep': {
         const s = sketches.get(f.sketch);
         if (!s) throw new Unsupported(failedSketches.has(f.sketch) ? `depends on sketch ${f.sketch}, which was not imported` : 'its profile sketch is not in the file');
-        if (f.profiles?.type !== 'all') throw new Unsupported(`sweep profile selection "${f.profiles?.type}"`);
+        // the profile: the whole sketch, or (`curves`) the loops it lists with the closed shapes inside them as holes (as their app does: a
+        // tube's section lists its outer outline only); other shapes beside the listed loops are left out with a copy of just those loops
+        let profileId = s.id;
+        if (f.profiles?.type === 'curves') {
+          const loops = (Array.isArray(f.profiles.loops) ? f.profiles.loops : []).map((l: unknown) => (Array.isArray(l) ? l : Array.isArray((l as Rec)?.curves) ? (l as Rec).curves : [])) as unknown[][];
+          if (!loops.length || loops.some((l) => !l.length)) throw new Unsupported('a sweep with an empty profile');
+          const listed = new Set(loops.flat().map(String));
+          for (const l of loops) if (!loopOutline(l.map(String), s.geo).whole) throw new Unsupported('a sweep profile that runs along only part of a curve');
+          const src = (features.find((q) => q.type === 'sketch' && q.id === s.id)?.entities ?? []) as FeatureJson[];
+          const drawnIds = [...s.entityOf].filter(([, ours]) => src.some((e) => e.id === ours && !e.construction && e.type !== 'text')).map(([theirs]) => theirs);
+          const others = drawnIds.filter((c) => !listed.has(c));
+          if (others.length) {
+            const boxes = [...listed].map((c) => s.geo.get(c)).filter((g): g is Geo => !!g).map(geoBox);
+            const lo = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1]))], hi = [Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+            const within = (c: string) => { const g = s.geo.get(c); if (!g) return false; const b = geoBox(g); return b[0] > lo[0] && b[1] > lo[1] && b[2] < hi[0] && b[3] < hi[1]; };
+            if (!others.every(within)) profileId = curveSketch(f.sketch, [...listed, ...others.filter(within)], `${f.name} profile`);
+          }
+        } else if (f.profiles?.type !== 'all') throw new Unsupported(`sweep profile selection "${f.profiles?.type}"`);
         if (f.orientation !== undefined) throw new Unsupported('a sweep whose profile keeps a fixed or given orientation along the path');
         if (f.scale !== undefined && num(f.scale, 'sweep scale') !== 1) throw new Unsupported('a sweep that scales its profile along the path');
         if (Array.isArray(f.rails) && f.rails.length) throw new Unsupported('a sweep guided by a rail');
@@ -1587,7 +1825,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         const pathId = spline ?? curveSketch(f.path_sketch, curveIds, `${f.name} path`);
         const twist = f.twist !== undefined ? num(f.twist, 'sweep twist') : 0;
         const op = operation(f);
-        features.push({ type: 'sweep', id: nid(), op, sketch: s.id, path: { kind: 'sketch', id: pathId }, name: f.name, ...(twist !== 0 ? { twist: field(f.twist, 'sweep twist') } : {}), ...(op === 'newBody' ? { body: newName } : {}) });
+        features.push({ type: 'sweep', id: nid(), op, sketch: profileId, path: { kind: 'sketch', id: pathId }, name: f.name, ...(twist !== 0 ? { twist: field(f.twist, 'sweep twist') } : {}), ...(op === 'newBody' ? { body: newName } : {}) });
         newName = undefined;
         named.set(f.name, [features[features.length - 1].id as string]);
         return [];
@@ -1655,7 +1893,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         return [];
       }
       case 'mirror': {
-        const names = (f.features as string[] | undefined) ?? [];
+        const names = seedNames(f.features);
         if (Array.isArray(f.bodies) && f.bodies.length) {
           // whole bodies: a mirrored copy of each, kept as a body of its own or united with the original
           if (names.length) throw new Unsupported('a mirror of bodies together with features');
@@ -1683,8 +1921,8 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         for (const nm of names.filter((x) => targeted.has(x))) {
           const t = targeted.get(nm)!, mt = `${t.tool}m`;
           features.push({ type: 'moveBody', id: nid(), name: `${f.name} (${nm})`, bodies: [{ body: t.tool }], copy: true, body: mt, mirror: plane });
-          features.push({ type: 'deleteBody', id: nid(), name: `${f.name} (${nm} tool)`, mode: 'delete', bodies: [{ body: t.tool }] });
           t.targets.forEach((tg, i) => features.push({ type: 'combine', id: nid(), name: `${f.name} (${nm}${t.targets.length > 1 ? `, ${tg}` : ''})`, op: t.op, target: { body: tg }, tools: [{ body: mt }], keepTools: i < t.targets.length - 1 }));
+          releaseTool(nm, String(f.name));
         }
         return [];
       }
@@ -1693,7 +1931,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         if (pt?.type === 'path') return pathPattern(f, pt);
         if (pt?.type === 'circular') return circularPattern(f, pt);
         if (pt?.type !== 'rectangular') throw new Unsupported(`a ${pt?.type ?? 'unknown'} pattern`);
-        let cur = ((f.features as string[] | undefined) ?? []).flatMap((nm) => named.get(nm) ?? (() => { throw new Unsupported(`pattern of "${nm}", which was not imported`); })());
+        let cur = patternSeeds(seedNames(f.features));
         if (!cur.length) throw new Unsupported('a pattern with nothing to repeat');
         const made: string[] = [];
         for (const [dir, count, spacing] of [[pt.dir1, pt.count1, pt.spacing1], [pt.dir2, pt.count2, pt.spacing2]] as Array<[V3 | undefined, unknown, unknown]>) {
@@ -1929,6 +2167,56 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
     return text;
   };
 
+  /**
+   * Cylinders whose side only touches a flat face of their body: the bodies they are in are rebuilt on their own, and each such cylinder that a
+   * failed join or cut names is moved 0.01 mm off the face (a `moveBody` right after it); kept only when that rebuild then no longer fails on it.
+   */
+  const nudgeTangents = async (regenErrors: NonNullable<ImportOpts['regenErrors']>): Promise<void> => {
+    const value = (x: unknown): number | null => { if (typeof x === 'number') return x; if (typeof x !== 'string' || !x.startsWith('=')) return null; try { return evalExpr(x.slice(1), vars); } catch { return null; } };
+    // only contacts with the flat ring of a revolve (a brake hose against a caliper face): those against an extrude's cap or side (a rail as tall
+    // as its mount) cost a rebuild of a large body each and are left to the kernel
+    const tangents = tangentCylinders(features, value, ['ring']);
+    if (!tangents.length) return;
+    // each cylinder is checked in the bodies it ends up in (through combines of any depth)
+    const final = finalBodies(features);
+    const byBody = new Map<string, Tangent[]>();
+    for (const t of tangents) for (const c of final(t.body)) (byBody.get(c) ?? byBody.set(c, []).get(c)!).push(t);
+    const failure = (errs: Awaited<ReturnType<typeof regenErrors>>, t: Tangent) => errs.find((e) => e.code === 'booleanFailed' && (e.faces ?? []).some((nm) => nm === `${t.extrude}.S.e1` || nm.startsWith(`${t.extrude}.S.e1~`) || nm.startsWith(`${t.extrude}.S.e1@`)));
+    const failing = (errs: Awaited<ReturnType<typeof regenErrors>>, t: Tangent) => !!failure(errs, t);
+    const rebuild = async (body: string) => { try { return await regenErrors({ ...part(), features: closureOf(features, body) as FeatureJson[] }); } catch { return null; } };
+    const done = new Set<string>();
+    for (const [body, list] of byBody) {
+      const todo = list.filter((t) => !done.has(t.extrude));
+      if (!todo.length) continue;
+      const before = await rebuild(body);
+      const bad = before ? todo.filter((t) => failing(before, t)) : [];
+      if (!bad.length) continue;
+      const added = bad.map((t) => {
+        const at = features.findIndex((x) => x.id === t.extrude);
+        const ex = features[at];
+        const move = nudgeOf(t, failure(before!, t)?.at);
+        const mv: FeatureJson = { type: 'moveBody', id: nid(), name: `${ex.name} (moved off a face it only touches)`, bodies: [{ body: t.body }], translate: move.map(clean) };
+        features.splice(at + 1, 0, mv);
+        return { t, mv, move };
+      });
+      const after = await rebuild(body);
+      for (const { t, mv, move } of added) {
+        const scId = [...produced].find(([, made]) => made.some((x) => x.id === t.extrude))?.[0];
+        const row = rows.find((r) => r.id === scId);
+        // a move is kept only with a note on the row of the feature it moves: it changes the geometry, so it is never silent
+        if (after && !failing(after, t) && row) {
+          done.add(t.extrude);
+          // in their axes: the one coordinate that changes, from and to (a move along no single axis is given as a vector)
+          const back = (p: V3): V3 => (yUp ? p : [p[0], -p[2], p[1]]);
+          const theirs = back(move), on = back(t.axisPoint);
+          const k = [0, 1, 2].find((i) => [0, 1, 2].every((j) => j === i || Math.abs(theirs[j]) < 1e-12));
+          const how = k === undefined ? `by (${theirs.map((x) => +x.toFixed(4)).join(', ')}) mm` : `${NUDGE} mm, its axis from ${'xyz'[k]} = ${+on[k].toFixed(4)} to ${+(on[k] + theirs[k]).toFixed(4)}`;
+          const note = `moved ${how} (their axes): its side only touched a flat face of "${body}" along a line and the kernel could not join or cut there; ${NUDGE_NOTE_END}`;
+          row.notes = [...(row.notes ?? []), note];
+        } else features.splice(features.indexOf(mv), 1);
+      }
+    }
+  };
   const all = doc.features as Rec[];
   for (const [fi, f] of all.entries()) {
     if (opts.onProgress && fi % 20 === 0) { opts.onProgress(fi, all.length); await new Promise((r) => setTimeout(r, 0)); }
@@ -1937,8 +2225,30 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
     if (f.suppressed) { rows.push({ ...row, status: 'skipped', reason: typeof f.skipReason === 'string' ? f.skipReason : 'suppressed in the file' }); continue; }
     if (f.type === 'body_transfer') {
       // hands bodies from one component to another; the bodies are built where the file builds them, so with the identity transform nothing moves and only the grouping is lost
-      const m = f.transform as number[][] | undefined, still = !m || m.every((r, i) => r.every((x, j) => Math.abs(Number(x) - (i === j ? 1 : 0)) < 1e-9));
-      rows.push(still ? { ...row, status: 'skipped', reason: 'the bodies stay where they were built; which component owns them is not kept' } : { ...row, status: 'unsupported', reason: 'a body transfer that also moves the bodies' });
+      const pose = f[POSE as unknown as string] as TransferPose | undefined;
+      const stay = 'the bodies stay where they were built; which component owns them is not kept';
+      if (!pose) {
+        const m = f.transform as number[][] | undefined, still = !m || m.every((r, i) => r.every((x, j) => Math.abs(Number(x) - (i === j ? 1 : 0)) < 1e-9));
+        rows.push(still ? { ...row, status: 'skipped', reason: stay } : { ...row, status: 'unsupported', reason: 'a body transfer that also moves the bodies' });
+        continue;
+      }
+      const mark = features.length;
+      try {
+        if (pose.refuse) throw new Unsupported(pose.refuse);
+        const moving = pose.moves!.filter((x) => x.dist >= TRANSFER_MOVE_TOLERANCE);
+        for (const mv of moving) {
+          if (!live.includes(mv.body)) throw new Unsupported(`"${row.name}" moves the body "${mv.body}", which does not exist at this point`);
+          features.push({ type: 'moveBody', id: nid(), name: `${row.name} (${mv.body})`, bodies: [{ body: mv.body }], ...rigidMove(mv.m, toYUp) });
+        }
+        if (moving.length) { produced.set(f.id, features.slice(mark)); rows.push({ ...row, status: 'converted', moved: moving.length }); continue; }
+        const most = Math.max(0, ...pose.moves!.map((x) => x.dist));
+        rows.push({ ...row, status: 'skipped', reason: most > 0 ? `${stay}; the component's pose moves them by ${+most.toPrecision(2)} mm, under ${TRANSFER_MOVE_TOLERANCE} mm` : stay });
+      } catch (e) {
+        features.length = mark;
+        const reason = e instanceof Unsupported ? e.message : `could not read this feature (${(e as Error).message})`;
+        if (placeholders) features.push({ type: 'importedUnsupported', id: nid(), name: row.name, suppressed: true, reason, original: f });
+        rows.push({ ...row, status: 'unsupported', reason });
+      }
       continue;
     }
     if (f.type === 'thread' && !f.modeled) { rows.push({ ...row, status: 'skipped', reason: 'a cosmetic thread is an annotation: it has no geometry to rebuild' }); continue; }
@@ -1957,12 +2267,15 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
     } catch (e) {
       features.length = mark; bodies = bodiesBefore; n = nBefore; live = liveBefore; bodyCount = countBefore; newName = undefined; after = [];   // drop what the feature half-added
       if (f.type === 'sketch') failedSketches.add(f.id);
+      // a mirror or pattern that could not be made still counts as a use of a kept tool body, so the tool body does not stay behind as a body of its own
+      if (f.type === 'mirror' || f.type === 'pattern') for (const nm of new Set(seedNames(f.features))) if (targeted.has(nm)) releaseTool(nm, String(f.name));
       // a feature we do not understand, or one whose data is not what we expect, is reported; a bad file never aborts the import
       const reason = e instanceof Unsupported || e instanceof ExprError ? e.message : `could not read this feature (${(e as Error).message})`;
       if (placeholders) features.push({ type: 'importedUnsupported', id: nid(), name: row.name, suppressed: true, reason, original: f });
       rows.push({ ...row, status: 'unsupported', reason });
     }
   }
+  if (opts.regenErrors && !opts.signal?.aborted) await nudgeTangents(opts.regenErrors);
   // the file keeps its original solid (suppressed, because its operations are meant to rebuild it) and also builds a body from sketches and
   // operations: when those do not give the original back, the original is the body and the operations that build bodies are skipped
   if (opts.volumeOf && opts.normalizeStep && !opts.signal?.aborted) {
@@ -1989,7 +2302,8 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
   const stranded = strandedSketches(features);
   features.push(...followSketches(features, nid));
   for (const f of features) if (f.type === 'sketch' && stranded.has(f.id as string)) f.visible = false;
-  for (const f of features) if ((f.type === 'sketch' || f.type === 'plane') && f.visible === undefined) f.visible = false;
+  // the same for the helices of coils and the 3D sketches of sweep paths: drawn by their features, not on their own
+  for (const f of features) if (['sketch', 'plane', 'helix', 'sketch3d'].includes(f.type as string) && f.visible === undefined) f.visible = false;
   // the timeline folders of the file: the features a folder lists carry its name as their cosmetic group
   for (const g of Array.isArray(doc.timeline_groups) ? (doc.timeline_groups as Rec[]) : []) {
     const folder = typeof g?.name === 'string' ? g.name.trim() : '';
@@ -1998,7 +2312,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
   }
   return {
     name, part: { ...part(), ...bodyLooks(doc, features, live) }, rows,
-    summary: { converted: count('converted'), unsupported, skipped: count('skipped'), notes: rows.reduce((a, r) => a + (r.notes?.length ?? 0), 0) },
+    summary: summarize(rows),
     geometryComplete: unsupported === 0,
   };
 }

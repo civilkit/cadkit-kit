@@ -12,12 +12,15 @@ export interface Pt { x: number; y: number }
 export interface Rect { minX: number; minY: number; maxX: number; maxY: number }
 
 /** What the user chose: kept on the sketch. `matchFillet` makes the inset follow the corner fillet radius of the plate. */
-export interface CornerRecord { inset: number; matchFillet: boolean; nx: number; ny: number }
+/** The four corners of the plate in sketch coordinates: B/T = lowest/highest Y, L/R = lowest/highest X. */
+export const CORNER_KEYS = ['BL', 'BR', 'TL', 'TR'] as const;
+export type CornerKey = (typeof CORNER_KEYS)[number];
+export interface CornerRecord { inset: number; matchFillet: boolean; nx: number; ny: number; /** corners left without a hole (none: all four are drilled) */ off?: CornerKey[] }
 export const DEFAULT_CORNER: CornerRecord = { inset: 10, matchFillet: false, nx: 2, ny: 2 };
 /** The least wall left between a hole and the plate's edge (or the fillet) before a warning, in mm. */
 export const MIN_WALL = 1;
 
-export type IssueCode = 'inset' | 'insetTooLarge' | 'count' | 'wall' | 'size' | 'outline' | 'noFillet' | 'noFace';
+export type IssueCode = 'inset' | 'insetTooLarge' | 'count' | 'wall' | 'size' | 'noHoles' | 'outline' | 'noFillet' | 'noFace';
 export interface Issue {
   code: IssueCode;
   /** error: nothing can be placed; warn: placed, but check it */
@@ -32,6 +35,7 @@ const MSG: Record<IssueCode, string> = {
   count: 'Holes per side must be a whole number of 2 or more',
   wall: 'A {dia} mm hole at {inset} mm leaves only {wall} mm of material at the edge: use an inset of at least {min} mm or a smaller hole',
   size: 'The plate outline has no size',
+  noHoles: 'Every corner is switched off, so there is no hole to place',
   outline: 'The face is not a rectangle with equal corners: using its bounding box',
   noFillet: 'The face has no rounded corners: type the inset',
   noFace: 'The face outline could not be read: using the plate size the holes were placed with',
@@ -46,6 +50,8 @@ function spread(a: number, b: number, n: number): number[] { return Array.from({
 
 export interface PlaceOptions {
   inset: number; nx: number; ny: number;
+  /** Corners to leave without a hole. */
+  off?: readonly CornerKey[];
   /** Corner fillet radius of the plate (0 / undefined: sharp corners). */
   radius?: number;
   /** Diameter of the hole, for the wall warning. */
@@ -75,7 +81,14 @@ export function placeCornerHoles(rect: Rect, o: PlaceOptions): Placement {
   }
   const xs = spread(rect.minX + o.inset, rect.maxX - o.inset, o.nx), ys = spread(rect.minY + o.inset, rect.maxY - o.inset, o.ny);
   const points: Pt[] = [];
-  ys.forEach((y, j) => xs.forEach((x, i) => { if (i === 0 || j === 0 || i === o.nx - 1 || j === o.ny - 1) points.push({ x: round6(x) + 0, y: round6(y) + 0 }); }));
+  const off = new Set<string>(o.off ?? []);
+  ys.forEach((y, j) => xs.forEach((x, i) => {
+    if (!(i === 0 || j === 0 || i === o.nx - 1 || j === o.ny - 1)) return;
+    const corner = (i === 0 || i === o.nx - 1) && (j === 0 || j === o.ny - 1);
+    if (corner && off.has((j === 0 ? 'B' : 'T') + (i === 0 ? 'L' : 'R'))) return;
+    points.push({ x: round6(x) + 0, y: round6(y) + 0 });
+  }));
+  if (!points.length) return { points, issues: [...issues, issue('noHoles', 'error')] };
   return { points, issues };
 }
 const roundRect = (r: Rect): Rect => ({ minX: round6(r.minX), minY: round6(r.minY), maxX: round6(r.maxX), maxY: round6(r.maxY) });
@@ -173,6 +186,7 @@ export function readCornerHoles(f: unknown): CornerOnSketch | null {
     matchFillet: rec.matchFillet === true,
     nx: finite(rec.nx) ? rec.nx : DEFAULT_CORNER.nx,
     ny: finite(rec.ny) ? rec.ny : DEFAULT_CORNER.ny,
+    ...(Array.isArray(rec.off) && rec.off.some((k) => (CORNER_KEYS as readonly unknown[]).includes(k)) ? { off: CORNER_KEYS.filter((k) => (rec.off as unknown[]).includes(k)) } : {}),
     ...(validRect ? { rect } : {}),
     ...(finite(rec.radius) ? { radius: rec.radius } : {}),
   };

@@ -53,7 +53,7 @@
 - [Saving and opening](files/files.md)
 - [File formats at a glance](files/formats.md)
 - [Importing](files/import.md)
-- [Python CAD programs](files/python-cad.md)
+- [Sand3D programs](files/python-cad.md)
 - [Exporting](files/export.md)
 - [Drawings](files/drawings.md)
 

@@ -2,11 +2,27 @@
 // part built so far. The caller says how to open that session (the app uses a scratch tag of its own on the shared kernel; tests open a
 // kernel of their own), so this module holds no kernel of its own.
 import type { Session } from '@ck/session';
-import { axisLabel, faceAtPoint, faceOutlines, type AxisFaceResolver, type EdgeResolver, type FaceResolver, type RimResolver, type ScPart, type StepNormal, type StepNormalizer } from './import';
+import { axisLabel, BODY_RULES, faceAtPoint, faceOutlines, type AxisFaceResolver, type EdgeResolver, type FaceResolver, type ImportOpts, type RimResolver, type ScPart, type StepNormal, type StepNormalizer } from './import';
 
-export interface KernelResolvers { axisFaceResolver: AxisFaceResolver; resolver: EdgeResolver; faceResolver: FaceResolver; rimResolver: RimResolver }
+export interface KernelResolvers { axisFaceResolver: AxisFaceResolver; resolver: EdgeResolver; faceResolver: FaceResolver; rimResolver: RimResolver; regenErrors: NonNullable<ImportOpts['regenErrors']> }
 
 type Match = { name: string; ref?: Record<string, unknown> & { id?: string }; normal?: string; centroid: number[] };
+
+/** How far (mm) a stored edge position may lie off the edge it names, when no other edge is near (see the last step of `resolver`). */
+export const NEAR_EDGE = 0.5;
+/** ... and how much farther the next edge must be. */
+export const NEAR_EDGE_RATIO = 4;
+/** The distance from `p` to a polyline. */
+export function polylineDistance(pts: number[][], p: number[]): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+    const t = Math.max(0, Math.min(1, (ab[0] * ap[0] + ab[1] * ap[1] + ab[2] * ap[2]) / ((ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2) || 1)));
+    best = Math.min(best, Math.hypot(ap[0] - t * ab[0], ap[1] - t * ab[1], ap[2] - t * ab[2]));
+  }
+  if (pts.length === 1) best = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1], p[2] - pts[0][2]);
+  return best;
+}
 
 export function kernelResolvers(open: (part: ScPart) => Promise<Session>): KernelResolvers {
   /** The faces the kernel lists and its view edges: what is needed to find the face a position lies on. */
@@ -134,7 +150,36 @@ export function kernelResolvers(open: (part: ScPart) => Promise<Session>): Kerne
           if (best.length && best[0].ref && (best.length === 1 || dist(best[1]) - dist(best[0]) > 1e-6) && dist(best[0]) < 5) out[i] = best[0].ref;
         }
       }
+      // still not found: the stored position is a little off every edge (it was stored for an earlier state of the body, and the names the
+      // file gives are not ours). The edge of the body nearest to it, when that is within NEAR_EDGE and clearly the nearest (the next one at
+      // least NEAR_EDGE_RATIO times as far): then nothing else can be meant
+      const left = points.map((_, i) => i).filter((i) => !out[i]);
+      if (left.length) {
+        const view = ((await s.bodyForView())?.edges ?? []) as Array<{ key?: string; pts: number[][] }>;
+        const facesOf = new Map<string, Set<string>>();
+        for (const i of left) {
+          const b = hints?.[i]?.body;
+          if (b && !facesOf.has(b)) {
+            const all = (await s.resolve([{ kind: 'face', body: b }])) as unknown as Array<{ matches?: Match[] }>;
+            facesOf.set(b, new Set((all[0]?.matches ?? []).map((m) => m.name)));
+          }
+          const mine = b ? facesOf.get(b)! : null;
+          const ranked = view.flatMap((e) => {
+            const fs = (e.key ?? '').split('#')[0].split('|');
+            if (fs.length !== 2 || (mine && !fs.every((f) => mine.has(f)))) return [];
+            return [{ fs, d: polylineDistance(e.pts, points[i]) }];
+          }).sort((x, y) => x.d - y.d);
+          if (!ranked.length || ranked[0].d > NEAR_EDGE || (ranked.length > 1 && ranked[1].d < NEAR_EDGE_RATIO * ranked[0].d)) continue;
+          const m = (await s.resolve([{ kind: 'edge', between: ranked[0].fs, near: points[i], ...(b ? { body: b } : {}) }])) as unknown as Array<{ matches?: Match[] }>;
+          out[i] = m[0]?.matches?.[0]?.ref ?? null;
+        }
+      }
       return out;
+    },
+    regenErrors: async (part) => {
+      const s = await open(part);
+      const rep = await s.verify();
+      return (rep.regen.errors as unknown as Array<[string, { code: string; params?: { faces?: string[]; at?: number[] } }]>).map(([feature, e]) => ({ feature, code: e.code, ...(e.params?.faces ? { faces: e.params.faces } : {}), ...(e.params?.at ? { at: e.params.at } : {}) }));
     },
     faceResolver: async (part, points, hints) => {
       // the faces of a named body only when the file names one (bodies can lie on one another)
@@ -192,7 +237,7 @@ export function kernelStepTools(transport: () => Promise<StepKernel>): StepTools
   };
   const viaFeature = async (k: StepKernel, text: string, tag: string): Promise<number | null> => {
     const key = await sha256(text);
-    const part: ScPart = { format: 'ck-part', version: 1, name: 'step', seq: 2, features: [{ type: 'importStep', id: 'F1', blob: key }], blobs: { [key]: text } };
+    const part: ScPart = { format: 'ck-part', version: 1, bodyRules: BODY_RULES, name: 'step', seq: 2, features: [{ type: 'importStep', id: 'F1', blob: key }], blobs: { [key]: text } };
     const r = await k.request({ type: 'regen', tag, part, opts: { noView: true } });
     if (!r.ok || r.trap || ((r.result as { errors?: unknown[] } | undefined)?.errors?.length ?? 0)) return null;
     return volume(k, tag);

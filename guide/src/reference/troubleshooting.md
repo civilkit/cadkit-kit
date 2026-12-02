@@ -59,6 +59,7 @@ You selected two or more faces to round but none of them meet along an edge. Sel
 ## Rebuilds are slow
 
 - A **Rebuilding model...** panel with a timer appears for slow work, with a **Cancel** button. **Cancel** stops the rebuild.
+- For a long rebuild the panel shows one line: the elapsed time as m:ss, a bar, and when the kernel reports it "feature N of M" with the name of the feature being built, plus "of about m:ss" from the last build of the same part. When the rebuild takes longer than that, the line drops the estimate and says it is taking longer than expected; the bar then keeps moving without a share. If the kernel gives no count for a while the line says "Still building". Opening a SolidCraft file uses the same single panel for reading and for rebuilding.
 - The status bar shows **Last rebuild** with the time of the latest one.
 - When you open a saved part, a **Cached view** chip shows the stored picture while the model rebuilds. Edits wait for the rebuild to finish; picking is available a moment later.
 - Heavy features cost the most: modelled threads (the thread editor shows "About n s to rebuild, many more triangles"), long patterns, gears with many teeth, propellers and impellers, and free-form lofts. Use cosmetic threads while you design, and switch to modelled threads at the end.
@@ -70,10 +71,6 @@ You selected two or more faces to round but none of them meet along an edge. Sel
 ## A variable change was refused
 
 "The part would not rebuild with that change, so nothing was changed." The new value breaks a feature (for example a hole bigger than its plate). Try a value nearer the old one, or fix the feature the value feeds.
-
-## The view shows an old shape after editing a feature back
-
-If you change a value in a feature panel (a fillet radius, for example), commit it with Tab or by clicking away, and then change it back to an earlier value the same way, the 3D view can keep showing the shape of the value in between, while the panel and the model have the right value (**Evaluate > Mass** reads the right volume). Press **Rebuild** and the view catches up. Committing with **Enter** refreshes the view each time. This is a display problem only; the model itself is not affected.
 
 ## Imports fail
 

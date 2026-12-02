@@ -133,6 +133,8 @@ export interface Ctx {
   selectedId?: string | null;
   /** Every feature selected in the tree, in selection order (the Loft takes the sketches among them). */
   selectedIds?: string[];
+  /** The type of the feature whose editor is open now (null when none). */
+  editing?: string | null;
   /** The standard plane (front / top / right) chosen in the tree or the viewport, if any. */
   refPlane?: string | null;
   /** Fillet and chamfer also round the edges that continue the selected ones tangentially (the "Tangent chain" choice). */

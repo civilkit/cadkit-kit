@@ -35,6 +35,8 @@ A new fillet starts with a small radius: about 5% of the smallest dimension of t
 | Radius | Constant radius in mm. For the Chordal profile it is labelled Chord width. | About 5% of the smallest dimension |
 | Full round | Rolls a ball tangent to three planar faces between the two sides and removes the centre face. | Off |
 | Variable radius | Gives each edge a Start radius and an End radius that blend along it. The start is the end of the edge nearer where you picked it. These two fields take plain numbers, not expressions. | Off |
+| Radius runs | With Variable radius on: **Straight between the radii**, or **Smooth (no change at the ends)**, which eases in and out so the radius does not change abruptly where the fillet starts and ends. | Straight |
+| Two distances | Gives each face its own setback: **Distance on the first face** and **Distance on the second face**. The section is an ellipse (equal distances give the ordinary round). It works on straight edges between two flat faces; for other edges the box is greyed out with the reason, and a part that cannot be built is refused. Not combined with Variable radius or Full round. | Off |
 | Profile | The cross-section of the round (see below). | Circular |
 | Conic ratio (0 to 1) | Fullness of a conic round. Shown for Conic. | 0.5 |
 | Shape (0.1 to 1) | Shape of a curvature-continuous round. Shown for Curvature continuous (G2). | 0.5 |
@@ -48,6 +50,8 @@ A new fillet starts with a small radius: about 5% of the smallest dimension of t
 - **Curvature continuous (G2)** blends into both faces without a visible change in curvature, controlled by Shape.
 
 **Follow tangent edges.** With it on, selecting one edge of a rounded outline rounds the whole outline: edges that meet at a vertex and continue each other within 1 degree, and the other arcs of a ring split into arcs. The extra edges are lit before you run the command, and the whole run counts as one item in the edge list, shown with its edge count (for example `A|B (3 edges)`); clicking any edge of the run removes the whole run, and the Editor says "N more edge(s) added through the tangent edges". Face selections are not chained. The choice is remembered in your browser. Switching it in the Editor re-applies it to the feature's edge list.
+
+**Two distances.** Use it when a round should reach further along one face than the other, for example along a thin wall and a thick one. Swapping the two distances moves the longer reach to the other face.
 
 **Variable radius rules.** Edges that meet at a corner of a variable fillet need the same radius where they meet. A radius of 0 at one end is built as a very small radius.
 

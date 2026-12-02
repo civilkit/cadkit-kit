@@ -7,6 +7,8 @@ export interface FacetedKnurl {
   axis: 'x' | 'y' | 'z';
   center: [number, number];
   radius: number;
+  /** radius at `to`: a cone or frustum (left out for a cylinder) */
+  radius2?: number;
   from: number;
   to: number;
   pattern: 'diamond' | 'pyramid';
@@ -26,6 +28,7 @@ export function facetedKnurl(part: PartBuilder, line: number, k: FacetedKnurl): 
       type: 'knurlBand', id, axis: k.axis, center: k.center, radius: k.radius, from: k.from, to: k.to,
       pattern: k.pattern, count: k.count, depth: k.depth, angle: k.angle,
     };
+    if (k.radius2 !== undefined) f.radius2 = k.radius2;
     if (k.pattern === 'diamond') f.helixAngle = k.helixAngle;
     else f.ringPitch = k.ringPitch;
     ctx.lastFeature = id; ctx.lastSketch = null;

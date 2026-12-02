@@ -25,6 +25,15 @@ describe('BodiesPanel made-by line', () => {
   });
 });
 
+describe('BodiesPanel kind line', () => {
+  it('says solid or surface and the face count under each name when asked (a view-only import)', () => {
+    const rows = [row('@body:a', 'AR310-Motor side-1-solid1', { faces: ['a', 'b', 'c'] }), row('@body:b', 'Skin', { faces: ['d'], surface: true })];
+    const { li } = setup({ rows, kindLine: true });
+    expect(li('@body:a').querySelector('.body-origin')!.textContent).toBe('solid, 3 faces');
+    expect(li('@body:b').querySelector('.body-origin')!.textContent).toBe('surface, 1 faces');
+  });
+});
+
 describe('BodiesPanel slow second click', () => {
   it('renames the only selected body after a slow second click', () => {
     vi.useFakeTimers();

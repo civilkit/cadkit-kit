@@ -7,7 +7,7 @@ import { createBrowserKernel } from '@ck/kernel-client/browser';
 import { Session, type EditOp } from '@ck/session';
 import { emptyPart, type PartDoc } from '@ck/part-model';
 import { signal, effect } from '@preact/signals-core';
-import { appVersion, loadAppVersion, versionLink } from './appVersion';
+import { appBuild, appVersion, buildText, loadAppVersion, versionLink } from './appVersion';
 import { WhatsNewCallout } from './WhatsNewCallout';
 import { availableLocales, locale as localeSignal, PSEUDO, setLocale } from '@kit/i18n';
 import { BODY, createStore, meshPointName, MODE_FILTER, type DisplayLayer, type PickFilterKind, type SelectionMode, type Workspace } from '@kit/store';
@@ -66,6 +66,7 @@ import { ExportMenu, MESH_QUALITIES, type MeshQuality } from './ExportMenu';
 import { ContextMenu } from './ContextMenu';
 import { HISTORY_FOLDER } from './historyFolder';
 import { toEntries, type Rejection } from './history';
+import { editSummaries } from './timelineDiff';
 import { CheckPanel } from './CheckPanel';
 import { useDesignCheck } from './useDesignCheck';
 import { InspectPanel, scrollMassIntoView } from './inspect/InspectPanel';
@@ -106,13 +107,13 @@ import { allSolid, importSummary, needsRepair, parseParts, parseRepairReport, re
 import { partOfStep, VOLUME_TOLERANCE } from './files/sldprtImport';
 import { stepExportColors, stepImportAppearance } from './files/stepAttrs';
 import { createSnapshots, idbBackend, featureCount } from './files/snapshots';
-import { createViewCache, createBuildId, findSnapshot, keepSnapshot, idbViewBackend, embedSnapshot, checkEmbedded, takeEmbedded, type ViewData } from './files/viewCache';
+import { createViewCache, createBuildId, findView, keepSnapshot, idbViewBackend, embedSnapshot, checkEmbedded, takeEmbedded, shouldEmbed, readEmbedMode, toggledEmbedMode, embedModeAfterSaveAs, capEmbedded, sayTooBigOnce, type EmbedMode, type ViewData, type ViewRejection } from './files/viewCache';
 import { cachedChip } from './files/cachedChip';
 import { createAgentLink } from './agentLink/link';
 import { ChatPanel } from './chat/ChatPanel';
 import { createChatSession } from './chat/chatSession';
 import { turnCard } from './chat/turnCard';
-import { sketchesToHide } from './sketchAutoHide';
+import { hiddenByDocument, sketchesToHide } from './sketchAutoHide';
 import { suggestMates, blockedMates } from './assembly/mateSuggest';
 import { mateEditorOpen } from './assembly/state';
 import { mateFeature, newDraft, draftProblem } from './assembly/mateKinds';
@@ -124,6 +125,7 @@ import { importPyCad, looksLikePyCad, reportText, PyError } from '@kit/pycad';
 import { importAec } from '@kit/aec';
 import { importIpt } from '@kit/ipt';
 import { importSolidcraft, kernelResolvers, kernelStepTools, type ScPart } from '@kit/solidcraft';
+import { importNoteLines } from './files/importNotes';
 import type { RecentEntry } from './files/recent';
 import { DisplayMenu } from './DisplayMenu';
 import { createAnalysisStore } from './analysisState';
@@ -208,7 +210,7 @@ import { sanitizeDrawing } from './drawing/model';
 import { DEFAULT_FRAME, ensureForDocument, ensureProfiles, partMaterialFor, type FrameReport, jointFaces, jointOfFace, frameFeature, frameOps, freeId, paramsFromFeature, readFrames, skeletons, type FrameParams } from './frame/frameLib';
 import { bearingIssue, bearingOps, DEFAULT_BEARING, seatOnFace, type BearingParams } from './bearing';
 import { knurlDependents, knurlOwner, knurlReplaceOps, paramsFromCosmetic, replaceCosmetic, type KnurlOwner } from './knurlEdit';
-import { DEFAULT_KNURL, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOps, knurlTarget, readCosmeticKnurls, suggestCount, suggestDepth, type KnurlParams } from './knurl';
+import { DEFAULT_KNURL, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOps, knurlTarget, readCosmeticKnurls, startParams, type KnurlParams } from './knurl';
 import { DEFAULT_CORNER, faceOutline, readCornerHoles, withCornerHoles, type CornerRecord, type Pt as HolePt } from './cornerHoles';
 import { holeDiameter, loadHolePrefs, newHole, newHoleOnFace } from './holeData';
 import { optionsFor } from './FeatureOptions';
@@ -275,7 +277,8 @@ import { SettingsDialog } from './SettingsDialog';
 import { applyTheme, asTheme, type Theme } from './theme';
 import { loadIconSet, chooseIconSet } from './iconSetPref';
 import { t } from './i18n';
-import { progress, progressText, startProgress } from './regenProfile';
+import { importLine, progress, progressFraction, progressText, startProgress } from './regenProfile';
+import { withKernelProgress } from './kernelProgress';
 import { featureRows, refRows, treeKnurlRows } from './treeModel';
 import { watchForUpdate, runningBundle, fetchVersion, shouldWatch, reloadGuarded, decideUpdate, rememberUpdated, takeUpdated, updateServiceWorker, type UpdateWatch } from './updateCheck';
 import { loadAutoUpdate, saveAutoUpdate } from './updatePrefs';
@@ -306,6 +309,7 @@ import { MotionTimeline } from './motion/MotionTimeline';
 import { AssemblyPanel, type AsmHost, type Section as AsmSection } from './assembly/AssemblyPanel';
 import { createAssemblyState } from './assembly/state';
 import { DrawingWorkspace } from './drawing/DrawingWorkspace';
+import { drawingHistory } from './drawing/history';
 import { layoutHandles, layoutStyle, resetLayout } from './useLayout';
 import { resetPageZoom, watchPageZoom } from './pageZoom';
 import { asLayoutPref, effectiveWorkspace, LAYOUT_KEY, migrateEditorCard, layout, layoutPref, narrowTablet, viewportInfo, watchViewport } from './layoutMode';
@@ -325,7 +329,7 @@ let scriptRunning = false;
 /** A SolidCraft import in progress (the file, how far it has read, and how to stop it); null when none runs. */
 /** The line the busy overlay shows instead of "Rebuilding model" while an export cuts knurl grooves. */
 const busyNote = signal<string | null>(null);
-const importing = signal<{ name: string; done: number; total: number; abort: () => void; /** 'reading' while the importer works, 'building' while the finished part is loaded into the kernel (it cannot be stopped) */ phase?: 'reading' | 'building' } | null>(null);
+const importing = signal<{ name: string; /** epoch ms the import began: one clock for reading and rebuilding */ startedAt: number; done: number; total: number; abort: () => void; /** 'reading' while the importer works, 'building' while the finished part is loaded into the kernel (it cannot be stopped) */ phase?: 'reading' | 'building' } | null>(null);
 /** This tab's own autosave slot: tabs on one origin no longer overwrite each other's backup. */
 const tabId = newTabId();
 const autosaver = createAutosaver(browserKV(), { key: slotKey(tabId), busy: () => store.busy.value || scriptRunning || !!importing.value, onProblem: (r) => store.notify(t(`files.autosave.${r}`), 'warn') });
@@ -368,9 +372,9 @@ layoutPref.value = asLayoutPref(read(LAYOUT_KEY));
 watchViewport();   // the layout (phone, tablet, desktop) follows the window, the pointer and Settings
 const lookStore = createLookStore(read(LOOK_KEY));
 /** The published site's Licences and Documentation links (the build adds them to the page; a local or desktop build has none): the status bar shows them. */
-function siteLinks(): { label: string; href: string }[] {
+function siteLinks(): { label: string; href: string; title?: string }[] {
   const at = (id: string, label: string): { label: string; href: string }[] => { const a = document.getElementById(id) as HTMLAnchorElement | null; return a ? [{ label, href: a.href }] : []; };
-  return [...at('docs-link', t('app.more.docs')), ...at('licences-link', t('app.more.licences')), ...versionLink(appVersion.value)];
+  return [...at('docs-link', t('app.more.docs')), ...at('licences-link', t('app.more.licences')), ...versionLink(appVersion.value, document.baseURI, buildText(appBuild.value))];
 }
 void loadAppVersion();   // the published build's version.json: the status bar shows it as a link to What's new
 const EDITOR_CARD_KEY = 'cad.editorCard';   // set once the saved layout has been through migrateEditorCard
@@ -383,7 +387,7 @@ watchPageZoom({ onStuck: () => store.notify(t('zoom.stuck'), 'warn', { label: t(
 const fontSource = webFontSource(base);
 const kernelRouter = createKernelRouter({
   kv: browserKV(),
-  makeBuiltin: () => createBrowserKernel(platform.wasmUrl()),
+  makeBuiltin: async () => withKernelProgress(await createBrowserKernel(platform.wasmUrl())),
   embedded: readEmbeddedKernel(globalThis),
   wrap: withCacheCap,
   notify: (text, level) => store.notify(text, level),
@@ -600,7 +604,7 @@ const makeController = (tabId: number): Controller => {
     await c.settled();   // after a cached open the edit waits for the rebuild, and the history is the real session's
     const at = c.history().length;
     const r = await rawEdit(ops, reason);
-    if (!r.ok) {
+    if (!r.ok && !quietRejection) {
       const hint = c.rejection()?.summary || r.hints?.map((h) => h.hint).join('; ') || r.schemaError || 'edit failed';
       rejections.value = [...rejections.value, { at, time: Date.now(), reason: reason ?? '', hint, ops }];
     }
@@ -620,6 +624,8 @@ snapThumb = async (doc) => {
   return t ? { width: t.width, height: t.height, data: t.data } : null;
 };
 const rejections = signal<Rejection[]>([]);
+/** Set while a draftable feature's first try runs: its refusal opens the editor on a draft, so it is not a rejected attempt for the History. */
+let quietRejection = false;
 tabSet.add(newTabRec());
 /** The Text panel's font picker; `apply` goes to the text edit of the current render. */
 const textEditRef: { current: (patch: TextPatch) => void } = { current: () => {} };
@@ -989,7 +995,7 @@ function App() {
   const [settings, setSettings] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
   const [, redraw] = useState(0);
-  useSignals(() => { progress.value; importing.value; kernelRouter.status.value; kernelRouter.prefs.value; store.busy.value; busyNote.value; store.cached.value; store.notices.value; store.alerts.history.value; store.alerts.unread.value; store.featureStatus.value; store.featureWarnings.value; store.mode.value; store.filters.value; store.display.value; store.workspace.value; store.facts.value; store.selection.value; lookStore.look.value; lookStore.hidden.value; analysisStore.opts.value; analysisStore.legend.value; asmState.hidden.value; asmState.explode.value; motionState.playing.value; motionState.drivers.value; motionState.motion.value; motionState.studyId.value; pluginJointValues.value; rejections.value; viewportContentRev.value; startDismissed.value; localeSignal.value; layout.value; layoutPref.value; viewportInfo.value; narrowTablet.value; safeArea.value; });
+  useSignals(() => { progress.value; importing.value; kernelRouter.status.value; kernelRouter.prefs.value; store.busy.value; busyNote.value; store.cached.value; store.notices.value; store.alerts.history.value; store.alerts.unread.value; store.featureStatus.value; store.featureWarnings.value; store.mode.value; store.filters.value; store.display.value; store.workspace.value; store.facts.value; store.selection.value; lookStore.look.value; lookStore.hidden.value; analysisStore.opts.value; analysisStore.legend.value; asmState.hidden.value; asmState.explode.value; motionState.playing.value; motionState.drivers.value; motionState.motion.value; motionState.studyId.value; pluginJointValues.value; rejections.value; editSummaries.value; viewportContentRev.value; startDismissed.value; localeSignal.value; layout.value; layoutPref.value; viewportInfo.value; narrowTablet.value; safeArea.value; });
   const stored = store.workspace.value;   // what Settings edits and what is saved; the layout draws a variant of it
   const phone = layout.value === 'phone';
   // on a phone the Motion timeline lives in the bottom sheet (it would sit under the tool tray as an overlay): the Motion tab opens it, another tab closes it
@@ -1225,6 +1231,11 @@ function App() {
         setMateMenu({ x: lastPointerAt.current.x + 8, y: lastPointerAt.current.y + 8, a: w1, b: w2, c: p1, d: p2, kinds: ['center'], blocked: blocked4 });
         return;
       }
+      // two parts, two faces each, but picked in another order: say how to get the Center option (it needs the two walls first, then the part's two faces)
+      if (ins.size && flat) {
+        const owners = faces.map((f) => componentOfName(f, ins));
+        if (new Set(owners).size === 2 && owners.filter((o) => o === owners[0]).length === 2) store.notify(t('app.mate.centerOrder'), 'info');
+      }
     }
     if (!d || store.selection.value.length !== 2 || faces.length !== 2 || sketching || editingId || mateEditorOpen.value || store.mode.value !== 'face') { setMateMenu(null); return; }
     const inserts = insertIds(d as never);
@@ -1400,12 +1411,23 @@ function App() {
   const guardedAll = (go: () => void | Promise<void>) => { if (!anyDirty()) { void go(); return; } const d = tabSet.tabs.find(tabDirty); if (d && d.id !== tabSet.activeId) void switchTab(d.id); setGuard(() => go); };
   /** Open a part from text. `file` is the file it came from (null for a sample or a new part); `keep` leaves the file bookkeeping alone. */
   /** Keep the stored view of the part just built (a file opened without one, so the next open is instant). Same tick: the document and its view. */
-  /** Saves keep the built view in the file (File > Save geometry in file; the Save As box). A file opened with its view keeps it on Save. */
-  const [embedPref, setEmbedPref] = useState(() => { try { return localStorage.getItem('cad.embedgeometry') === '1'; } catch { return false; } });
+  /** Saves keep the built view in the file (File > Save geometry in file; the Save As box). `auto` (the default): a part slow to build
+   *  (EMBED_AUTO_MS) or a file opened with its view keeps it; `always` / `never` are the user's explicit choice. */
+  const [embedMode, setEmbedMode] = useState<EmbedMode>(() => { try { return readEmbedMode(localStorage.getItem('cad.embedgeometry.mode'), localStorage.getItem('cad.embedgeometry')); } catch { return 'auto'; } });
   const openedWithView = useRef(false);
-  const chooseEmbed = (on: boolean) => { setEmbedPref(on); try { localStorage.setItem('cad.embedgeometry', on ? '1' : '0'); } catch { /* private window */ } };
-  /** The `embed` option of a save: the view `v` taken with the document, written as the file's `viewCache` field. */
-  const embedOpt = (on: boolean, v: ViewData | null) => (on && v ? { embed: (w: { name: string }) => embedSnapshot(kernelBuild, w, v) } : {});
+  /** How long the last full build of the part took (an open, or the build behind a stored view); null before one. */
+  const lastBuildMs = useRef<number | null>(null);
+  const chooseEmbed = (m: EmbedMode) => { setEmbedMode(m); try { localStorage.setItem('cad.embedgeometry.mode', m); } catch { /* private window */ } };
+  const embedFor = (m: EmbedMode) => { const r = store.facts.value.rebuildMs, b = lastBuildMs.current; return shouldEmbed(m, { openedWithView: openedWithView.current, buildMs: b === null ? r : r === null ? b : Math.max(b, r) }); };
+  const embedNow = () => embedFor(embedMode);
+  /** Documents (by name) already told this session that their view is too big to keep in the file. */
+  const saidTooBig = useRef(new Set<string>());
+  /** The `embed` option of a save: the view `v` taken with the document, written as the file's `viewCache` field (left out, and said, when over EMBED_MAX_BYTES). */
+  const embedOpt = (on: boolean, v: ViewData | null) => (on && v ? { embed: async (w: { name: string }) => {
+    const { view, tooBig } = capEmbedded(await embedSnapshot(kernelBuild, w, v));
+    if (tooBig !== null && sayTooBigOnce(saidTooBig.current, w.name)) store.notify(t('files.cache.tooBig', { mb: (tooBig / 1048576).toFixed(0) }), 'info');
+    return view;
+  } } : {});
   const rememberView = () => { const d = controller.document(), v = controller.viewData(); if (d && v) void keepSnapshot(viewCache, kernelBuild, d, v); };
   const load = async (text: string, o: { file?: string | null; keep?: boolean; restored?: boolean; keepView?: boolean } = {}): Promise<boolean> => {
     const prevSig = cleanSig.current;
@@ -1417,25 +1439,34 @@ function App() {
       const { doc, problems: assetProblems } = await unpackDoc(packedDoc);
       saveThumbs.remember(thumbnail);
       asmState.reset(doc); motionState.reset();
+      // a document opened (not a script rebuilding its own part in place) hides what it marks visible:false; its own show/hide follow from the user
+      if (!o.keepView) lookStore.hidden.value = { body: false, ids: hiddenByDocument(doc.features as unknown as Array<Record<string, unknown>>) };
       // While the part loads, controller.document() already changes (and a render can land in between) but the clean
       // signature is still the old part's: that read as "modified". null means "not tracked", so nothing is dirty until markClean.
       cleanSig.current = null;
       if (!o.keepView) viewport?.requestFit();   // a script rebuilding its own part in place keeps the camera
-      // a stored view of exactly this recipe and kernel build is shown at once; the kernel rebuilds behind it
-      let stored = o.restored ? null : await findSnapshot(viewCache, kernelBuild, doc);
-      let rejected: 'recipe' | 'build' | 'version' | 'corrupt' | null = null;   // why the view the file carries is not used (no notice when the file has none)
-      if (!stored && !o.restored && embedded !== undefined) {
+      // a stored view of this recipe is shown at once and the kernel rebuilds behind it; one made by another kernel build is a provisional
+      // preview (the real build replaces it, and it is never kept as this build's view). The exact build wins over a provisional one.
+      let found = o.restored ? null : await findView(viewCache, kernelBuild, doc);
+      let rejected: ViewRejection | null = null;   // why the view the file carries is not used (no notice when the file has none)
+      if ((!found || found.provisional) && !o.restored && embedded !== undefined) {
         const r = await checkEmbedded(kernelBuild, doc, embedded);
-        if (r.ok) stored = r.snapshot; else rejected = r.reason;   // reason null: nothing to judge by, no notice
+        if (r.ok) { if (!found || !r.provisional) found = { snapshot: r.snapshot, provisional: r.provisional }; } else rejected = r.reason;   // reason null: nothing to judge by, no notice
       }
+      const stored = found?.snapshot ?? null;
       if (!o.keep) openedWithView.current = embedded !== undefined;
       // The part left behind must not stay on screen while this one builds (a big file takes tens of seconds): with no stored view to show at once the viewport is emptied first.
       if (!o.keepView && !stored) { lastBody = null; viewport?.setBody(null); viewport?.setBodies([]); }
       const t0 = performance.now();
       await timed(() => controller.load(doc, stored ? { cached: stored.data } : undefined));
       if (!o.keepView) showDocUpAxis(doc);   // a part built along Z opens Z-up
-      if (stored) void controller.settled().then(() => { store.facts.value = { ...store.facts.value, rebuildMs: Math.round(performance.now() - t0) }; redraw((n) => n + 1); });
-      else if (!o.restored) rememberView();
+      if (stored) void controller.settled().then(() => {
+        lastBuildMs.current = Math.round(performance.now() - t0);
+        store.facts.value = { ...store.facts.value, rebuildMs: lastBuildMs.current };
+        if (found?.provisional) rememberView();   // the real build's view, kept for this kernel build (viewData() is null until it is real)
+        redraw((n) => n + 1);
+      });
+      else { lastBuildMs.current = Math.round(performance.now() - t0); if (!o.restored) rememberView(); }
       if (o.restored) cleanSig.current = '';   // a restored session was never saved to a file: it counts as changed
       else { markClean(); autosaver.clear(); }
       if (!o.keep) { files.opened(o.file ?? null); if (o.file) { files.noteFile(o.file); files.noteThumb(o.file, thumbnail); } }
@@ -1448,7 +1479,7 @@ function App() {
       for (const p of assetProblems) { const k = problemKey(p); store.notify(t(k.key, k.params), 'error'); }
       void warmPackCache(controller.document()).then(() => redraw((n) => n + 1));   // the backups then find the assets packed already
       if (!o.keepView && meshesOf(controller.document()).length) refreshMeshes(true);   // a part of meshes (and sketches on them) has no body to frame: frame the meshes
-      if (rejected) store.notify(rejected === 'recipe' ? t('files.cache.rejected.recipe') : rejected === 'build' ? t('files.cache.rejected.build') : rejected === 'version' ? t('files.cache.rejected.version') : t('files.cache.rejected.corrupt'), 'info');
+      if (rejected && !stored) store.notify(rejected === 'recipe' ? t('files.cache.rejected.recipe') : rejected === 'version' ? t('files.cache.rejected.version') : t('files.cache.rejected.corrupt'), 'info');
       return true;
     } catch (e) { if (cleanSig.current === null) cleanSig.current = prevSig; { const f = controller.openFailure(e); store.notify(f.text, f.level); } return false; }
   };
@@ -1907,7 +1938,7 @@ function App() {
     if (saveAs && files.needsNameDialog()) { setSaveAsOpen(true); return; }
     const v = controller.viewData();   // the view of this very document, taken before anything is awaited
     const out = withViewUp(d);
-    finishSave(await files.save(out, { saveAs, thumbnail: await saveThumbs.forSave(d), ...embedOpt(embedPref || openedWithView.current, v) }), d, out);
+    finishSave(await files.save(out, { saveAs, thumbnail: await saveThumbs.forSave(d), ...embedOpt(embedNow(), v) }), d, out);
   };
   /** An imported part that seems to lie on its back (Z up in the Y-up view) is offered the Z-up view; nothing is rotated and nothing is offered otherwise. */
   const offerZUp = (mesh: Parameters<typeof seemsZUp>[0]) => {
@@ -2042,7 +2073,7 @@ function App() {
     }
     const r = await controller.importSldprt(bytes, name);
     if (r.ok) {
-      viewport?.fit(); store.notify(t('files.sldprt.done', { name: file, faces: r.faces })); offerZUp(r.view.mesh);
+      viewport?.fit(); store.notify(t('files.sldprt.done', { name: file, faces: r.faces }) + (made.code ? ' ' + t('files.sldprt.why', { reason: userReason(made.message || made.code) }) : '')); offerZUp(r.view.mesh);
       reportImport(file, r.parts, true, () => void repairAsPart(file, () => controller.importedStep(name)));
     }
     else store.notify(t('files.step.failed', { name: file, message: userReason(r.message) }), 'error');
@@ -2191,10 +2222,15 @@ function App() {
     let r: ReturnType<typeof importPyCad>;
     try { r = importPyCad(text, partNameOf(file.replace(/\.py$/i, ''))); } catch (e) { store.notify(t('files.pycad.failed', { name: file, message: e instanceof PyError ? `line ${e.line}: ${e.message}` : e instanceof RangeError ? 'a function calls itself without end, or the program nests too deeply' : 'the program could not be read' }), 'error'); return; }
     if (!(r.part.features as unknown[]).length) { store.notify(t('files.pycad.failed', { name: file, message: 'nothing in the program could be built with the shapes this app supports yet' }), 'error'); return; }
-    await load(JSON.stringify(r.part), { file: null });
+    const shown = await load(JSON.stringify(r.part), { file: null });
+    // the program was read but the view could not be made: the general notice says only that it failed, this one what the importer knows about why
+    if (!shown) { (window as unknown as { __pycadReport?: string }).__pycadReport = reportText(r.report); const k = Math.round((r.report.triangles ?? 0) / 1000); store.notify(k > 0 ? t('files.pycad.viewFailed', { name: file, built: r.report.built.length, triangles: k >= 1000 ? t('files.pycad.million', { n: Math.round(k / 100) / 10 }) : t('files.pycad.thousand', { n: k }) }) : t('files.pycad.viewFailedNoCount', { name: file, built: r.report.built.length }), 'error'); return; }
     viewport?.fit();
-    if (r.report.skipped.length) store.notify(t('files.pycad.done', { name: file, built: r.report.built.length, skipped: r.report.skipped.length, first: r.report.skipped[0] }), 'warn');
+    if (r.report.lighter) store.notify(t('files.pycad.lighter', { name: file }), 'warn');   // the full note (step, triangles before and after) stays in the report
+    if (r.report.skipped.length) store.notify(t('files.pycad.done', { name: file, built: r.report.built.length, skipped: r.report.skipped.length, first: r.report.skipped.slice(0, 3).join(' / ') }), 'warn');
     else store.notify(t('files.pycad.clean', { name: file, built: r.report.built.length }));
+    const unused = r.report.notes.find((n) => n.includes('were made but not used'));
+    if (unused) store.notify(t('files.pycad.unused', { name: file, note: unused }), 'warn');
     if (r.report.notes.some((n) => n.includes('one Motion study each'))) store.notify(t('files.pycad.notes', { name: file }), 'warn');
     if (r.report.notes.some((n) => n.includes('joint pin'))) store.notify(t('files.pycad.pins', { name: file }), 'info');
     (window as unknown as { __pycadReport?: string }).__pycadReport = reportText(r.report);
@@ -2256,12 +2292,12 @@ function App() {
     if (importing.value) { store.notify(t('files.solidcraft.failed', { name: file, message: 'another import is still running' }), 'warn'); return; }
     // shown at once: a big file takes minutes, and the page would otherwise look as if nothing had happened
     const ctl = new AbortController();
-    importing.value = { name: file, done: 0, total: 0, abort: () => ctl.abort(), phase: 'reading' };
     const tStart = Date.now();
+    importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => ctl.abort(), phase: 'reading' };
     const prog = startProgress(0, 'reading', 0);   // the same line in the Console drawer, updated in place
     let r: Awaited<ReturnType<typeof importSolidcraft>>;
     try {
-      r = await importSolidcraft(bytes, name, { ...scResolvers, ...scStep, signal: ctl.signal, onProgress: (done, total) => { prog.count(done, total); importing.value = { name: file, done, total, abort: () => ctl.abort(), phase: 'reading' }; } });
+      r = await importSolidcraft(bytes, name, { ...scResolvers, ...scStep, signal: ctl.signal, onProgress: (done, total) => { prog.count(done, total); importing.value = { name: file, startedAt: tStart, done, total, abort: () => ctl.abort(), phase: 'reading' }; } });
     } catch (e) {
       prog.end(); importing.value = null;
       store.notify(t('files.solidcraft.failed', { name: file, message: userReason((e as Error).message) }), 'error');
@@ -2272,7 +2308,7 @@ function App() {
     if (!r.part) { importing.value = null; store.notify(t('files.solidcraft.failed', { name: file, message: r.refused ?? 'nothing to import' }), 'error'); return; }
     // the finished part is rebuilt in the kernel next: with thousands of features that is minutes, so the overlay stays up with its own line and the seconds
     const tRead = Date.now();
-    importing.value = { name: file, done: 0, total: 0, abort: () => {}, phase: 'building' };
+    importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => {}, phase: 'building' };
     try { await load(JSON.stringify(r.part as ScPart), { file: null }); } finally { importing.value = null; }
     store.notify(importTimingsLine(t, file, r.timings, tRead - tStart, Date.now() - tRead));
     // their app hides a sketch and a plane once a feature uses it: only the model is shown, as there (a view setting, not in the part)
@@ -2282,7 +2318,8 @@ function App() {
     const bad = r.rows.filter((x) => x.status === 'unsupported');
     if (bad.length) store.notify(t('files.solidcraft.done', { name: file, converted: r.summary.converted, total, first: `${bad[0].name}: ${bad[0].reason}`, more: bad.length > 1 ? ` (and ${bad.length - 1} more)` : '' }), 'warn');
     else store.notify(t('files.solidcraft.clean', { name: file, total }));
-    if (r.summary.notes) store.notify(t('files.solidcraft.notes', { name: file, count: r.summary.notes }), 'warn');
+    // each kind of note says what it is: a dropped sketch constraint, a cut that could remove a whole body, or anything else in its own words
+    for (const line of importNoteLines(t, file, r.rows)) store.notify(line, 'warn');
   });
   /** Open a file by what it is: a part, STEP, DXF, SVG, FreeCAD or SolidCraft; anything else gets a notice. `bytes` reads binary files. */
   const openByKind = (name: string, read: () => Promise<string>, kind: DropKind, bytes?: () => Promise<Uint8Array>, mtl?: () => Promise<string>, buffers?: () => Promise<Record<string, Uint8Array>>) => {
@@ -2366,7 +2403,7 @@ function App() {
   bodyDoubleRef.current = ti.onBodyDouble;
   treeKeyRef.current = (e, onCanvas) => treeKey(e, ti.actions, onCanvas);
   const featureActions: FeatureActions = {
-    context: () => ({ doc: controller.document(), selection: store.selection.value, mode: store.mode.value, box: controller.bodyBox(), edges: controller.bodyEdges(), selectedId, selectedIds: ti.actions.selected(), refPlane: refSel, tangentChain: tangentChainOn(), bodyRows: () => bodyRowsFor(false) }),
+    context: () => ({ doc: controller.document(), selection: store.selection.value, mode: store.mode.value, box: controller.bodyBox(), edges: controller.bodyEdges(), selectedId, selectedIds: ti.actions.selected(), refPlane: refSel, editing: editingId ? ((controller.document()?.features.find((f) => f.id === editingId) as { type?: string } | undefined)?.type ?? null) : null, tangentChain: tangentChainOn(), bodyRows: () => bodyRowsFor(false) }),
     create: (ops) => void createFeature(ops),
     holeOnFace: (face) => { holeSketchRef.current = true; startNewSketch({ kind: 'face', id: face }); },
     holePickFace: () => { if (sketchingRef.current || editingIdRef.current) return; beginPlanePick(); holeSketchRef.current = true; },   // the pick bar says "hole"; the picked face starts the hole sketch
@@ -2412,8 +2449,8 @@ function App() {
     save: () => doSave(false),
     files: {
       saveAs: () => void doSave(true),
-      embedOn: () => embedPref,
-      toggleEmbed: () => chooseEmbed(!embedPref),
+      embedOn: () => embedNow(),
+      toggleEmbed: () => chooseEmbed(toggledEmbedMode(embedNow(), embedFor('auto'))),
       recover: () => setRecoverOpen(true),
       rotateSkp: () => rotateSkp(),
       recogniseFeatures: () => { if (lastStep.current) setRecogOpen(true); else store.notify(t('recog.none'), 'warn'); },
@@ -2424,8 +2461,8 @@ function App() {
       importStep: () => void (async () => { const f = await platform.openFile({ accept: IMPORT_ACCEPT }); if (f) openByKind(f.name, async () => f.text, ['step', 'stl', 'obj', 'glb', '3mf', 'sldprt', 'f3d', 'ipt', 'skp'].includes(dropKind(f.name)) ? dropKind(f.name) : 'unknown', async () => f.bytes ?? new TextEncoder().encode(f.text)); })(),
     },
     samples: async () => setSamples(await platform.listSamples()),
-    undo: async () => { await controller.undo(); redraw((n) => n + 1); },
-    redo: async () => { await controller.redo(); redraw((n) => n + 1); },
+    undo: async () => { if (drawingOpen && drawingHistory.current) { drawingHistory.current.undo(); redraw((n) => n + 1); return; } await controller.undo(); redraw((n) => n + 1); },
+    redo: async () => { if (drawingOpen && drawingHistory.current) { drawingHistory.current.redo(); redraw((n) => n + 1); return; } await controller.redo(); redraw((n) => n + 1); },
     palette: () => setPalette(true),
     shortcuts: () => setShortcutSheet(true),
     toggleDrawer,
@@ -2438,7 +2475,7 @@ function App() {
     toggleLeftPanel,
     settings: () => setSettings(true),
     hasDocument: () => controller.document() !== null,
-    canUndo: () => controller.canUndo(), canRedo: () => controller.canRedo(),
+    canUndo: () => (drawingOpen && drawingHistory.current ? drawingHistory.current.canUndo() : controller.canUndo()), canRedo: () => (drawingOpen && drawingHistory.current ? drawingHistory.current.canRedo() : controller.canRedo()),
     newPart: async () => guarded(async () => { await load(JSON.stringify(blankPart(files.names.next()))); setRefSel(null); }),
     newSketch: (plane) => startNewSketch(plane),
     sketchOnFace: () => { const f = selectedFace(); if (f) startNewSketch({ kind: 'face', id: f }); },
@@ -2580,7 +2617,7 @@ function App() {
   const feature = doc && selectedId ? (doc.features.find((f) => f.id === selectedId) as unknown as Record<string, unknown> | undefined) ?? null : null;
   let pending: ReturnType<typeof setTimeout> | undefined;
   const records = controller.history();
-  const entries = toEntries(records, rejections.value);
+  const entries = toEntries(records, rejections.value, editSummaries.value);
   const failures = store.featureStatus.value.filter((s) => !s.ok);
   const warnList = Object.entries(store.featureWarnings.value);
   // one entry per warning of the committed build, none for a suppressed or rolled-back feature (tree marker, Diagnostics tab, status chip)
@@ -2707,7 +2744,8 @@ function App() {
       return;
     }
     const ops = opsFromDraft(next, thread);
-    if (!ops.length) return;
+    // the draft is back to what the model already has (a radius typed 6, then 10 again): nothing to preview, and the view must go back to the model, not stay on the earlier preview
+    if (!ops.length) { void controller.cancelPreview().then(() => redraw((n) => n + 1)); setPreviewHint(null); setPreviewDiag(null); return; }
     void controller.preview(ops).then((r) => {
       onPreviewResult(r);
       // a height typed past the tip: the field takes the number the model has, and the panel says why
@@ -3947,7 +3985,7 @@ function App() {
     const op00 = ops[0], willDraft = ops.length === 1 && op00.op === 'add' && DRAFTABLE.has(String((op00.feature as Record<string, unknown>).type));
     if (willDraft) controller.refusalToastQuiet = true;
     let r: Awaited<ReturnType<typeof controller.edit>>;
-    try { r = await controller.edit(ops); } finally { if (willDraft) controller.refusalToastQuiet = false; }
+    try { quietRejection = willDraft; r = await controller.edit(ops); } finally { quietRejection = false; if (willDraft) controller.refusalToastQuiet = false; }
     redraw((n) => n + 1);
     if (!r.ok) {
       // a Loft refused on its first try still opens its editor, on the draft, with the problem shown inline (the editor's Cancel removes the draft)
@@ -3966,6 +4004,7 @@ function App() {
           return;
         }
         if (text) store.notify(text, 'error');   // no draft editor to show it (the draft could not be made): the refusal still reaches the user
+        rejections.value = [...rejections.value, { at: before, time: Date.now(), reason: '', hint: text || 'edit failed', ops }];   // and it is a rejected attempt after all
       }
       store.select(picked); return;
     }
@@ -4527,8 +4566,7 @@ function App() {
     const face = selectedFace();
     const found = face ? knurlTarget(face, controller.bodyEdges() as never, controller.bodyFaces()) : { reason: 'notCylinder' as const };
     const target = 'target' in found ? found.target : null;
-    const count = target ? suggestCount(target.radius) : DEFAULT_KNURL.count;
-    setKnurlWiz({ params: { ...DEFAULT_KNURL, target, count, depth: target ? suggestDepth(target.radius, count) : DEFAULT_KNURL.depth }, reason: face && 'reason' in found ? found.reason : null });
+    setKnurlWiz({ params: target ? startParams(target) : { ...DEFAULT_KNURL, target, count: DEFAULT_KNURL.count, depth: DEFAULT_KNURL.depth }, reason: face && 'reason' in found ? found.reason : null });
     if (!target) { store.mode.value = 'face'; viewport?.setPickMode('face'); }   // no cylinder yet: the wizard waits for a click on a round face
     setLeftTab('Editor');
   };
@@ -5608,9 +5646,11 @@ function App() {
     });
   };
   const setHiddenBodies = (keys: string[]): void => setBodyField('view', keys.length ? { hiddenBodies: keys } : null);
-  const bodyRows = leftTab === 'Bodies' ? bodyRowsFor(true, { committed: true }) : [];
+  // a view-only import has no features: the tree lists its bodies instead (name, solid or surface, faces), with the same eye, select and isolate as the Bodies tab
+  const viewOnlyImp = !!doc && doc.features.length === 0 && controller.hasImportedBody() && !controller.previewTree();
+  const bodyRows = leftTab === 'Bodies' || (leftTab === 'Features' && viewOnlyImp) ? bodyRowsFor(true, { committed: true }) : [];
   const bodyFields = readBodyFields(doc);
-  const bodiesPanel = <BodiesPanel rows={bodyRows} library={{ enabled: online.value.enabled, onEnable: () => setOnlineEnabled(true), list: () => onlineLibrary.list('wood') }}
+  const bodiesPanel = <BodiesPanel rows={bodyRows} kindLine={viewOnlyImp} library={{ enabled: online.value.enabled, onEnable: () => setOnlineEnabled(true), list: () => onlineLibrary.list('wood') }}
     madeBy={(o) => { const f = (controller.document()?.features ?? []).find((x) => x.id === o.split('@')[0]) as { name?: string; type?: string } | undefined; return f ? f.name || f.type || o : null; }}
     selected={[...new Set(store.selection.value.map((n) => rowOfName(bodyRows, n)?.key).filter((k): k is string => !!k))]}
     onSelect={(key, add) => store.select([key], add)}
@@ -5709,7 +5749,7 @@ function App() {
             })}
           </div>
           <div class="ptab-body">
-          {leftTab === 'Outliner' ? outliner : leftTab === 'Features' ? (phone ? (doc ? tree : leftBody) : leftBody)
+          {leftTab === 'Outliner' ? outliner : leftTab === 'Features' ? (viewOnlyImp && bodyRows.length && !(editingNow && !editorCard) ? <><div class="bodies-hint" role="note">{t('bodies.viewOnly')}</div>{bodiesPanel}</> : phone ? (doc ? tree : leftBody) : leftBody)
             : leftTab === 'Catalog' ? catalogPanel
             : leftTab === 'Variables' ? variablesPanel
             : leftTab === 'Script' ? scriptPanel
@@ -5773,7 +5813,7 @@ function App() {
     // every changed part (a tab opened from an assembly is not one: it is written back or dropped), as one stored session
     const omitted: string[] = [];
     let used = 0;
-    const parts = tabSet.tabs.filter((tb) => !tb.parent && (includeClean || tabDirty(tb))).flatMap((tb) => {
+    const parts = tabSet.tabs.filter((tb) => !tb.parent && (tabDirty(tb) || (includeClean && !(tb.id === tabSet.activeId ? files.snapshot().fileName : tb.file.fileName)))).flatMap((tb) => {
       const d = tb.controller.document();
       if (!d) return [];
       const name = (tb.id === tabSet.activeId ? files.partName : tb.file.partName) ?? d.name;
@@ -5795,10 +5835,14 @@ function App() {
     }
     return { name: stored.map((x) => x.name).join(', '), doc: { format: 'cad-tabs', tabs: stored } satisfies AutosaveTabs, omitted };
   };
+  const cleanRewrite = useRef<string | null>(null);   // the state of the clean part whose recovery copy was already rewritten: once per state, not once per render
   useEffect(() => {
-    if (anyDirty()) { autosaver.schedule(autoPayload, (controller.document()?.features.length ?? 0) > 200 ? 5000 : undefined); return; }
+    if (anyDirty()) { cleanRewrite.current = null; autosaver.schedule(autoPayload, (controller.document()?.features.length ?? 0) > 200 ? 5000 : undefined); return; }
     // Undo (or Redo) brought the part back to its clean state after a copy was written: a saved file needs no copy, a part that was only restored does, and it must be the part as it is now
-    if (autosaver.wrote()) { if (files.snapshot().fileName) autosaver.clear(); else autosaver.schedule(() => autoPayload(true)); }
+    if (autosaver.wrote()) {
+      if (files.snapshot().fileName) autosaver.clear();
+      else { const key = tabSet.activeId + ':' + controller.history().length + ':' + (controller.document()?.features.length ?? 0); if (cleanRewrite.current !== key) { cleanRewrite.current = key; autosaver.schedule(() => autoPayload(true)); } }
+    }
   });
   useEffect(() => {
     const hide = () => { if (anyDirty()) autosaver.flush(autoPayload); };
@@ -5916,7 +5960,7 @@ function App() {
   const drawerEl = () => (   // a function: the tabs are built only when the drawer or its sheet is open
     <Drawer active={drawerTab} onTab={setDrawerTab} onClose={toggleDrawer}
       tabs={[
-        { id: 'history', label: t('app.drawer.history'), badge: entries.length, content: <HistoryLog entries={entries} here={records.length} filter={histFilter} onFilter={setHistFilter} onGoto={gotoStep} /> },
+        { id: 'history', label: t('app.drawer.history'), badge: entries.length, content: <HistoryLog entries={entries} here={records.length} filter={histFilter} onFilter={setHistFilter} onGoto={gotoStep} onSelectFeature={selectFailed} /> },
         { id: 'diagnostics', label: t('app.drawer.diagnostics'), badge: failures.length || (controller.rejection() ? 1 : 0) || warnEntries.length, bad: failures.length > 0 || !!controller.rejection(), content: <>{(() => {
           const dg = controller.diagnosis(); const rej = controller.rejection();
           if (dg.roots.length) return <DiagnosticsCard diagnosis={dg} onSelect={selectFailed} onUndo={records.length ? () => { void controller.undo().then(() => redraw((n) => n + 1)); } : undefined} />;
@@ -5949,6 +5993,11 @@ function App() {
     { id: 'rename', icon: 'rename', label: t('cmd.rename'), enabled: () => !!doc, run: () => { if (doc) ti.topRename.begin(); } },
     ...(installEv ? [{ id: 'install', icon: 'save', label: t('app.install.action'), run: () => { const ev = installEv; setInstallEv(null); void ev.prompt().then(() => ev.userChoice).catch(() => { /* closed without choosing */ }); } }] : []),
     { id: 'alerts', icon: 'feature-generic', label: t('ui.alert.history'), enabled: () => store.alerts.history.value.length > 0, run: () => toggleAlerts() },
+    ...(shouldWatch(location) ? [{ id: 'check-update', icon: 'feature-generic', label: t('app.update.check'), run: () => {
+      const w = updateWatch.current;
+      if (!w) return;
+      void w.check(true).then((r) => store.notify(r.state === 'latest' ? t('app.update.latest', { version: appVersion.value ?? '' }) : r.state === 'newer' ? t('app.update.found') : t('app.update.unknown'), r.state === 'unknown' ? 'warn' : 'info'));
+    } }] : []),
     { id: 'settings', icon: 'settings', label: t('app.settings.title'), run: () => setSettings(true) },
     ...(cmd('reset-layout') ? [commandToItem(cmd('reset-layout')!)] : []),
     // the published site's floating Licences and Documentation links are hidden on a phone (they printed over the bottom bar); they are here instead
@@ -6054,7 +6103,7 @@ function App() {
         {sketching && sketchToolId === 'mirror' && sketchHint ? <div class="sketch-prompt" role="status">{sketchHint}{(toolStateRef.current as { phase?: string; selected?: unknown[] } | null)?.phase === 'select' && ((toolStateRef.current as { selected?: unknown[] } | null)?.selected?.length ?? 0) > 0 ? <button type="button" class="rb-btn" data-action="mirror-next" onClick={() => runTool({ type: 'key', key: 'Enter' })}>{t('app.sketch.prompt.next')}</button> : null}</div> : null}
         {sketching && !sketchToolId && !entityOut && hoverTip && !conTip ? <div class="sketch-tip" style={{ left: hoverTip.x + 'px', top: hoverTip.y + 'px' }}>{hoverTip.text}</div> : null}
         {sketching ? <SketchAnnotations items={annotItems} hot={hotConstraint} touch={layout.value !== 'desktop'} selected={selConstraint} inert={!!sketchToolId} onSelect={(id) => { setSelConstraint(id); selectEntity(null, 0, 0); }} onEdit={startDimEdit} onHover={hoverConstraint} onToggleDriven={toggleDriven} onFlip={flipDim} onDragDim={dragDim} onDropDim={dropDim} onMenu={(a, x, y) => setDimMenu({ id: a.id, type: a.type ?? '', driven: !!a.driven, placed: !!(sketchDraftNow && placementsOf(sketchDraftNow)[a.id]), x, y })} /> : null}
-        {mateMenu ? <ContextMenu x={mateMenu.x} y={mateMenu.y} showReasons items={mateMenu.kinds.map((k) => { const why = mateMenu.blocked[k]; return { id: k, label: t('asm.mate.suggest', { kind: t('asm.mate.kind.' + k) }), enabled: !why, ...(why ? { reason: t(why) } : {}) }; })} onRun={runMateMenu} onClose={() => setMateMenu(null)} /> : null}
+        {mateMenu ? <ContextMenu passive x={mateMenu.x} y={mateMenu.y} showReasons items={mateMenu.kinds.map((k) => { const why = mateMenu.blocked[k]; return { id: k, label: t('asm.mate.suggest', { kind: t('asm.mate.kind.' + k) }), enabled: !why, ...(why ? { reason: t(why) } : {}) }; })} onRun={runMateMenu} onClose={() => setMateMenu(null)} /> : null}
         {sketching && dimMenu ? <ContextMenu x={dimMenu.x} y={dimMenu.y} items={dimensionMenu(dimMenu.type, dimMenu.driven, dimMenu.placed)} onRun={runDimMenu} onClose={() => setDimMenu(null)} /> : null}
         {sketching && dimEdit ? <SketchFields cls="dimedit" fields={[{ id: 'value', label: 'app.sketch.field.value', value: dimEdit.value, locked: true, unit: 'length', ...(dimEdit.expr ? { expr: dimEdit.expr } : {}) }]} x={dimEdit.x} y={dimEdit.y} onField={dimEditEvent} onTab={dimTabKey} onDefine={defineParam} /> : null}
         {chrome.rightPalette ? <SketchToolStrip layout="palette" active={sketchToolId} onPick={selectTool} labels={ws.toolLabels} /> : null}
@@ -6119,8 +6168,8 @@ function App() {
               <button class="busy-cancel" onClick={() => { setPlanePick(false); holeSketchRef.current = false; redefinePlaneRef.current = null; }}>{t('app.sketch.pickPlane.cancel')}</button>
             </div>
           ) : null}
-          <BusyOverlay busy={store.busy.value} label={busyNote.value ?? (progress.value ? progressText(t, progress.value) : undefined)} showElapsed={busyNote.value !== null} onCancel={async () => { await controller.cancel(); redraw((n) => n + 1); }} />
-          <BusyOverlay busy={!!importing.value} delayMs={0} showElapsed cancelable={importing.value?.phase !== 'building'} label={importing.value ? (importing.value.phase === 'building' ? t('files.solidcraft.building', { name: importing.value.name }) : importing.value.total ? t('files.solidcraft.reading', { name: importing.value.name, done: importing.value.done, total: importing.value.total }) : t('files.solidcraft.starting', { name: importing.value.name })) : undefined} onCancel={() => importing.value?.abort()} />
+          {importing.value ? (() => { const il = importLine(t, importing.value, progress.value); return <BusyOverlay busy delayMs={0} showElapsed since={importing.value.startedAt} cancelable={importing.value.phase !== 'building'} label={il.label} fraction={il.fraction} hint={t('files.solidcraft.hint')} onCancel={() => importing.value?.abort()} />; })()
+            : <BusyOverlay busy={store.busy.value} label={busyNote.value ?? (progress.value ? progressText(t, progress.value) : undefined)} fraction={busyNote.value === null && progress.value ? progressFraction(progress.value) : undefined} showElapsed={busyNote.value !== null} onCancel={async () => { await controller.cancel(); redraw((n) => n + 1); }} />}
           {tabSet.active?.parent ? (
             <div class="busy-overlay" role="status" data-testid="edit-part-bar">
               <span>{t('asm.editpart.banner', { part: tabSet.active.parent.part, asm: tabSet.active.parent.asm })}</span>
@@ -6173,7 +6222,7 @@ function App() {
       <WhatsNewCallout />
       <div class="status-wrap">
         <HoverScope>{(hv) => (
-        <StatusBar help={<HelpButton topic="guide" />} links={siteLinks()} alerts={{ total: store.alerts.history.value.filter((n) => n.level === 'warning' || n.level === 'error').length, unread: store.alerts.unread.value, unreadErrors: store.alerts.unreadErrors.value, open: alertsOpen, onToggle: toggleAlerts }} hover={hoverLabel(hv)} busy={store.busy.value}
+        <StatusBar help={<HelpButton topic="guide" />} links={siteLinks()} alerts={{ total: store.alerts.history.value.filter((n) => n.level === 'warning' || n.level === 'error').length, unread: store.alerts.unread.value, unreadErrors: store.alerts.unreadErrors.value, open: alertsOpen, onToggle: toggleAlerts }} hover={hoverLabel(hv)} busy={store.busy.value || store.cached.value} busyText={store.cached.value && !store.busy.value ? t('app.status.rebuilding') : undefined}
           sketch={sketching ? <><SketchReadout snapOn={sketchPrefs.snapOn} gridOn={sketchPrefs.gridSnap} gridBase={sketchPrefs.gridSpacing}
             onSnap={(on) => updatePrefs({ snapOn: on })} onGrid={(on) => updatePrefs({ gridSnap: on })} onSpacing={(mm) => updatePrefs({ gridSpacing: mm })} onZoom={(pct) => viewport?.setSketchZoom(uppForPercent(pct))} />
             {sketchControls && !chrome.bar ? <SketchNotes hint={sketchControls.hint} selected={sketchControls.selected} onClearSelection={sketchControls.onClearSelection} /> : null}</> : <ModelReadout />}
@@ -6188,7 +6237,7 @@ function App() {
             ...(check.chip ? [check.chip] : []),
             ...(kernelRouter.prefs.value.mode === 'local' ? [{ label: t('app.status.kernel'), ...chipOf(kernelRouter.status.value), title: t('app.status.kernel.tip'),
               onClick: () => { try { localStorage.setItem('cad.settingsTab', 'kernel'); } catch { /* private window */ } setSettings(true); } }] : []),
-            ...(facts.rebuildMs !== null ? [{ low: true, label: t('app.status.lastRebuild'), value: t('app.status.secondsUnit', { value: (facts.rebuildMs / 1000).toFixed(1) }) }] : []),
+            ...(facts.rebuildMs !== null && !store.cached.value ? [{ low: true, label: t('app.status.lastRebuild'), value: t('app.status.secondsUnit', { value: (facts.rebuildMs / 1000).toFixed(1) }) }] : []),
             { label: t('app.status.errors'), value: String(failures.filter((f) => !f.blockedBy).length) + (failures.some((f) => f.blockedBy) ? ' ' + t('app.status.blocked', { n: failures.filter((f) => f.blockedBy).length }) : ''), tone: failures.length ? ('err' as const) : ('ok' as const) },
           ]}
           drawerOpen={phone ? sheet === 'diag' : ws.drawerOpen} onToggleDrawer={toggleDrawer} />
@@ -6274,8 +6323,8 @@ function App() {
         onVersions={() => { setRestore(null); setRecoverOpen(true); }}
         onNew={() => { clearAutosave(browserKV(), restore.key); setRestore(null); }}
         onRestore={() => { const a = restore; setRestore(null); void restoreSession(a).then(() => clearAutosave(browserKV(), a.key)); }} /> : null}
-      {saveAsOpen ? <SaveAsDialog initial={files.partName ?? doc?.name ?? 'Part1'} geometry={embedPref || openedWithView.current} onCancel={() => setSaveAsOpen(false)}
-        onSave={async (fileName, o) => { setSaveAsOpen(false); chooseEmbed(o.geometry); const d = controller.document(), v = controller.viewData(); if (d) { const out = withViewUp(d); finishSave(await files.save(out, { saveAs: true, fileName, thumbnail: await saveThumbs.forSave(d), ...embedOpt(o.geometry, v) }), d, out); } }} /> : null}
+      {saveAsOpen ? <SaveAsDialog initial={files.partName ?? doc?.name ?? 'Part1'} geometry={embedNow()} onCancel={() => setSaveAsOpen(false)}
+        onSave={async (fileName, o) => { setSaveAsOpen(false); chooseEmbed(embedModeAfterSaveAs(embedMode, embedNow(), o.geometry)); const d = controller.document(), v = controller.viewData(); if (d) { const out = withViewUp(d); finishSave(await files.save(out, { saveAs: true, fileName, thumbnail: await saveThumbs.forSave(d), ...embedOpt(o.geometry, v) }), d, out); } }} /> : null}
       {dragging ? <DropOverlay /> : null}
       <CatalogGhost hasSolid={controller.hasSolid()} />
       {guard ? <DiscardDialog name={doc?.name ?? ''} onCancel={() => { setGuard(null); setGuardSave(null); }}

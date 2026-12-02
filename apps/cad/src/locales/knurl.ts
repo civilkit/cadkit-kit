@@ -11,6 +11,8 @@ export const knurlStrings: Record<string, string | Record<string, string>> = {
   'knurl.refused': 'This knurl cannot be edited here: {ids} use it. Change or remove those features first.',
   'knurl.cosmeticRow': 'Knurl {n} (display only): {count} grooves',
   'knurl.rowEdit': 'Edit knurl',
+  'knurl.targetCone': 'Cone: radius {r} mm at {from}, {r2} mm at {to}, axis {axis}',
+  'knurl.issue.cone': 'A cone is knurled with the diamond or pyramid pattern, V grooves, as a real cut (not Draw only)',
   'knurl.target': 'Cylinder: radius {r} mm, axis {axis}, from {from} to {to} mm',
   'knurl.pattern': 'Pattern',
   'knurl.pattern.straight': 'Straight (axial grooves)',

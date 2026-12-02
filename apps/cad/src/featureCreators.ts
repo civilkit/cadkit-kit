@@ -731,6 +731,8 @@ export function creatorCommands(a: FeatureActions): Command[] {
   return CREATORS.map((k): Command => ({
     id: k.id, label: t('cmd.' + k.id), tab: k.tab, group: k.group, ...(k.keys ? { keys: k.keys } : {}), ...(k.tip ? { tip: t('tip.' + k.id) } : {}),
     enabled: () => k.enabled(a.context()),
+    // the command whose own panel is open reads as open, not as unavailable (the selection it needed is gone while the panel is up)
+    why: () => (a.context().editing && a.context().editing === k.id.replace(/^add-/, '').replace(/-(\w)/g, (_, ch: string) => ch.toUpperCase()) ? t('ctx.creator.open', { name: t('cmd.' + k.id) }) : undefined),
     run: () => { const ops = k.ops(a.context()); if (ops) a.create(ops); else a.notify(t('app.creator.nothing'), 'warn'); },
   }));
 }

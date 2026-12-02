@@ -3,7 +3,7 @@ import { isNewerPart, normalizePartFormat } from './partVersion';
 import type { SolveReply, SweepReply } from '@kit/motion';
 import { originalCandidates, originalsToHide, type LumpVolume } from './referenceBody';
 import { type Session, type EditRecord, type EditOp, type EditResult, type PreviewResult, type ViewFrame, type ExportMeshReport } from '@ck/session';
-import { emptyPart, type PartDoc, type SketchFeature, type SketchSolverStatus } from '@ck/part-model';
+import { type PartDoc, type SketchFeature, type SketchSolverStatus } from '@ck/part-model';
 import { vertexName, BODY, type Store } from '@kit/store';
 import { bumpViewportContent } from './startContent';
 import { SelModel } from './select/model';
@@ -26,7 +26,7 @@ import type { DrawingQuery } from './drawing/layout';
 import type { KernelMeasure } from './inspect/measure';
 import type { MassRaw } from './inspect/mass';
 import { t } from './i18n';
-import { Profiler, lastProfile, profileLine, PROFILE_NOTE_MS, startProgress } from './regenProfile';
+import { Profiler, lastProfile, profileLine, PROFILE_NOTE_MS, recipeStamp, rememberBuild, startProgress, typicalBuild } from './regenProfile';
 import { clampDepthOps, clampToTip, editsDraft, limitsOf, mayHaveTip, tipErrors, type Tip } from '@kit/viewdata';
 import { refLabel, syncNameOps } from './featureCreators';
 import { deleteOps, repairAnchor, rollbackCount as countOf, withRollbackInsert } from './treeActions';
@@ -35,11 +35,12 @@ import { listPick } from './listPick';
 import { fetchSurfaces, hasSurfaceFeatures, mergedView, surfaceNames, toViewSurfaces, withSurfaces } from './surfaceView';
 import { withSmoothEdges, markSmoothEdges } from './smoothEdges';
 import type { BodyMesh, ViewSurface } from '@kit/viewport';
-import { openSheetEdges, type CosmeticKnurl, type InertiaFact } from '@kit/script';
-import { previewChecking } from './previewState';
-import { userReason, diagnose, summaryLine, diagnoseErrors as diagnoseErrorList, featureStatuses, type Diagnosis } from '@kit/viewdata';
+import { openSheetEdges, withPartDefaults, type CosmeticKnurl, type InertiaFact } from '@kit/script';
+import { previewChecking, previewRefused, previewRefusal } from './previewState';
+import { userReason, diagnose, summaryLine, composeMessage, diagnoseErrors as diagnoseErrorList, featureStatuses, type Diagnosis } from '@kit/viewdata';
 import { setDocFields, type DocPatch } from './docFields';
 import { cosmeticOnly, LABEL_BUSY_MS } from './cosmeticOps';
+import { editSummaries, featureSigs, laterIds, summarize, type RefWarn } from './timelineDiff';
 import { isSheetFeature, type SheetEntry } from './sheet/model';
 import './sheet/register';
 import './pressPullType';
@@ -136,6 +137,11 @@ export function kernelBodies(body: unknown): { faceBody?: ArrayLike<number>; bod
 /** JSON with the keys of every object in order, so two features that differ only in key order compare equal. */
 const stableJson = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 let docIdSeq = 0;
+/** Whether a reference warning of feature `id` that only says a face's position changed is quiet: the feature is a mate (its faces move with the parts by design). */
+export const quietMatePosition = (features: ReadonlyArray<{ id: string; type?: string }>, id: string | undefined): boolean => features.find((f) => f.id === id)?.type === 'mate';
+
+/** How long one feature of a Cell grid preview may run, in ms (the kernel stops it with booleanBudgetExceeded past this). */
+const CELL_GRID_PREVIEW_MS = 8000;
 export class Controller {
   private readonly store: Store;
   private readonly view: ViewSink;
@@ -246,7 +252,7 @@ export class Controller {
         return;   // the caller gets the part on screen; `settled()` is the real one
       }
       this.cachedDoc = null; this.store.cached.value = false;
-      const own = this.beginJob('load', doc.features.length);
+      const own = this.beginJob('load', doc.features.length, doc);
       try {
         this.session = await this.ph('kernel', () => this.kernel.open(forKernel as PartDoc));
         this.snap = null;
@@ -323,7 +329,8 @@ export class Controller {
   }
 
   private async openReal(doc: PartDoc, forKernel: PartDoc, docFonts: unknown, mine: number): Promise<void> {
-    const own = this.beginJob('load', doc.features.length);
+    const own = this.beginJob('load', doc.features.length, doc);
+    let failed = false;   // a failed load's time is not remembered as the typical build
     try {
       const s = await this.ph('kernel', () => this.kernel.open(forKernel));
       this.session = s;
@@ -339,24 +346,41 @@ export class Controller {
       if (mine === this.loadSeq) this.store.cached.value = false;
       await this.repairTip();
     } catch (e) {
+      failed = true;
+      // the stored view (possibly one from another kernel build) is not this build's state: with the real build failed it goes, with its statuses, errors and counts
+      if (this.store.cached.value && mine === this.loadSeq) this.dropCachedView();
       this.store.cached.value = false;
       { const f = this.openFailure(e); this.store.notify(f.text, f.level); }
       throw e;
-    } finally { this.endJob(own); }
+    } finally { this.endJob(own, failed); }
+  }
+
+  /** The stored view comes off the screen with everything it brought (statuses, errors, diagnosis, limits, warnings), after the real build failed. */
+  private dropCachedView(): void {
+    this.shown = null; this.lastView = null; this.lastFrames.clear(); this.show(null);
+    this.lastErrors = []; this.committedDiag = diagnose([], []); this.limits = new Map();
+    this.committedExtras = { threads: [], warnings: [] }; this.applyExtras(this.committedExtras);
+    this.store.featureStatus.value = [];
+    this.revision++; bumpViewportContent();
   }
 
   // ---- profiling: where the time of a load or a regeneration goes (see regenProfile.ts) ----
-  private job: { prof: Profiler; prog: ReturnType<typeof startProgress> } | null = null;
+  private job: { prof: Profiler; prog: ReturnType<typeof startProgress>; stamp?: string; name?: string } | null = null;
   /** Starts a profiled job unless one is already running (an edit's refresh belongs to the edit); true when this call owns it. */
-  private beginJob(kind: 'load' | 'edit' | 'rebuild', features: number): boolean {
+  private beginJob(kind: 'load' | 'edit' | 'rebuild', features: number, doc?: { name?: string; features: unknown }): boolean {
     if (this.job) return false;
-    this.job = { prof: new Profiler(kind, features), prog: startProgress(features, 'kernel') };
+    // a long load or rebuild remembers how long it took, so the next one can say "of about 9:00" (an edit's refresh is cached and short)
+    const stamp = doc && kind !== 'edit' && features >= 200 ? recipeStamp(doc.features) : undefined;
+    const name = doc?.name ?? '';
+    const typical = stamp ? typicalBuild(stamp, name) : undefined;
+    this.job = { prof: new Profiler(kind, features), prog: startProgress(features, 'kernel', 800, undefined, typical, true), ...(stamp ? { stamp, name } : {}) };
     return true;
   }
   /** `quiet`: the job ended in a refusal whose notice is on screen; a slow rebuild's "Rebuilt N features" line must not replace it. */
   private endJob(own: boolean, quiet = false): void {
     if (!own || !this.job) return;
     const p = this.job.prof.finish();
+    if (this.job.stamp && !quiet) rememberBuild(this.job.stamp, this.job.name ?? '', p.totalMs);
     this.job.prog.end(); this.job = null;
     lastProfile.value = p;
     // an empty part has nothing to report: the first blank part of a session carries the kernel's start-up time, and "Opened 0 features in 5.9 s" next to a restored 4-feature part is noise
@@ -414,7 +438,7 @@ export class Controller {
     if (!k) throw new Error('no kernel');
     await this.ensureFontsFor(doc.features);
     const { fonts: _fonts, ...plain } = doc as PartDoc & { fonts?: unknown };
-    const r = await k.request({ type: 'regen', tag, part: { ...emptyPart('script'), ...plain }, ...(view ? {} : { opts: { noView: true } }) });
+    const r = await k.request({ type: 'regen', tag, part: withPartDefaults('script', plain), ...(view ? {} : { opts: { noView: true } }) });
     if (r.trap || !r.ok || !r.result) throw new Error(r.trap ?? (typeof r.error === 'string' ? r.error : 'regen failed'));
     const res = r.result as { errors?: Array<[string, { code?: string; message?: string }]>; warnings?: Array<[string, { code?: string; params?: Record<string, unknown> }]>; body?: Record<string, unknown> | null; surfaces?: unknown };
     const errors = res.errors ?? [];
@@ -692,6 +716,8 @@ export class Controller {
     ops = lim.ops;
     if (!retried) this.tipNoteV = null;
     if (lim.tips.length) this.setTipNote(lim.tips[0]);
+    const beforeIds = this.sdoc().features.map((f) => f.id);
+    const sigsBefore = featureSigs(this.bodyFaces());   // the committed view, before this edit
     const policy = guarded ? this.policy?.() ?? null : null;
     const blocking = policy && policy.blocking.length > 0 ? policy : null;
     // while rolled back, new features go in right after the marker
@@ -699,7 +725,8 @@ export class Controller {
     const adds = ops.filter((o) => o.op === 'add' && o.index === undefined).length;
     ops = withRollbackInsert(ops, at);
     ops = syncNameOps(this.sdoc().features as unknown as Array<Record<string, unknown>>, ops, applyOpsLocal as never);
-    const idle = this.busyFor(cosmeticOnly(this.sdoc().features as never, ops));
+    const cosmetic = cosmeticOnly(this.sdoc().features as never, ops);
+    const idle = this.busyFor(cosmetic);
     const own = this.beginJob('edit', this.sdoc().features.length);
     try {
       await this.ph('fonts', () => this.ensureFontsFor(featuresOf(ops)));
@@ -745,7 +772,10 @@ export class Controller {
         if (result.errors?.length) {
           const cand = applyOpsLocal(this.sdoc().features as unknown as Array<Record<string, unknown>>, ops) ?? this.sdoc().features;
           const diagnosis = this.diagnoseErrors(result.errors, result.hints ?? [], cand);
-          const summary = summaryLine(diagnosis);
+          // a suppress or delete refused because other features stand on it: the advice to pick a new reference fits an edit of a reference, not this
+          const dropping = ops.length > 0 && ops.every((o) => o.op === 'remove' || (o.op === 'set' && o.path === 'suppressed' && o.value === true));
+          const m = dropping ? composeMessage(diagnosis, 'rejected') : null;
+          const summary = m ? [m.lead, m.cause, t('diag.advice.dependents')].filter(Boolean).join(' ') : summaryLine(diagnosis);
           if (summary) { text = summary; this.rejected = { diagnosis, summary, at: Date.now() }; }
           // the open editor already shows this very refusal (red title, card): a toast saying it again is a triple-up
           if (this.refusalToastQuiet) return result;   // only an open editor shows the refusal itself (a ball or drag move has no editor: its toast is the message)
@@ -770,11 +800,24 @@ export class Controller {
         }
       } else if (policy?.afterEdit) this.scheduleAfterEdit();
       const warn = (ws: Array<{ code: string; feature?: string; reason?: string }>): void => {
-        for (const w of ws) this.store.notify(`refDiff ${w.code}${w.feature ? ` on ${w.feature}` : ''}${w.reason ? `: ${w.reason}` : ''}`, 'warn');
+        for (const w of ws) {
+          // a mate follows the faces it names: when one only moved (a variable of the part inside the assembly changed the slot width) and the mate still solved, that is the point of the mate, not a warning
+          if (w.code === 'referenceChanged' && /^position /.test(w.reason ?? '') && quietMatePosition(this.sdoc().features as unknown as Array<{ id: string; type?: string }>, w.feature)) continue;
+          this.store.notify(`refDiff ${w.code}${w.feature ? ` on ${w.feature}` : ''}${w.reason ? `: ${w.reason}` : ''}`, 'warn');
+        }
       };
       warn(result.refWarnings ?? []);
+      // what the edit did to the features after it (History panel): from the body diff now, the reference warnings as they arrive
+      const recId = result.record?.id;
+      const laterNow = recId && !cosmetic ? laterIds(beforeIds, this.sdoc().features.map((f) => f.id), ops) : [];
+      const sigsAfter = featureSigs(this.bodyFaces());
+      const note = (ws: RefWarn[]): void => {
+        if (!recId || !laterNow.length) return;
+        editSummaries.value = { ...editSummaries.value, [recId]: summarize(laterNow, ws.filter((w) => !(w.code === 'referenceChanged' && /^position /.test(w.reason ?? '') && quietMatePosition(this.sdoc().features as unknown as Array<{ id: string; type?: string }>, w.feature))), sigsBefore, sigsAfter, new Map(this.sdoc().features.map((f) => [f.id, String((f as { type?: string }).type ?? '')] as [string, string]))) };
+      };
+      note((result.refWarnings ?? []) as RefWarn[]);
       // the reference check regenerates both documents: it reports when it is done, the edit is already on screen
-      void result.refWarningsLater?.then(warn).catch(() => {});
+      void result.refWarningsLater?.then((ws) => { warn(ws); note([...((result.refWarnings ?? []) as RefWarn[]), ...(ws as RefWarn[])]); }).catch(() => {});
       return result;
     } finally {
       idle();
@@ -795,6 +838,9 @@ export class Controller {
   /** An editor is open: it shows a refusal itself (the alert icon beside its title), so a refused edit raises no toast on top of it. Set by the shell. */
   refusalToastQuiet = false;
   private previewPending = 0;
+  /** The preview now running in the kernel worker, and how long the last one took (a slow one widens the wait before the next, so a run of picks does not post one each). */
+  private previewInflight: Promise<void> | null = null;
+  private lastPreviewMs = 0;
   /** A preview of the open editor's draft; `previewChecking` is on while any is in flight (the editor shows "checking", not the last answer). */
   async preview(ops: EditOp[], delayMs = 150): Promise<PreviewResult & { hint?: string; diagnosis?: Diagnosis | null; tip?: Tip }> {
     this.previewPending++; previewChecking.value = true;
@@ -805,9 +851,11 @@ export class Controller {
     const seq = ++this.previewSeq;
     if (this.previewTimer) clearTimeout(this.previewTimer);
     this.previewWake?.();
+    // after a slow preview (over a second) wait longer for the next pick before posting it
+    const wait = this.lastPreviewMs > 1000 ? Math.max(delayMs, 400) : delayMs;
     await new Promise<void>((resolve) => {
       this.previewWake = resolve;
-      this.previewTimer = setTimeout(() => { this.previewTimer = null; resolve(); }, delayMs);
+      this.previewTimer = setTimeout(() => { this.previewTimer = null; resolve(); }, wait);
     });
     this.previewWake = null;
     if (seq !== this.previewSeq) {
@@ -822,11 +870,27 @@ export class Controller {
     const failKey = JSON.stringify([ops, upTo, this.sdoc().features]);
     if (this.failedPreview?.key === failKey) return this.failedPreview.reply;
     await this.ensureFontsFor(featuresOf(ops));
-    const r = await s.preview(ops, upTo === null ? undefined : { upTo });
+    // a Cell grid preview is one wasm call nobody can cancel: the kernel stops a boolean that runs past this budget and says so, instead of the panel waiting for minutes
+    const gridPreview = ops.some((o) => o.op === 'add' ? (o.feature as { type?: string }).type === 'cellGrid' : (this.sdoc().features.find((f) => f.id === o.id) as { type?: string } | undefined)?.type === 'cellGrid');
+    const popts = { ...(upTo === null ? {} : { upTo }), ...(gridPreview ? { featureTimeMs: CELL_GRID_PREVIEW_MS } : {}) };
+    // a preview already posted to the kernel worker cannot be cancelled and the next one would queue behind it: wait for it, and if a newer one was asked for meanwhile, drop this one
+    // (clicking eight edges in a row then costs the last preview, not eight)
+    while (this.previewInflight) {
+      await this.previewInflight;
+      if (seq !== this.previewSeq) return { ok: true, errors: [], hints: [], body: null, stale: true };
+    }
+    const t0 = Date.now();
+    const run = s.preview(ops, Object.keys(popts).length ? (popts as { upTo?: number }) : undefined);
+    const mine = run.then(() => undefined, () => undefined);
+    this.previewInflight = mine;
+    let r: Awaited<typeof run>;
+    try { r = await run; } finally { this.lastPreviewMs = Date.now() - t0; if (this.previewInflight === mine) this.previewInflight = null; }
     if (seq !== this.previewSeq) {
       return { ok: true, errors: [], hints: [], body: null, stale: true };
     }
     if (r.stale) return r;
+    previewRefused.value = !(r.ok && r.body);
+    if (r.ok && r.body) previewRefusal.value = '';
     if (r.ok && r.body) {
       // the candidate's features, worked out here (an op it cannot apply, like a move, falls back to the committed ones)
       const cand = applyOpsLocal(this.sdoc().features as unknown as Array<Record<string, unknown>>, ops) ?? this.sdoc().features;
@@ -839,10 +903,23 @@ export class Controller {
       await this.previewExtras(s, ops, seq, r.threads || r.warnings ? { threads: r.threads ?? [], warnings: r.warnings ?? [] } : undefined);
       return lim.tips.length ? { ...r, tip: lim.tips[0] } : r;
     }
+    // refused: the view goes back to the committed model, not the last value that worked (the panel says the value is refused, the view must not show another)
+    if (this.previewView) {
+      this.previewView = null;
+      this.applyExtras(this.committedExtras);
+      const back = await this.bodyNow(s).catch(() => null);
+      if (seq !== this.previewSeq) return { ok: true, errors: [], hints: [], body: null, stale: true };
+      this.show(back);
+    }
     const cand = applyOpsLocal(this.sdoc().features as unknown as Array<Record<string, unknown>>, ops) ?? this.sdoc().features;
     const diagnosis = r.errors?.length ? this.diagnoseErrors(r.errors, r.hints ?? [], cand) : null;
     // one short sentence about the cause instead of every error joined (the full list is in `diagnosis`)
     let hint = (diagnosis ? summaryLine(diagnosis, 'preview') : '') || r.schemaError || 'preview failed';
+    // a preview stopped by the time budget can come back not ok with no error text at all: for a grid that is what it means
+    if (gridPreview && !diagnosis && !r.schemaError && !r.hints?.some((h) => h.code === 'trap')) hint = t('opt.cellGrid.stopped');
+    // the kernel's own wording for a stopped boolean talks about joining bodies: for a grid say what happened to the grid
+    else if (gridPreview && diagnosis?.all.some((e) => /BudgetExceeded$/.test(e.code ?? ''))) hint = t('opt.cellGrid.stopped');
+    previewRefusal.value = hint;
     // the kernel's error code, so a slow failing build reads as a refusal and not as a hang
     const reply = { ...r, hint, diagnosis };
     if (!r.stale && !r.hints?.some((h) => h.code === 'trap')) this.failedPreview = { key: failKey, reply };
@@ -958,6 +1035,7 @@ export class Controller {
 
   /** Drop a pending/committed preview: restore the last good body, no edit record. */
   async cancelPreview(): Promise<void> {
+    previewRefused.value = false; previewRefusal.value = '';
     this.applyExtras(this.committedExtras);
     this.previewSeq++;
     if (this.previewTimer) { clearTimeout(this.previewTimer); this.previewTimer = null; }
@@ -973,6 +1051,7 @@ export class Controller {
   /** Commit the editor draft as exactly one edit record (one batch). */
   async commit(ops: EditOp[], reason?: string): Promise<EditResult> {
     if (this.realLoad) await this.whenReal();
+    previewRefused.value = false; previewRefusal.value = '';
     this.previewSeq++;
     if (this.previewTimer) { clearTimeout(this.previewTimer); this.previewTimer = null; }
     this.previewWake?.();
@@ -1089,6 +1168,8 @@ export class Controller {
       // Session has no forward stack: replay these ops to redo.
       for (const rec of records) this.redoStack.push(this.docSteps.get(rec.id) ?? rec.ops);
       await this.refresh();
+      // a toast with an Undo button ("Deleted F8 - Undo") is stale once anything was undone: its button would undo something else
+      for (const n of this.store.notices.value) if (n.action?.label === t('app.notice.undo')) this.store.alerts.dismiss(n.id);
     } finally {
       idle();
     }
@@ -1682,7 +1763,7 @@ export class Controller {
     if (this.realLoad) await this.whenReal();
     if (!this.session) return;
     this.store.busy.value = true;
-    const own = this.beginJob('rebuild', this.sdoc().features.length);
+    const own = this.beginJob('rebuild', this.sdoc().features.length, this.sdoc());
     try { await this.refresh(); } finally { this.endJob(own); this.store.busy.value = false; }
   }
 
@@ -1706,7 +1787,7 @@ export class Controller {
     this.store.busy.value = true;
     try {
       const r = await importStepView(this.session, text, name);
-      if (r.ok) { this.importedLookNow = r.look ?? null; this.view.setBody(r.view); this.importedOnScreen = true; this.previewNodes = null; bumpViewportContent(); }
+      if (r.ok) { this.importedLookNow = r.look ?? null; this.view.setBody(r.view); this.importedView = r.view; this.lastView = withSmoothEdges(mergedView(r.view as never)); this.importedOnScreen = true; this.previewNodes = null; bumpViewportContent(); }
       return r;
     } finally { this.store.busy.value = false; }
   }
@@ -1723,7 +1804,7 @@ export class Controller {
     const ac = this.previewAbort = new AbortController();
     try {
       const r = await previewStep(text, { signal: ac.signal });
-      if (r.ok) { this.importedLookNow = null; this.view.setBody(r.view); this.importedOnScreen = true; this.previewNodes = r.nodes; bumpViewportContent(); }
+      if (r.ok) { this.importedLookNow = null; this.view.setBody(r.view); this.importedView = r.view; this.lastView = withSmoothEdges(mergedView(r.view as never)); this.importedOnScreen = true; this.previewNodes = r.nodes; bumpViewportContent(); }
       return r;
     } finally { if (this.previewAbort === ac) this.previewAbort = null; this.store.busy.value = false; }
   }
@@ -1735,7 +1816,7 @@ export class Controller {
     this.store.busy.value = true;
     try {
       const r = await importSldprtView(this.session, bytes, name);
-      if (r.ok) { this.importedLookNow = null; this.view.setBody(r.view); this.importedOnScreen = true; this.previewNodes = null; bumpViewportContent(); }
+      if (r.ok) { this.importedLookNow = null; this.view.setBody(r.view); this.importedView = r.view; this.lastView = withSmoothEdges(mergedView(r.view as never)); this.importedOnScreen = true; this.previewNodes = null; bumpViewportContent(); }
       return r;
     } finally { this.store.busy.value = false; }
   }
@@ -1747,7 +1828,7 @@ export class Controller {
     this.store.busy.value = true;
     try {
       const r = await importF3dView(this.session, bytes, name);
-      if (r.ok) { this.importedLookNow = null; this.view.setBody(r.view); this.importedOnScreen = true; this.previewNodes = null; bumpViewportContent(); }
+      if (r.ok) { this.importedLookNow = null; this.view.setBody(r.view); this.importedView = r.view; this.lastView = withSmoothEdges(mergedView(r.view as never)); this.importedOnScreen = true; this.previewNodes = null; bumpViewportContent(); }
       return r;
     } finally { this.store.busy.value = false; }
   }
@@ -1972,7 +2053,7 @@ export class Controller {
     if (this.selCache?.view === view) return this.selCache.model;
     const m = this.bodyFaces();
     if (!m && !view.edges?.length) return null;
-    const model = new SelModel({ mesh: m, edges: view.edges ?? [], surfaceOf: (n) => this.surfaceOf(n), ...kernelBodies(this.shown) });
+    const model = new SelModel({ mesh: m, edges: view.edges ?? [], surfaceOf: (n) => this.surfaceOf(n), ...kernelBodies(this.importedOnScreen && this.importedView ? this.importedView : this.shown) });
     this.selCache = { view, model };
     return model;
   }
@@ -2029,7 +2110,7 @@ export class Controller {
     const k = this.transport();
     if (!d || !k || !d.features.some((f) => isSheetFeature(f.type))) return [];
     const { fonts: _fonts, ...plain } = d as PartDoc & { fonts?: unknown };
-    const r = await k.request({ type: 'regen', tag: `${this.scratchTag}-sheet`, part: { ...emptyPart('sheet'), ...plain }, opts: { noView: true } });
+    const r = await k.request({ type: 'regen', tag: `${this.scratchTag}-sheet`, part: withPartDefaults('sheet', plain), opts: { noView: true } });
     if (r.trap || !r.ok || !r.result) return [];
     // the kernel lists the entries by feature id (E1 before F3, F10 before F9): put them in feature order, so the last one is the sheet as it is now
     const at = new Map(d.features.map((f, i) => [f.id, i]));
@@ -2098,6 +2179,8 @@ export class Controller {
     if (this.realLoad) await this.whenReal();
     const k = this.transport();
     if (!k || !this.hasDoc() || !picks.length) return null;
+    // not while a preview runs in the worker: both would queue there and each build the document
+    while (this.previewInflight) await this.previewInflight;
     const d = this.sdoc();
     const at = beforeId ? d.features.findIndex((f) => f.id === beforeId) : -1;
     let tag = this.session ? this.previewTagOf(this.session) : this.scratchTag;
@@ -2298,6 +2381,8 @@ export class Controller {
   }
   /** True while the viewport shows an imported STEP body (view only) that no edit has replaced yet. */
   private importedOnScreen = false;
+  /** The body of the view-only import on screen: the kernel's body indices and names come from it (see selModel). */
+  private importedView: unknown = null;
   hasImportedBody(): boolean { return this.importedOnScreen; }
   /** Colours of the imported body on screen (SketchUp materials), or null. Cleared with the body by the next edit. */
   private importedLookNow: SkpLook | null = null;

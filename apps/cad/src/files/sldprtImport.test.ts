@@ -58,6 +58,16 @@ describe('sldprtAsPart', () => {
     expect(other).toMatchObject({ ok: false, code: 'volumeDiffers' });
     expect((other as { fallback?: unknown }).fallback).toBeDefined();
   });
+  it('says why the history was not used and then why the solid was not made: no history, and the STEP copy differs by 2.3 %', async () => {
+    let calls = 0;
+    const r = await sldprtAsPart(fake({
+      ...good,
+      sldprtHistory: () => ({ ok: true, result: { ok: false, reason: 'noHistory', read: { bodies: 77 } } }),
+      massProps: () => ({ ok: true, result: { volume: calls++ === 0 ? 4535874.5 : 4637971.5 } }),
+    }), new Uint8Array(), 'P');
+    expect(r).toMatchObject({ ok: false, code: 'volumeDiffers' });
+    expect((r as { message: string }).message).toBe('the file is 77 imported bodies with no feature history to rebuild, and its STEP copy differs by 2.3 % in volume');
+  });
   it('treats a solid with no volume as unusable', async () => {
     const r = await sldprtAsPart(fake({ ...good, massProps: () => ({ ok: true, result: { volume: 0 } }) }), new Uint8Array(), 'P');
     expect(r).toMatchObject({ ok: false, code: 'noVolume' });

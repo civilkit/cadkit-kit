@@ -80,7 +80,7 @@ export function managedPaths(type: string): Set<string> {
     case 'extrude': return new Set(['end', 'depth', 'flip', 'draft', 'draftOut', 'endRef', 'endOffset', 'start', 'startRef', 'startOffset', 'twist', 'twistCentre', 'endScale', 'thin', 'op', 'body', 'target']);
     case 'revolve': return new Set(['end', 'angle', 'flip', 'thin', 'op', 'body', 'target']);
     case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle']);
-    case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
+    case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
     case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
     case 'rib': return new Set(['side', 'fillet', 'draft', 'target']);
     case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing']);
@@ -164,6 +164,8 @@ export type FilletProfile = 'circular' | 'conic' | 'chord' | 'curvature';
 export const FILLET_PROFILES: FilletProfile[] = ['circular', 'conic', 'chord', 'curvature'];
 export const filletProfileOf = (eff: Wire): FilletProfile => (FILLET_PROFILES as string[]).includes(String(eff.profile)) ? (eff.profile as FilletProfile) : 'circular';
 export const filletVariable = (eff: Wire): boolean => eff.filletType === 'variable';
+/** Two distances: the setback on each of the two faces differs (straight edges between two flat faces; the kernel refuses the rest with blendUnsupported). */
+export const filletDistances = (eff: Wire): boolean => eff.filletType === 'distances';
 /** Full round: a ball tangent to three planar faces (side, centre, side) rolls between the sides and the centre face vanishes. */
 export const filletFullRound = (eff: Wire): boolean => eff.filletType === 'fullRound';
 export const FULL_ROUND_FACES = ['side1', 'center', 'side2'] as const;
@@ -171,7 +173,7 @@ export type FullRoundFace = (typeof FULL_ROUND_FACES)[number];
 const noFullRound: Wire = { side1: null, center: null, side2: null };
 /** Full round on or off. On drops the variable radii and the profile (it reads none of them); the radius stays for when it is switched off. */
 export function patchFilletFullRound(eff: Wire, on: boolean): Wire {
-  if (on) return { filletType: 'fullRound', radii: null, profile: null, rho: null, shape: null };
+  if (on) return { filletType: 'fullRound', radii: null, radiusLaw: null, distance: null, distance2: null, profile: null, rho: null, shape: null };
   return { filletType: null, ...noFullRound };
 }
 /** The two radii of a variable fillet (near, far); the constant radius for a missing one. */
@@ -183,9 +185,14 @@ export function radiiOf(eff: Wire): [number, number] {
 
 /** Variable radius on or off. Off keeps the first radius as the constant one. */
 export function patchFilletVariable(eff: Wire, on: boolean): Wire {
-  if (on) return { filletType: 'variable', radii: radiiOf(eff), ...(filletFullRound(eff) ? noFullRound : {}) };
-  return { filletType: null, radii: null, radius: radiiOf(eff)[0] };
+  if (on) return { filletType: 'variable', radii: radiiOf(eff), distance: null, distance2: null, ...(filletFullRound(eff) ? noFullRound : {}) };
+  return { filletType: null, radii: null, radiusLaw: null, radius: radiiOf(eff)[0] };
 }
+/** How the radius runs along the edge of a variable fillet: straight between the radii (the default, left out of the feature) or smooth (no slope at the ends). */
+export type RadiusLaw = 'linear' | 'smooth';
+export const RADIUS_LAWS: RadiusLaw[] = ['linear', 'smooth'];
+export const radiusLawOf = (eff: Wire): RadiusLaw => (eff.radiusLaw === 'smooth' ? 'smooth' : 'linear');
+export const patchRadiusLaw = (law: RadiusLaw): Wire => ({ radiusLaw: law === 'smooth' ? 'smooth' : null });
 export function patchRadii(eff: Wire, index: 0 | 1, value: number): Wire {
   const r = radiiOf(eff);
   r[index] = value;
@@ -461,8 +468,9 @@ export function profileRefusal(reply: BlendOptionsReply | null | undefined, prof
   return o && o.ok === false ? (o.reason ?? '') || 'Not available for these edges.' : '';
 }
 /** The reason a fillet option (variable radius, full round) is refused, or ''. */
-export function filletRefusal(reply: BlendOptionsReply | null | undefined, which: 'variableRadius' | 'fullRound'): string {
-  const o = reply?.fillet?.[which];
+export function filletRefusal(reply: BlendOptionsReply | null | undefined, which: 'variableRadius' | 'fullRound' | 'distances'): string {
+  // the kernel's blendOptions has no 'distances' entry yet (kernel imp1): until it does there is nothing to read and the kernel's own refusal speaks
+  const o = (reply?.fillet as Record<string, { ok?: boolean; reason?: string } | undefined> | undefined)?.[which];
   return o && o.ok === false ? (o.reason ?? '') || 'Not available for these edges.' : '';
 }
 /** The corner style of a fillet (the kernel's `cornerStyle`): mitre is the default and is not written. */
@@ -474,3 +482,18 @@ export function chamferRefusal(reply: BlendOptionsReply | null | undefined, type
   const o = reply?.chamfer?.[type as 'equal' | 'distances' | 'angle'];
   return o && o.ok === false ? (o.reason ?? '') || 'Not available for these edges.' : '';
 }
+
+/** The two setbacks of a two-distance fillet (first face, second face); the constant radius for a missing one. */
+export function distancesOf(eff: Wire): [number, number] {
+  const r = typeof eff.radius === 'number' ? eff.radius : 1;
+  return [typeof eff.distance === 'number' ? eff.distance : r, typeof eff.distance2 === 'number' ? eff.distance2 : (typeof eff.distance === 'number' ? eff.distance : r)];
+}
+/** Two distances on or off. On drops what a rounded fillet reads (radii, law, profile, full round); off keeps the first distance as the radius. */
+export function patchFilletDistances(eff: Wire, on: boolean): Wire {
+  if (on) {
+    const [a, b] = distancesOf(eff);
+    return { filletType: 'distances', distance: a, distance2: b, radii: null, radiusLaw: null, profile: null, rho: null, shape: null, ...(filletFullRound(eff) ? noFullRound : {}) };
+  }
+  return { filletType: null, radius: distancesOf(eff)[0], distance: null, distance2: null };
+}
+export const patchDistance = (eff: Wire, index: 0 | 1, value: number): Wire => { const d = distancesOf(eff); d[index] = value; return { distance: d[0], distance2: d[1] }; };

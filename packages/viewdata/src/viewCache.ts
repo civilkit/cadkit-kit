@@ -2,8 +2,9 @@
 // tree's feature statuses). It is a cache of a regen reply, never an input to the kernel: the recipe stays the source of truth.
 //
 // Key: SHA-256 of the canonical recipe (the document as the kernel gets it) and a build id of the kernel (SHA-256 of the wasm
-// bytes). A snapshot is shown only when both match what is being opened; anything else (wrong key, other build, corrupt bytes,
-// a version this code does not know) is ignored and the part is rebuilt as usual.
+// bytes). A snapshot is shown only when its key matches what is being opened (one from another build only as a provisional
+// preview while the part builds); anything else (wrong key, corrupt bytes, a version this code does not know) is ignored and the
+// part is rebuilt as usual.
 //
 // Stored in IndexedDB beside the file store (the .ckpart itself stays plain JSON). Binary layout of one record:
 //   'CKVC' | version u8 | flags u8 (1 = gzip) | 2 pad | payload
@@ -305,6 +306,16 @@ export function createViewCache(backend: ViewBackend | null, opts: { now?: () =>
         return null;
       } catch { return null; }
     },
+    /** The snapshot kept for this recipe whatever kernel build made it, with that build; null when none or unreadable. */
+    async lookupAny(key: string): Promise<ViewSnapshot | null> {
+      if (!backend) return null;
+      try {
+        const r = await backend.get(key);
+        if (!r || !(r.bytes instanceof Uint8Array)) return null;
+        const s = await decodeSnapshot(r.bytes);
+        return s && s.key === key && s.build === r.build ? s : null;
+      } catch { return null; }
+    },
     /** Resolves when every write so far has finished (tests). */
     settled(): Promise<unknown> { return queue; },
   };
@@ -322,6 +333,17 @@ export async function findSnapshot(cache: Cache, build: () => Promise<string | n
   } catch { return null; }
 }
 
+/** The stored view of this document: one made by the running kernel, else (`provisional`) one of the same recipe made by another
+ *  kernel build, to show while the part builds. Null when there is none or anything fails. */
+export async function findView(cache: Cache & Pick<ReturnType<typeof createViewCache>, 'lookupAny'>, build: () => Promise<string | null>, doc: unknown): Promise<{ snapshot: ViewSnapshot; provisional: boolean } | null> {
+  try {
+    const b = await build();
+    if (!b) return null;
+    const s = await cache.lookupAny(await recipeKey(doc));
+    return s ? { snapshot: s, provisional: s.build !== b } : null;
+  } catch { return null; }
+}
+
 /** Keep `data` (taken from the controller in the same tick as `doc`) for this document and kernel. Never rejects. */
 export async function keepSnapshot(cache: Cache, build: () => Promise<string | null>, doc: unknown, data: ViewData | null): Promise<void> {
   try {
@@ -335,7 +357,8 @@ export async function keepSnapshot(cache: Cache, build: () => Promise<string | n
 // ---- the view inside the file ----
 // A part can carry its own view: the same snapshot, written as the base64 of its binary form in a top-level field (like the
 // thumbnail). Opened on a machine that has never seen the part, it is shown at once and the kernel rebuilds behind it. It is used
-// only when its recipe key and kernel build match, so an edited file, or one saved by another kernel, just rebuilds as always.
+// only when its recipe key matches, so an edited file just rebuilds as always; one saved by another kernel build is shown as a
+// provisional preview until this kernel's build replaces it.
 
 /** Name of the file's top-level field that holds the view. */
 export const EMBED_FIELD = 'viewCache';
@@ -365,11 +388,14 @@ export function takeEmbedded<T extends object>(doc: T): { doc: T; embedded: unkn
   return { doc: rest as T, embedded };
 }
 
-/** Why a file's stored view is not used. `recipe`: the part was edited after the view was stored; `build`: another kernel build made it;
- *  `version`: a view format this code does not know; `corrupt`: not a well-formed view. */
-export type ViewRejection = 'recipe' | 'build' | 'version' | 'corrupt';
+/** Why a file's stored view is not used. `recipe`: the part was edited after the view was stored;
+ *  `version`: a view format this code does not know; `corrupt`: not a well-formed view. (A view made by another kernel build is
+ *  not rejected: it is shown as a provisional preview, see `checkEmbedded`.) */
+export type ViewRejection = 'recipe' | 'version' | 'corrupt';
 export type EmbeddedResult =
-  | { ok: true; snapshot: ViewSnapshot }
+  /** `provisional`: the view belongs to this recipe but another kernel build made it. It may be shown while the part builds, never
+   *  kept as this build's view, and everything the user acts on (status, errors, diagnostics, picking) waits for the real build. */
+  | { ok: true; snapshot: ViewSnapshot; provisional: boolean }
   | { ok: false; reason: ViewRejection }
   /** nothing to judge by: the field is absent, or this kernel's build id is not known */
   | { ok: false; reason: null };
@@ -384,15 +410,58 @@ export async function checkEmbedded(build: () => Promise<string | null>, doc: un
     if (typeof e.key !== 'string' || typeof e.build !== 'string' || typeof e.data !== 'string') return { ok: false, reason: 'corrupt' };
     const b = await build();
     if (!b) return { ok: false, reason: null };
-    if (b !== e.build) return { ok: false, reason: 'build' };
     if (e.key !== await recipeKey(doc)) return { ok: false, reason: 'recipe' };
     const s = await decodeSnapshot(fromBase64(e.data));
-    return s && s.key === e.key && s.build === b ? { ok: true, snapshot: s } : { ok: false, reason: 'corrupt' };
+    return s && s.key === e.key && s.build === e.build ? { ok: true, snapshot: s, provisional: e.build !== b } : { ok: false, reason: 'corrupt' };
   } catch { return { ok: false, reason: 'corrupt' }; }
 }
 
 /** The view a file carries when it belongs to exactly this recipe and kernel build; otherwise null (never throws). */
 export async function embeddedSnapshot(build: () => Promise<string | null>, doc: unknown, field: unknown): Promise<ViewSnapshot | null> {
   const r = await checkEmbedded(build, doc, field);
-  return r.ok ? r.snapshot : null;
+  return r.ok && !r.provisional ? r.snapshot : null;
+}
+
+// ---- when a save carries the view ----
+
+/** The "Save geometry in file" preference. `auto` (the default): only parts that are slow to build (or a file that came with a view). */
+export type EmbedMode = 'auto' | 'always' | 'never';
+/** A part whose build took at least this long gets its view in the file under `auto`. */
+export const EMBED_AUTO_MS = 3000;
+/** Largest embedded view (base64 bytes of the gzipped snapshot) a save writes; a bigger one is left out and the user told. */
+export const EMBED_MAX_BYTES = 64 * 1024 * 1024;
+
+/** Read the stored preference (unchecked data: only the known values count, anything else is ignored): the current key, else the
+ *  old on/off key, where '1' was an explicit on. An old '0' is read as `auto`, not `never`: the old key was also written by every
+ *  default Save As (box unticked), so most '0' values are the old default and not a choice. Mapping them to `never` would silently
+ *  switch off the instant reopen for most users; the 64 MB cap (EMBED_MAX_BYTES) and its notice already bound the cost. */
+export function readEmbedMode(mode: unknown, legacy: unknown): EmbedMode {
+  if (mode === 'auto' || mode === 'always' || mode === 'never') return mode;
+  return legacy === '1' ? 'always' : 'auto';
+}
+
+/** Whether a save writes the view. `buildMs`: how long the last full build of the part took (null: not known). */
+export function shouldEmbed(mode: EmbedMode, o: { openedWithView: boolean; buildMs: number | null }): boolean {
+  if (mode !== 'auto') return mode === 'always';
+  return o.openedWithView || (o.buildMs !== null && o.buildMs >= EMBED_AUTO_MS);
+}
+
+/** The menu toggle shows what a save would do now (`on`). Flipping it lands on `auto` when that is what `auto` would do now
+ *  (`autoOn`), so the default can be reached again; otherwise on the explicit `always` / `never`. */
+export const toggledEmbedMode = (on: boolean, autoOn: boolean): EmbedMode => (!on === autoOn ? 'auto' : on ? 'never' : 'always');
+
+/** The mode after a Save As whose geometry box started at `initial` and was left at `chosen`: unchanged unless the user changed it. */
+export const embedModeAfterSaveAs = (mode: EmbedMode, initial: boolean, chosen: boolean): EmbedMode => (initial === chosen ? mode : chosen ? 'always' : 'never');
+
+/** Whether to say that the view of document `id` was too big to keep: once per document in a session (`said` holds the ones told). */
+export function sayTooBigOnce(said: Set<string>, id: string): boolean {
+  if (said.has(id)) return false;
+  said.add(id);
+  return true;
+}
+
+/** The embedded view, or null with `tooBig` set when it is over `max` (it is then not written). */
+export function capEmbedded(e: EmbeddedView | null, max = EMBED_MAX_BYTES): { view: EmbeddedView | null; tooBig: number | null } {
+  if (e && e.data.length > max) return { view: null, tooBig: e.data.length };
+  return { view: e, tooBig: null };
 }

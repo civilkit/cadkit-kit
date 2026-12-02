@@ -34,7 +34,7 @@ export type DropKind = 'part' | 'step' | 'sldprt' | 'skp' | 'dxf' | 'svg' | 'stl
 export function dropKind(fileName: string): DropKind {
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   if (ext === 'ckpart' || ext === 'ckpart' || ext === 'json' || isCompressedName(fileName)) return 'part';
-  if (ext === 'py') return 'pycad';   // a Python CAD program: main.tsx checks the text before it builds anything
+  if (ext === 'py') return 'pycad';   // a Sand3D program: main.tsx checks the text before it builds anything
   const k = fileKindOf(fileName);
   return k && k !== 'part' ? k : 'unknown';
 }

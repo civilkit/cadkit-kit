@@ -11,6 +11,7 @@ The tree is the **Features** tab of the left panel. At the top it shows the part
 A row shows the feature's icon, its name, and its id (such as F4) in muted text. Some details:
 
 - A sketch is tucked under the first feature that uses it. Click the chevron to open or close it. A thread sits under its hole.
+- In a part made by an importer (SolidCraft, for example) the hidden plane, the sketch and the helper extrude that only serve one feature sit under that feature, so the list has one row per named feature. These rows start folded; open one with its chevron, select a row inside to reveal it, or let one fail and its parent opens. Your own planes and sketches are never folded this way. Your choice of open and closed is remembered for the part.
 - A note such as "patterned by F7" marks a feature that a pattern repeats.
 - A **failed** feature is red with the reason under it. A feature that only fails because an earlier one failed is muted and says "blocked by F3": click it to jump to the cause.
 - An amber ! on a row is a warning. The feature still works. Hover for the text.
@@ -110,7 +111,7 @@ Rebuild builds the part again from the document and shows "Rebuilt". Use it when
 
 **Repeat last command** runs the last command you ran again: the last feature you made, the last fillet, the last export, the last view. Press **Enter** to run it when nothing is in progress (no sketch open, no feature being edited, no dialog); the button has no other shortcut, and it says "No command has been run yet" until something has run. The command search itself is not remembered as a last command, and Repeat last command never becomes the last one either. The button is greyed out while the last command cannot run now.
 
-**The History log.** Open the drawer (**View > Workspace > Toggle drawer**, or the backslash key) and choose **History** for a log of every edit. Filter by All, You, Agent (edits made through the MCP server, see [Agents and the MCP server](../automation/mcp.md)) or Failed. Click an entry to go back to that step: the later steps are undone, and Redo can bring them back. A "model is here" line shows where you are. Rejected edits appear in the log marked failed, so you can see what was refused.
+**The History log.** Open the drawer (**View > Workspace > Toggle drawer**, or the backslash key) and choose **History** for a log of every edit. Filter by All, You, Agent (edits made through the MCP server, see [Agents and the MCP server](../automation/mcp.md)) or Failed. Click an entry to go back to that step: the later steps are undone, and Redo can bring them back. A "model is here" line shows where you are. Rejected edits appear in the log marked failed, so you can see what was refused (a new feature that is only refused while its panel is a draft is not logged). Each edit that changes later features also lists what it did to them: see [What an edit did to the later features](#what-an-edit-did-to-the-later-features).
 
 Each open part (tab) has its own undo history. A part restored after a crash comes back without its undo steps. The browser backup follows Undo and Redo: if Undo takes the part back to the state of the file you last saved, the backup is removed, and if it takes a part you restored back to its restored state, the backup is rewritten to that state. Reloading and choosing **Restore** therefore no longer brings back an edit you had undone.
 
@@ -126,7 +127,17 @@ What happens to later features:
 
 1. **The values still work.** Features keep referring to faces and edges by name (for example the top face of F2). Changing a depth, a radius or a sketch size keeps those names, so later features follow the change. A fillet on a box edge stays on that edge when the box grows.
 2. **A name disappears.** If the edit removes or reshapes what a later feature points at (for example you delete the feature that made the face, or change a sketch so that an edge no longer exists), that later feature fails with "a face or edge it uses no longer exists".
-3. **The app protects the model.** While you type, the preview shows the problem. If the draft would break the model, the tick is greyed out with "This change breaks the model (F5). Cancel or adjust." Holding Shift while you confirm tries it anyway. An edit that the kernel refuses is not applied at all: you get "This edit was not applied; your model is unchanged", the cause and a list of things to try, and **Undo this change**, **Cancel edit** and **Select F5** buttons.
+3. **The app protects the model.** While you type, the preview shows the problem. If the draft would break the model, the tick is greyed out with "This change breaks the model (F5). Cancel or adjust." Holding Shift while you confirm tries it anyway. An edit that the kernel refuses is not applied at all: the model goes back to the last good result, the view returns to the model (also after a refused fillet or shell preview), and no History entry is left for a feature that only opened as a draft. You get "This edit was not applied; your model is unchanged", the cause and a list of things to try, and **Undo this change**, **Cancel edit** and **Select F5** buttons.
+
+### What an edit did to the later features
+
+Under an edit in the History log, a **Later features** list shows what the edit did to the features after it, and a chip on the entry counts them ("4 rebuilt differently", or "later feature untouched" when nothing changed). Each later feature reads one of:
+
+- **rebuilt differently**: the faces it made are not the same as before the edit;
+- **no face changed**: none of the faces it made changed;
+- **reference moved** or **lost a reference**: what it was attached to moved or went away, where the app can tell.
+
+This is **inferred from the rebuilt result**, comparing the faces before and after; it is not an exact check of each feature. "No face changed" is not a promise that the feature is identical, and a change the faces do not show can be missed. Sketches and planes have no faces of their own, and pattern and mirror features take their faces from the source feature, so those rows say nothing. Undo removes the entry and Redo brings it back with its list.
 
 Tips that make editing earlier features safer:
 

@@ -3,19 +3,21 @@ import type { MenuItem } from './menuModel';
 import { t } from './i18n';
 
 /** A plain popup at the pointer: arrow keys move over the enabled rows, Enter or a click runs one, Escape or a click elsewhere closes. */
-export function ContextMenu(p: { x: number; y: number; items: MenuItem[]; hint?: string | null; /** show a disabled row's reason under it (not only as a tooltip) */ showReasons?: boolean; onRun(id: string): void; onClose(): void }) {
+export function ContextMenu(p: { x: number; y: number; items: MenuItem[]; hint?: string | null; /** show a disabled row's reason under it (not only as a tooltip) */ showReasons?: boolean; /** a suggestion, not a command: it does not take the focus, so the next pick or drag goes on; any press elsewhere or Escape closes it */ passive?: boolean; onRun(id: string): void; onClose(): void }) {
   const rows = p.items.map((it, i) => ({ it, i })).filter((r) => !r.it.separator && r.it.enabled).map((r) => r.i);
   const [active, setActive] = useState<number>(rows[0] ?? -1);
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: p.x, y: p.y });
   useEffect(() => {
-    box.current?.focus();
+    if (!p.passive) box.current?.focus();
     // keep the menu on screen
     const r = box.current?.getBoundingClientRect();
     if (r) setPos({ x: Math.max(4, Math.min(p.x, innerWidth - r.width - 4)), y: Math.max(4, Math.min(p.y, innerHeight - r.height - 4)) });
     const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) p.onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); };
     addEventListener('mousedown', away, true);
-    return () => removeEventListener('mousedown', away, true);
+    if (p.passive) addEventListener('keydown', esc, true);
+    return () => { removeEventListener('mousedown', away, true); removeEventListener('keydown', esc, true); };
   }, []);
   const move = (d: number) => {
     if (!rows.length) return;

@@ -578,6 +578,16 @@ What does not follow: a **Cosmetic** knurl (a display record at fixed positions)
 
 In the Script tab: `knurl({ radius: 10, from: 15, to: 25, count: 24, depth: 0.5, onFace: { face: 'F2.C1', at: 30 } })` builds the cut grooves from the end face `F2.C1`, which lies at 30 along the axis; `from` and `to` then say where the band is now. For diamond and pyramid add `method: 'boolean'`.
 
+### Knurl on a cone
+
+Select the tapered face of a cone or a frustum (a cone with its tip cut off) whose axis lies along X, Y or Z, then open **Knurl**. The panel says "Cone: radius ... at ..., ... at ..." instead of a cylinder, and starts as a **Diamond** pattern with V grooves cut for real, because those are what a cone takes. The grooves keep their count round the cone, so they get narrower and shallower towards the small end and the V angle stays the same all along; a diamond keeps its helix angle, and a pyramid's rings close up towards the small end. **Depth** and the pitch are read at the `from` end of the band, and a depth that does not fit the small end is refused in words.
+
+A cone cannot take **Straight** or **Round** grooves, **Cosmetic**, or the **Cut grooves** method; the panel says so and the **Apply** button stays off. The knurl does not follow an end face of the cone: it is one faceted band at fixed numbers. A cone steeper than 45 degrees to its axis, or with a small end below 0.5 mm radius, is refused by the kernel with the largest value that is allowed.
+
+Where the grooves end at the edge of the band, the pattern is clipped by the end plane and leaves small, thin facets. They are valid faces of the cut, and in some lighting a few of them look dark. A cylinder band has the same, a little less thin.
+
+In the Script tab: `knurl({ radius: 15, radius2: 8, from: 0, to: 20, pattern: 'diamond', count: 36, depth: 0.5 })` knurls a frustum whose radius is 15 at `from` and 8 at `to`.
+
 ## Samples
 
 The **Library** picker lists ready-made examples to open and study: *Spur gear*, *Gear pair*, *Herringbone pair*, *Marine propeller*, *Turbo impeller*, and a plate with rounded corners and four corner holes. Samples made by these wizards reopen in the same editor. Hand-modelled samples (a bevel gear, helical gear, a four-blade propeller) do not.

@@ -77,6 +77,8 @@ export const diagStrings: Catalog = {
   'diag.advice.cutNoEffect': 'The tool misses the body. Move it so it overlaps the body, or flip its direction.',
   'diag.advice.plane.missing.base': 'Pick the plane this one starts from.', 'diag.advice.plane.missing.axis': 'Pick the axis the plane turns about: a line of a sketch, an axis or X, Y or Z.', 'diag.advice.plane.missing.base2': 'Pick the second plane; this one lies halfway between it and the base.',
   'diag.advice.planeLineNormal': "Pick an axis that lies in the base plane, or a different base plane: an axis along the base plane's normal fits any number of planes.",
+  'diag.advice.dependents': 'Other features are built on it: change or remove those first.',
+  'diag.reason.booleanBudgetExceeded': 'this step took longer than the time allowed and was stopped', 'diag.advice.booleanBudgetExceeded': 'Use fewer or larger cells, or a smaller area.', 'diag.reason.featureBudgetExceeded': 'this feature took longer than the time allowed and was stopped', 'diag.advice.featureBudgetExceeded': 'Use a smaller or simpler shape.',
   'diag.advice.missingReference': 'A face or edge this feature was built on is gone. Pick it again, or undo the change that removed it.',
   'diag.advice.detachedReference': 'The face or plane this feature was attached to is gone, so it is held at its last known position. Open this feature to reattach it to a face or plane, or make it independent.',
   'diag.advice.missingEdge': 'An edge this feature was built on is gone. Pick a current edge again, or undo the change that removed it.',

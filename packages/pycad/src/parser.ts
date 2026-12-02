@@ -169,7 +169,7 @@ function tokenize(src: string, startLine = 1): Tok[] {
         v = Number(m[0].replace(/_/g, ''));
       }
       if (isIdStart(src[i + m[0].length] ?? ' ')) {
-        if (/^[jJ]/.test(src[i + m[0].length])) fail('complex numbers are not read by the Python CAD import');
+        if (/^[jJ]/.test(src[i + m[0].length])) fail('complex numbers are not read by the Sand3D import');
         fail('this number is followed by letters');
       }
       toks.push({ t: 'num', v: m[0], num: v, line });
@@ -244,7 +244,7 @@ function tokenize(src: string, startLine = 1): Tok[] {
 
 const AUG: Record<string, '+' | '-' | '*' | '/' | '//' | '%' | '**'> = { '+=': '+', '-=': '-', '*=': '*', '/=': '/', '//=': '//', '%=': '%', '**=': '**' };
 const UNSUPPORTED_STMT: Record<string, string> = {
-  class: "'class'", try: "'try'", with: "'with'", yield: "'yield'", raise: "'raise'", async: "'async'", await: "'await'", except: "'except'", finally: "'finally'",
+  class: "'class'", try: "'try'", yield: "'yield'", async: "'async'", await: "'await'", except: "'except'", finally: "'finally'",
 };
 
 const describe = (t: Tok): string => (t.t === 'nl' ? 'the end of the line' : t.t === 'eof' ? 'the end of the program' : t.t === 'indent' ? 'an indented line' : t.t === 'dedent' ? 'the end of a block'
@@ -262,7 +262,7 @@ class Parser {
   private isOp(v: string): boolean { const t = this.tok; return t.t === 'op' && t.v === v; }
   private isKw(v: string): boolean { const t = this.tok; return t.t === 'name' && t.v === v; }
   private fail(message: string, line = this.tok.line): never { throw new PyError(message, line); }
-  private unexpected(): never { return this.fail(`this program has ${describe(this.tok)} where the Python CAD import does not expect it`); }
+  private unexpected(): never { return this.fail(`this program has ${describe(this.tok)} where the Sand3D import does not expect it`); }
   private expectOp(v: string): void { if (!this.isOp(v)) this.fail(`expected '${v}' but found ${describe(this.tok)}`); this.i++; }
   private expectKw(v: string): void { if (!this.isKw(v)) this.fail(`expected '${v}' but found ${describe(this.tok)}`); this.i++; }
   private expectName(): string {
@@ -286,15 +286,16 @@ class Parser {
     const t = this.tok;
     if (t.t === 'indent') return this.fail('this line is indented more than the lines before it');
     if (t.t === 'dedent') return this.fail('this line is indented less than the lines before it');
-    if (t.t === 'op' && t.v === '@') return this.fail("this program uses a decorator ('@'), which the Python CAD import does not read");
+    if (t.t === 'op' && t.v === '@') return this.fail("this program uses a decorator ('@'), which the Sand3D import does not read");
     if (t.t === 'name') {
       switch (t.v) {
         case 'if': return [this.parseIf()];
         case 'for': return [this.parseFor()];
         case 'while': return [this.parseWhile()];
         case 'def': return [this.parseDef()];
+        case 'with': return [this.parseWith()];
         default:
-          if (UNSUPPORTED_STMT[t.v]) this.fail(`this program uses ${UNSUPPORTED_STMT[t.v]}, which the Python CAD import does not read`);
+          if (UNSUPPORTED_STMT[t.v]) this.fail(`this program uses ${UNSUPPORTED_STMT[t.v]}, which the Sand3D import does not read`);
       }
     }
     return this.parseSimpleLine();
@@ -358,9 +359,40 @@ class Parser {
     this.i++;
     const test = this.parseTest();
     const body = this.parseBlock();
-    if (this.isKw('else')) this.fail("this program uses 'else' after a 'while' loop, which the Python CAD import does not read");
+    if (this.isKw('else')) this.fail("this program uses 'else' after a 'while' loop, which the Sand3D import does not read");
     return { k: 'while', test, body, line };
   }
+
+  /** with a [as b], c [as d]: block (also the parenthesised form) */
+  private parseWith(): Stmt {
+    const line = this.tok.line;
+    this.i++;
+    const items: Array<{ e: Expr; as?: Expr }> = [];
+    this.sawAs = false;
+    const paren = this.isOp('(') && this.parenWithItems();
+    if (paren) this.i++;
+    for (;;) {
+      const e = this.parseTest();
+      if (this.isKw('as')) { this.i++; items.push({ e, as: this.target(this.parsePostfix()) }); } else items.push({ e });
+      if (this.isOp(',')) { this.i++; if (paren && this.isOp(')')) break; continue; }
+      break;
+    }
+    if (paren) this.expectOp(')');
+    return { k: 'with', items, body: this.parseBlock(), line };
+  }
+  /** `with (a as b, c):`: a bracket that holds 'as' at its own depth before the ':' */
+  private parenWithItems(): boolean {
+    let d = 0;
+    for (let j = this.i; j < this.toks.length; j++) {
+      const t = this.toks[j];
+      if (t.t === 'op' && (t.v === '(' || t.v === '[' || t.v === '{')) d++;
+      else if (t.t === 'op' && (t.v === ')' || t.v === ']' || t.v === '}')) { d--; if (d === 0) return this.toks[j + 1]?.t === 'op' && this.toks[j + 1].v === ':' && this.sawAs; }
+      else if (t.t === 'name' && t.v === 'as' && d === 1) this.sawAs = true;
+      if (t.t === 'nl' || t.t === 'eof') break;
+    }
+    return false;
+  }
+  private sawAs = false;
 
   private parseDef(): Stmt {
     const line = this.tok.line;
@@ -369,11 +401,11 @@ class Parser {
     this.expectOp('(');
     const params: Array<{ name: string; default?: Expr; star?: boolean }> = [];
     while (!this.isOp(')')) {
-      if (this.isOp('**')) this.fail("this program uses '**' keyword arguments, which the Python CAD import does not read");
-      if (this.isOp('/')) this.fail("this program uses '/' in a parameter list, which the Python CAD import does not read");
+      if (this.isOp('**')) this.fail("this program uses '**' keyword arguments, which the Sand3D import does not read");
+      if (this.isOp('/')) this.fail("this program uses '/' in a parameter list, which the Sand3D import does not read");
       if (this.isOp('*')) {
         this.i++;
-        if (this.tok.t !== 'name') this.fail("this program uses a bare '*' in a parameter list, which the Python CAD import does not read");
+        if (this.tok.t !== 'name') this.fail("this program uses a bare '*' in a parameter list, which the Sand3D import does not read");
         const pn = this.expectName();
         if (this.isOp(':')) { this.i++; this.parseTest(); }
         params.push({ name: pn, star: true });
@@ -414,6 +446,13 @@ class Parser {
           return { k: 'pass', line };
         }
         case 'del': { this.i++; this.parseTestListStar(); return { k: 'pass', line }; }
+        case 'raise': {
+          this.i++;
+          if (this.tok.t === 'nl' || this.tok.t === 'eof' || this.isOp(';')) return { k: 'raise', line };
+          const e = this.parseTest();
+          if (this.isKw('from')) { this.i++; this.parseTest(); }
+          return { k: 'raise', e, line };
+        }
         case 'assert': {
           this.i++;
           this.parseTest();
@@ -421,7 +460,7 @@ class Parser {
           return { k: 'pass', line };
         }
         default:
-          if (UNSUPPORTED_STMT[t.v]) this.fail(`this program uses ${UNSUPPORTED_STMT[t.v]}, which the Python CAD import does not read`);
+          if (UNSUPPORTED_STMT[t.v]) this.fail(`this program uses ${UNSUPPORTED_STMT[t.v]}, which the Sand3D import does not read`);
       }
     }
     const first = this.parseTestListStar();
@@ -449,7 +488,11 @@ class Parser {
       this.i++;
       return { k: 'augassign', target: this.target(first), op, value: this.parseTestListStar(), line };
     }
-    if (this.tok.t === 'op' && /^(&|\||\^|<<|>>|@)=$/.test(this.tok.v)) this.fail(`this program uses '${this.tok.v}', which the Python CAD import does not read`);
+    if (this.tok.t === 'op' && /^(&|\||\^|<<|>>|@)=$/.test(this.tok.v)) {
+      const op = this.tok.v.slice(0, -1) as '|' | '&' | '^' | '<<' | '>>' | '@';
+      this.i++;
+      return { k: 'augassign', target: this.target(first), op, value: this.parseTestListStar(), line };
+    }
     return { k: 'expr', e: first, line };
   }
 
@@ -463,35 +506,41 @@ class Parser {
     const line = this.tok.line;
     this.i++;
     const names: string[] = [];
+    const mods: Array<{ name: string; mod: string }> = [];
     for (;;) {
       const first = this.expectName();
-      while (this.isOp('.')) { this.i++; this.expectName(); }
-      if (this.isKw('as')) { this.i++; names.push(this.expectName()); } else names.push(first);
+      let mod = first;
+      while (this.isOp('.')) { this.i++; mod += '.' + this.expectName(); }
+      // `import a.b` binds `a` (the package); `import a.b as c` binds the module a.b
+      if (this.isKw('as')) { this.i++; const n = this.expectName(); names.push(n); mods.push({ name: n, mod }); } else { names.push(first); mods.push({ name: first, mod: first }); }
       if (this.isOp(',')) { this.i++; continue; }
       break;
     }
-    return { k: 'import', names, line };
+    return { k: 'import', names, mods, line };
   }
 
   private parseFrom(): Stmt {
     const line = this.tok.line;
     this.i++;
-    if (this.isOp('.')) this.fail('this program uses a relative import, which the Python CAD import does not read');
-    this.expectName();
-    while (this.isOp('.')) { this.i++; this.expectName(); }
+    if (this.isOp('.')) this.fail('this program uses a relative import, which the Sand3D import does not read');
+    let mod = this.expectName();
+    while (this.isOp('.')) { this.i++; mod += '.' + this.expectName(); }
     this.expectKw('import');
-    if (this.isOp('*')) this.fail("this program uses 'import *', which the Python CAD import does not read");
+    if (this.isOp('*')) this.fail("this program uses 'import *', which the Sand3D import does not read");
     const paren = this.isOp('(');
     if (paren) this.i++;
     const names: string[] = [];
+    const mods: Array<{ name: string; mod: string; attr: string }> = [];
     for (;;) {
       const n = this.expectName();
-      if (this.isKw('as')) { this.i++; names.push(this.expectName()); } else names.push(n);
+      const bound = this.isKw('as') ? (this.i++, this.expectName()) : n;
+      names.push(bound);
+      mods.push({ name: bound, mod, attr: n });
       if (this.isOp(',')) { this.i++; if (paren && this.isOp(')')) break; continue; }
       break;
     }
     if (paren) this.expectOp(')');
-    return { k: 'import', names, line };
+    return { k: 'import', names, mods, line };
   }
 
   // expressions
@@ -542,14 +591,17 @@ class Parser {
     const line = this.tok.line;
     this.i++;
     const params: string[] = [];
+    const defaults: Array<Expr | undefined> = [];
     while (!this.isOp(':')) {
-      if (this.isOp('*') || this.isOp('**')) this.fail("this program uses '*' in a lambda, which the Python CAD import does not read");
+      if (this.isOp('*') || this.isOp('**')) this.fail("this program uses '*' in a lambda, which the Sand3D import does not read");
       params.push(this.expectName());
-      if (this.isOp('=')) this.fail('this program uses a default value in a lambda, which the Python CAD import does not read');
+      if (this.isOp('=')) { this.i++; defaults.push(this.parseTest()); } else defaults.push(undefined);
       if (this.isOp(',')) this.i++; else break;
     }
     this.expectOp(':');
-    return { k: 'lambda', params, body: this.parseTest(), line };
+    const out: Expr = { k: 'lambda', params, body: this.parseTest(), line };
+    if (defaults.some((d) => d)) (out as { defaults?: Array<Expr | undefined> }).defaults = defaults;
+    return out;
   }
 
   private parseOr(): Expr {
@@ -597,12 +649,18 @@ class Parser {
     return ops.length ? { k: 'cmp', ops, items, line: first.line } : first;
   }
 
-  /** | ^ & << >> are outside the subset: a plain-words error when one follows an arithmetic expression. */
-  private parseBitwise(): Expr {
-    const e = this.parseArith();
-    const t = this.tok;
-    if (t.t === 'op' && (t.v === '|' || t.v === '^' || t.v === '&' || t.v === '<<' || t.v === '>>')) this.fail(`this program uses the operator '${t.v}', which the Python CAD import does not read`);
-    return e;
+  /** | then ^ then & then << >> (Python's precedence, all below + and -) */
+  private parseBitwise(): Expr { return this.binLevel(0); }
+  private binLevel(k: number): Expr {
+    const LV: string[][] = [['|'], ['^'], ['&'], ['<<', '>>']];
+    if (k >= LV.length) return this.parseArith();
+    let l = this.binLevel(k + 1);
+    while (this.tok.t === 'op' && LV[k].includes(this.tok.v)) {
+      const op = this.tok.v as '|' | '^' | '&' | '<<' | '>>';
+      this.i++;
+      l = { k: 'bin', op, l, r: this.binLevel(k + 1), line: l.line };
+    }
+    return l;
   }
 
   private parseArith(): Expr {
@@ -619,9 +677,8 @@ class Parser {
     let l = this.parseFactor();
     while (this.tok.t === 'op' && (this.tok.v === '*' || this.tok.v === '/' || this.tok.v === '//' || this.tok.v === '%' || this.tok.v === '@')) {
       const op = this.tok.v;
-      if (op === '@') this.fail("this program uses the operator '@', which the Python CAD import does not read");
       this.i++;
-      l = { k: 'bin', op: op as '*' | '/' | '//' | '%', l, r: this.parseFactor(), line: l.line };
+      l = { k: 'bin', op: op as '*' | '/' | '//' | '%' | '@', l, r: this.parseFactor(), line: l.line };
     }
     return l;
   }
@@ -629,7 +686,7 @@ class Parser {
   private parseFactor(): Expr {
     const t = this.tok;
     if (t.t === 'op' && (t.v === '-' || t.v === '+')) { this.i++; return { k: 'unary', op: t.v as '-' | '+', e: this.parseFactor(), line: t.line }; }
-    if (t.t === 'op' && t.v === '~') this.fail("this program uses the operator '~', which the Python CAD import does not read");
+    if (t.t === 'op' && t.v === '~') { this.i++; return { k: 'unary', op: '~', e: this.parseFactor(), line: t.line }; }
     return this.parsePower();
   }
 
@@ -661,7 +718,7 @@ class Parser {
       const args: Expr[] = [];
       const kwargs: Array<{ name: string; value: Expr }> = [];
       while (!this.isOp(')')) {
-        if (this.isOp('**')) this.fail("this program uses '**' keyword arguments, which the Python CAD import does not read");
+        if (this.isOp('**')) this.fail("this program uses '**' keyword arguments, which the Sand3D import does not read");
         if (this.isOp('*')) { const line = this.tok.line; this.i++; args.push({ k: 'star', e: this.parseTest(), line }); }
         else if (this.tok.t === 'name' && !KEYWORDS.has(this.tok.v) && this.peek().t === 'op' && this.peek().v === '=') {
           const name = this.tok.v;
@@ -771,7 +828,7 @@ class Parser {
       if (t.v === 'True') { this.i++; return { k: 'const', v: true, line }; }
       if (t.v === 'False') { this.i++; return { k: 'const', v: false, line }; }
       if (t.v === 'lambda') return this.parseLambda();
-      if (UNSUPPORTED_STMT[t.v]) this.fail(`this program uses ${UNSUPPORTED_STMT[t.v]}, which the Python CAD import does not read`);
+      if (UNSUPPORTED_STMT[t.v]) this.fail(`this program uses ${UNSUPPORTED_STMT[t.v]}, which the Sand3D import does not read`);
       if (KEYWORDS.has(t.v)) this.unexpected();
       this.i++;
       return { k: 'name', id: t.v, line };
@@ -780,7 +837,7 @@ class Parser {
       if (t.v === '(') return this.nested(() => this.parseParen(line));
       if (t.v === '[') return this.nested(() => this.parseListDisplay(line));
       if (t.v === '{') return this.nested(() => this.parseDictDisplay(line));
-      if (t.v === '...') this.fail("this program uses '...', which the Python CAD import does not read");
+      if (t.v === '...') { this.i++; return { k: 'ellipsis', line }; }
     }
     return this.unexpected();
   }
@@ -817,12 +874,24 @@ class Parser {
     const entries: Array<[Expr, Expr]> = [];
     if (this.isOp('}')) { this.i++; return { k: 'dict', entries, line }; }
     for (;;) {
-      if (this.isOp('**')) this.fail("this program uses '**' in a dictionary, which the Python CAD import does not read");
-      const key = this.parseTest();
-      if (!this.isOp(':')) this.fail('this program uses a set ({a, b}), which the Python CAD import does not read');
+      if (this.isOp('**')) this.fail("this program uses '**' in a dictionary, which the Sand3D import does not read");
+      const key = this.parseItem();
+      if (!this.isOp(':')) {
+        // a set display {a, b} or a set comprehension {x for x in xs}
+        if (entries.length) this.unexpected();
+        if (this.isKw('for')) { const c = this.parseComp(key); this.expectOp('}'); return { k: 'set', items: [{ k: 'star', e: c, line }], line }; }
+        const items = [key];
+        while (this.isOp(',')) { this.i++; if (this.isOp('}')) break; items.push(this.parseItem()); }
+        this.expectOp('}');
+        return { k: 'set', items, line };
+      }
       this.i++;
       const value = this.parseTest();
-      if (this.isKw('for')) this.fail('this program uses a dictionary comprehension, which the Python CAD import does not read');
+      if (this.isKw('for') && !entries.length) {
+        const c = this.parseComp(value);
+        this.expectOp('}');
+        return { k: 'dictcomp', key, value, gens: (c as Extract<Expr, { k: 'comp' }>).gens, line };
+      }
       entries.push([key, value]);
       if (this.isOp(',')) { this.i++; if (this.isOp('}')) break; continue; }
       break;

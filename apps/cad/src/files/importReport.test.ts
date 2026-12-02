@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allSolid, countParts, importSummary, needsRepair, parseParts, parseRepairReport, partLine, repairOp, repairSummary } from './importReport';
-import { viewOfImport } from './stepImport';
+import { viewOfImport, bodiesByPart } from './stepImport';
 import { t } from '../i18n';
 
 // what the kernel sends for a file of three solids: one valid, one with a face the reader could not read, one with nothing readable
@@ -73,5 +73,25 @@ describe('an import reply with surface bodies', () => {
     const r = viewOfImport({ errors: [], body: { ...body, faces: [] }, surfaces: [['import.P1', surf]], import: { parts: [PARTS[1]] } } as never);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.faces).toBe(2);
+  });
+});
+
+describe('an import reply with named bodies', () => {
+  it('the view carries the kernel body index of each face and the body names, which the tree lists the bodies by', () => {
+    const body = { faces: [{ id: 'I1.F1' }, { id: 'I2.F1' }], edges: [], box: { min: [0, 0, 0], max: [1, 1, 1] }, mesh: { positions: [], normals: [], mids: [], triFace: [] }, faceBody: [0, 1], bodyNames: ['Frame', null] };
+    const r = viewOfImport({ errors: [], body, import: { parts: [] } } as never);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.view).toMatchObject({ faceBody: [0, 1], bodyNames: ['Frame', null] });
+  });
+});
+
+describe('bodiesByPart', () => {
+  const part = (label: string) => ({ label, outcome: 'solid' as const, faces: 1, facesTotal: 1, reasons: [] });
+  it('groups faces by the part number in their name and names the bodies by the part labels', () => {
+    expect(bodiesByPart(['I1.F1', 'I1.F2', 'I2.F1'], [part('Frame'), part(' ')])).toEqual({ faceBody: [0, 0, 1], bodyNames: ['Frame', null] });
+  });
+  it('gives up (null) when a face is not named after a part', () => {
+    expect(bodiesByPart(['F3.S.1'], [part('A')])).toBeNull();
+    expect(bodiesByPart(['I5.F1'], [part('A')])).toBeNull();
   });
 });

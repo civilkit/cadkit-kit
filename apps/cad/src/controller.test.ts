@@ -337,6 +337,23 @@ describe('controller preview/commit', () => {
     expect(bodies.length).toBe(bodiesBefore + 1);           // exactly one preview body shown
   }, 15000);
 
+  it('a run of previews posts one to the kernel at a time: the one running, then only the newest', async () => {
+    const { store, view, kernel } = mk();
+    const c = new Controller({ store, view, kernel });
+    await c.load(plateDoc());
+    const s = (c as unknown as { session: { preview: (...a: unknown[]) => Promise<unknown> } }).session;
+    const real = s.preview.bind(s);
+    let running = 0, maxRunning = 0, calls = 0;
+    s.preview = async (...a: unknown[]) => { calls++; running++; maxRunning = Math.max(maxRunning, running); await new Promise((r) => setTimeout(r, 120)); try { return await real(...a); } finally { running--; } };
+    const ps: Array<Promise<{ stale?: boolean }>> = [];
+    for (let v = 5; v < 10; v++) { ps.push(c.preview([{ op: 'set', id: 'F2', path: 'depth', value: v }], 10)); await new Promise((r) => setTimeout(r, 40)); }
+    const out = await Promise.all(ps);
+    expect(maxRunning).toBe(1);
+    expect(calls).toBeLessThanOrEqual(3);                  // the first, and the newest (the ones between were dropped)
+    expect(out[out.length - 1].stale).toBeFalsy();
+    expect(out.slice(0, -1).some((x) => x.stale)).toBe(true);
+  }, 15000);
+
   it('failing preview keeps the last good body and surfaces the hint', async () => {
     const { store, bodies, view, kernel } = mk();
     const c = new Controller({ store, view, kernel });

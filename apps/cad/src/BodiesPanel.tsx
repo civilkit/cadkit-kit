@@ -29,6 +29,8 @@ export interface BodiesPanelProps {
   library?: LibraryControls;
   /** The name of the feature that made a body (its `origin`), shown under the body's name; without it the line is not shown. */
   madeBy?(origin: string): string | null;
+  /** Under each name say what the body is (solid or surface) and its face count: for a view-only import, which has no feature to name it by. */
+  kindLine?: boolean;
 }
 
 const fmtVol = (v: number | null): string => (v === null ? '' : v >= 1000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} cm³` : `${v.toFixed(v >= 100 ? 0 : 1)} mm³`);
@@ -102,6 +104,7 @@ export function BodiesPanel(p: BodiesPanelProps): JSX.Element {
                 ) : (
                   <span class="body-names">
                     <span class="body-name" title={r.name}>{r.name}</span>
+                    {p.kindLine ? <span class="body-origin">{t(r.surface ? 'bodies.kind.surface' : 'bodies.kind.solid', { faces: r.faces.length })}</span> : null}
                     {r.origin && p.madeBy?.(r.origin) ? <span class="body-origin">{t('bodies.madeBy', { name: p.madeBy(r.origin)! })}</span> : null}
                   </span>
                 )}

@@ -123,6 +123,24 @@ export function cylinderOfFace(faceName: string, edges: EdgeLike[]): Cylinder | 
   return { radius: a.r, axisPoint: a.c, axisDir: a.n, ...(hole ? { internal: true } : {}) };
 }
 
+/** A cone or frustum wall read from its two circular edges: coaxial circles of different radius, apart along the axis. `c1`/`c2` are the circle centres, `r1`/`r2` their radii. Null otherwise (a flat ring has no axial gap). */
+export interface Cone { r1: number; r2: number; c1: number[]; c2: number[]; axisDir: number[] }
+export function coneOfFace(faceName: string, edges: EdgeLike[]): Cone | null {
+  const circles: Circle[] = [];
+  for (const e of edges) {
+    if (!e.pts || !e.faces?.includes(faceName)) continue;
+    const c = circleOf(e.pts);
+    if (c) circles.push(c);
+  }
+  if (circles.length !== 2) return null;
+  const [a, b] = circles;
+  if (Math.abs(Math.abs(dot(a.n, b.n)) - 1) > 1e-4) return null;
+  if (len(cross(sub(b.c, a.c), a.n)) > 1e-3 * Math.max(a.r, b.r) + 1e-9) return null;   // not on one axis
+  if (Math.abs(a.r - b.r) <= 1e-3 * Math.max(a.r, b.r)) return null;                       // a cylinder
+  if (Math.abs(dot(sub(b.c, a.c), a.n)) < 1e-6) return null;                              // a flat ring
+  return { r1: a.r, r2: b.r, c1: a.c, c2: b.c, axisDir: a.n };
+}
+
 /** Rows ordered by how close they are to a diameter; internal: tap drill, external: major, unknown: whichever is nearer. */
 export function nearestSizes(rows: ThreadRow[], diameter: number, internal?: boolean): Array<ThreadRow & { delta: number }> {
   const d = (r: ThreadRow) => (internal === true ? Math.abs(r.tapDrill - diameter) : internal === false ? Math.abs(r.major - diameter) : Math.min(Math.abs(r.tapDrill - diameter), Math.abs(r.major - diameter)));

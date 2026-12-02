@@ -182,6 +182,64 @@ describe('sheet metal', { skip: !process.env.CK_WASM, timeout: 120_000 }, () => 
   });
 });
 
+describe('circular pattern of features about an axis away from the origin', { skip: !process.env.CK_WASM, timeout: 60_000 }, () => {
+  it('six pegs about their z through the plate centre (seed listed by id) build: plate + 6 pegs, no error', async () => {
+    const peg = { id: 2, name: 'Peg', type: 'cylinder', suppressed: false, base: [80, 50, 3], axis: [0, 0, 1], radius: '3', height: '5', operation: 'join' };
+    const ring = { id: 3, name: 'Pegs', type: 'pattern', suppressed: false, features: [2], pattern: { type: 'circular', axis: [0, 0, 1], origin: [50, 50, 0], count: '6', angle: '360 deg' } };
+    const v = await volumeOf(plateDoc([peg, ring], [100, 100, 3]));
+    expect(v.r.rows.map((x) => x.status)).toEqual(['converted', 'converted', 'converted']);
+    expect((v.r.part!.features as Array<Record<string, any>>).find((x) => x.type === 'cpattern')!.axis).toEqual({ kind: 'axis', point: [50, 0, -50], dir: [0, 1, 0] });
+    expect(v.errors).toEqual([]);
+    expect(v.volume).toBeCloseTo(30000 + 6 * Math.PI * 9 * 5, 0);
+  });
+});
+
+describe('circular pattern of a seed that joins or cuts a named body through a tool body (a vented brake disc)', { skip: !process.env.CK_WASM, timeout: 60_000 }, () => {
+  it('36 vanes joined and 5 stud holes cut about the disc axis (their x through (-698, 0, 180)): volume and faces exact, no error, no tool body left', async () => {
+    const plate = { id: 1, name: 'Plate', type: 'cylinder', suppressed: false, base: [-702, 0, 180], axis: [-1, 0, 0], radius: '180', height: '10', operation: 'new_body', body_names: ['Disc'] };
+    const vane = { id: 2, name: 'Vane', type: 'box', suppressed: false, centred: true, corner: [-698, 0, 326], length: '10', width: '4', height: '64', operation: 'join', participants: ['Disc'] };
+    const vanes = { id: 3, name: 'Vanes', type: 'pattern', suppressed: false, features: [2], pattern: { type: 'circular', axis: [1, 0, 0], origin: [-698, 0, 180], count: '36', angle: '360 deg' } };
+    const hole = { id: 4, name: 'Hole', type: 'cylinder', suppressed: false, base: [-700, 0, 235], axis: [-1, 0, 0], radius: '7.6', height: '20', operation: 'cut', participants: ['Disc'] };
+    const holes = { id: 5, name: 'Holes', type: 'pattern', suppressed: false, features: [4], pattern: { type: 'circular', axis: [1, 0, 0], origin: [-710, 0, 180], count: '5', angle: '360 deg' } };
+    const v = await volumeOf({ format: 'solidcraft/63', units: 'mm', params: [], features: [plate, vane, vanes, hole, holes] });
+    expect(v.r.rows.map((x) => x.status), JSON.stringify(v.r.rows)).toEqual(['converted', 'converted', 'converted', 'converted', 'converted']);
+    expect(v.errors).toEqual([]);
+    // each vane overlaps the plate by 1 mm of its 10 (2304 of 2560 mm3) and adds 5 faces; each hole goes through the 10 mm plate and adds 1
+    expect(v.volume).toBeCloseTo(Math.PI * 180 * 180 * 10 + 36 * 2304 - 5 * Math.PI * 7.6 * 7.6 * 10, 3);
+    const s = await open(v.r.part!);
+    expect((await s.facts()).faces).toHaveLength(3 + 36 * 5 + 5);
+  });
+});
+
+describe('an edge position stored a little off its edge', { skip: !process.env.CK_WASM, timeout: 60_000 }, () => {
+  it('0.28 mm off the middle of one edge and far from the others: that edge; at a corner, where three edges are as near: reported', async () => {
+    const ch = (at: number[]) => ({ id: 2, name: 'Ch', type: 'chamfer', suppressed: false, edges: [at], distance: '1' });
+    const one = await volumeOf(plateDoc([ch([30, 0.2, 2.8])]), { resolver });
+    expect(one.r.rows.map((x) => x.status), JSON.stringify(one.r.rows)).toEqual(['converted', 'converted']);
+    expect(one.errors).toEqual([]);
+    expect(one.volume).toBeCloseTo(10800 - 0.5 * 60, 3);
+    const corner = await importSolidcraftDocument(plateDoc([ch([0.2, 0.2, 2.8])]), 'p', { resolver });
+    expect(corner.rows[1]).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/edge was not found/) });
+  });
+});
+
+describe('body transfer that moves its body', { skip: !process.env.CK_WASM, timeout: 60_000 }, () => {
+  it('a quarter turn about their z then 100 along their x: the 10 x 10 x 5 box lands at x 90..100, volume kept, no error', async () => {
+    const box = { id: 1, name: 'Box', type: 'box', suppressed: false, corner: [0, 0, 0], length: 10, width: 10, height: 5, operation: 'new_body', body_names: ['A'] };
+    const transfer = { id: 2, name: 'Transfer', type: 'body_transfer', suppressed: false, component: 5, from: 0, to: 5, bodies: ['A'], transform: [[0, 1, 0, 0], [-1, 0, 0, 0], [0, 0, 1, 0], [100, 0, 0, 1]] };
+    const r = await importSolidcraftDocument({ format: 'solidcraft/30', units: 'mm', params: [], features: [box, transfer], components: [{ id: 5, name: 'Arm' }],
+      occurrences: [{ id: 9, name: 'Arm1', component: 5, transform: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] }], assembly: { joints: [] } }, 'p');
+    expect(r.rows.find((x) => x.name === 'Transfer')).toMatchObject({ status: 'converted' });
+    const s = await open(r.part!);
+    expect((await s.verify()).regen.errors).toEqual([]);
+    const f = await s.facts();
+    expect(f.volume!).toBeCloseTo(500, 3);
+    // their (x, y, z) is our (x, z, -y): x 90..100, y 0..5, z -10..0
+    expect(f.box!.min.map((x) => Math.round(x * 1000) / 1000)).toEqual([90, 0, -10]);
+    expect(f.box!.max.map((x) => Math.round(x * 1000) / 1000)).toEqual([100, 5, 0]);
+  });
+});
+
 describe('sphere', { skip: !process.env.CK_WASM, timeout: 60_000 }, () => {
   it('a sphere has the volume of 4/3 pi r^3, joined to a plate and as a body of its own', async () => {
     const ball = (over: Record<string, unknown>) => ({ id: 2, name: 'Ball', type: 'sphere', suppressed: false, center: [30, 30, 10], radius: '5', operation: 'new_body', ...over });
@@ -342,6 +400,28 @@ describe('coil', { skip: !process.env.CK_WASM, timeout: 120_000 }, () => {
     const out = await volumeOf(doc({ diameter: '40', turns: '1.5', pitch: '10', section: 'square', section_size: '2', section_position: 'outside', axis: [1, 0, 0] }));
     expect(out.errors).toEqual([]);
     expect(Math.abs(out.volume - 4 * 2 * Math.PI * 21 * 1.5) / out.volume).toBeLessThan(5e-3);
+  });
+  // one coil of a car spring made of half-turn coils, each starting where the last one ended (start angles 0, 180, 360 ...); a start of
+  // 180 used to put the wire's section on the far side of the helix from its start and the sweep failed with sweepProfileNotNormal
+  const spring = (o: object) => doc({ name: 'Spring L 2', axis: [0.21608299180634102, 0, 0.9763750000138373], base: [-434.665, 0, 440.565], diameter: '132', section_size: '14', turns: '0.485', pitch: '(13.774 mm) / (0.485)', ...o });
+  it('a coil starting at 180, 540, 90 or -90 deg, of either hand, sweeps to the same valid solid as one starting at 0', async () => {
+    const ref = await volumeOf(spring({ start_angle: '0 deg' }));
+    expect(ref.errors).toEqual([]);
+    const refArea = (await (await open(ref.r.part!)).massProps()).area!;
+    expect(refArea).toBeGreaterThan(0);
+    // the wire: area pi 7^2 along a centre line of 0.485 turns of radius 66 and pitch 28.4
+    expect(Math.abs(ref.volume - Math.PI * 49 * 0.485 * Math.hypot(2 * Math.PI * 66, 28.4)) / ref.volume).toBeLessThan(5e-3);
+    for (const start of ['180 deg', '540 deg', '90 deg', '-90 deg']) {
+      for (const clockwise of [false, true]) {
+        const out = await volumeOf(spring({ start_angle: start, clockwise }));
+        expect(out.errors, `${start} ${clockwise}`).toEqual([]);
+        expect(Math.abs(out.volume - ref.volume) / ref.volume, `${start} ${clockwise}`).toBeLessThan(1e-3);
+        const s = await open(out.r.part!);
+        expect(Math.abs((await s.massProps()).area! - refArea) / refArea, `${start} ${clockwise}`).toBeLessThan(1e-3);
+        const val = await s.validate();
+        expect(val.issues.filter((i: { code: string }) => i.code !== 'TESSELLATION_OPEN'), `${start} ${clockwise} ${JSON.stringify(val.issues)}`).toEqual([]);
+      }
+    }
   });
 });
 

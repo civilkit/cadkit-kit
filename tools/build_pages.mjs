@@ -207,6 +207,12 @@ const kernelBuild = await (async () => {
 })();
 writeFileSync(join(OUT, 'version.json'), JSON.stringify({ version, kit: kitRev, kernel: kernelBuild, channel: process.env.PAGES_CHANNEL === 'preview' ? 'preview' : 'release' }) + '\n');
 console.log(`version.json: ${version}, kit ${kitRev}, kernel ${kernelBuild || '(unknown)'}`);
+// whats-new/versions.json: the released versions that have a What's new entry (docs/whats-new/highlights.json keys, previews excluded), newest first. The app counts how many came since the user's last visit.
+try {
+  const released = Object.keys(JSON.parse(readFileSync(join(ROOT, 'docs/whats-new/highlights.json'), 'utf8'))).filter((k) => /^\d+\.\d+\.\d+$/.test(k));
+  mkdirSync(join(OUT, 'whats-new'), { recursive: true });
+  writeFileSync(join(OUT, 'whats-new/versions.json'), JSON.stringify(released) + '\n');
+} catch { /* no highlights file: the callout then uses its short text */ }
 
 // 6. leak check: the build fails on any hit
 let allowList = [];

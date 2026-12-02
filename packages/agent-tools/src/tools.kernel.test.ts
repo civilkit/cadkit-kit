@@ -285,9 +285,10 @@ describe('agent tools on the real kernel', () => {
       // the same mesh the session shows
       const live = await a.session.bodyForView();
       expect(Array.from(mesh.positions)).toEqual(Array.from(live!.mesh.positions as ArrayLike<number>));
-      // an edit of the recipe, or another kernel build, is not accepted
+      // an edit of the recipe is not accepted; another kernel build's view is only a provisional preview
       expect(await checkEmbedded(wasmBuild, { ...doc, name: 'Edited' }, embedded)).toEqual({ ok: false, reason: 'recipe' });
-      expect(await checkEmbedded(async () => 'wasm-sha256:other', doc, embedded)).toEqual({ ok: false, reason: 'build' });
+      expect(await checkEmbedded(async () => 'wasm-sha256:other', doc, embedded)).toMatchObject({ ok: true, provisional: true });
+      expect(await embeddedSnapshot(async () => 'wasm-sha256:other', doc, embedded)).toBeNull();
       rmSync(path);
     });
 

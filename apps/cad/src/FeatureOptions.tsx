@@ -10,11 +10,12 @@ import type { ComponentChildren, JSX } from 'preact';
 import type { PartDoc } from '@ck/part-model';
 import { EditorSection as Section, ExprInput, Icon, fmtNum, type OptionsArgs, type OptionsResult, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from './i18n';
+import { FieldWarn, InfoTip, Readout } from './FieldNotes';
 import { featureMemory, remembersType } from './featureMemory';
 import {
   CHAMFER_TYPES, FILLET_PROFILES, chamferTypeOf, endAllowsDraft, endNeedsDepth, endAllowsTwist, endAllowsEndScale, endScaleOf, patchEndScale, endNeedsObject, endOf, endsFor, filletFullRound, filletProfileOf, filletVariable, FULL_ROUND_FACES, managedPaths, patchFilletFullRound, patchTwist, patchTwistCentre, twistCentreOf, twistOf,
   PRESS_CONTINUES, TAPER_TYPES, patchContinue, patchTaperAngle, patchTaperScale, patchTaperType, pressContinueEnabled, pressContinueOf, pressHasContinue, scaleTaperAngle, taperAngleOf, taperScaleOf, taperTypeOf, type PressContinue, type TaperType,
-  objectRefChoices, objectRefPatch, objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchRadii, patchStart,
+  objectRefChoices, objectRefPatch, objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchRadii, patchRadiusLaw, radiusLawOf, RADIUS_LAWS, patchStart,
   planeAxisChoices, planeAxisPatch, planeAxisValue, planeBaseChoices, planeBasePatch, planeBaseValue, planeNeeds, radiiOf, startAllowed, startOf,
   CONNECTOR_ROTATE_PRESETS, connectorAnchorChoices, connectorAnchorPatch, connectorAnchorValue, connectorOffsetOf, connectorRotateZOf, patchConnectorOffset, patchConnectorRotateZ,
   bothWaysOf, cutMissOffers, endHasBothWays, patchBothWays,
@@ -49,8 +50,9 @@ import {
   sketchInfos, surfaceInfos, sweepGuides, sweepGuidesPatch, tensionOf, tensionPatch, toggleKnit, loftCondition, loftConditionPatch, LOFT_COND_TYPES, LOFT_COND_LIVE, type LoftCond, type CurveRef, type SketchInfo,
 } from './surfaceRules';
 
-import { previewChecking } from './previewState';
-import { CELL_SHAPES, areaOf, areaPatch, fillOf, fillPatch, hasTwoSizes, isThrough as cellThrough, markerOf as cellMarkerOf, shapePatch as cellShapePatch, sizeOf as cellSizeOf, sizePatch as cellSizePatch, spacingOf, spacingPatch, type CellShape } from './cellGrid';
+import { previewChecking, previewRefused, previewRefusal } from './previewState';
+import { enterFitPatch, fitInputs, fitPatch, isFit, suggestFit } from './cellGridFit';
+import { CELL_SHAPES, MAX_CELLS, countProblem, areaOf, areaPatch, fillOf, fillPatch, hasTwoSizes, isThrough as cellThrough, markerOf as cellMarkerOf, shapePatch as cellShapePatch, sizeOf as cellSizeOf, sizePatch as cellSizePatch, spacingOf, spacingPatch, type CellShape } from './cellGrid';
 
 type Wire = Record<string, unknown>;
 type Change = (patch: Wire) => void;
@@ -375,22 +377,59 @@ function CellGridOptions(p: { eff: Wire; change: Change; actions?: ThinActions }
   const fill = fillOf(eff);
   const area = areaOf(eff);
   const [building, setBuilding] = useState(previewChecking.peek());
-  useEffect(() => previewChecking.subscribe(setBuilding), []);   // a big grid takes seconds: say so instead of showing the last count as if it were current
+  useEffect(() => previewChecking.subscribe(setBuilding), []);
+  const [refused, setRefused] = useState(previewRefused.peek());
+  const [refusal, setRefusal] = useState(previewRefusal.peek());
+  useEffect(() => previewRefusal.subscribe(setRefusal), []);
+  const [waited, setWaited] = useState(0);   // seconds a preview has been running: a long one says so
+  useEffect(() => { if (!building) { setWaited(0); return; } const t0 = Date.now(); const id = setInterval(() => setWaited(Math.floor((Date.now() - t0) / 1000)), 1000); return () => clearInterval(id); }, [building]);
+  useEffect(() => previewRefused.subscribe(setRefused), []);   // after a refusal the count is of an older draft: say there is none   // a big grid takes seconds: say so instead of showing the last count as if it were current
   const m = cellMarkerOf(p.actions?.marker?.(String(eff.id ?? '')));
   const round = !!m && m.surface !== '' && m.surface !== 'plane';
+  const fitting = isFit(eff) && !round;
+  const fitNow = fitting ? fitPatch(eff) : null;
+  // in Fit mode every change also works out the size and the wall again
+  const changeFit = (patch: Wire): void => { const f = fitPatch({ ...eff, ...patch }); change('patch' in f ? { ...patch, ...f.patch } : patch); };
+  const fitIn = fitInputs(eff);
+  const canFit = !round && eff.shape === 'hex';
+  const cellProblem = fill === 'count' ? countProblem(eff) : null;   // the cause the kernel's refusal would give, said at the field the user typed
   const pitch = Array.isArray(eff.pitch) ? eff.pitch : [];
   return (
     <Section id="cellGrid" title={t('opt.cellGrid.title')}>
       <Select name="shape" label={t('opt.cellGrid.shape')} value={String(eff.shape ?? 'hex')} options={CELL_SHAPES.map((k): [string, string] => [k, t('opt.cellGrid.shape.' + k)])} onChange={(v) => change(cellShapePatch(eff, v as CellShape))} />
-      <Num name="size" label={t(two ? 'opt.cellGrid.width' : 'opt.cellGrid.size')} value={w} unit="mm" onChange={(v) => change(cellSizePatch(eff, 0, v))} />
-      {two ? <Num name="size.1" label={t('opt.cellGrid.height')} value={h} unit="mm" onChange={(v) => change(cellSizePatch(eff, 1, v))} /> : null}
+      {fitting ? null : <Num name="size" label={t(two ? 'opt.cellGrid.width' : 'opt.cellGrid.size')} value={w} unit="mm" onChange={(v) => change(cellSizePatch(eff, 0, v))} />}
+      {two && !fitting ? <Num name="size.1" label={t('opt.cellGrid.height')} value={h} unit="mm" onChange={(v) => change(cellSizePatch(eff, 1, v))} /> : null}
+      {fitting ? null : <>
       <Select name="spacing" label={t('opt.cellGrid.spacing')} value={spacing} options={[['web', t('opt.cellGrid.spacing.web')], ['pitch', t('opt.cellGrid.spacing.pitch')]]} onChange={(v) => change(spacingPatch(eff, v as 'web' | 'pitch', [w, h]))} />
       {spacing === 'web'
         ? <Num name="web" label={t('opt.cellGrid.web')} value={eff.web} unit="mm" onChange={(v) => change({ web: v })} />
         : [0, 1].map((i) => <Num key={i} name={`pitch.${i}`} label={t(i === 0 ? 'opt.cellGrid.pitchX' : 'opt.cellGrid.pitchY')} value={pitch[i] ?? ''} unit="mm" onChange={(v) => change({ pitch: [0, 1].map((k) => (k === i ? v : pitch[k] ?? v)) })} />)}
-      <Check name="stagger" label={t('opt.cellGrid.stagger')} value={eff.stagger} onChange={(v) => change({ stagger: v })} />
-      <Select name="fill" label={t('opt.cellGrid.fill')} value={fill} options={[['count', t('opt.cellGrid.fill.count')], ['area', t('opt.cellGrid.fill.area')]]} onChange={(v) => change(fillPatch(v as 'count' | 'area', w || 4))} />
-      {fill === 'count' ? (
+      </>}
+      <Check name="stagger" label={t('opt.cellGrid.stagger')} value={eff.stagger} onChange={(v) => (fitting ? changeFit({ stagger: v }) : change({ stagger: v }))} />
+      <Select name="fill" label={t('opt.cellGrid.fill')} value={fitting ? 'fit' : fill} options={[['count', t('opt.cellGrid.fill.count')], ['area', t('opt.cellGrid.fill.area')], ...(canFit ? [['fit', t('opt.cellGrid.fill.fit')] as [string, string]] : [])]} onChange={(v) => change(v === 'fit' ? enterFitPatch(eff) : fillPatch(v as 'count' | 'area', w || 4))} />
+      {fitting ? (
+        <>
+          <Num name="area.width" label={t('opt.cellGrid.areaWidth')} value={area.width ?? ''} unit="mm" onChange={(v) => changeFit(areaPatch(eff, 'width', v))} />
+          <Num name="area.height" label={t('opt.cellGrid.areaHeight')} value={area.height} unit="mm" onChange={(v) => changeFit(areaPatch(eff, 'height', v))} />
+          <Num name="margin" label={t('opt.cellGrid.fit.rim')} value={eff.margin} unit="mm" onChange={(v) => changeFit({ margin: v })} />
+          <Num name="columns" label={t('opt.cellGrid.columns')} value={eff.columns} unit="" plain onChange={(v) => changeFit({ columns: v })} />
+          <Num name="rows" label={t('opt.cellGrid.rows')} value={eff.rows} unit="" plain onChange={(v) => changeFit({ rows: v })} />
+          {fitNow && 'fit' in fitNow
+            ? <Readout testid="cell-grid-fit" tip={<InfoTip text={t('opt.cellGrid.fit.fixed')} />} rows={[
+              [t('opt.cellGrid.ro.size'), t('opt.cellGrid.ro.mm', { v: +fitNow.fit.size.toFixed(2) })],
+              [t('opt.cellGrid.ro.web'), t('opt.cellGrid.ro.mm', { v: +fitNow.fit.web.toFixed(2) })],
+              [t('opt.cellGrid.ro.borderSides'), t('opt.cellGrid.ro.mm', { v: +fitNow.fit.rimX.toFixed(2) })],
+              [t('opt.cellGrid.ro.borderEnds'), t('opt.cellGrid.ro.mm', { v: +fitNow.fit.rimY.toFixed(2) })]]} />
+            : <FieldWarn testid="cell-grid-fit" text={t('opt.cellGrid.fit.problem.' + (fitNow && 'problem' in fitNow ? fitNow.problem : 'noFit'))} />}
+          {fitNow && 'fit' in fitNow && fitNow.fit.size > 0 && fitNow.fit.web > fitNow.fit.size ? <FieldWarn testid="cell-grid-fit-fat" text={t('opt.cellGrid.fit.fat')} /> : null}
+          <div class="fedit-note" data-testid="cell-grid-fit-suggest">
+            {t('opt.cellGrid.fit.try')}{' '}
+            {suggestFit(fitIn.width, fitIn.height, fitIn.rim, fitIn.stagger, fitNow && 'fit' in fitNow ? fitNow.fit.size : w || 6).map((x) => (
+              <button key={`${x.columns}x${x.rows}`} type="button" class="fedit-pair" onClick={() => changeFit({ columns: x.columns, rows: x.rows })}>{t('opt.cellGrid.fit.pair', { columns: x.columns, rows: x.rows, size: +x.size.toFixed(2) })}</button>
+            ))}
+          </div>
+        </>
+      ) : fill === 'count' ? (
         <>
           <Num name="rows" label={t('opt.cellGrid.rows')} value={eff.rows} unit="" plain onChange={(v) => change({ rows: v })} />
           <Num name="columns" label={t('opt.cellGrid.columns')} value={eff.columns} unit="" plain onChange={(v) => change({ columns: v })} />
@@ -401,15 +440,21 @@ function CellGridOptions(p: { eff: Wire; change: Change; actions?: ThinActions }
           <Num name="area.height" label={t('opt.cellGrid.areaHeight')} value={area.height} unit="mm" onChange={(v) => change(areaPatch(eff, 'height', v))} />
           <Num name="area.offset.0" label={t('opt.cellGrid.offsetX')} value={area.offset[0]} unit="mm" onChange={(v) => change(areaPatch(eff, 'dx', v))} />
           <Num name="area.offset.1" label={t('opt.cellGrid.offsetY')} value={area.offset[1]} unit="mm" onChange={(v) => change(areaPatch(eff, 'dy', v))} />
-          <div class="fedit-note">{t('opt.cellGrid.areaNote')}</div>
+          <InfoTip text={t('opt.cellGrid.areaNote')} testid="info-area" />
         </>
       )}
-      <Num name="margin" label={t('opt.cellGrid.margin')} value={eff.margin} unit="mm" onChange={(v) => change({ margin: v })} />
+      {round || fitting ? null : <Check name="keepPartial" label={t('opt.cellGrid.keepPartial')} value={eff.keepPartial === true} onChange={(v) => change({ keepPartial: v })} />}
+      {fitting ? null : <Num name="margin" label={t('opt.cellGrid.margin')} value={eff.margin} unit="mm" onChange={(v) => change({ margin: v })} />}
       <Num name="angle" label={t('opt.cellGrid.angle')} value={eff.angle ?? 0} unit="deg" onChange={(v) => change({ angle: v })} />
       <Select name="depthMode" label={t('opt.cellGrid.depth')} value={cellThrough(eff) ? 'through' : 'blind'} options={[['through', t('opt.cellGrid.depth.through')], ['blind', t('opt.cellGrid.depth.blind')]]} onChange={(v) => change({ depth: v === 'through' ? 'through' : (cellThrough(eff) ? 1 : eff.depth) })} />
       {cellThrough(eff) ? null : <Num name="depth" label={t('opt.cellGrid.blindDepth')} value={eff.depth} unit="mm" onChange={(v) => change({ depth: v })} />}
-      <div class="fedit-note" data-testid="cell-grid-count">{building ? t('opt.cellGrid.building') : m ? t('opt.cellGrid.count', { cells: m.cells, columns: m.columns, rows: m.rows }) : t('opt.cellGrid.countWait')}</div>
-      <div class="fedit-note">{t(round ? 'opt.cellGrid.noteRound' : 'opt.cellGrid.noteWhole')}</div>
+      {building
+        ? <Readout testid="cell-grid-count" rows={[[t('opt.cellGrid.ro.cells'), waited >= 3 ? t('opt.cellGrid.buildingLong', { s: waited }) : t('opt.cellGrid.building')]]} />
+        : refused
+          ? <FieldWarn testid="cell-grid-count" text={cellProblem ? t(cellProblem.kind === 'none' ? 'opt.cellGrid.noCount' : 'opt.cellGrid.tooMany', { cells: cellProblem.kind === 'tooMany' ? cellProblem.cells : 0, max: MAX_CELLS }) : refusal ? refusal : t('opt.cellGrid.refused')} />
+          : <Readout testid="cell-grid-count" rows={[[t('opt.cellGrid.ro.cells'), m ? t('opt.cellGrid.count', { cells: m.cells, columns: m.columns, rows: m.rows }) : t('opt.cellGrid.countWait')]]}
+              tip={<InfoTip text={t(round ? 'opt.cellGrid.noteRound' : eff.keepPartial === true ? 'opt.cellGrid.notePartial' : 'opt.cellGrid.noteWhole')} testid="info-cells" />} />}
+      {!building && !refused && m && eff.keepPartial === true && (m.partialCells || m.droppedSlivers) ? <Readout testid="cell-grid-trimmed" rows={[[t('opt.cellGrid.ro.trimmed'), t('opt.cellGrid.trimmed', { count: m.partialCells ?? 0, slivers: m.droppedSlivers ?? 0 })]]} /> : null}
     </Section>
   );
 }
@@ -687,8 +732,9 @@ function useBlendOptions(eff: Wire, kind: 'fillet' | 'chamfer', actions?: ThinAc
   useEffect(() => {
     if (!actions?.blendOptions || !picks.length) { setReply(null); return; }
     let live = true;
-    actions.blendOptions(kind, picks, typeof eff.id === 'string' ? eff.id : undefined).then((r) => { if (live) setReply(r); }).catch(() => { if (live) setReply(null); });
-    return () => { live = false; };
+    // a run of picks asks once, after the last one (each ask builds the document up to the feature)
+    const timer = setTimeout(() => { actions.blendOptions!(kind, picks, typeof eff.id === 'string' ? eff.id : undefined).then((r) => { if (live) setReply(r); }).catch(() => { if (live) setReply(null); }); }, 450);
+    return () => { live = false; clearTimeout(timer); };
   }, [key, kind, !!actions?.blendOptions]);
   return reply;
 }
@@ -704,6 +750,8 @@ function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pi
     );
   }
   const variable = filletVariable(eff);
+  const twoDist = filletDistances(eff);
+  const dists = distancesOf(eff);
   const blend = useBlendOptions(eff, 'fillet', p.actions);
   const profile = filletProfileOf(eff);
   const radii = radiiOf(eff);
@@ -711,11 +759,19 @@ function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pi
   return (
     <Section id="fillet" title={t('opt.section.fillet')}>
       <Check name="filletType" label={t('opt.fillet.variable')} value={variable} disabled={!!filletRefusal(blend, 'variableRadius') && !variable} why={filletRefusal(blend, 'variableRadius')} onChange={(v) => change(patchFilletVariable(eff, v))} />
+      <Check name="twoDistances" label={t('opt.fillet.distances')} value={twoDist} disabled={!!filletRefusal(blend, 'distances') && !twoDist} why={filletRefusal(blend, 'distances')} onChange={(v) => change(patchFilletDistances(eff, v))} />
       <Check name="fullRound" label={t('opt.fillet.fullRound')} value={false} disabled={!!filletRefusal(blend, 'fullRound')} why={filletRefusal(blend, 'fullRound')} onChange={(v) => change(patchFilletFullRound(eff, v))} />
-      {variable ? <>
+      {twoDist ? <>
+        <Num name="distance" label={t('opt.fillet.distance1')} value={dists[0]} unit="mm" onChange={(v) => change(patchDistance(eff, 0, Number(v)))} />
+        <Num name="distance2" label={t('opt.fillet.distance2')} value={dists[1]} unit="mm" onChange={(v) => change(patchDistance(eff, 1, Number(v)))} />
+        <div class="fedit-note" data-testid="fillet-distances-note">{t('opt.fillet.distances.note')}</div>
+      </> : null}
+      {!twoDist && variable ? <>
         <Num name="radii0" label={t(chord ? 'opt.fillet.chord0' : 'opt.fillet.radius0')} value={radii[0]} unit="mm" plain onChange={(v) => change(patchRadii(eff, 0, Number(v)))} />
         <Num name="radii1" label={t(chord ? 'opt.fillet.chord1' : 'opt.fillet.radius1')} value={radii[1]} unit="mm" plain onChange={(v) => change(patchRadii(eff, 1, Number(v)))} />
-      </> : <Num name="radius" label={t(chord ? 'opt.fillet.chord' : 'opt.fillet.radius')} value={eff.radius} unit="mm" onChange={(v) => change({ radius: v })} />}
+        <Select name="radiusLaw" label={t('opt.fillet.law')} value={radiusLawOf(eff)} options={RADIUS_LAWS.map((l): [string, string] => [l, t('opt.fillet.law.' + l)])} onChange={(v) => change(patchRadiusLaw(v === 'smooth' ? 'smooth' : 'linear'))} />
+      </> : null}
+      {!twoDist && !variable ? <Num name="radius" label={t(chord ? 'opt.fillet.chord' : 'opt.fillet.radius')} value={eff.radius} unit="mm" onChange={(v) => change({ radius: v })} /> : null}
       <Select name="profile" label={t('opt.fillet.profile')} value={profile} options={FILLET_PROFILES.map((f): [string, string] | [string, string, string] => { const why = profileRefusal(blend, f); return why ? [f, t('opt.fillet.profile.' + f), why] : [f, t('opt.fillet.profile.' + f)]; })} onChange={(v) => change(patchFilletProfile(eff, v as FilletProfile))} />
       {profile === 'conic' ? <Num name="rho" label={t('opt.fillet.rho')} value={eff.rho ?? 0.5} unit="" onChange={(v) => change({ rho: v })} /> : null}
       {profile === 'curvature' ? <Num name="shape" label={t('opt.fillet.shape')} value={eff.shape ?? 0.5} unit="" onChange={(v) => change({ shape: v })} /> : null}

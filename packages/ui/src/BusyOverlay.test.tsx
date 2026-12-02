@@ -43,4 +43,23 @@ describe('BusyOverlay', () => {
     expect(screen.getByText('Building part')).toBeTruthy();
     expect(screen.queryByText('Cancel')).toBeNull();
   });
+  it('draws a share bar, a moving one for null, and none when no fraction is given', () => {
+    vi.useFakeTimers();
+    const { container, rerender } = render(<BusyOverlay busy={true} onCancel={() => {}} delayMs={0} label="x" fraction={0.4} />);
+    act(() => { vi.advanceTimersByTime(10); });
+    expect(container.querySelector('.busy-bar > i')!.getAttribute('style')).toContain('40%');
+    expect(container.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')).toBe('40');
+    rerender(<BusyOverlay busy={true} onCancel={() => {}} delayMs={0} label="x" fraction={null} />);
+    expect(container.querySelector('.busy-bar.moving')).not.toBeNull();
+    rerender(<BusyOverlay busy={true} onCancel={() => {}} delayMs={0} label="x" />);
+    expect(container.querySelector('.busy-bar')).toBeNull();
+  });
+  it('with `since` shows one m:ss clock from that time, and the hint line', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    const { container } = render(<BusyOverlay busy={true} onCancel={() => {}} delayMs={0} label="Importing a" showElapsed since={1_000_000 - 94_000} hint="A large file can take several minutes." />);
+    act(() => { vi.advanceTimersByTime(10); });
+    expect(screen.getByText(/Importing a \(1:34\)/)).toBeTruthy();
+    expect(container.querySelector('.busy-hint')!.textContent).toContain('several minutes');
+  });
 });

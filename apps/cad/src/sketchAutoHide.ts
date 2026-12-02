@@ -22,3 +22,8 @@ export function sketchesToHide(prev: Feature[] | null, next: Feature[]): string[
   for (const f of next) if (!had.has(String(f.id))) for (const s of sketchesUsedBy(f)) if (sketches.has(s) && !out.includes(s)) out.push(s);
   return out;
 }
+
+/** The features a document itself marks `visible: false` (an importer's planes and sketches): hidden in the view when the document is opened. Only the view's hidden set is filled; the user's later show and hide are not written back. */
+export function hiddenByDocument(features: Feature[]): string[] {
+  return features.filter((f) => f.visible === false && typeof f.id === 'string').map((f) => f.id as string);
+}

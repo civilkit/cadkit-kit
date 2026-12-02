@@ -139,6 +139,8 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 .fedit-ref { display: flex; gap: 6px; align-items: center; }
 .fedit-pick { border: 1px solid var(--line); background: var(--chip); border-radius: 6px; padding: 4px 8px; cursor: pointer; font: inherit; font-size: 12px; flex: none; color: inherit; }
 .fedit-pick.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.fedit-pair { margin: 2px 4px 2px 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
+.fedit-pair:hover { background: var(--hover, rgba(127,127,127,.15)); }
 .fedit-chips { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .fedit-chips-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .fedit-count { font-size: 12px; color: var(--text-2); margin-right: 2px; }
@@ -1029,9 +1031,40 @@ canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: no
 .dwg-sheet text.sel { fill: #0b74dc; stroke: none; }
 .dwg-over { pointer-events: none; box-shadow: none; overflow: visible; }
 .dwg-empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); padding: 10px 16px; border-radius: 10px; color: var(--text-2); pointer-events: none; }
+.dwg-chips { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 4px; border-radius: 10px; background: var(--panel); box-shadow: 0 2px 10px #0004; max-width: calc(100% - 120px); flex-wrap: wrap; justify-content: center; }
+.dwg-chip-q { padding: 0 6px; font-size: 13px; color: var(--text); }
+.dwg-chips .dwg-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+@media (pointer: coarse) {
+  .dwg-btn, .dwg-sel { min-height: 44px; padding: 6px 14px; }
+  .dwg-bar { gap: 8px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }   /* one scrolling row on a tablet in landscape too: three wrapped rows ate a fifth of the screen */
+  .dwg-bar > * { flex: none; }
+  .dwg-fold > summary { min-height: 44px; display: flex; align-items: center; }
+  .dwg-sep { height: 32px; margin: 0 6px; }
+  .dwg-props label.chk { min-height: 44px; gap: 10px; }
+  .dwg-props label.chk input[type="checkbox"] { width: 24px; height: 24px; }
+  .dwg-props input[type="text"], .dwg-props input[type="number"], .dwg-props select, .dwg-props textarea { min-height: 44px; }
+  .dwg-stage .dwg-status { bottom: 66px; }
+}
+.dwg-zoom { position: absolute; right: 10px; bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+.dwg-zoom .dwg-btn { min-width: 36px; min-height: 36px; padding: 0; font-size: 18px; line-height: 1; }
+@media (pointer: coarse) { .dwg-zoom .dwg-btn { min-width: 44px; min-height: 44px; } }
 .dwg-status { position: absolute; left: 10px; bottom: 8px; padding: 3px 10px; border-radius: 8px; background: var(--panel); color: var(--text-2); font-size: 12px; pointer-events: none; }
 .dwg-status:empty { display: none; }
 .dwg-props { overflow: auto; padding: 8px 12px 20px; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.dwg-props-handle { display: none; }
+/* narrower than a tablet in landscape: one scrolling row of tools, and the panel is a drawer under the sheet */
+@media (max-width: 899px) {
+  #dwg { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .dwg-bar { grid-column: 1; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .dwg-bar > * { flex: none; }
+  .dwg-props { grid-column: 1; grid-row: 3; border-left: 0; border-top: 1px solid var(--line); max-height: 48vh; padding-top: 0; }
+  .dwg-props-handle { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; font: inherit; font-weight: 600; background: none; border: 0; color: var(--text); padding: 0; cursor: pointer; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  .dwg-props[data-open="false"] { overflow: hidden; }
+  .dwg-props[data-open="false"] > :not(.dwg-props-handle) { display: none; }
+}
+.dwg-fold { display: flex; flex-direction: column; gap: 6px; }
+.dwg-fold > summary { cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); padding: 6px 0; min-height: 28px; }
+.dwg-sel-block { display: flex; flex-direction: column; gap: 6px; }
 .dwg-props h4 { margin: 12px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
 .dwg-props label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-2); }
 .dwg-props label.chk { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
@@ -1402,6 +1435,11 @@ html[data-resizing="corner"], html[data-resizing="corner"] * { cursor: nwse-resi
 .chole { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--panel, #fff); border: 1px solid var(--line, #0003); font-size: 12px; }
 .chole-float { position: absolute; top: 120px; right: 112px; z-index: var(--z-panel); width: 240px; box-shadow: 0 6px 22px #0004; }
 .chole-title { margin: 0; font-size: 12px; font-weight: 600; }
+.chole-corners { border: 0; margin: 6px 0 2px; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.chole-corners > label { display: flex; align-items: center; gap: 6px; width: auto; white-space: nowrap; }
+.chole-corners > label input { margin: 0; }
+.chole-corners legend { width: 100%; }
+.chole-corners legend { padding: 0; margin-bottom: 2px; color: var(--muted, #667); font-size: 12px; }
 .chole-count { color: var(--muted, #667); }
 .chole-issue { padding: 4px 6px; border-radius: 6px; font-size: 11.5px; }
 .chole-issue.warn { background: #f2a93b26; }
@@ -1513,6 +1551,8 @@ html, body, body > * { touch-action: pan-x pan-y; }   /* the body and what is mo
 /* ---- phone: the canvas is the page; tree, properties and diagnostics are sheets opened from the bar along the bottom */
 /* top bar, canvas, the split sheet (it takes its own row: the canvas shrinks to what is left above it), the sketch actions, the status line and the bottom bar.
    The app is as tall as what the on-screen keyboard leaves visible (--vvh, --vv-top: layoutMode.ts), so with the keyboard up the canvas shrinks instead of being covered. */
+/* the drawing covers everything under the top bar. Its desktop placement (rows 3-5 of three columns) lands on the phone's sheet, status and bar rows, which left the sheet 0 px high. */
+#app[data-layout="phone"] #dwg { grid-area: 2 / 1 / -1 / -1; }
 #app[data-layout="phone"] { --lw: 0px; --rw: 0px; grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
   grid-template-areas: "top" "vp" "sheet" "skact" "status" "nav";
@@ -2318,3 +2358,35 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 
 /* a phone: a plain note must not catch the tap meant for the button under it (errors and warnings keep their close button) */
 @media (max-width: 640px) { .toast:not(.error):not(.warning) { pointer-events: none; } }
+.he .later { margin-top: 4px; font-size: 12px; }
+.he .later summary { cursor: pointer; }
+.he .later-row { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 3px 6px; margin: 1px 0; color: inherit; font: inherit; cursor: pointer; min-height: 28px; }
+.he .later-row:hover { background: var(--chip); }
+.he .later-row.lost { color: var(--err); }
+.he .later-row.moved, .he .later-row.changed { color: var(--warn); }
+.he .later-row.unchanged { opacity: 0.65; }
+.fedit-readout { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: var(--hover, rgba(127,127,127,.12)); font-size: 12px; position: relative; }
+.fedit-ro-list { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.fedit-ro-list dt, .fedit-ro-list dd { margin: 0; }
+.fedit-ro-row { display: flex; justify-content: space-between; gap: 12px; }
+.fedit-ro-k { color: var(--text-2); }
+.fedit-ro-v { font-variant-numeric: tabular-nums; text-align: right; }
+.fedit-info { position: relative; display: inline-flex; align-self: flex-end; }
+.fedit-info-btn { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--text-2); font: italic 600 11px/1 serif; cursor: pointer; }
+.fedit-info-btn:hover { background: var(--hover, rgba(127,127,127,.2)); }
+.fedit-info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fedit-info-text { position: absolute; right: 0; top: 22px; z-index: var(--z-help, 50); width: min(260px, calc(100vw - 32px)); padding: 8px 10px; border-radius: 8px; background: var(--panel); color: var(--text); outline: 1px solid var(--line); box-shadow: 0 6px 20px #0005; font: 12px/1.45 system-ui, sans-serif; }
+.fedit-warn { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; font-size: 12px; color: var(--warn, #c77700); }
+.fedit-warn-mark { flex: none; width: 15px; height: 15px; border-radius: 50%; background: currentColor; color: inherit; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px; line-height: 1; }
+.fedit-warn-mark { -webkit-text-fill-color: var(--panel, #fff); }
+.callout-build { margin-top: 4px; font-size: 11px; color: var(--text-2); }
+/* the bar under a long rebuild's text: a share when it is known, else a block that slides to and fro so the page is visibly alive */
+.busy-overlay { flex-wrap: wrap; }
+.busy-hint { flex: 0 0 100%; font-size: 11px; color: var(--text); opacity: .65; }
+/* A bar means a long job with changing words (feature names, counters): give the box a fixed width so it stops resizing as the text changes; long names are cut with an ellipsis (rule near the top) and the digits do not jiggle. */
+.busy-overlay:has(.busy-bar) { width: min(720px, calc(100% - 32px)); font-variant-numeric: tabular-nums; }
+.busy-bar { flex: 0 0 100%; height: 3px; border-radius: 2px; background: var(--accent-soft); overflow: hidden; position: relative; }
+.busy-bar > i { display: block; height: 100%; background: var(--accent); transition: width .4s ease; }
+.busy-bar.moving > i { position: absolute; width: 30%; animation: busy-slide 1.4s ease-in-out infinite alternate; }
+@keyframes busy-slide { from { left: 0; } to { left: 70%; } }
+@media (prefers-reduced-motion: reduce) { .busy-bar.moving > i { animation: none; left: 35%; } }

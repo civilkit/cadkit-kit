@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FULL_ROUND_FACES, chamferTypeOf, endAllowsDraft, endAllowsTwist, filletFullRound, patchFilletFullRound, patchEndScale, endAllowsEndScale, endScaleOf, patchTwist, patchTwistCentre, twistCentreOf, endNeedsDepth, endNeedsObject, endsFor, filletProfileOf, hasOptions, managedPaths, objectRefChoices, objectRefLabel, objectRefPatch,
-  objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchRadii, patchStart, radiiOf, startAllowed, startOf,
+  objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchRadii, patchRadiusLaw, radiusLawOf, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchStart, radiiOf, startAllowed, startOf,
   bothWaysOf, endHasBothWays, patchBothWays, cutMissOffers,
 } from './optionRules';
 import {
@@ -74,11 +74,30 @@ describe('chamfer', () => {
   });
 });
 
+describe('fillet two distances', () => {
+  it('on starts both distances from the radius and drops what a round fillet reads; off keeps the first as the radius', () => {
+    expect(patchFilletDistances({ radius: 3, radii: [1, 2], radiusLaw: 'smooth', profile: 'conic', rho: 0.4 }, true)).toEqual({ filletType: 'distances', distance: 3, distance2: 3, radii: null, radiusLaw: null, profile: null, rho: null, shape: null });
+    expect(filletDistances({ filletType: 'distances' })).toBe(true);
+    expect(patchDistance({ filletType: 'distances', distance: 3, distance2: 3 }, 1, 5)).toEqual({ distance: 3, distance2: 5 });
+    expect(distancesOf({ radius: 2 })).toEqual([2, 2]);
+    expect(patchFilletDistances({ filletType: 'distances', distance: 4, distance2: 7 }, false)).toEqual({ filletType: null, radius: 4, distance: null, distance2: null });
+  });
+  it('variable and full round clear the distances', () => {
+    expect(patchFilletVariable({ filletType: 'distances', distance: 4, distance2: 7, radius: 2 }, true)).toMatchObject({ filletType: 'variable', distance: null, distance2: null });
+    expect(patchFilletFullRound({ filletType: 'distances', distance: 4 }, true)).toMatchObject({ filletType: 'fullRound', distance: null, distance2: null });
+  });
+});
+
 describe('fillet', () => {
   it('variable radius keeps the radius as the first of two', () => {
-    expect(patchFilletVariable({ radius: 3 }, true)).toEqual({ filletType: 'variable', radii: [3, 3] });
-    expect(patchFilletVariable({ filletType: 'variable', radii: [1, 4] }, false)).toEqual({ filletType: null, radii: null, radius: 1 });
+    expect(patchFilletVariable({ radius: 3 }, true)).toEqual({ filletType: 'variable', radii: [3, 3], distance: null, distance2: null });
+    expect(patchFilletVariable({ filletType: 'variable', radii: [1, 4] }, false)).toEqual({ filletType: null, radii: null, radiusLaw: null, radius: 1 });
     expect(patchRadii({ radii: [1, 2] }, 1, 6)).toEqual({ radii: [1, 6] });
+    expect(radiusLawOf({})).toBe('linear');
+    expect(radiusLawOf({ radiusLaw: 'smooth' })).toBe('smooth');
+    expect(patchRadiusLaw('smooth')).toEqual({ radiusLaw: 'smooth' });
+    expect(patchRadiusLaw('linear')).toEqual({ radiusLaw: null });
+    expect(patchFilletVariable({ radii: [1, 2], radiusLaw: 'smooth' }, false)).toMatchObject({ radiusLaw: null });
     expect(radiiOf({ radius: 2 })).toEqual([2, 2]);
   });
   it('profile carries rho for conic and shape for curvature only', () => {
@@ -93,7 +112,7 @@ describe('fillet', () => {
 describe('full round, twist, loft and thicken rules', () => {
   it('full round replaces variable radius and carries three faces', () => {
     expect(filletFullRound({ filletType: 'fullRound' })).toBe(true);
-    expect(patchFilletFullRound({ radius: 2 }, true)).toEqual({ filletType: 'fullRound', radii: null, profile: null, rho: null, shape: null });
+    expect(patchFilletFullRound({ radius: 2 }, true)).toEqual({ filletType: 'fullRound', radii: null, radiusLaw: null, distance: null, distance2: null, profile: null, rho: null, shape: null });
     expect(patchFilletFullRound({}, false)).toEqual({ filletType: null, side1: null, center: null, side2: null });
     expect(patchFilletVariable({ radius: 2, filletType: 'fullRound' }, true)).toMatchObject({ filletType: 'variable', side1: null, center: null, side2: null });
     for (const k of FULL_ROUND_FACES) expect(managedPaths('fillet').has(k)).toBe(true);

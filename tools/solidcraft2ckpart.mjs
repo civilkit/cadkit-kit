@@ -27,7 +27,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 class Kernel {
   constructor(mod) {
     this.mod = mod;
-    this.env = { ck_now: () => 0, ck_unix_ms: () => 0, ck_panic: (p, l) => { this.panic = new TextDecoder().decode(new Uint8Array(this.x.memory.buffer, p, l)); } };
+    this.env = { ck_now: () => 0, ck_unix_ms: () => 0, ck_host: () => 0, ck_panic: (p, l) => { this.panic = new TextDecoder().decode(new Uint8Array(this.x.memory.buffer, p, l)); } };
     this.n = 1;
     this.boot();
   }

@@ -50,6 +50,8 @@ describe('faceted band: params -> feature -> params', () => {
     if (!p.range) expect(back).toMatchObject({ pattern: p.pattern, count: p.count, depth: p.depth, target: p.target });
   });
   it('a band that cannot be mapped stays on the generic editor', () => {
+    // a cone band keeps its small-end radius when the wizard reopens it (it came back as a cylinder of the large radius)
+    expect(paramsFromBand({ type: 'knurlBand', id: 'F3', axis: 'y', center: [0, 0], radius: 16, radius2: 8, from: 0, to: 26, pattern: 'diamond', count: 34, depth: 0.37, angle: 90, helixAngle: 30 })?.target).toMatchObject({ radius: 16, radius2: 8 });
     expect(paramsFromBand({ type: 'knurlBand', id: 'F3', axis: 'w', center: [0, 0], radius: 5, from: 0, to: 4, pattern: 'diamond', count: 12, depth: 0.4 })).toBeNull();
     expect(paramsFromBand({ type: 'knurlBand', id: 'F3', axis: 'z', center: [0, 0], radius: 5, from: 0, to: 4, pattern: 'straight', count: 12, depth: 0.4 })).toBeNull();
     expect(paramsFromBand({ type: 'knurlBand', id: 'F3', axis: 'z', center: [0, 0], radius: 5, from: 0, to: 4, pattern: 'diamond', depth: 0.4 })).toBeNull();

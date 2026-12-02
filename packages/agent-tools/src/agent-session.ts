@@ -3,7 +3,7 @@
 import { Session, referencers } from '@ck/session';
 import { emptyPart, type PartDoc } from '@ck/part-model';
 import { repairHint } from './hints';
-import { openSheetEdges, runScript, SHEET_FEATURE_TYPES, type InertiaFact, type ScriptHost, type ScriptError } from '@kit/script';
+import { openSheetEdges, runScript, withPartDefaults, SHEET_FEATURE_TYPES, type InertiaFact, type ScriptHost, type ScriptError } from '@kit/script';
 import type { EditOp } from '@ck/session';
 import { ToolError } from './errors';
 import { defaultRegistry, type Registry } from './registry';
@@ -187,7 +187,7 @@ export class AgentSession {
   /** Build `doc` on a scratch kernel tag (no display work unless `view`); the open document is untouched. */
   async scratchBuild(doc: Record<string, unknown>, view: boolean) {
     this.scratchDoc = doc as { features: Array<Record<string, unknown>> };
-    const r = await this.transport.request({ type: 'regen', tag: this.scratchTag, part: { ...emptyPart('script'), ...doc }, ...(view ? {} : { opts: { noView: true } }) });
+    const r = await this.transport.request({ type: 'regen', tag: this.scratchTag, part: withPartDefaults('script', doc), ...(view ? {} : { opts: { noView: true } }) });
     if (r.trap || !r.ok || !r.result) throw new Error(r.trap ?? (typeof r.error === 'string' ? r.error : 'regen failed'));
     const res = r.result as { errors?: Array<[string, { code?: string; message?: string; params?: Record<string, unknown> }]>; body?: Record<string, unknown> | null; surfaces?: unknown };
     const errors = res.errors ?? [];

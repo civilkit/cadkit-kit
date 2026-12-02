@@ -1,24 +1,64 @@
 // Turns solids and outlines into ck-part features: sketches with dimensions that carry the expression text, extrudes, revolves, spheres, holes,
 // pockets and bevels. Ids are F<number> (the app reads the owning feature from ids of that shape).
-import { add, asN, axisOf, C, compose, cross, dot, div, Frame, isN, lin, mul, N, neg, rotmat, matmul, Skip, sub, worldFrame, type Ent, type Loop, type P2, type Profile } from './geom';
+import { add, asN, axisOf, C, compose, rectLoop, cross, dot, div, Frame, isN, lin, mul, N, neg, rotmat, matmul, Skip, sub, worldFrame, bsplineAt, type Ent, type Loop, type P2, type Profile, type V3 } from './geom';
+import { stepOf, type Mesh } from './poly';
 
 type Json = Record<string, unknown>;
+/** a look as the document stores it (appearance / faceAppearance entries) */
+export type LookJson = { color: string; finish?: string; roughness?: number; metallic?: number; clearcoat?: number; opacity?: number };
+
+export interface FrameSpec {
+  lines: Array<[[number, number, number], [number, number, number]]>;
+  profile: Record<string, unknown>;
+  corner?: 'mitre' | 'butt';
+  members?: Array<Record<string, unknown>>;
+  joints?: Array<Record<string, unknown>>;
+  hardware?: Record<string, unknown>;
+}
 
 export interface Solid {
-  kind: 'extrude' | 'revolve' | 'sphere';
+  kind: 'extrude' | 'revolve' | 'sphere' | 'loft' | 'wire' | 'poly' | 'frame';
+  /** a structural frame (weldment): straight segments, section profile, corner rule, and optional overrides */
+  frameSpec?: FrameSpec;
+  /** a shape of flat faces only (a hull of points, a faceted ball, blades of grass): one or more closed solids, in the shape's own frame */
+  mesh?: Mesh[];
+  /** a wire: the 3D points of its path (in the shape's own frame); `d` is the wire's diameter */
+  path?: Array<[number, number, number]>;
+  /** a flat outline placed in space, only to be lofted through (never built on its own) */
+  section?: boolean;
+  /** a section of no size: the loft ends in a point there (its frame's origin) */
+  point?: boolean;
+  /** a wire: its path is the straight pieces between the points (not a spline through them) */
+  straight?: boolean;
+  /** the placed outlines a loft passes through (placed relative to the loft's own frame) */
+  sections?: Solid[];
   name: string;
   profile: Profile;
   h: N; both: boolean; taper: N | null; angle: N; d: N;
   tr: [N, N, N]; rot: [number, number, number]; base: Frame;
+  /** set once transform() has moved the shape: the frame it was placed in before (its values are read in that one, see settle in interpret.ts) */
+  home?: Frame;
   fid?: string;
+  /** the newer verbs this shape was made with (the checked import can leave them out of one part) */
+  verbs?: string[];
+  /** the lump name given when a boolean of whole bodies refers to this shape */
+  bodyName?: string;
   bb?: [number[], number[]];
-  info?: Array<{ kind: 'line' | 'circle' | 'arc'; eid: string; a: P2 | N; b: P2 | N }>;
+  /** for a spline `a` and `b` are both one point on it (an edge pick lands there) */
+  info?: Array<{ kind: 'line' | 'circle' | 'arc' | 'ellipse' | 'spline'; eid: string; a: P2 | N; b: P2 | N }>;
+  /** a built loft: per end cap, the side faces it meets and a point on each of those edges (what a fillet or chamfer of its rims picks) */
+  caps?: Array<{ face: 'C0' | 'C1'; picks: Array<{ side: string; at: number[] }> }>;
+  /** a built loft through polygons: the edges that run along it, between two side faces */
+  seams?: Array<{ sides: [string, string]; at: number[] }>;
   color?: string; finish?: string;
+  /** what material() set besides the colour: PBR values, a clear coat, an opacity below 1 */
+  look?: { roughness?: number; metallic?: number; clearcoat?: number; opacity?: number };
   /** shapes joined or cut into this one (placed relative to it) and holes / pockets / bevels made on it, kept until the part is built */
   attached?: Att[];
 }
-export type Att = { s: Solid; kind: 'add' | 'cut'; rel: Frame } | { verb: string; a: unknown[]; kw: Record<string, unknown>; line: number };
-export interface Group { kind: 'group'; name: string; members: Array<Solid | Group>; tr: [N, N, N]; rot: [number, number, number]; base: Frame }
+/** `with`: for a shape that is itself an intersection (the first shape and the ones it was intersected with), joined or cut as one body */
+export type Att = { s: Solid; kind: 'add' | 'cut' | 'intersect'; rel: Frame; with?: Array<{ s: Solid; rel: Frame }> } | { verb: string; a: unknown[]; kw: Record<string, unknown>; line: number; f0?: Frame };
+export interface Group { kind: 'group'; name: string; members: Array<Solid | Group>; tr: [N, N, N]; rot: [number, number, number]; base: Frame; home?: Frame }
 export const isGroup = (x: unknown): x is Group => !!x && typeof x === 'object' && (x as { kind?: string }).kind === 'group';
 export const newSolid = (kind: Solid['kind'], name: string, profile: Profile, h = C(0)): Solid =>
   ({ kind, name, profile, h, both: false, taper: null, angle: C(360), d: C(0), tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() });
@@ -29,7 +69,7 @@ export function solidFrame(s: { base: Frame; tr: [N, N, N]; rot: [number, number
   return new Frame(o, [M[0][2], M[1][2], M[2][2]], [M[0][1], M[1][1], M[2][1]]);
 }
 export function cloneSolid(s: Solid): Solid {
-  return { ...s, tr: [...s.tr] as [N, N, N], rot: [...s.rot], fid: undefined, bb: undefined, info: undefined, attached: s.attached ? [...s.attached] : undefined };
+  return { ...s, tr: [...s.tr] as [N, N, N], rot: [...s.rot], fid: undefined, bodyName: undefined, bb: undefined, info: undefined, caps: undefined, seams: undefined, attached: s.attached ? [...s.attached] : undefined };
 }
 
 const PLANES: Record<'x' | 'y' | 'z', { id: string; x: [number, number, number]; y: [number, number, number] }> = {
@@ -39,14 +79,27 @@ const PLANES: Record<'x' | 'y' | 'z', { id: string; x: [number, number, number];
 };
 const r9 = (v: number): number => Math.round(v * 1e9) / 1e9;
 
+/** a point on a spline away from its ends: its middle through point, or for two points the middle of the curve */
+function splineMid(e: Extract<Ent, { t: 'spline' }>): P2 {
+  const n = e.pts.length;
+  if (n > 2) return e.pts[Math.floor(n / 2)];
+  if (!e.cv || !e.knots) return [div(add(e.pts[0][0], e.pts[1][0]), C(2)), div(add(e.pts[0][1], e.pts[1][1]), C(2))];
+  const q = bsplineAt(e.cv.map((p) => [p[0].v, p[1].v]), e.knots, 3, e.knots[e.knots.length - 1] / 2);
+  return [C(q[0]), C(q[1])];
+}
+const info_hasEllipse = (s: Solid): boolean => !!s.info?.some((e) => e.kind === 'ellipse');
+
 export class Builder {
   feats: Json[] = [];
   n = 0;
   names: Record<string, string> = {};
+  /** the look of the body a feature starts, by feature id (the document's `appearance`) */
+  looks: Record<string, LookJson> = {};
   private planes = new Map<string, Json>();
   private org: N[] | null = null;
   constructor(private idBase = 0) {}
   fid(): string { this.n += 1; return `F${this.idBase + this.n}`; }
+  private bodySeq = 0;
 
   // ---- planes and sketches -------------------------------------------------------------------------------------------------------------
   private planeFor(frame: Frame): { ref: Json; xP: number[]; yP: number[] } {
@@ -106,6 +159,26 @@ export class Builder {
         info.push({ kind: 'circle', eid, a: e.c, b: e.r });
         continue;
       }
+      if (loop.kind === 'ellipse') {
+        const e = loop.ents[0] as Extract<Ent, { t: 'ellipse' }>;
+        const [u, v] = this.toPlane(frame, e.c[0], e.c[1], xP, yP);
+        // Always place the ellipse's axis vertex `p` along sketch +u (angle 0) so its seam aligns with `circle`
+        // sections in a loft (preventing a 90-degree twist / hourglass pinch when lofting circle <-> ellipse).
+        const [ua, va] = this.toPlane(frame, add(e.c[0], e.a), e.c[1], xP, yP);
+        const aOnU = Math.abs(ua.v - u.v) >= Math.abs(va.v - v.v);
+        const uSemi = aOnU ? e.a : e.b;
+        const vSemi = aOnU ? e.b : e.a;
+        const cid = P(u, v);
+        const pid = P(add(u, uSemi), v);
+        ec += 1; const eid = `e${ec}`;
+        ents.push({ type: 'ellipse', id: eid, c: cid, p: pid, r: r9(vSemi.v) });
+        kc += 1; cons.push({ id: `k${kc}`, type: 'horizontal', refs: [cid, pid] });
+        K('distance', [cid, pid], uSemi.v, uSemi.t);
+        K('radius', [eid], vSemi.v, vSemi.t);
+        posCons(cid, u, v);
+        info.push({ kind: 'ellipse', eid, a: e.c, b: e.a });
+        continue;
+      }
       if (loop.kind === 'rect' && loop.corners) {
         const corners = loop.corners.map((c) => this.toPlane(frame, c[0], c[1], xP, yP));
         const ids = corners.map(([u, v]) => P(u, v));
@@ -140,6 +213,14 @@ export class Builder {
           const [p1, p2] = det > 0 ? [ptId(e.a), ptId(e.b)] : [ptId(e.b), ptId(e.a)];
           ents.push({ type: 'arc', id: eid, c: ptId(e.c), p1, p2 });
           info.push({ kind: 'arc', eid, a: e.a, b: e.b });
+        } else if (e.t === 'spline') {
+          // the end points are shared with the neighbours; the points between are its own
+          const own = (p: P2): string => { const [u, v] = this.toPlane(frame, p[0], p[1], xP, yP); return P(u, v); };
+          const cps = e.cv ?? e.pts;
+          const ids = cps.map((p, i) => (!e.closed && (i === 0 || i === cps.length - 1) ? ptId(p) : own(p)));
+          ents.push(e.cv ? { type: 'cvspline', id: eid, pts: ids, degree: 3, knots: e.knots } : { type: 'spline', id: eid, pts: ids, ...(e.closed ? { closed: true } : {}) });
+          const on = splineMid(e);
+          info.push({ kind: 'spline', eid, a: on, b: on });
         }
       }
     }
@@ -164,6 +245,8 @@ export class Builder {
     const pts: Array<[number, number]> = [];
     for (const e of s.profile.loops[0]?.ents ?? []) {
       if (e.t === 'circle') { const r = e.r.v; for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) pts.push([e.c[0].v + dx, e.c[1].v + dy]); }
+      else if (e.t === 'ellipse') { for (const [dx, dy] of [[e.a.v, 0], [-e.a.v, 0], [0, e.b.v], [0, -e.b.v]]) pts.push([e.c[0].v + dx, e.c[1].v + dy]); }
+      else if (e.t === 'spline') { for (const p of [...e.pts, ...(e.cv ?? [])]) pts.push([p[0].v, p[1].v]); }
       else { pts.push([e.a[0].v, e.a[1].v], [e.b[0].v, e.b[1].v]); if (e.t === 'arc') pts.push([e.c[0].v, e.c[1].v]); }
     }
     const lo = [1e18, 1e18, 1e18], hi = [-1e18, -1e18, -1e18];
@@ -174,21 +257,28 @@ export class Builder {
     return [lo, hi];
   }
 
-  emit(s: Solid, op: 'add' | 'cut' | 'newBody'): void {
+  /** `named`: the lump this makes gets a name that a later `combine` refers to */
+  emit(s: Solid, op: 'add' | 'cut' | 'newBody', named = false): void {
     if (s.fid) return;
+    if (named) s.bodyName = `${s.name || 'Body'} #${++this.bodySeq}`;
+    const nm: Json = s.bodyName ? { body: s.bodyName } : {};
     const f = solidFrame(s);
     if (s.kind === 'sphere') {
       const cen = f.point(0, 0, div(s.d, C(2)));
       s.fid = this.fid(); this.names[s.fid] = s.name || 'Sphere';
-      this.feats.push({ type: 'sphere', id: s.fid, name: s.name || 'Sphere', op, center: cen.map((c) => r9(c.v)), radius: r9(s.d.v / 2) });
+      this.feats.push({ type: 'sphere', id: s.fid, name: s.name || 'Sphere', op, ...nm, center: cen.map((c) => r9(c.v)), radius: r9(s.d.v / 2) });
       const r = s.d.v / 2, cw = [0, 1, 2].map((i) => f.o[i].v + f.z[i] * r);
       s.bb = [cw.map((c) => c - r), cw.map((c) => c + r)]; s.info = [];
       return;
     }
-    if (s.kind === 'revolve') return this.emitRevolve(s, op, f);
+    if (s.kind === 'revolve') return this.emitRevolve(s, op, f, nm);
+    if (s.kind === 'loft') return this.emitLoft(s, op, f, nm);
+    if (s.kind === 'wire') return this.emitWire(s, op, f, nm);
+    if (s.kind === 'poly') return this.emitPoly(s, op, f, nm);
+    if (s.kind === 'frame') return this.emitFrame(s, op, f, nm);
     const sk = this.sketch(f, s.profile.loops);
     s.fid = this.fid(); this.names[s.fid] = s.name || 'Body';
-    const ex: Json = { type: 'extrude', id: s.fid, name: s.name || 'Body', op, sketch: sk.id, end: s.both ? 'mid' : 'blind', depth: '=' + s.h.t };
+    const ex: Json = { type: 'extrude', id: s.fid, name: s.name || 'Body', op, ...nm, sketch: sk.id, end: s.both ? 'mid' : 'blind', depth: '=' + s.h.t };
     if (s.taper && s.taper.v) { if (s.taper.v < 0) { ex.draft = `=-(${s.taper.t})`; ex.draftOut = true; } else ex.draft = '=' + s.taper.t; }
     if (op === 'cut') ex.flip = true;
     this.feats.push(ex);
@@ -196,20 +286,183 @@ export class Builder {
     s.bb = this.aabb(s, f);
   }
 
-  private emitRevolve(s: Solid, op: 'add' | 'cut' | 'newBody', f: Frame): void {
-    if (!axisOf(f.z) || !axisOf(f.y) || !axisOf(f.x) || s.profile.loops.length !== 1) throw new Skip('a revolved shape that is not turned a quarter-turn multiple');
+  /** the import feature that shapes of flat faces are being added to: shapes of one colour that follow each other share one feature */
+  private polyOpen: { feat: Json; key: string; solids: Array<{ name: string; mesh: Mesh }> } | null = null;
+  /** a shape of flat faces: its solids written as STEP text in the world, read by the kernel as bodies (never joined to or cut from what is there) */
+  private emitPoly(s: Solid, op: 'add' | 'cut' | 'newBody', f: Frame, nm: Json = {}): void {
+    if (op === 'cut') throw new Skip('a cut with a faceted shape outside a body it was cut from');
+    const o = f.o.map((c) => c.v);
+    const world = (m: Mesh): Mesh => ({ v: m.v.map((p) => [0, 1, 2].map((i) => o[i] + f.x[i] * p[0] + f.y[i] * p[1] + f.z[i] * p[2]) as V3), f: m.f });
+    const ms = (s.mesh ?? []).map(world);
+    if (!ms.length) throw new Skip('a faceted shape with nothing in it');
+    const key = `${s.color ?? ''}|${s.finish ?? ''}|${s.look ? JSON.stringify(s.look) : ''}`, name = s.name || 'Body';
+    const open = this.polyOpen;
+    if (!s.bodyName && open && open.key === key && this.feats[this.feats.length - 1] === open.feat && open.solids.length + ms.length <= 400) {
+      open.solids.push(...ms.map((mesh) => ({ name, mesh })));
+      s.fid = open.feat.id as string;
+    } else {
+      s.fid = this.fid(); this.names[s.fid] = name;
+      const solids = ms.map((mesh) => ({ name, mesh }));
+      const feat: Json = { type: 'importStep', id: s.fid, name, ...nm };
+      // the text is written when the part is read (more solids may still join this feature)
+      let text = '', count = -1;
+      Object.defineProperty(feat, 'step', { enumerable: true, get: () => { if (count !== solids.length) { text = stepOf(solids); count = solids.length; } return text; } });
+      this.feats.push(feat);
+      this.polyOpen = s.bodyName ? null : { feat, key, solids };
+    }
+    const lo = [1e18, 1e18, 1e18], hi = [-1e18, -1e18, -1e18];
+    for (const m of ms) for (const p of m.v) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
+    s.bb = [lo, hi]; s.info = [];
+  }
+
+  /** a round wire along a path of points: a circle swept along a 3D spline (a line for two points); the spline leaves its first point along the chord to the second */
+  private emitWire(s: Solid, op: 'add' | 'cut' | 'newBody', f: Frame, nm: Json = {}): void {
+    const P = s.path ?? [];
+    if (P.length < 2 || !(s.d.v > 0)) throw new Skip('a wire with fewer than two points or no thickness');
+    const W = P.map(([x, y, z]) => f.point(C(x), C(y), C(z)).map((c) => c.v));
+    const dir = [W[1][0] - W[0][0], W[1][1] - W[0][1], W[1][2] - W[0][2]];
+    const len = Math.hypot(dir[0], dir[1], dir[2]);
+    if (len < 1e-9) throw new Skip('a wire whose first two points are the same');
+    const u = dir.map((c) => c / len);
+    const [xd, yd] = ((): [number[], number[]] => {
+      const t = Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const x = cross(t as [number, number, number], u as [number, number, number]), xl = Math.hypot(x[0], x[1], x[2]);
+      const xn = x.map((c) => c / xl);
+      return [xn, cross(u as [number, number, number], xn as [number, number, number])];
+    })();
+    const pid = this.fid(), sid = this.fid(), tid = this.fid(), wid = this.fid();
+    const R = (v: number): number => Math.round(v * 1e6) / 1e6;
+    this.feats.push(
+      { type: 'plane', id: pid, mode: 'frame', origin: W[0].map(R), xDir: xd.map(r9), yDir: yd.map(r9), visible: false },
+      { type: 'sketch', id: sid, plane: { kind: 'feature', id: pid }, points: [{ id: 'O', x: 0, y: 0, fixed: true }, { id: 'c', x: 0, y: 0, fixed: true }], entities: [{ type: 'circle', id: 'e1', c: 'c', r: r9(s.d.v / 2) }], constraints: [{ id: 'k1', type: 'diameter', refs: ['e1'], value: r9(s.d.v), expr: '=' + s.d.t }] },
+    );
+    const pts: Json[] = W.map((p, i) => ({ id: `q${i}`, x: R(p[0]), y: R(p[1]), z: R(p[2]) }));
+    const ents: Json[] = [], cons: Json[] = [];
+    if (W.length === 2) ents.push({ type: 'line', id: 'e1', p1: 'q0', p2: 'q1' });
+    else if (s.straight) for (let i = 1; i < W.length; i++) ents.push({ type: 'line', id: `e${i}`, p1: `q${i - 1}`, p2: `q${i}` });
+    else {
+      ents.push({ type: 'spline', id: 'e1', pts: W.map((_, i) => `q${i}`) });
+      pts.push({ id: 't', x: R(W[0][0] - u[0]), y: R(W[0][1] - u[1]), z: R(W[0][2] - u[2]) });
+      ents.push({ type: 'line', id: 'e2', p1: 'q0', p2: 't', construction: true });
+      cons.push({ type: 'tangent', id: 'k1', refs: ['e1', 'e2'] });
+    }
+    this.feats.push({ type: 'sketch3d', id: tid, points: pts, entities: ents, constraints: cons });
+    s.fid = wid; this.names[wid] = s.name || 'Wire';
+    this.feats.push({ type: 'sweep', id: wid, name: s.name || 'Wire', op, ...nm, sketch: sid, path: { kind: 'sketch', id: tid } });
+    const r = s.d.v / 2;
+    s.bb = [[0, 1, 2].map((i) => Math.min(...W.map((p) => p[i])) - r), [0, 1, 2].map((i) => Math.max(...W.map((p) => p[i])) + r)];
+    s.info = [];
+  }
+
+  /** a structural frame (weldment): straight segments in world coordinates with a standard section profile and mitred/butted/tee joints */
+  private emitFrame(s: Solid, _op: 'add' | 'cut' | 'newBody', f: Frame, _nm: Json = {}): void {
+    const spec = s.frameSpec;
+    if (!spec || !spec.lines.length) throw new Skip('a frame with no segments');
+    const W = spec.lines.map(([p0, p1]) => [
+      f.point(C(p0[0]), C(p0[1]), C(p0[2])).map((c) => r9(c.v)),
+      f.point(C(p1[0]), C(p1[1]), C(p1[2])).map((c) => r9(c.v)),
+    ]);
+    s.fid = this.fid(); this.names[s.fid] = s.name || 'Frame';
+    const feat: Json = {
+      type: 'frame',
+      id: s.fid,
+      name: s.name || 'Frame',
+      lines: W,
+      profile: spec.profile,
+      ...(spec.corner ? { corner: spec.corner } : {}),
+      ...(spec.members?.length ? { members: spec.members } : {}),
+      ...(spec.joints?.length ? { joints: spec.joints } : {}),
+      ...(spec.hardware ? { hardware: spec.hardware } : {}),
+    };
+    this.feats.push(feat);
+    const pts = W.flat();
+    const prof = spec.profile;
+    const pad = Math.max(Number(prof.w) || 0, Number(prof.h) || 0, Number(prof.d) || 0, Number(prof.s) || 0) / 2;
+    s.bb = [[0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])) - pad), [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])) + pad)];
+    s.info = [];
+  }
+
+  private emitLoft(s: Solid, op: 'add' | 'cut' | 'newBody', f: Frame, nm: Json = {}): void {
+    const secs = s.sections ?? [];
+    if (secs.length < 2) throw new Skip('a loft through fewer than two outlines');
+    const ids: string[] = [], pts: number[][] = [];
+    secs.forEach((sec, k) => { if (sec.point && k !== 0 && k !== secs.length - 1) throw new Skip('a loft through a section of no size between its ends'); });
+    if (secs.every((sec) => sec.point)) throw new Skip('a loft whose sections all have no size');
+    for (const sec of secs) {
+      const sf = compose(f, solidFrame(sec));
+      if (sec.point) { ids.push(this.sketch(sf, [], { extraPts: [[C(0), C(0)]] }).id); pts.push(sf.o.map((c) => c.v)); continue; }
+      const lp = sec.profile.loops;
+      const closedSpline = lp.length === 1 && lp[0].ents.length === 1 && lp[0].ents[0].t === 'spline' && !!lp[0].ents[0].closed;
+      if (lp.length !== 1 || !(lp[0].kind === 'rect' || lp[0].kind === 'circle' || lp[0].kind === 'ellipse' || closedSpline || (lp[0].kind === 'poly' && lp[0].ents.every((en) => en.t === 'line')))) throw new Skip('a loft through an outline that is not a rectangle, circle, ellipse, superellipse or polygon');
+      ids.push(this.sketch(sf, lp).id);
+      const e = lp[0].ents;
+      const q: Array<[number, number]> = [];
+      for (const en of e) {
+        if (en.t === 'circle') q.push([en.c[0].v + en.r.v, en.c[1].v + en.r.v], [en.c[0].v - en.r.v, en.c[1].v - en.r.v]);
+        else if (en.t === 'ellipse') q.push([en.c[0].v + en.a.v, en.c[1].v + en.b.v], [en.c[0].v - en.a.v, en.c[1].v - en.b.v]);
+        else if (en.t === 'line') q.push([en.a[0].v, en.a[1].v], [en.b[0].v, en.b[1].v]);
+        else if (en.t === 'spline') for (const p of en.pts) q.push([p[0].v, p[1].v]);
+      }
+      for (const [x, y] of q) pts.push([0, 1, 2].map((i) => sf.o[i].v + sf.x[i] * x + sf.y[i] * y));
+    }
+    s.fid = this.fid(); this.names[s.fid] = s.name || 'Loft';
+    this.feats.push({ type: 'loft', id: s.fid, name: s.name || 'Loft', op, ...nm, sketches: ids });
+    this.loftEdges(s, f);
+    s.bb = [[0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i]))), [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])))];
+    s.info = [];
+  }
+
+  /** the rims of a loft's end caps and (through polygons) the edges along it, by the names the kernel gives the faces: `C0` / `C1` the caps, `S.e<k>` the side
+   *  over the k-th line of the outline, `S.e1~1` and `S.e1~2` the two halves of a smooth side. Only when every section is of one kind (else the names are not known). */
+  private loftEdges(s: Solid, f: Frame): void {
+    const secs = s.sections ?? [], real = secs.filter((x) => !x.point);
+    const linesOf = (x: Solid): number => { const l = x.profile.loops[0]; return l && l.ents.every((e) => e.t === 'line') ? l.ents.length : 0; };
+    const n = linesOf(real[0]);
+    if (!real.every((x) => linesOf(x) === n)) return;
+    const world = (sec: Solid, p: [number, number]): number[] => { const sf = compose(f, solidFrame(sec)); return [0, 1, 2].map((i) => r9(sf.o[i].v + sf.x[i] * p[0] + sf.y[i] * p[1])); };
+    s.caps = [];
+    for (const [sec, face] of [[secs[0], 'C0'], [secs[secs.length - 1], 'C1']] as const) {
+      if (sec.point) continue;
+      const ents = sec.profile.loops[0].ents;
+      if (n) { s.caps.push({ face, picks: ents.map((e, k) => { const l = e as Extract<Ent, { t: 'line' }>; return { side: `S.e${k + 1}`, at: world(sec, [(l.a[0].v + l.b[0].v) / 2, (l.a[1].v + l.b[1].v) / 2]) }; }) }); continue; }
+      const e = ents[0];
+      const two: Array<[number, number]> = e.t === 'circle' ? [[e.c[0].v, e.c[1].v + e.r.v], [e.c[0].v, e.c[1].v - e.r.v]] : e.t === 'ellipse' ? [[e.c[0].v, e.c[1].v + e.b.v], [e.c[0].v, e.c[1].v - e.b.v]]
+        : e.t === 'spline' ? [e.pts[Math.floor(e.pts.length / 4)], e.pts[Math.floor((3 * e.pts.length) / 4)]].map((p): [number, number] => [p[0].v, p[1].v]) : [];
+      if (two.length === 2) s.caps.push({ face, picks: [{ side: 'S.e1~1', at: world(sec, two[0]) }, { side: 'S.e1~2', at: world(sec, two[1]) }] });
+    }
+    if (n && !secs[0].point) s.seams = secs[0].profile.loops[0].ents.map((e, k) => { const l = e as Extract<Ent, { t: 'line' }>; return { sides: [`S.e${k + 1}`, `S.e${((k + 1) % n) + 1}`] as [string, string], at: world(secs[0], [l.b[0].v, l.b[1].v]) }; });
+  }
+
+  private emitRevolve(s: Solid, op: 'add' | 'cut' | 'newBody', f: Frame, nm: Json = {}): void {
+    if (s.profile.loops.length !== 1) throw new Skip('a revolved shape of more than one outline');
     const G = new Frame(f.o, [-f.y[0], -f.y[1], -f.y[2]], f.z);
     const sk = this.sketch(G, s.profile.loops, { axis: true });
     s.fid = this.fid(); this.names[s.fid] = s.name || 'Body';
-    this.feats.push({ type: 'revolve', id: s.fid, name: s.name || 'Body', op, sketch: sk.id, axis: 'eax', angle: '=' + s.angle.t });
+    this.feats.push({ type: 'revolve', id: s.fid, name: s.name || 'Body', op, ...nm, sketch: sk.id, axis: 'eax', angle: '=' + s.angle.t });
     const qs: Array<[number, number]> = [];
-    for (const e of s.profile.loops[0].ents) { if (e.t === 'circle') continue; qs.push([e.a[0].v, e.a[1].v], [e.b[0].v, e.b[1].v]); }
+    for (const e of s.profile.loops[0].ents) {
+      if (e.t === 'circle') qs.push([e.c[0].v + e.r.v, e.c[1].v + e.r.v], [e.c[0].v - e.r.v, e.c[1].v - e.r.v]);   // a circle counts by its extent (a circle-only profile used to give an empty box)
+      else if (e.t === 'ellipse') qs.push([e.c[0].v + e.a.v, e.c[1].v + e.b.v], [e.c[0].v - e.a.v, e.c[1].v - e.b.v]);
+      else if (e.t === 'spline') for (const p of [...e.pts, ...(e.cv ?? [])]) qs.push([p[0].v, p[1].v]);
+      else qs.push([e.a[0].v, e.a[1].v], [e.b[0].v, e.b[1].v]);
+    }
     const rmax = Math.max(...qs.map((q) => Math.abs(q[0])));
     const zl = Math.min(...qs.map((q) => q[1])), zh = Math.max(...qs.map((q) => q[1]));
     const pts: number[][] = [];
     for (const x of [-rmax, rmax]) for (const y of [-rmax, rmax]) for (const z of [zl, zh]) pts.push([0, 1, 2].map((i) => f.o[i].v + f.x[i] * x + f.y[i] * y + f.z[i] * z));
     s.bb = [[0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i]))), [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])))];
-    s.info = [];
+    s.info = sk.info;
+  }
+
+  /** takes back the feature just made for `s` (a tool that turned out to miss the body it was to cut) */
+  dropLast(s: Solid): void {
+    const last = this.feats[this.feats.length - 1];
+    if (last && last.id === s.fid) { this.feats.pop(); delete this.names[s.fid as string]; s.fid = undefined; s.bodyName = undefined; }
+  }
+
+  /** a boolean of whole bodies: `target` and `tools` are lump names (`bodyName` of the shapes that made them) */
+  combine(op: 'union' | 'cut' | 'intersect', target: string, tools: string[]): void {
+    this.feats.push({ type: 'combine', id: this.fid(), name: op === 'intersect' ? 'Intersect' : op === 'cut' ? 'Cut bodies' : 'Join bodies', op, target: { body: target }, tools: tools.map((t) => ({ body: t })) });
   }
 
   // ---- booleans, holes, pockets, bevels -----------------------------------------------------------------------------------------------
@@ -267,6 +520,34 @@ export class Builder {
     }
   }
 
+  /** split by a plane, one side kept: a block on the other side of the plane of `fr` (above is the side its normal points to) is cut away. The block is sized
+   *  from the box of the shape. 'whole': the plane does not reach the shape and nothing is cut. */
+  halfCut(ob: Solid, fr: Frame, keep: 'above' | 'below'): 'cut' | 'whole' {
+    this.emit(ob, 'add');
+    if (!ob.bb) throw new Skip('a split of a shape whose size is not known');
+    const [lo, hi] = ob.bb, o = fr.o.map((c) => c.v), sg = keep === 'above' ? 1 : -1;
+    const cen = [0, 1, 2].map((i) => (lo[i] + hi[i]) / 2), diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    // how far the corners of the box are on the side that is kept (the kept side counts positive)
+    const ds: number[] = [];
+    for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) ds.push(sg * ((x - o[0]) * fr.z[0] + (y - o[1]) * fr.z[1] + (z - o[2]) * fr.z[2]));
+    const eps = 1e-9 * Math.max(1, diag);
+    if (Math.min(...ds) >= -eps) return 'whole';
+    if (Math.max(...ds) <= eps) throw new Skip('a split that leaves nothing of the shape');
+    // the block: a square on the plane around the point under the middle of the shape, going away from the kept side
+    const dc = (cen[0] - o[0]) * fr.z[0] + (cen[1] - o[1]) * fr.z[1] + (cen[2] - o[2]) * fr.z[2];
+    const foot = [0, 1, 2].map((i) => r9(cen[i] - dc * fr.z[i]));
+    const side = r9(Math.ceil(diag * 1.2 + 2)), depth = r9(Math.ceil(-Math.min(...ds) + diag * 0.1 + 1));
+    const tool = newSolid('extrude', `${ob.name || 'Body'} split`, { loops: [rectLoop(C(side), C(side))] }, C(depth));
+    tool.base = new Frame(foot, fr.z.map((c) => -sg * c), fr.y);
+    // in a part of several bodies a cut feature would reach the others too: the block is a body of its own, cut from this shape's body by name
+    if (ob.bodyName) { this.emit(tool, 'newBody', true); this.combine('cut', ob.bodyName, [tool.bodyName!]); }
+    else this.emit(tool, 'cut');
+    // the box of what is left, where the plane lies along an axis
+    const ax = axisOf(fr.z);
+    if (ax) { const i = ['x', 'y', 'z'].indexOf(ax.axis), up = ax.sign * sg > 0; ob.bb = [lo.map((v, j) => (j === i && up ? Math.max(v, o[i]) : v)), hi.map((v, j) => (j === i && !up ? Math.min(v, o[i]) : v))]; }
+    return 'cut';
+  }
+
   pocket(ob: Solid, profile: Profile, frames: Frame[] | null, depth: N | null): void {
     this.emit(ob, 'add');
     const fs = frames ?? [new Frame([0, 0, C(ob.bb ? ob.bb[1][2] : 0)], [0, 0, 1])];
@@ -279,9 +560,15 @@ export class Builder {
   /** chamfer / fillet of the named edges (top, bottom, side) of a plain extruded body, picked from its own sketch */
   bevel(verb: 'chamfer' | 'fillet', ob: Solid, d: N, names: string[], opts: { d2?: N; angle?: N }): void {
     this.emit(ob, 'add');
-    if (ob.kind !== 'extrude' || !ob.info?.length || !ob.fid) throw new Skip(`${verb} on a shape other than a plain extruded one`);
-    const f = solidFrame(ob), zlo = ob.both ? -ob.h.v / 2 : 0, zhi = ob.both ? ob.h.v / 2 : ob.h.v;
     const want = names.length === 1 && names[0] === 'all' ? ['top', 'bottom', 'side'] : names;
+    if (ob.fid && (ob.kind === 'revolve' || ob.kind === 'loft')) {
+      if (want.some((n) => !['top', 'bottom', 'side'].includes(n))) throw new Skip(`${verb} of the edges named '${want.join(' ')}'`);
+      const groups = ob.kind === 'revolve' ? this.revolveEdges(ob, verb) : this.loftPicks(ob, verb, d);
+      return this.blend(verb, ob, d, Object.fromEntries(want.map((n) => [n, groups[n as 'top' | 'bottom' | 'side'] ?? []])), opts, ob.kind === 'loft' ? { C0: 'bottom', C1: 'top' } : null);
+    }
+    if (ob.kind !== 'extrude' || !ob.info?.length || !ob.fid) throw new Skip(`${verb} on a ${ob.kind === 'sphere' ? 'ball (it has no edges)' : ob.kind === 'wire' ? 'wire' : ob.kind === 'poly' ? 'faceted shape' : 'shape that is not a plain extruded, turned or lofted one'}`);
+    const f = solidFrame(ob), zlo = ob.both ? -ob.h.v / 2 : 0, zhi = ob.both ? ob.h.v / 2 : ob.h.v;
+    if (info_hasEllipse(ob) && want.some((n) => n === 'top' || n === 'bottom')) throw new Skip(`${verb} of the rim of an elliptical shape (the kernel cannot blend an ellipse edge)`);
     if (want.some((n) => !['top', 'bottom', 'side'].includes(n))) throw new Skip(`${verb} of the edges named '${want.join(' ')}'`);
     const groups: Record<string, Json[]> = {};
     const info = ob.info;
@@ -290,7 +577,7 @@ export class Builder {
       if (nm === 'top' || nm === 'bottom') {
         const z = nm === 'top' ? zhi : zlo;
         for (const e of info) {
-          const mid: [N, N] = e.kind === 'circle' ? [add((e.a as P2)[0], e.b as N), (e.a as P2)[1]] : [div(add((e.a as P2)[0], (e.b as P2)[0]), C(2)), div(add((e.a as P2)[1], (e.b as P2)[1]), C(2))];
+          const mid: [N, N] = e.kind === 'spline' ? (e.a as P2) : e.kind === 'circle' || e.kind === 'ellipse' ? [add((e.a as P2)[0], e.b as N), (e.a as P2)[1]] : [div(add((e.a as P2)[0], (e.b as P2)[0]), C(2)), div(add((e.a as P2)[1], (e.b as P2)[1]), C(2))];
           const p = f.point(mid[0], mid[1], z);
           picks.push({ faces: [`${ob.fid}.${nm === 'top' ? 'C1' : 'C0'}`, `${ob.fid}.S.${e.eid}`], at: p.map((c) => r9(c.v)) });
         }
@@ -307,18 +594,68 @@ export class Builder {
         }
       }
     }
+    this.blend(verb, ob, d, groups, opts, { C0: 'bottom', C1: 'top' });
+  }
+
+  /** the fillet or chamfer feature(s) of the picked edges, by group (top, bottom, side); `capOf`: which group lies on which cap face (a chamfer of two legs measures the first on it) */
+  private blend(verb: 'chamfer' | 'fillet', ob: Solid, d: N, groups: Record<string, Json[]>, opts: { d2?: N; angle?: N }, capOf: { C0: string; C1: string } | null): void {
     const picks = Object.values(groups).flat();
     if (!picks.length) throw new Skip(`${verb} of edges that this shape does not have`);
     if (verb === 'fillet') { this.feats.push({ type: 'fillet', id: this.fid(), radius: '=' + d.t, edges: picks }); return; }
     const ang = opts.angle;
     const d2 = ang ? new N(`(${d.t})*tan(${ang.t})`, d.v * Math.tan((ang.v * Math.PI) / 180)) : opts.d2;
     if (!d2 || Math.abs(d2.v - d.v) < 1e-9) { this.feats.push({ type: 'chamfer', id: this.fid(), chamferType: 'equal', distance: '=' + d.t, edges: picks }); return; }
-    // two different legs: one feature per group, the first distance on the cap face for top/bottom; side edges use one equal leg of the same removed volume
+    // two different legs: one feature per group, the first distance on the cap face for top/bottom; the other edges use one equal leg of the same removed volume
     for (const [nm, pk] of Object.entries(groups)) {
       if (!pk.length) continue;
-      if (nm === 'side') this.feats.push({ type: 'chamfer', id: this.fid(), chamferType: 'equal', distance: `=sqrt((${d.t})*(${d2.t}))`, edges: pk });
-      else this.feats.push({ type: 'chamfer', id: this.fid(), chamferType: 'distances', distance: '=' + d.t, distance2: '=' + d2.t, face: `${ob.fid}.${nm === 'top' ? 'C1' : 'C0'}`, edges: pk });
+      const cap = capOf && (capOf.C1 === nm ? 'C1' : capOf.C0 === nm ? 'C0' : null);
+      if (!cap) this.feats.push({ type: 'chamfer', id: this.fid(), chamferType: 'equal', distance: `=sqrt((${d.t})*(${d2.t}))`, edges: pk });
+      else this.feats.push({ type: 'chamfer', id: this.fid(), chamferType: 'distances', distance: '=' + d.t, distance2: '=' + d2.t, face: `${ob.fid}.${cap}`, edges: pk });
     }
+  }
+
+  /** the circular edges of a fully turned shape, from its outline (radius, height): one where two sides of the outline meet off the axis at an angle. top / bottom:
+   *  the edges at the highest / lowest level of the outline; side: the others */
+  private revolveEdges(ob: Solid, verb: string): Record<'top' | 'bottom' | 'side', Json[]> {
+    if (Math.abs(ob.angle.v - 360) > 1e-9) throw new Skip(`${verb} of a shape turned through less than a full turn`);
+    const info = (ob.info ?? []).filter((e) => e.kind === 'line' || e.kind === 'arc');
+    const lp = ob.profile.loops[0];
+    if (!lp || info.length !== lp.ents.length || info.length < 2) throw new Skip(`${verb} of a turned shape whose outline is not lines and arcs`);
+    const f = solidFrame(ob), P = (p: P2): [number, number] => [p[0].v, p[1].v];
+    const all = info.flatMap((e) => [P(e.a as P2), P(e.b as P2)]);
+    const zhi = Math.max(...all.map((q) => q[1])), zlo = Math.min(...all.map((q) => q[1])), eps = 1e-7 * Math.max(1, zhi - zlo);
+    // the direction an outline entity leaves or reaches a point with (an arc: square to its radius there)
+    const dirAt = (k: number, q: [number, number]): [number, number] => {
+      const e = lp.ents[k];
+      if (e.t === 'arc') { const r: [number, number] = [q[0] - e.c[0].v, q[1] - e.c[1].v], n = Math.hypot(r[0], r[1]) || 1; return [-r[1] / n, r[0] / n]; }
+      const a = P(info[k].a as P2), b2 = P(info[k].b as P2), n = Math.hypot(b2[0] - a[0], b2[1] - a[1]) || 1;
+      return [(b2[0] - a[0]) / n, (b2[1] - a[1]) / n];
+    };
+    const out: Record<'top' | 'bottom' | 'side', Json[]> = { top: [], bottom: [], side: [] };
+    const onAxis = (k: number): boolean => Math.abs(P(info[k].a as P2)[0]) < eps && Math.abs(P(info[k].b as P2)[0]) < eps;
+    for (let i = 0; i < info.length; i++) {
+      const j = (i + 1) % info.length;
+      // the point the two entities share (an arc's ends may be stored either way round)
+      const ends = [P(info[i].a as P2), P(info[i].b as P2)], next = [P(info[j].a as P2), P(info[j].b as P2)];
+      const q = ends.find((p) => next.some((m) => Math.hypot(p[0] - m[0], p[1] - m[1]) < eps));
+      if (!q || Math.abs(q[0]) < eps || onAxis(i) || onAxis(j)) continue;   // on the axis there is no edge, and a side on the axis makes no face
+      const d1 = dirAt(i, q), d2 = dirAt(j, q);
+      if (Math.abs(d1[0] * d2[1] - d1[1] * d2[0]) < 1e-6) continue;   // the two sides run on smoothly: no edge
+      const at = f.point(C(Math.abs(q[0])), C(0), C(q[1])).map((c) => r9(c.v));
+      const grp = Math.abs(q[1] - zhi) < eps ? 'top' : Math.abs(q[1] - zlo) < eps ? 'bottom' : 'side';
+      out[grp].push({ faces: [`${ob.fid}.S.${info[i].eid}`, `${ob.fid}.S.${info[j].eid}`], at });
+    }
+    return out;
+  }
+
+  /** the rims of the two ends of a loft (bottom: its first section, top: its last) and, through polygons, the edges along it */
+  private loftPicks(ob: Solid, verb: string, d: N): Record<'top' | 'bottom' | 'side', Json[]> {
+    if (!ob.caps) throw new Skip(`${verb} of a loft through outlines of different kinds (the importer cannot name its edges)`);
+    void d;
+    const out: Record<'top' | 'bottom' | 'side', Json[]> = { top: [], bottom: [], side: [] };
+    for (const c of ob.caps) out[c.face === 'C1' ? 'top' : 'bottom'].push(...c.picks.map((p) => ({ faces: [`${ob.fid}.${c.face}`, `${ob.fid}.${p.side}`], at: p.at })));
+    out.side = (ob.seams ?? []).map((e) => ({ faces: e.sides.map((x) => `${ob.fid}.${x}`), at: e.at }));
+    return out;
   }
 }
 

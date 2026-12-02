@@ -8,7 +8,7 @@ import type { JSX } from 'preact';
 import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
 import { Check } from './ThreadControls';
-import { KNURL_METHODS, KNURL_PATTERNS, KNURL_PROFILES, cosmeticByDefault, knurlAnchor, knurlHasMethod, knurlIssue, knurlTarget, suggestCount, suggestDepth, type KnurlParams } from './knurl';
+import { KNURL_METHODS, KNURL_PATTERNS, KNURL_PROFILES, cosmeticByDefault, knurlAnchor, knurlHasMethod, knurlIssue, knurlTarget, startParams, type KnurlParams } from './knurl';
 import type { FaceMesh } from './bearing';
 import type { EdgeLike } from './threadData';
 import { HelpButton } from './HelpButton';
@@ -58,8 +58,7 @@ export function KnurlWizard(p: KnurlWizardProps): JSX.Element {
     if (p.edit || draft.target || !p.face || !p.edges) return;
     const found = knurlTarget(p.face, p.edges, p.mesh);
     if (!('target' in found)) { setBad(found.reason); return; }
-    const count = suggestCount(found.target.radius);
-    const next = { ...draft, target: found.target, count, depth: suggestDepth(found.target.radius, count) };
+    const next = startParams(found.target, draft);   // a cone starts as a diamond cut, so its first look is allowed
     setBad(null); setDraft(next);
     if (!knurlIssue(next) && !p.refusal) p.onDraft(next);
   }, [p.face]);
@@ -107,7 +106,7 @@ export function KnurlWizard(p: KnurlWizardProps): JSX.Element {
       <div class="fedit-sec-fields prop-body">
         {!target ? (why ? <div class="thread-fit bad" role="alert" data-testid="knurl-reason">{t('knurl.reason.' + why)}</div> : <div class="thread-hint" data-testid="knurl-pick">{t('knurl.pick')}</div>) : (
           <>
-            <div class="thread-hint" data-testid="knurl-target">{t('knurl.target', { r: fmt(target.radius), axis: target.axis.toUpperCase(), from: fmt(target.from), to: fmt(target.to) })}</div>
+            <div class="thread-hint" data-testid="knurl-target">{target.radius2 !== undefined ? t('knurl.targetCone', { r: fmt(target.radius), r2: fmt(target.radius2), axis: target.axis.toUpperCase(), from: fmt(target.from), to: fmt(target.to) }) : t('knurl.target', { r: fmt(target.radius), axis: target.axis.toUpperCase(), from: fmt(target.from), to: fmt(target.to) })}</div>
             <label class="fedit-fld" data-path="pattern">
               <span class="fedit-fld-label">{t('knurl.pattern')}</span>
               <select value={draft.pattern} aria-label={t('knurl.pattern')} onChange={(e) => change({ pattern: (e.currentTarget as HTMLSelectElement).value as KnurlParams['pattern'] })}>

@@ -1,4 +1,104 @@
 {
+  "0.8.32": [
+    {
+      "id": "cell-grid-fit",
+      "title": "Cell grid: fit the grid to the area",
+      "blurb": "Choose Fit to the area, give the plate size, the border and the number of cells, and the panel works out the cell size and the wall so no cell is cut and the border is even all round. Hexagon grids only.",
+      "guide": "/docs/cad/modelling/solids.html#cell-grid",
+      "guideText": "Cell grid"
+    },
+    {
+      "id": "features-grouping",
+      "title": "A SolidCraft import lists one row per feature",
+      "blurb": "The plane, sketch and helper extrude that only serve one feature of an imported part sit under it, folded at first. Select one, or let it fail, and its row opens. Planes and sketches you made yourself are not folded.",
+      "guide": "/docs/cad/modelling/history.html#the-feature-tree",
+      "guideText": "The feature tree"
+    },
+    {
+      "id": "rebuild-progress",
+      "title": "One progress line for a long rebuild",
+      "blurb": "A long rebuild shows a clock, a bar and, when the kernel reports it, \"feature N of M\" with the feature's name. After the time the last build took, the bar keeps moving and the line says it is taking longer than expected."
+    },
+    {
+      "id": "instant-reopen",
+      "title": "Open a saved part and see it in seconds",
+      "blurb": "A part saved with \"Save geometry in file\" shows its picture at once while the model rebuilds behind it, and the status bar says Rebuilding until the real build ends. It is on automatically for parts that take about 3 seconds or more to build.",
+      "guide": "/docs/cad/files/files.html#the-file-controls",
+      "guideText": "The file controls"
+    },
+    {
+      "id": "version-and-update",
+      "title": "The version names its build",
+      "blurb": "The version link's tooltip says whether this is a preview or a release build and which commit. In the phone layout the More menu has Check for update; on desktop it is Settings > Check for updates. The What's new notice says how many releases came since your last visit."
+    },
+    {
+      "id": "fillet-distances-law",
+      "title": "Fillets: two distances and a radius law",
+      "blurb": "A fillet can take two distances, which makes an elliptical section, and a variable radius can blend straight or smooth along the edge. Both are in the Fillet editor.",
+      "guide": "/docs/cad/modelling/edges.html#fillet",
+      "guideText": "Fillet"
+    }
+  ],
+  "0.8.31": [
+    {
+      "id": "knurl-cone-z",
+      "title": "Knurl a cone or a tapered shaft",
+      "blurb": "Select the face of a cone or a tapered shaft and open the Knurl wizard (search for Knurl): the band wraps the taper with diamond or pyramid grooves that shrink with it, and it reopens for editing like a cylinder band. A cone is limited to 45 degrees of half angle; straight or round grooves, a cosmetic knurl and the boolean method are refused with a reason.",
+      "guide": "/docs/cad/library/wizards.html#knurl-on-a-cone",
+      "guideText": "Knurl on a cone"
+    },
+    {
+      "id": "cell-grid-keep-partial",
+      "title": "Cell grid: keep the cells cut by the plate edge",
+      "blurb": "A Cell grid that reaches past the edge of a flat face does not build, and the note says so. Tick \"Keep cells cut by the face edge\" and the edge cells are trimmed to the face; cells too small to cut are left out and counted in the note.",
+      "guide": "/docs/cad/modelling/solids.html#cell-grid",
+      "guideText": "Cell grid"
+    },
+    {
+      "id": "pycad-loft",
+      "title": "Sand3D programs: a loft through placed outlines builds",
+      "blurb": "A Sand3D program that lofts through rectangle, circle and ellipse outlines, each placed at a height with s3d.at, now builds as one lofted solid. A loft with options, or through anything else, is skipped with a reason.",
+      "guide": "/docs/cad/files/python-cad.html#loft-wire-and-spline",
+      "guideText": "Loft, wire and spline"
+    },
+    {
+      "id": "pycad-wire",
+      "title": "Sand3D programs: a wire along a spline rail builds",
+      "blurb": "s3d.wire sweeps a round wire of a given diameter along s3d.spline, a smooth path through 3D points, and builds a rod that follows it. A 2D spline now also works inside a poly() outline. A spline with tangents, or a closed one, is skipped with a reason.",
+      "guide": "/docs/cad/files/python-cad.html#loft-wire-and-spline",
+      "guideText": "Loft, wire and spline"
+    }
+  ],
+  "0.8.30": [
+    {
+      "id": "drawing-tablet-pinch",
+      "title": "Drawings on a tablet: pinch to zoom, two fingers to pan",
+      "blurb": "On a tablet-sized screen, spread two fingers on the Drawing sheet to zoom in on the callouts, drag with two fingers to pan, and tap Fit to see the whole sheet again. Tools have on-screen chips (Done, Stop tool, Replace/Keep) instead of keyboard keys, targets are 44 px, and under 900 px wide the properties panel is a drawer under the sheet. The clip uses emulated touch on a 1024 x 768 screen; it has not been tried on a real iPad, and the phone layout is not done.",
+      "guide": "/docs/cad/files/drawings.html#drawing-on-a-tablet",
+      "guideText": "Drawing on a tablet"
+    },
+    {
+      "id": "drawing-tablet-drag-cancel",
+      "title": "A second finger cancels a drag; Undo acts on the sheet",
+      "blurb": "Drag a view with one finger, add a second finger and the drag is cancelled: the view snaps back and the sheet zooms instead, so a pinch never moves a view by accident. While a drawing is open the app's Undo and Redo act on the sheet. Shown with emulated touch on a tablet-sized screen, not yet on a real iPad.",
+      "guide": "/docs/cad/files/drawings.html#drawing-on-a-tablet",
+      "guideText": "Drawing on a tablet"
+    },
+    {
+      "id": "history-later-features",
+      "title": "History shows what an edit did to the later features",
+      "blurb": "Edit an early feature and its History entry gets a \"Later features\" list: each later feature reads \"rebuilt differently\", \"no face changed\", or (where it can tell) \"reference moved\" or \"lost a reference\". It is inferred from the rebuilt result, not an exact check of each feature, so \"no face changed\" does not prove a feature is identical. Sketches, planes and pattern or mirror rows say nothing.",
+      "guide": "/docs/cad/modelling/history.html#what-an-edit-did-to-the-later-features",
+      "guideText": "What an edit did to the later features"
+    },
+    {
+      "id": "python-torus-ellipse",
+      "title": "Sand3D programs: torus, ellipse and intersect now build",
+      "blurb": "Drop a Sand3D program that uses a torus, an ellipse outline or an intersect and the part builds, where those were skipped before. A part the kernel cannot build with one of them loses just that verb, and the import report says so. Arc angles in outlines are now read as degrees, as they should always have been.",
+      "guide": "/docs/cad/files/python-cad.html#torus-ellipse-and-intersect",
+      "guideText": "Torus, ellipse and intersect"
+    }
+  ],
   "0.8.29": [
     {
       "id": "cell-grid-honeycomb",
@@ -144,7 +244,7 @@
     {
       "id": "dimension-radius-diameter",
       "title": "Flip a dimension between radius and diameter",
-      "blurb": "Hover a circle or arc dimension in a sketch and press the small R or \u00d8 button at the end of its label to change it in place. It is one undo step; distances and angles have no such button.",
+      "blurb": "Hover a circle or arc dimension in a sketch and press the small R or Ø button at the end of its label to change it in place. It is one undo step; distances and angles have no such button.",
       "guide": "/docs/cad/sketching/constraints.html#switch-radius-and-diameter",
       "guideText": "Switch radius and diameter"
     }
@@ -169,7 +269,7 @@
       "title": "Open Sand3D CAD programs",
       "blurb": "Sand3D is Sandflow's open collection of more than 120,000 CAD programs written in Python. Drop one of its CAD-part or mechanism .py programs on CivilKit and it becomes an editable part, or a machine with hinges and Motion studies. It is read, never run; what it cannot build is skipped and counted.",
       "guide": "/docs/cad/files/python-cad.html#what-you-get",
-      "guideText": "What you get from a Python CAD program"
+      "guideText": "What you get from a Sand3D program"
     },
     {
       "id": "boss-foot-fillet",

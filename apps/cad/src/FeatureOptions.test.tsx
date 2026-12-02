@@ -203,7 +203,7 @@ describe('fillet options from the kernel (blendOptions)', () => {
     const calls: unknown[][] = [];
     const actions = { blendOptions: async (...a: unknown[]) => { calls.push(a); return reply as never; } };
     const r = render(<FeatureEditor feature={feature} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, null, actions as never)} />);
-    await new Promise((res) => setTimeout(res, 10));
+    await new Promise((res) => setTimeout(res, 600));   // the kernel is asked once, 450 ms after the last pick
     return { ...r, calls };
   };
   it('asks the kernel for the picked edges and greys out what it refuses, with its reason', async () => {

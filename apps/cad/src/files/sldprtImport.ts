@@ -68,10 +68,17 @@ function toggled(part: PartDoc): PartDoc {
  * Both states, folder on and folder off, are regenerated and must come out at the volume of the file's solid. Null for anything else (a
  * history of fewer than two features is no folder); never throws.
  */
-async function historyPart(k: SldprtKernel, bytes: Uint8Array, name: string, fileVolume: number): Promise<{ part: PartDoc; volume: number; info: HistoryInfo } | null> {
+/** Why the file's feature history was not used, when the kernel says so (kept to explain a later failure in the same toast). */
+export interface HistoryWhy { code: string; message: string }
+
+async function historyPart(k: SldprtKernel, bytes: Uint8Array, name: string, fileVolume: number, why?: { value?: HistoryWhy }): Promise<{ part: PartDoc; volume: number; info: HistoryInfo } | null> {
   try {
     const h = await k.request({ type: 'sldprtHistory', name, data: base64Of(bytes) });
-    const r = h.ok && !h.trap ? (h.result as { ok?: boolean; complete?: boolean; part?: PartDoc } | undefined) : undefined;
+    const r = h.ok && !h.trap ? (h.result as { ok?: boolean; complete?: boolean; part?: PartDoc; reason?: string; read?: { bodies?: number } } | undefined) : undefined;
+    if (r && !r.ok && r.reason === 'noHistory' && why) {
+      const n = Number(r.read?.bodies);
+      why.value = { code: 'sldNoHistory', message: n > 0 ? `the file is ${n} imported bod${n === 1 ? 'y' : 'ies'} with no feature history to rebuild` : 'the file has no feature history to rebuild' };
+    }
     if (!r?.ok || !r.part || !Array.isArray(r.part.features)) return null;
     const all = r.part.features as unknown as Feature[];
     const complete = r.complete === true;
@@ -114,13 +121,16 @@ export async function sldprtAsPart(k: SldprtKernel, bytes: Uint8Array, name: str
   if (!read.ok || read.trap) return { ok: false, code: 'trap', message: String(read.trap ?? 'the kernel did not answer') };
   const shown = viewOfImport({ ...(read.result as object), errors: (read.result as { errors?: unknown[] })?.errors ?? [] } as never);
   if (!shown.ok) return shown;
-  const fail = (code: string, message: string): SldprtPartResult => ({ ok: false, code, message, fallback: shown });
+  const histWhy: { value?: HistoryWhy } = {};
+  // when the kernel said the file has no history, the later failure is explained after it: "no feature history ..., and the solid could not be saved as an editable body: ..."
+  const fail = (code: string, message: string): SldprtPartResult => (console.info('[sldprt] editable part failed:', code, message), failed(code, message));
+  const failed = (code: string, message: string): SldprtPartResult => ({ ok: false, code, message: histWhy.value ? `${histWhy.value.message}, and ${message}` : message, fallback: shown });
   // a file whose parts all came in as surface bodies has no solid to measure: the part holds the surface bodies (to repair)
   const surfacesOnly = shown.parts.length > 0 && shown.parts.every((p) => p.outcome !== 'solid');
   const fileVolume = surfacesOnly ? 0 : await volumeOf(k, SCRATCH.file);
   if (!surfacesOnly && (!fileVolume || fileVolume <= 0)) return fail('noVolume', 'the solid in the file has no volume');
   if (!surfacesOnly && fileVolume) {
-    const hist = await historyPart(k, bytes, name, fileVolume);
+    const hist = await historyPart(k, bytes, name, fileVolume, histWhy);
     if (hist) return { ok: true, part: hist.part, history: true, historyInfo: hist.info, view: shown.view, faces: shown.faces, volume: hist.volume, parts: shown.parts };
   }
   let step: string;
@@ -137,6 +147,6 @@ export async function sldprtAsPart(k: SldprtKernel, bytes: Uint8Array, name: str
   if (!regen.ok || errors.length) return fail('regen', `the part built from the solid has errors (${JSON.stringify(errors[0] ?? regen.error ?? regen.trap).slice(0, 120)})`);
   if (surfacesOnly) return { ok: true, part, view: shown.view, faces: shown.faces, volume: 0, parts: shown.parts };
   const partVolume = await volumeOf(k, SCRATCH.part);
-  if (!fileVolume || !partVolume || Math.abs(partVolume - fileVolume) > VOLUME_TOLERANCE * fileVolume) return fail('volumeDiffers', `the part has volume ${partVolume ?? 'none'} where the file's solid has ${fileVolume}`);
+  if (!fileVolume || !partVolume || Math.abs(partVolume - fileVolume) > VOLUME_TOLERANCE * fileVolume) { console.info('[sldprt] volumes: part', partVolume, 'file', fileVolume); return fail('volumeDiffers', partVolume && fileVolume ? `its STEP copy differs by ${(Math.abs(partVolume - fileVolume) / fileVolume * 100).toFixed(1)} % in volume` : `the part has volume ${partVolume ?? 'none'} where the file's solid has ${fileVolume}`); }
   return { ok: true, part, view: shown.view, faces: shown.faces, volume: partVolume, parts: shown.parts };
 }

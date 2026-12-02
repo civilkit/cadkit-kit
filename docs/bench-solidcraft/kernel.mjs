@@ -5,7 +5,7 @@ export class Kernel {
   constructor(mod, { now = () => 0, unixMs = () => 0 } = {}) {
     this.mod = mod;
     this.env = {
-      ck_now: now, ck_unix_ms: unixMs,
+      ck_now: now, ck_unix_ms: unixMs, ck_host: () => 0,
       ck_panic: (p, l) => { this.panic = new TextDecoder().decode(new Uint8Array(this.x.memory.buffer, p, l)); },
     };
     this.boot();

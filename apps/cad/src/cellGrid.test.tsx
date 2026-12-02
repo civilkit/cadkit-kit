@@ -3,7 +3,11 @@ import { render, fireEvent, cleanup } from '@testing-library/preact';
 import type { PartDoc } from '@ck/part-model';
 import { FeatureEditor } from '@kit/ui';
 import { optionsFor } from './FeatureOptions';
+import { quietMatePosition } from './controller';
+import { creatorCommands } from './featureCreators';
+import { previewRefused } from './previewState';
 import { cellDefaultSize, cellGridOps } from './featureCreators';
+import { previewRefusal } from './previewState';
 import { areaPatch, fillPatch, markerOf, newCellGrid, shapePatch, sizePatch, spacingPatch } from './cellGrid';
 import { reasonOf, adviceOf } from '@kit/viewdata';
 import './i18n';
@@ -58,7 +62,7 @@ describe('Cell grid form', () => {
     return { ...r, drafts, q: (s: string) => r.container.querySelector(s) as HTMLElement | null };
   };
   it('shows the live cell count from the kernel marker, and a wait line before it', () => {
-    expect(mount(feature(), { cells: 39, columns: 7, rows: 6, shape: 'hex', surface: 'plane' }).q('[data-testid="cell-grid-count"]')!.textContent).toContain('39 cells (7 across, 6 along)');
+    expect(mount(feature(), { cells: 39, columns: 7, rows: 6, shape: 'hex', surface: 'plane' }).q('[data-testid="cell-grid-count"]')!.textContent).toContain('39 (7 across, 6 along)');
     expect(mount(feature(), null).q('[data-testid="cell-grid-count"]')!.textContent).toContain('Counting');
   });
   it('rect shows a height field, hex does not; Fill an area swaps rows and columns for the area', () => {
@@ -70,6 +74,69 @@ describe('Cell grid form', () => {
     const last = m.drafts[m.drafts.length - 1];
     expect(last.rows == null && last.columns == null).toBe(true);
     expect(last.area).toBeTruthy();
+  });
+  it('Fit to the area: choosing it works out the size and wall, the rim and counts re-work them, the size and spacing fields go', () => {
+    const f = { ...feature(), size: 6, web: 2, margin: 2 };
+    const m = mount(f, null);
+    fireEvent.change(m.q('[data-path="fill"] select') as HTMLSelectElement, { target: { value: 'fit' } });
+    const last = m.drafts[m.drafts.length - 1];
+    expect(last.area).toBeTruthy();
+    expect(last.rows).toBe(4);
+    expect(last.columns).toBe(6);
+    expect(Number(last.size)).toBeCloseTo(6, 1);
+    // the same feature opened in Fit mode, on the 80 x 50 plate of the design note
+    const fit = mount({ ...f, margin: 2, rows: 5, columns: 10, area: { width: 80, height: 50, offset: [0, 0] } }, { cells: 50, columns: 10, rows: 5, shape: 'hex', surface: 'plane' });
+    expect(fit.q('[data-path="size"]')).toBeNull();
+    expect(fit.q('[data-path="spacing"]')).toBeNull();
+    expect(fit.q('[data-path="keepPartial"]')).toBeNull();
+    expect(fit.q('[data-testid="cell-grid-fit"]')!.textContent).toMatch(/Cell size6\.35\d* mmWall2\.45\d* mm/);
+    fireEvent.change(fit.q('[data-path="columns"] input') as HTMLInputElement, { target: { value: '9' } });
+    fireEvent.blur(fit.q('[data-path="columns"] input') as HTMLInputElement);
+    const d = fit.drafts[fit.drafts.length - 1];
+    expect(d.columns).toBe(9);
+    expect(Number(d.size)).not.toBeCloseTo(6.35, 1);
+  });
+  it('a flat face has the Keep cells cut by the face edge box (keepPartial); a round wall does not', () => {
+    const flat = mount(feature(), { cells: 39, columns: 7, rows: 6, shape: 'hex', surface: 'plane' });
+    const box = flat.q('[data-path="keepPartial"] input') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    expect(flat.drafts[flat.drafts.length - 1].keepPartial).toBe(true);
+    expect(mount(feature(), { cells: 20, columns: 20, rows: 1, shape: 'hex', surface: 'cylinder' }).q('[data-path="keepPartial"]')).toBeNull();
+  });
+  it('with keepPartial on, the form says how many edge cells were trimmed and how many slivers were left out; off, it says nothing', () => {
+    const marker = { cells: 38, columns: 9, rows: 5, shape: 'hex', surface: 'plane', partialCells: 17, droppedSlivers: 7 };
+    expect(mount({ ...feature(), keepPartial: true }, marker).q('[data-testid="cell-grid-trimmed"]')!.textContent).toContain('17 edge cells trimmed, 7 too small to cut left out');
+    expect(mount({ ...feature(), keepPartial: true }, { ...marker, partialCells: 1 }).q('[data-testid="cell-grid-trimmed"]')!.textContent).toContain('1 edge cell trimmed');
+    expect(mount({ ...feature(), keepPartial: true }, { ...marker, partialCells: 0, droppedSlivers: 0 }).q('[data-testid="cell-grid-trimmed"]')).toBeNull();
+    expect(mount(feature(), marker).q('[data-testid="cell-grid-trimmed"]')).toBeNull();
+  });
+  it('after a refused preview the count line says there is none, not the older count', () => {
+    previewRefused.value = true;
+    try {
+      const txt = mount(feature(), { cells: 39, columns: 7, rows: 6, shape: 'hex', surface: 'plane' }).q('[data-testid="cell-grid-count"]')!.textContent;
+      expect(txt).toContain('No count');
+      expect(txt).not.toContain('39');
+    } finally { previewRefused.value = false; }
+  });
+  it('an area width or height of 0 is never sent', () => {
+    const base = { area: { width: 40, height: 25, offset: [0, 0] } };
+    expect(areaPatch(base, 'width', 0)).toEqual({ area: { height: 25, offset: [0, 0] } });
+    expect(areaPatch(base, 'height', 0)).toEqual({ area: { width: 40, height: 25, offset: [0, 0] } });
+  });
+  it('a refusal shows the kernel\'s own sentence, not the generic line', () => {
+    previewRefused.value = true; previewRefusal.value = 'This step took longer than the time allowed and was stopped.';
+    try { expect(mount(feature(), null).q('[data-testid="cell-grid-count"]')!.textContent).toContain('took longer than the time allowed'); }
+    finally { previewRefused.value = false; previewRefusal.value = ''; }
+  });
+  it('a refused count names the cause: no rows, or more cells than one grid can cut', () => {
+    previewRefused.value = true;
+    try {
+      const say = (rows: number, columns: number) => mount({ ...feature(), rows, columns }, null).q('[data-testid="cell-grid-count"]')!.textContent;
+      expect(say(0, 5)).toContain('at least 1');
+      expect(say(-3, 5)).toContain('at least 1');
+      expect(say(4000, 2)).toContain('up to 1000');
+    } finally { previewRefused.value = false; }
   });
   it('an emptied area width is applied (all the way round), and typing the size after switching keeps the wall', () => {
     const m = mount(feature(), null);
@@ -99,5 +166,22 @@ describe('Cell grid form', () => {
       expect(reasonOf(r).length, code).toBeGreaterThan(15);
       expect(adviceOf(r).length, code).toBeGreaterThan(15);
     }
+  });
+});
+
+describe('quiet and open states', () => {
+  it('a position-only reference change on a mate is quiet; on another feature it is not', () => {
+    const fs = [{ id: 'F4', type: 'mate' }, { id: 'F5', type: 'extrude' }];
+    expect(quietMatePosition(fs, 'F4')).toBe(true);
+    expect(quietMatePosition(fs, 'F5')).toBe(false);
+    expect(quietMatePosition(fs, undefined)).toBe(false);
+  });
+  it('the command whose own panel is open says it is open, not "not available"', () => {
+    const base = { doc: null, selection: [], mode: 'face', box: null, edges: [] };
+    const cmds = (editing: string | null) => creatorCommands({ context: () => ({ ...base, editing }) } as never);
+    const del = (editing: string | null) => cmds(editing).find((c) => c.id === 'add-delete-face')!;
+    expect(del('deleteFace').why?.()).toBe('Delete face is open');
+    expect(del(null).why?.()).toBeUndefined();
+    expect(del('fillet').why?.()).toBeUndefined();
   });
 });

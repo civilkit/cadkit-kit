@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import '../i18n';
 import { drawingStrings } from '../locales/drawing';
 import { DrawingWorkspace, type DrawingHost } from './DrawingWorkspace';
+import { drawingHistory } from './history';
 import { emptyDrawing, type DrawingDoc } from './model';
 import type { DrawingQuery } from './layout';
 
@@ -47,6 +48,18 @@ describe('DrawingWorkspace', () => {
     fireEvent.click(screen.getByText('Redo'));
     expect((document.querySelector('input[data-field=author]') as HTMLInputElement).value).toBe('Kit');
     expect((onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrawingDoc).title.author).toBe('Kit');
+  });
+  it("the app's Undo and Redo (drawingHistory) act on the sheet while it is open, and let go when it closes", async () => {
+    const { unmount } = render(<DrawingWorkspace host={host()} />);
+    const h = () => drawingHistory.current!;
+    expect(h().canUndo()).toBe(false);
+    fireEvent.input(document.querySelector('input[data-field=author]') as HTMLInputElement, { target: { value: 'Kit' } });
+    expect(h().canUndo()).toBe(true);
+    h().undo();
+    await waitFor(() => expect((document.querySelector('input[data-field=author]') as HTMLInputElement).value).toBe(''));
+    expect(h().canRedo()).toBe(true);
+    unmount();
+    expect(drawingHistory.current).toBeNull();
   });
   it('a section the kernel could not cut is explained to the user (detail and hint), not dropped silently', async () => {
     const notify = vi.fn();
@@ -94,5 +107,138 @@ describe('drawing strings', () => {
     expect(bad).toEqual([]);
     for (const k of ['title', 'partNo', 'material', 'author', 'date', 'revision', 'mass', 'company']) expect(drawingStrings['drawing.field.' + k]).toBeTruthy();
     for (const k of ['std', 'proj', 'section', 'detail', 'aux']) expect(drawingStrings['drawing.kind.' + k]).toBeTruthy();
+  });
+
+  describe('two fingers on the sheet', () => {
+    // jsdom has no PointerEvent and no layout: the events are mouse events carrying the pointer fields, and every box is 1000 x 700 at the origin
+    const fire = (el: Element, type: string, id: number, x: number, y: number) => {
+      for (const name of [type.toLowerCase(), type]) {
+        const ev = new MouseEvent(name, { bubbles: true, clientX: x, clientY: y });
+        Object.defineProperty(ev, 'pointerId', { value: id }); Object.defineProperty(ev, 'pointerType', { value: 'touch' });
+        el.dispatchEvent(ev);
+      }
+    };
+    const setup = async (onChange = vi.fn()) => {
+      const rect = { left: 0, top: 0, width: 1000, height: 700, right: 1000, bottom: 700, x: 0, y: 0, toJSON: () => ({}) };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect as DOMRect);
+      (Element.prototype as unknown as { setPointerCapture: () => void }).setPointerCapture = () => {};
+      render(<DrawingWorkspace host={host({ onChange })} />);
+      fireEvent.click(screen.getByText('Standard views'));
+      await waitFor(() => expect(document.querySelector('.dwg-sheet svg')?.innerHTML).toContain('FRONT'));
+      return document.querySelector('.dwg-stage') as HTMLElement;
+    };
+    const tick = () => new Promise((r) => setTimeout(r, 30));
+    const scaleOf = () => Number(/scale\(([\d.]+)\)/.exec((document.querySelector('.dwg-sheet') as HTMLElement).style.transform)?.[1]);
+
+    it('spreading two fingers zooms the sheet and edits nothing', async () => {
+      const onChange = vi.fn();
+      const stage = await setup(onChange);
+      const calls = onChange.mock.calls.length;
+      const k0 = scaleOf();
+      fire(stage, 'PointerDown', 1, 400, 300); fire(stage, 'PointerDown', 2, 500, 300);
+      fire(stage, 'PointerMove', 1, 300, 300); fire(stage, 'PointerMove', 2, 600, 300);
+      await tick();
+      expect(scaleOf()).toBeGreaterThan(k0 * 2.5);
+      fire(stage, 'PointerUp', 1, 300, 300); fire(stage, 'PointerUp', 2, 600, 300);
+      expect(onChange.mock.calls.length).toBe(calls);
+    });
+
+    it('a second finger puts back a view the first one had started to drag', async () => {
+      const stage = await setup();
+      // find a spot that grabs a view: the one whose drag changes the drawing
+      let moved = false, grabbed = '', start = '';
+      for (const [x, y] of [[250, 250], [500, 350], [300, 400], [650, 300], [400, 200]]) {
+        start = document.querySelector('.dwg-sheet svg')!.innerHTML;   // before the finger: nothing selected, nothing moved
+        fire(stage, 'PointerDown', 1, x, y); await tick();
+        grabbed = document.querySelector('.dwg-sheet svg')!.innerHTML;   // selected, not moved yet
+        fire(stage, 'PointerMove', 1, x + 80, y + 40); await tick();
+        if (document.querySelector('.dwg-sheet svg')!.innerHTML !== grabbed) { moved = true; break; }
+        fire(stage, 'PointerUp', 1, x + 80, y + 40);
+      }
+      expect(moved).toBe(true);
+      fire(stage, 'PointerDown', 2, 800, 600); await tick();
+      expect(document.querySelector('.dwg-sheet svg')!.innerHTML).toBe(start);   // the view is back, and the second finger leaves it unselected too
+    });
+
+    it('a pinch that starts on a view does not select it', async () => {
+      const stage = await setup();
+      for (const [x, y] of [[250, 250], [500, 350], [300, 400], [650, 300], [400, 200]]) {
+        fire(stage, 'PointerDown', 1, x, y); await tick();
+        const picked = !!document.querySelector('.dwg-sel-block h4');
+        fire(stage, 'PointerDown', 2, x + 100, y); await tick();
+        fire(stage, 'PointerMove', 2, x + 200, y); fire(stage, 'PointerUp', 2, x + 200, y); fire(stage, 'PointerUp', 1, x, y); await tick();
+        if (picked) { expect(document.querySelector('.dwg-sel-block h4')).toBeNull(); return; }
+      }
+      throw new Error('no spot grabbed a view');
+    });
+
+    it('selecting a view puts its editor first and folds Sheet and Title block away; nothing selected leaves them open', async () => {
+      const stage = await setup();
+      const fold = () => document.querySelector('details.dwg-fold') as HTMLDetailsElement;
+      expect(fold().open).toBe(true);
+      let picked = false;
+      for (const [x, y] of [[250, 250], [500, 350], [300, 400], [650, 300], [400, 200]]) {
+        fire(stage, 'PointerDown', 1, x, y); await tick(); fire(stage, 'PointerUp', 1, x, y); await tick();
+        if (document.querySelector('.dwg-sel-block h4')) { picked = true; break; }
+      }
+      expect(picked).toBe(true);
+      expect(fold().open).toBe(false);
+      const block = document.querySelector('.dwg-sel-block')!;
+      expect(block.compareDocumentPosition(fold()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('the panel handle (shown on narrow screens) is shut with nothing selected, opens by itself on a selection, and toggles', async () => {
+      const stage = await setup();
+      const handle = () => document.querySelector('.dwg-props-handle') as HTMLButtonElement;
+      expect(handle().getAttribute('aria-expanded')).toBe('false');
+      for (const [x, y] of [[250, 250], [500, 350], [300, 400], [650, 300], [400, 200]]) {
+        fire(stage, 'PointerDown', 1, x, y); await tick(); fire(stage, 'PointerUp', 1, x, y); await tick();
+        if (document.querySelector('.dwg-sel-block h4')) break;
+      }
+      expect(handle().getAttribute('aria-expanded')).toBe('false');   // opens after the finger is lifted, not under it (the layout shift would put the handle under the tap's click)
+      await new Promise((r) => setTimeout(r, 450)); await tick();
+      expect(handle().getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(handle()); await tick();
+      expect(handle().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('the + and - buttons zoom without a wheel', async () => {
+      await setup();
+      const k0 = scaleOf();
+      fireEvent.click(screen.getByLabelText('Zoom in')); await tick();
+      expect(scaleOf()).toBeCloseTo(k0 * 1.5, 2);
+      fireEvent.click(screen.getByLabelText('Zoom out')); await tick();
+      expect(scaleOf()).toBeCloseTo(k0, 2);
+    });
+  });
+
+  describe('tool chips (the keys a touch screen lacks)', () => {
+    it('a tool shows Stop tool and the option chip; Stop tool goes back to Select', () => {
+      render(<DrawingWorkspace host={host()} />);
+      expect(document.querySelector('.dwg-chips')).toBeNull();
+      fireEvent.click(screen.getByText('Dimension'));
+      expect(screen.getByRole('toolbar', { name: 'Tool options' })).toBeTruthy();
+      const radius = screen.getByText('Radius');
+      expect(radius.getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(radius);
+      expect(screen.getByText('Radius').getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(screen.getByText('Stop tool'));
+      expect(document.querySelector('.dwg-chips')).toBeNull();
+    });
+    it('Standard views over a sheet that has views asks first: Keep leaves it, Replace goes on', async () => {
+      const onChange = vi.fn();
+      render(<DrawingWorkspace host={host({ onChange })} />);
+      fireEvent.click(screen.getByText('Standard views'));
+      await waitFor(() => expect(document.querySelector('.dwg-sheet svg')?.innerHTML).toContain('FRONT'));
+      const n = onChange.mock.calls.length;
+      fireEvent.click(screen.getByText('Standard views'));
+      expect(screen.getByText('Replace all views and dimensions?')).toBeTruthy();
+      fireEvent.click(screen.getByText('Keep'));
+      expect(onChange.mock.calls.length).toBe(n);
+      expect(document.querySelector('.dwg-chips')).toBeNull();
+      fireEvent.click(screen.getByText('Standard views'));
+      fireEvent.click(screen.getByText('Replace'));
+      await waitFor(() => expect(onChange.mock.calls.length).toBeGreaterThan(n));
+    });
   });
 });

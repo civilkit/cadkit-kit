@@ -58,6 +58,19 @@ With a view selected, the panel edits:
 
 **Delete** (or the Delete key) removes the selected view together with the views made from it and their dimensions.
 
+## Drawing on a tablet
+
+The Drawing view works with fingers on a tablet-sized screen, in portrait and in landscape. It was tested with emulated touch events, not yet on a real iPad, and the phone layout is not done: use a tablet or larger.
+
+- **Zoom and pan.** Spread or pinch two fingers on the sheet to zoom about the point between them, and drag with two fingers to pan. The **+**, **-** and **Fit** buttons (the zoom cluster on the sheet) do the same without a gesture; **Fit** brings back the whole sheet. A pinch never selects a view.
+- **A second finger cancels a drag.** If you are dragging a view with one finger and put a second finger down, the drag is cancelled, the view goes back to where it was, and the two fingers zoom the sheet. Nothing is added to Undo.
+- **Chips instead of keys.** While a tool is on, chips appear on the sheet: **Done** (places a pending dimension or hole callout), **Stop tool**, **Cancel dimension**, **Radius**, **Leader** and **Horizontal cut**, where they apply. **Standard views** asks "Replace all views and dimensions?" with **Replace** and **Keep**; Keep leaves the sheet as it is. No keyboard is needed for these.
+- **Targets.** On touch screens buttons, selects, fields and chips are at least 44 px high, and a tap finds a line from a wider distance than a mouse click does.
+- **Properties.** The panel lists the selected item first; **Sheet and title block** folds away while something is selected and opens when nothing is. Under 900 px wide the toolbar is one scrolling row and the panel is a drawer under the sheet: it opens when you select something (when your finger lifts), and a handle opens or closes it by hand. At 900 px and wider the panel stays in a side column.
+- **Undo and Redo.** While the drawing is open the app's **Undo** and **Redo** (and Ctrl+Z, Ctrl+Y) act on the sheet, as described in [Undo and delete](#undo-and-delete).
+
+Not covered: a pen, a phone-sized screen, and the keyboard hiding part of the sheet on a very short screen (the sheet gets small and the zoom cluster can be partly cut off).
+
 ## Dimensions
 
 Choose **Dimension** (or press **D**), then click an edge or a centre line in a view.
@@ -95,7 +108,7 @@ For an assembly, a **bill of materials table** (part, quantity, material and mas
 
 ## Undo and delete
 
-Ctrl+Z and Ctrl+Y (or the Undo and Redo buttons) step through the changes you made to the sheet. The part's own history is not touched. Typing in a field counts as one step. Changes that the part causes (a new mass, regenerated dimensions) are saved but are not steps. Escape drops the current tool, then clears the selection.
+Ctrl+Z and Ctrl+Y (or the Undo and Redo buttons) step through the changes you made to the sheet. The part's own history is not touched. On a tablet this is the same Undo as the app's, so the part's own Undo and Redo are not used while the drawing is open. Typing in a field counts as one step. Changes that the part causes (a new mass, regenerated dimensions) are saved but are not steps. Escape drops the current tool, then clears the selection.
 
 ## Export and print
 
@@ -121,7 +134,7 @@ Hidden-line projection is the slow step. A plate takes a fraction of a second pe
 - Hidden lines come from the kernel and are sometimes split into more pieces than needed on curved edges. Section view of a torus can fail.
 - Views you added before changing the projection keep their sides.
 - New views are placed in a free spot by a simple search, so overlaps can happen. Drag them apart.
-- Zoom is by mouse wheel only.
+- Zoom is by mouse wheel, or by pinch and the zoom buttons on a touch screen (see [Drawing on a tablet](#drawing-on-a-tablet)). The phone layout is not done.
 
 ## Next
 

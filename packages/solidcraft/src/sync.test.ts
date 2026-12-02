@@ -181,11 +181,15 @@ describe('patterns, mirrors, tori and sheets', () => {
     expect(await turn([0, 0, 1], '-90 deg')).toBe(true);
     expect(await turn([0, 0, -1], '-90 deg')).toBeUndefined();
   });
-  it('an axis that is not a coordinate axis through the origin is reported', async () => {
+  it('an axis that is not a coordinate axis through the origin becomes a free axis (point and direction, Y up)', async () => {
     const off = await run([...base, { id: 5, name: 'Ring', type: 'pattern', suppressed: false, features: ['Boss'], pattern: { type: 'circular', origin: [5, 0, 0], axis: [0, 0, 1], count: 3, angle: '360 deg' } }]);
-    expect(off.row(4).reason).toMatch(/does not pass through the origin/);
+    expect(off.row(4).status).toBe('converted');
+    expect(ofType(off.f, 'cpattern')[0].axis).toEqual({ kind: 'axis', point: [5, 0, 0], dir: [0, 1, 0] });
     const tilted = await run([...base, { id: 5, name: 'Ring', type: 'pattern', suppressed: false, features: ['Boss'], pattern: { type: 'circular', origin: [0, 0, 0], axis: [0, 1, 1], count: 3, angle: '360 deg' } }]);
-    expect(tilted.row(4).status).toBe('unsupported');
+    expect(tilted.row(4).status).toBe('converted');
+    const h = Math.SQRT1_2;
+    expect(ofType(tilted.f, 'cpattern')[0].axis).toMatchObject({ kind: 'axis', point: [0, 0, 0] });
+    (ofType(tilted.f, 'cpattern')[0].axis.dir as number[]).forEach((x, i) => expect(x).toBeCloseTo([0, h, -h][i], 8));
   });
   it('a mirror can be the seed of a pattern, and a pattern the seed of a mirror', async () => {
     const mirror = { id: 5, name: 'Mir', type: 'mirror', suppressed: false, features: ['Boss'], plane: { type: 'custom', plane: { origin: [0, 0, 0], x_dir: [0, 1, 0], y_dir: [0, 0, 1] } } };

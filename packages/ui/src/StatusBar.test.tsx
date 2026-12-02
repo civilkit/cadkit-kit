@@ -46,4 +46,15 @@ describe('StatusBar: low-priority items', () => {
     expect(low).toEqual(['Faces 14', 'Chk 1']);
     expect(container.querySelectorAll('.st-item').length).toBe(3);
   });
+  const chip = () => ({ total: 0, unread: 0, unreadErrors: 0, open: false, onToggle: () => {} });
+  it('busy says Busy, or the text given (Rebuilding behind a stored view), and Ready otherwise', () => {
+    const a = render(<StatusBar alerts={chip()} hover={null} busy={true} busyText="Rebuilding" />);
+    expect(a.container.querySelector('.st-busy')!.textContent).toBe('Rebuilding');
+    a.unmount();
+    const b = render(<StatusBar alerts={chip()} hover={null} busy={true} />);
+    expect(b.container.querySelector('.st-busy')!.textContent).toBe('Busy');
+    b.unmount();
+    const c = render(<StatusBar alerts={chip()} hover={null} busy={false} />);
+    expect(c.container.querySelector('.ready')).not.toBeNull();
+  });
 });

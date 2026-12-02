@@ -14,7 +14,7 @@ const CURVE_ROWS = new Set(['editCurve', 'projectCurve', 'offsetCurve', 'composi
 
 export interface RefRow { id: string; label: string; icon: string; /** small muted text at the right, e.g. the axes a plane contains */ tag?: string; /** a plane or the origin can be chosen; the material row is only information */ choosable?: boolean; /** the row opens an editor (click, double-click, Enter or the pencil): the material row */ editable?: boolean; /** tooltip and name of the pencil on an editable row */ editLabel?: string; /** a colour chip after the label (CSS colour), e.g. the part's colour on the material row */ swatch?: string; /** shown or hidden: an eye on the row (needs `onToggleRef`); absent: no eye */ shown?: boolean }
 
-export interface FeatureRow { id: string; type: string; name?: string; op?: string; suppressed?: boolean; /** ids of the sketches this feature is built from; they are shown tucked under it */ uses?: string[]; /** a feature this row hangs under (a thread under its hole); ignored unless that row exists */ under?: string; /** folder name: consecutive rows with the same group are shown under one collapsible folder row */ group?: string; /** small muted text after the name, e.g. `patterned by F7` */ note?: string }
+export interface FeatureRow { id: string; type: string; name?: string; op?: string; suppressed?: boolean; /** ids of the sketches this feature is built from; they are shown tucked under it */ uses?: string[]; /** a feature this row hangs under (a thread under its hole); ignored unless that row exists */ under?: string; /** folder name: consecutive rows with the same group are shown under one collapsible folder row */ group?: string; /** small muted text after the name, e.g. `patterned by F7` */ note?: string; /** the rows nested under this one start folded (an importer's family of helper rows); the user's choice is remembered per document */ foldedAtStart?: boolean }
 
 const isSketch = (type: string) => type === 'sketch' || type === 'sketch3d';
 /** Lists longer than this render only the rows near the viewport; a row is at least this tall (px). */
@@ -148,8 +148,8 @@ export function FeatureTree(p: {
   const [collapsed, setCollapsed] = useState<string[]>(loadCollapsed);
   const [hintOpen, setHintOpen] = useState<string[]>([]);   // failed rows whose full error text is shown
   const persist = (n: string[]) => { safeStorage.setJson(COLLAPSED_KEY, n); };
-  const toggle = (id: string) => setCollapsed((c) => { const n = c.includes(id) ? c.filter((x) => x !== id) : [...c, id]; persist(n); return n; });
   const owner = sketchOwners(p.rows);
+  const foldedStart = new Set(p.rows.filter((r) => r.foldedAtStart).map((r) => r.id));
   const childrenOf = new Map<string, FeatureRow[]>();
   for (const r of p.rows) { const o = owner.get(r.id); if (o) childrenOf.set(o, [...(childrenOf.get(o) ?? []), r]); }
   const failedCount = p.status.filter((s) => !s.ok && !s.blockedBy).length;   // the causes; the rest are only blocked by them
@@ -164,6 +164,12 @@ export function FeatureTree(p: {
   const folderMap = folderSt.key === docKey ? folderSt.map : loadFolders(docKey);
   const defaultOpen = p.rows.length <= FOLDER_AUTO_CLOSE;
   const setFolder = (name: string, open: boolean) => { const map = { ...folderMap, [name]: open }; saveFolders(docKey, map); setFolderSt({ key: docKey, map }); };
+  /** A row's children are hidden: by the user's mark, or (a family that starts folded) until the user opened it in this document. */
+  const isCollapsed = (id: string): boolean => (foldedStart.has(id) ? !(folderMap['row:' + id] ?? false) : collapsed.includes(id));
+  const toggle = (id: string) => {
+    if (foldedStart.has(id)) { setFolder('row:' + id, isCollapsed(id)); return; }
+    setCollapsed((c) => { const n = c.includes(id) ? c.filter((x) => x !== id) : [...c, id]; persist(n); return n; });
+  };
   type Run = { group?: string; rows: FeatureRow[]; start: number };
   const runs: Run[] = [];
   top.forEach((r, k) => { const last = runs.at(-1); if (last && last.group !== undefined && last.group === r.group) last.rows.push(r); else runs.push({ group: r.group, rows: [r], start: k }); });
@@ -183,9 +189,15 @@ export function FeatureTree(p: {
     const chain: string[] = [];
     for (let o = owner.get(id), g = 0; o && g < 8; o = owner.get(o), g++) chain.push(o);
     const topId = chain.at(-1) ?? id;
-    if (chain.some((c) => collapsed.includes(c))) setCollapsed((c) => { const n = c.filter((x) => !chain.includes(x)); persist(n); return n; });
+    if (chain.some((c) => !foldedStart.has(c) && collapsed.includes(c))) setCollapsed((c) => { const n = c.filter((x) => !chain.includes(x)); persist(n); return n; });
     const fo = folderOfTop.get(topId);
-    if (fo !== undefined && !(folderMap[fo] ?? defaultOpen)) setFolder(fo, true);
+    const shut = chain.filter((c) => foldedStart.has(c) && isCollapsed(c));
+    if (shut.length || (fo !== undefined && !(folderMap[fo] ?? defaultOpen))) {
+      const map = { ...folderMap };
+      for (const c of shut) map['row:' + c] = true;
+      if (fo !== undefined && !(folderMap[fo] ?? defaultOpen)) map[fo] = true;
+      saveFolders(docKey, map); setFolderSt({ key: docKey, map });
+    }
   };
   // search: rows matching every word of the query (and the parents that hold them) are all that is listed
   const [searchOpen, setSearchOpen] = useState(false);
@@ -226,6 +238,14 @@ export function FeatureTree(p: {
     const el = [...(root.current?.querySelectorAll<HTMLElement>('.row[data-id]') ?? [])].find((e) => e.dataset.id === p.hoverId);
     el?.scrollIntoView?.({ block: 'nearest' });
   }, [p.hoverId]);
+  // a row that fails inside a folded family opens it: the cause is never hidden
+  const failedKey = p.status.filter((x) => !x.ok && !x.blockedBy).map((x) => x.id).join(',');
+  useEffect(() => {
+    if (!failedKey || !foldedStart.size) return;
+    const map = { ...folderMap }; let changed = false;
+    for (const id of failedKey.split(',')) for (let o = owner.get(id), g = 0; o && g < 8; o = owner.get(o), g++) if (foldedStart.has(o) && !(map['row:' + o] ?? false)) { map['row:' + o] = true; changed = true; }
+    if (changed) { saveFolders(docKey, map); setFolderSt({ key: docKey, map }); }
+  }, [failedKey]);
   useEffect(() => {
     if (!p.selectedId) return;
     expandFor(p.selectedId);
@@ -257,7 +277,7 @@ export function FeatureTree(p: {
     const blocked = st !== undefined && !st.ok ? st.blockedBy : undefined;   // only follows from an earlier failure: muted, not red
     const label = r.name ?? t('feature.' + r.type, undefined, r.type);
     const kids = childrenOf.get(r.id) ?? [];
-    const open = !collapsed.includes(r.id);
+    const open = !isCollapsed(r.id);
     const renamingThis = renaming === r.id && !!p.onRename;
     const topOf = (id: string): number => { const o = owner.get(id) ?? id; return topIndex.get(o) ?? -1; };
     return (
@@ -362,7 +382,7 @@ export function FeatureTree(p: {
   const flat: Entry[] = [];
   const walk = (r: FeatureRow, depth: number, grp: boolean) => {
     flat.push({ kind: 'row', r, depth, grp });
-    if (filtering || !collapsed.includes(r.id)) for (const k of childrenOf.get(r.id) ?? []) if (!filtering || shown.has(k.id)) walk(k, depth + 1, grp);
+    if (filtering || !isCollapsed(r.id)) for (const k of childrenOf.get(r.id) ?? []) if (!filtering || shown.has(k.id)) walk(k, depth + 1, grp);
   };
   const marks = !!p.onRollback && !filtering;   // while searching the rollback marker is not shown
   for (const run of runs) {

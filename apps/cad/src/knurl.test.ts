@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KNURL, cosmeticByDefault, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOpts, knurlOps, knurlTarget, readCosmeticKnurls, suggestCount, suggestDepth, type KnurlParams } from './knurl';
+import { DEFAULT_KNURL, cosmeticByDefault, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOpts, knurlOps, knurlTarget, readCosmeticKnurls, suggestCount, suggestDepth, startParams, type KnurlParams } from './knurl';
 
 /** A closed ring of points: a circle of radius r about the axis through c along axis k, at axial position h. */
 function ring(k: number, c: number[], r: number, h: number, n = 48): number[][] {
@@ -133,5 +133,60 @@ describe('cosmetic knurls', () => {
     const ids = ops.map((o) => (o as unknown as { feature: { id: string } }).feature.id);
     expect(ids).toEqual(['F3', 'F4', 'F5', 'F6', 'F7']);   // a: sketch, cut; b: offset plane, sketch, cut
     expect(readCosmeticKnurls([a, 5, {}])).toEqual([a]);
+  });
+});
+
+describe('the start parameters of a picked face', () => {
+  it('a cylinder keeps the defaults with a count and depth for its radius', () => {
+    const p = startParams({ axis: 'z', center: [0, 0], radius: 10, from: 0, to: 12 });
+    expect(p).toMatchObject({ pattern: DEFAULT_KNURL.pattern, count: suggestCount(10), depth: suggestDepth(10, suggestCount(10)) });
+    expect(knurlIssue(p)).toBeNull();
+  });
+  it('a cone starts as a faceted diamond cut sized for its small end, so the first look is not refused', () => {
+    const p = startParams({ axis: 'y', center: [0, 0], radius: 16, radius2: 8, from: 0, to: 26 });
+    expect(p).toMatchObject({ pattern: 'diamond', profile: 'v', method: 'faceted', cosmetic: false, count: suggestCount(8) });
+    expect(knurlIssue(p)).toBeNull();
+  });
+});
+
+describe('knurl on a cone', () => {
+  const coneEdges = (k: number, c: number[], r0: number, r1: number, h0: number, h1: number) => [
+    { faces: ['F2.S.k1', 'F2.S.b'], pts: ring(k, c, r0, h0) },
+    { faces: ['F2.S.k1', 'F2.S.t'], pts: ring(k, c, r1, h1) },
+  ];
+  it('reads a frustum face: radius at the low end, radius2 at the high end, axis and range', () => {
+    for (const [k, axis] of [[0, 'x'], [1, 'y'], [2, 'z']] as const) {
+      const r = knurlTarget('F2.S.k1', coneEdges(k, [3, 4, 5], 12, 6, 2, 14));
+      expect('target' in r).toBe(true);
+      if (!('target' in r)) continue;
+      expect(r.target).toMatchObject({ axis, radius: 12, radius2: 6, from: 2, to: 14 });
+    }
+  });
+  it('a taper that grows towards the high end reads the other way round', () => {
+    const r = knurlTarget('F2.S.k1', coneEdges(2, [0, 0, 0], 5, 9, 0, 10));
+    expect('target' in r && r.target).toMatchObject({ radius: 5, radius2: 9 });
+  });
+  it('a flat ring and an offset stack are not cones', () => {
+    expect(knurlTarget('F2.S.k1', coneEdges(2, [0, 0, 0], 12, 6, 3, 3))).toEqual({ reason: 'notCylinder' });
+    // circles that are not on one axis (an offset stack) are no cone either
+    const off = (h: number, r: number) => ring(2, [h * 0.5, 0, 0], r, h);
+    expect(knurlTarget('F2.S.k1', [{ faces: ['F2.S.k1'], pts: off(0, 12) }, { faces: ['F2.S.k1'], pts: off(10, 6) }])).toEqual({ reason: 'notCylinder' });
+  });
+  it('passes radius2 to the helper and the band; a cylinder leaves it out', () => {
+    const cone = P({ pattern: 'diamond', target: target({ radius2: 6 }) });
+    expect(knurlOpts(cone)).toMatchObject({ radius: 10, radius2: 6 });
+    expect(knurlOpts(P({ pattern: 'diamond' }))).not.toHaveProperty('radius2');
+    const band = knurlOps({ features: [] }, cone).map((o) => (o as { feature?: Record<string, unknown> }).feature).find((f) => f?.type === 'knurlBand');
+    expect(band).toMatchObject({ radius: 10, radius2: 6 });
+  });
+  it('refuses what a cone cannot take, in words', () => {
+    const t = target({ radius2: 6 });
+    expect(knurlIssue(P({ pattern: 'straight', target: t }))?.code).toBe('cone');
+    expect(knurlIssue(P({ pattern: 'diamond', cosmetic: true, target: t }))?.code).toBe('cone');
+    expect(knurlIssue(P({ pattern: 'diamond', profile: 'round', target: t }))?.code).toBe('cone');
+    expect(knurlIssue(P({ pattern: 'diamond', target: t }))).toBeNull();
+  });
+  it('the depth is judged on the small end', () => {
+    expect(knurlIssue(P({ pattern: 'diamond', depth: 7, target: target({ radius2: 6 }) }))?.code).toBe('depth');
   });
 });

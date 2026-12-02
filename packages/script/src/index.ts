@@ -1,4 +1,5 @@
 export * from './selectors';
+export * from './partDefaults';
 export * from './recorder';
 export * from './run';
 export * from './autoFuse';

@@ -7,7 +7,7 @@ type R = Record<string, any>;
 const sessions: Session[] = [];
 afterEach(async () => { await Promise.all(sessions.splice(0).map((s) => s.close().catch(() => {}))); });
 const build = async (features: R[]) => {
-  const s = await Session.open({ format: 'ck-part', version: 1, name: 'p', features, seq: 1 } as unknown as PartDoc);
+  const s = await Session.open({ format: 'ck-part', version: 1, bodyRules: 2, name: 'p', features, seq: 1 } as unknown as PartDoc);
   sessions.push(s);
   return { errors: (await s.verify()).regen.errors, facts: await s.facts() };
 };

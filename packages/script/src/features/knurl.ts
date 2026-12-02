@@ -17,8 +17,10 @@ export interface KnurlOpts {
   axis?: Axis;
   /** the two world coordinates of the axis line in the plane across it: [x, y] for axis z, [x, z] for y, [y, z] for x. Default [0, 0] */
   center?: [Num, Num];
-  /** radius of the cylinder surface being knurled */
+  /** radius of the cylinder surface being knurled (of a cone: the radius at `from`) */
   radius: Num;
+  /** radius at `to`, to knurl a cone or frustum (a straight taper); absent or equal to `radius`: a cylinder. Cones take the faceted diamond or pyramid V pattern, as real cuts */
+  radius2?: Num;
   /** axial extent in world coordinates along the axis */
   from: Num;
   to: Num;
@@ -114,6 +116,10 @@ export const knurlFeatures = {
     const R = H.num(o.radius), from = H.num(o.from), to = H.num(o.to);
     const c: Pt = [H.num(o.center?.[0] ?? 0), H.num(o.center?.[1] ?? 0)];
     if (!(R > 0)) fail('radius must be positive');
+    const R2 = o.radius2 !== undefined ? H.num(o.radius2) : R;
+    if (!(R2 > 0)) fail('radius2 must be positive');
+    const cone = Math.abs(R2 - R) > 1e-9 * R;
+    const Rmin = Math.min(R, R2);   // the small end sets how much room the grooves have
     if (!(to > from)) fail('to must be greater than from');
     const pattern = o.pattern ?? 'straight';
     if (!['straight', 'diamond', 'pyramid'].includes(pattern)) fail(`pattern must be 'straight', 'diamond' or 'pyramid'`);
@@ -121,6 +127,11 @@ export const knurlFeatures = {
     if (mode !== 'cut' && mode !== 'cosmetic') fail(`mode must be 'cut' or 'cosmetic'`);
     const profile = o.profile ?? 'v';
     if (profile !== 'v' && profile !== 'round') fail(`profile must be 'v' or 'round'`);
+    if (cone) {
+      if (mode === 'cosmetic') fail('a knurl on a cone is a real cut: a cosmetic knurl is drawn on cylinders only');
+      if (pattern === 'straight' || (o.profile ?? 'v') !== 'v') fail(`a cone takes the diamond or pyramid pattern with V grooves (straight and round grooves are for cylinders)`);
+      if (o.method === 'boolean') fail(`a cone is knurled with method 'faceted'`);
+    }
     const circ = 2 * Math.PI * R;
     let N: number;
     if (o.count !== undefined) N = Math.round(o.count);
@@ -129,7 +140,7 @@ export const knurlFeatures = {
     if (!(N >= 3)) fail('needs at least 3 grooves round the circumference');
     const pitch = circ / N;
     const d = o.depth !== undefined ? H.num(o.depth) : pitch / 4;
-    if (!(d > 0) || d >= R) fail(`depth must be positive and smaller than the radius (${R})`);
+    if (!(d > 0) || d >= Rmin) fail(`depth must be positive and smaller than the radius (${Rmin})`);
 
     // groove profile: width across the surface (chord), the overshoot beyond the surface so the cut never ends on it
     const alpha = ((o.angle ?? 90) * Math.PI) / 180;
@@ -144,7 +155,7 @@ export const knurlFeatures = {
       rho = (d * d + (w / 2) * (w / 2)) / (2 * d);
       chord = w;
     }
-    const spacingChord = (n: number): number => 2 * R * Math.sin(Math.PI / n);   // straight distance between neighbouring groove centres
+    const spacingChord = (n: number): number => 2 * Rmin * Math.sin(Math.PI / n);   // straight distance between neighbouring groove centres
     const roomy = (n: number, ch: number): boolean => ch <= 0.9 * spacingChord(n);
     const maxCount = (ch: number): number => { let n = N; while (n > 3 && !roomy(n, ch)) n--; return n; };
     if (o.onFace !== undefined) {
@@ -161,7 +172,7 @@ export const knurlFeatures = {
       this.cosmetic.push(rec);
       return this;
     }
-    if (!roomy(N, chord)) fail(`${N} grooves of width ${chord.toFixed(2)} mm overlap on a radius ${R} cylinder (the kernel then silently removes too much); use at most ${maxCount(chord)} grooves or a smaller depth`);
+    if (!roomy(N, chord)) fail(`${N} grooves of width ${chord.toFixed(2)} mm overlap on a radius ${Rmin} ${cone ? 'cone end' : 'cylinder'} (the kernel then silently removes too much); use at most ${maxCount(chord)} grooves or a smaller depth`);
 
     // faceted: the kernel builds the diamond or pyramid surface as faces (knurlFaceted.ts); the cut-based code below is the 'boolean' method
     const method = o.method ?? (pattern !== 'straight' && profile === 'v' ? 'faceted' : 'boolean');
@@ -174,7 +185,7 @@ export const knurlFeatures = {
       if (pattern === 'diamond' && !(ha > 0 && ha < 80)) fail('helixAngle must be between 0 and 80 degrees (0 would be a straight knurl)');
       const rp = o.ringPitch !== undefined ? H.num(o.ringPitch) : pitch;
       if (pattern === 'pyramid' && !(rp > chord / 0.9)) fail(`ringPitch ${rp.toFixed(2)} is too small for grooves ${chord.toFixed(2)} mm wide`);
-      return facetedKnurl(this, line, { axis, center: c, radius: R, from, to, pattern: pattern as 'diamond' | 'pyramid', count: N, depth: d, angle: o.angle ?? 90, helixAngle: ha, ringPitch: rp });
+      return facetedKnurl(this, line, { axis, center: c, radius: R, ...(cone ? { radius2: R2 } : {}), from, to, pattern: pattern as 'diamond' | 'pyramid', count: N, depth: d, angle: o.angle ?? 90, helixAngle: ha, ringPitch: rp });
     }
 
     const at = o.onFace ? H.num(o.onFace.at) : 0;

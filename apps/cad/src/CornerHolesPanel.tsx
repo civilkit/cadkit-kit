@@ -5,7 +5,7 @@ import { useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { ExprInput } from '@kit/ui';
 import { t } from './i18n';
-import { effectiveInset, placeCornerHoles, type CornerRecord, type Outline, type Pt, type Rect } from './cornerHoles';
+import { CORNER_KEYS, effectiveInset, placeCornerHoles, type CornerKey, type CornerRecord, type Outline, type Pt, type Rect } from './cornerHoles';
 
 export interface PlateInfo { rect: Rect; radius: number | null; /** the outline is a rectangle (or the bounding box stands in, with a warning in `notes`) */ notes: Array<{ code: string; params: Record<string, string | number> }> }
 
@@ -30,9 +30,10 @@ export function CornerHolesPanel(p: CornerHolesPanelProps): JSX.Element {
   const [match, setMatch] = useState(p.value.matchFillet);
   const [nx, setNx] = useState(p.value.nx);
   const [ny, setNy] = useState(p.value.ny);
-  const rec: CornerRecord = { inset, matchFillet: match && !!p.plate.radius, nx, ny };
+  const [off, setOff] = useState<CornerKey[]>(p.value.off ?? []);
+  const rec: CornerRecord = { inset, matchFillet: match && !!p.plate.radius, nx, ny, ...(off.length ? { off } : {}) };
   const used = effectiveInset(rec, p.plate.radius);
-  const placed = placeCornerHoles(p.plate.rect, { inset: used, nx, ny, radius: p.plate.radius ?? 0, holeDiameter: p.holeDiameter });
+  const placed = placeCornerHoles(p.plate.rect, { inset: used, nx, ny, radius: p.plate.radius ?? 0, holeDiameter: p.holeDiameter, off });
   const blocked = placed.issues.some((i) => i.level === 'error');
   const w = p.plate.rect.maxX - p.plate.rect.minX, h = p.plate.rect.maxY - p.plate.rect.minY;
   const place = () => { if (!blocked) p.onPlace(rec, placed.points, p.plate); };
@@ -63,6 +64,15 @@ export function CornerHolesPanel(p: CornerHolesPanelProps): JSX.Element {
       ) : null}
       {count('nx', t('cornerHoles.nx'), nx, setNx)}
       {count('ny', t('cornerHoles.ny'), ny, setNy)}
+      <fieldset class="chole-corners" data-testid="corner-toggles" title={t('cornerHoles.cornersTip')}>
+        <legend>{t('cornerHoles.corners')}</legend>
+        {CORNER_KEYS.map((k) => (
+          <label key={k} class="fedit-fld bool" data-corner={k}>
+            <input type="checkbox" checked={!off.includes(k)} onChange={(e) => { const on = (e.currentTarget as HTMLInputElement).checked; setOff(CORNER_KEYS.filter((c) => (c === k ? !on : off.includes(c)))); }} />
+            <span>{t('cornerHoles.corner.' + k)}</span>
+          </label>
+        ))}
+      </fieldset>
       {!blocked ? <div class="chole-count" data-testid="corner-count">{t('cornerHoles.count', { n: placed.points.length, w: r1(w), h: r1(h) })}</div> : null}
       {issues.map((i, k) => <div key={k} class={'chole-issue ' + i.level} role={i.level === 'error' ? 'alert' : 'note'} data-code={i.code}>{t('cornerHoles.issue.' + i.code, i.params)}</div>)}
       <button class="chole-place" type="button" disabled={blocked} onClick={place}>{p.update ? t('cornerHoles.update') : t('cornerHoles.place')}</button>

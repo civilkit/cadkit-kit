@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { importSolidcraft, importSolidcraftDocument, type EdgeResolver, type FaceResolver } from './import';
+import { importSolidcraft, importSolidcraftDocument, noteKind, turnAbout, WHOLE_CUT_NOTE, type EdgeResolver, type FaceResolver } from './import';
 
 // Sample files are not part of this repository: they are read from the corpus folder next to the kit (cadkit/corpus/solidcraft, see its
 // README) and the tests that need them are skipped when it is absent. Everything else here builds its documents in the test.
@@ -144,7 +144,7 @@ describe('what is refused or reported', () => {
   it('an unknown constraint is dropped with a note; the feature still converts', async () => {
     const r = await importSolidcraftDocument(doc([sketch(1, { constraints: [{ id: 'k', type: 'tangent', p: 0, q: 1 }] }), extrude(2, 1)]), 'sq');
     expect(r.rows[0]).toMatchObject({ status: 'converted', notes: [expect.stringMatching(/tangent constraint dropped/)] });
-    expect(r.summary.notes).toBe(1);
+    expect(r.summary).toMatchObject({ notes: 1, constraints: 1, wholeCuts: 0 });
   });
   it('a spline is carried: through its points (fit) or as the control polygon of a B-spline (control), sharing the ends with the line that closes it', async () => {
     const pts = [{ id: 'origin', pos: [0, 0] }, { id: 'p1', pos: [0, 0] }, { id: 'p2', pos: [10, 0] }, { id: 'p3', pos: [8, 5] }, { id: 'p4', pos: [2, 5] }];
@@ -163,9 +163,30 @@ describe('what is refused or reported', () => {
       curves: [{ id: 'l1', type: 'line', a: 1, b: 2 }, { id: 'l2', type: 'line', a: 2, b: 3 }, { id: 'l3', type: 'line', a: 3, b: 4 }, { id: 'l4', type: 'line', a: 4, b: 1 }, { id: 'c1', type: 'circle', c: 5, r: 2 }] });
     const r = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1), withCircle, extrude(3, 2, { operation: 'cut' }), extrude(4, 2, { operation: 'join' }), sketch(5), extrude(6, 5, { operation: 'cut' })]), 'n');
     const note = (name: string) => r.rows.find((x) => x.name === name)?.notes ?? [];
-    expect(note('E3')).toEqual([expect.stringMatching(/all profiles selected; the file does not name the regions/)]);
+    expect(note('E3')).toEqual([WHOLE_CUT_NOTE]);
+    expect(noteKind(WHOLE_CUT_NOTE)).toBe('wholeCut');
+    expect(r.summary).toMatchObject({ notes: 1, wholeCuts: 1, constraints: 0 });
     expect(note('E4')).toEqual([]);
     expect(note('E6')).toEqual([]);
+  });
+  it('a slot with its centre line drawn as construction is one region: a cut of all its profiles gets no whole-body note (the construction line bounds nothing)', async () => {
+    // a stadium (line, arc, line, arc) with a construction line joining the arc centres, as the pocket and window cuts of a suspension file
+    const slot = sketch(2, { points: [{ id: 'origin', pos: [0, 0] }, { id: 'p1', pos: [0, -2] }, { id: 'p2', pos: [10, -2] }, { id: 'p3', pos: [10, 2] }, { id: 'p4', pos: [0, 2] }, { id: 'c1', pos: [10, 0] }, { id: 'c2', pos: [0, 0] }],
+      curves: [{ id: 'l1', type: 'line', a: 1, b: 2 }, { id: 'a1', type: 'arc', a: 2, b: 3, c: 5 }, { id: 'l2', type: 'line', a: 3, b: 4 }, { id: 'a2', type: 'arc', a: 4, b: 1, c: 6 }, { id: 'l3', type: 'line', a: 6, b: 5, construction: true }], constraints: [] });
+    const r = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1), slot, extrude(3, 2, { operation: 'cut' })]), 'slot');
+    expect(r.rows.find((x) => x.name === 'E3')?.notes ?? []).toEqual([]);
+    expect(r.summary).toMatchObject({ notes: 0, wholeCuts: 0 });
+    // the same line drawn as a real curve does split the slot, and the note is then still given
+    const drawnSlot = { ...slot, sketch: { ...slot.sketch, curves: (slot.sketch.curves as any[]).map((c) => (c.id === 'l3' ? { ...c, construction: false } : c)) } };
+    const r2 = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1), drawnSlot, extrude(3, 2, { operation: 'cut' })]), 'slot2');
+    expect(r2.summary.wholeCuts).toBe(1);
+  });
+  it('the helix of a coil is hidden like the sketches and planes: the coil draws it', async () => {
+    const r = await importSolidcraftDocument(doc([{ id: 1, name: 'Coil1', type: 'coil', suppressed: false, base: [0, 0, 0], axis: [0, 0, 1], operation: 'new_body', section: 'circular', diameter: '40', turns: '2', pitch: '8', section_size: '4' }]), 'c');
+    expect(r.rows[0].status, JSON.stringify(r.rows)).toBe('converted');
+    const f = r.part!.features as Array<Record<string, any>>;
+    expect(f.filter((x) => x.type === 'helix').map((x) => x.visible)).toEqual([false]);
+    expect(f.filter((x) => ['sketch', 'plane', 'helix', 'sketch3d'].includes(x.type)).every((x) => x.visible === false)).toBe(true);
   });
   it('a control-vertex spline used as a sweep path is sampled from its B-spline curve (clamped: ends on the end control points, the middle inside the polygon); a fit spline keeps its points', async () => {
     const pts = [{ id: 'origin', pos: [0, 0] }, { id: 'p1', pos: [0, 0] }, { id: 'p2', pos: [0, 15] }, { id: 'p3', pos: [30, 30] }, { id: 'p4', pos: [0, 45] }];
@@ -176,6 +197,7 @@ describe('what is refused or reported', () => {
     };
     const fit = await imp({ control: false });
     expect(fit.s3.points).toHaveLength(4);
+    expect(fit.s3.visible).toBe(false);   // a sweep path is drawn by its sweep, not on its own, like the sketches
     expect(fit.row.notes ?? []).toEqual([]);
     const cv = await imp({ control: true, degree: 3 });
     expect(cv.s3.entities[0].type).toBe('spline');
@@ -286,6 +308,48 @@ describe('what is refused or reported', () => {
     const placed = await make([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [10, 0, 0, 1]]);
     expect(placed.rows.find((x) => /Nudge/.test(x.name))).toMatchObject({ status: 'unsupported' });
   });
+  it('a centred box has its centre at `corner` on all three axes; a plain box its corner', async () => {
+    const box = (centred?: boolean) => ({ id: 1, name: 'B', type: 'box', suppressed: false, corner: [10, 20, 30], length: '10', width: '4', height: '64', operation: 'new_body', ...(centred === undefined ? {} : { centred }) });
+    const at = async (centred?: boolean) => {
+      const f = (await importSolidcraftDocument(doc([box(centred)]), 'b')).part!.features as Array<Record<string, any>>;
+      const sk = f.find((x) => x.type === 'sketch')!, pl = f.find((x) => x.type === 'plane');
+      const xs = sk.points.filter((q: any) => q.id !== 'O').map((q: any) => q.x), ys = sk.points.filter((q: any) => q.id !== 'O').map((q: any) => q.y);
+      return { x: [Math.min(...xs), Math.max(...xs)], y: [Math.min(...ys), Math.max(...ys)], z0: pl?.offset, depth: f.find((x) => x.type === 'extrude')!.depth };
+    };
+    // in the sketch on our top plane: x and y are theirs; the plane sits at their z
+    expect(await at(true)).toEqual({ x: [5, 15], y: [18, 22], z0: -2, depth: 64 });
+    expect(await at(false)).toEqual({ x: [10, 20], y: [20, 24], z0: 30, depth: 64 });
+    expect(await at()).toEqual(await at(false));
+    expect((await importSolidcraftDocument(doc([{ ...box(), centred: 'xy' }]), 'b')).rows[0]).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/a box centred as "xy"/) });
+  });
+  it('a body transfer moves its bodies by its transform times the component\'s placement now (it keeps them in place when made; the component may move later)', async () => {
+    const id4 = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    const turn = (deg: number, t: number[]): number[][] => { const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return [[c, s, 0, 0], [-s, c, 0, 0], [0, 0, 1, 0], [...t, 1]]; };
+    const make = async (transform: number[][], occs: Array<number[][]>) => importSolidcraftDocument({
+      ...doc([sketch(1), extrude(2, 1, { body_names: ['A'] }), { id: 3, name: 'Transfer', type: 'body_transfer', suppressed: false, component: 5, from: 0, to: 5, bodies: ['A'], transform }]),
+      components: [{ id: 5, name: 'Arm' }], occurrences: occs.map((o, i) => ({ id: 9 + i, name: `Arm${i + 1}`, component: 5, transform: o })), assembly: { joints: [] },
+    }, 'x');
+    const moveOf = (r: Awaited<ReturnType<typeof make>>) => (r.part!.features as Array<Record<string, any>>).find((x) => x.type === 'moveBody');
+    // a quarter turn about their z and 10 along their x, component at the identity: a quarter turn about our y, then 10 along our x
+    const moved = await make(turn(90, [10, 0, 0]), [id4]);
+    expect(moved.rows.find((x) => x.name === 'Transfer')).toMatchObject({ status: 'converted', moved: 1 });
+    expect(moved.summary.transferMoves).toBe(1);
+    expect(moveOf(moved)).toMatchObject({ bodies: [{ body: 'A' }], rotate: { axis: [0, 1, 0], origin: [0, 0, 0], angle: 90 }, translate: [10, 0, 0] });
+    expect(moveOf(moved)!.copy).toBeUndefined();
+    // the transform undoes the placement the component has: the body does not move
+    const undo = (m: number[][]) => { const R = [0, 1, 2].map((i) => [0, 1, 2].map((j) => m[j][i])); const t = [0, 1, 2].map((j) => -(m[3][0] * R[0][j] + m[3][1] * R[1][j] + m[3][2] * R[2][j])); return [[...R[0], 0], [...R[1], 0], [...R[2], 0], [...t, 1]]; };
+    const pose = turn(12, [-9.7, -30.5, -55.5]);
+    const still = await make(undo(pose), [pose]);
+    expect(still.rows.find((x) => x.name === 'Transfer')).toMatchObject({ status: 'skipped', reason: expect.stringMatching(/stay where they were built/) });
+    expect(moveOf(still)).toBeUndefined();
+    // a move under 0.02 mm (solver noise in a posed assembly) is the identity: skipped, with the distance
+    const noise = await make(id4, [[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0.005, 0, 0, 1]]]);
+    expect(noise.rows.find((x) => x.name === 'Transfer')).toMatchObject({ status: 'skipped', reason: expect.stringMatching(/0\.005 mm, under 0\.02 mm/) });
+    // a component placed twice: the body cannot be in both places, so the transfer is kept as a placeholder
+    const twice = await make(turn(90, [10, 0, 0]), [id4, turn(0, [50, 0, 0])]);
+    expect(twice.rows.find((x) => x.name === 'Transfer')).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/placed more than once/) });
+    expect((twice.part!.features as Array<Record<string, any>>).find((x) => x.name === 'Transfer')).toMatchObject({ type: 'importedUnsupported', suppressed: true });
+  });
   it('several bodies: new bodies are named newBody lumps; a targeted cut, move, combine and remove refer to them by name', async () => {
     const r = await importSolidcraftDocument(doc([
       sketch(1), extrude(2, 1, { body_names: ['Block'] }),
@@ -318,6 +382,131 @@ describe('what is refused or reported', () => {
     expect(moves[0]).toMatchObject({ copy: true, bodies: [{ body: 'Peg' }], rotate: { axis: [0, 1, 0], origin: [10, 0, 0] } });
     const part = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1, { body_names: ['Block'] }), sketch(3), extrude(4, 3, { body_names: ['Peg'] }), { id: 5, name: 'Arc', type: 'pattern', suppressed: false, bodies: ['Peg'], features: [], pattern: { type: 'circular', axis: [0, 0, 1], origin: [0, 0, 0], count: '3', angle: '90 deg' } }]), 'x');
     expect((part.part!.features as Array<Record<string, any>>).filter((x) => x.type === 'moveBody').map((m) => m.rotate.angle)).toEqual([45, 90]);   // a part circle spreads the copies over its angle, ends included
+  });
+  it('a pattern or a mirror lists its seeds by feature id (features: [4]): read as the feature of that id', async () => {
+    const pat = (pattern: Record<string, unknown>, features: unknown[] = [4]) => ({ id: 5, name: 'Pat', type: 'pattern', suppressed: false, features, pattern });
+    const make = (extra: unknown[], over: Record<string, unknown> = {}) => importSolidcraftDocument(doc([sketch(1), extrude(2, 1), sketch(3), extrude(4, 3, { operation: 'join', ...over }), ...extra]), 'x');
+    const feats = (r: Awaited<ReturnType<typeof make>>) => r.part!.features as Array<Record<string, any>>;
+    // about their z through the origin: our world y axis, as before
+    const onAxis = await make([pat({ type: 'circular', axis: [0, 0, 1], origin: [0, 0, 0], count: '4', angle: '360 deg' })]);
+    expect(onAxis.rows.map((x) => x.status), JSON.stringify(onAxis.rows)).toEqual(['converted', 'converted', 'converted', 'converted', 'converted']);
+    const seed = feats(onAxis).find((x) => x.name === 'E4')!.id;
+    expect(feats(onAxis).find((x) => x.type === 'cpattern')).toMatchObject({ seeds: [seed], axis: { kind: 'axis', axis: 'y' }, count: 4, angle: 360 });
+    // about an axis away from the origin (their x through (-698, 0, 180), as a brake disc): a free axis, point and direction in our Y-up world
+    const off = await make([pat({ type: 'circular', axis: [1, 0, 0], origin: [-698, 0, 180], count: '36', angle: '360 deg' })]);
+    expect(feats(off).find((x) => x.type === 'cpattern')).toMatchObject({ seeds: [seed], axis: { kind: 'axis', point: [-698, 180, 0], dir: [1, 0, 0] }, count: 36 });
+    expect(feats(off).find((x) => x.type === 'cpattern')!.reverse).toBeUndefined();
+    // a rectangular pattern and a mirror by id too; a name is still a name
+    const rect = await make([pat({ type: 'rectangular', dir1: [1, 0, 0], count1: '3', spacing1: '20' })]);
+    expect(feats(rect).find((x) => x.type === 'lpattern')).toMatchObject({ seeds: [seed], count: 3 });
+    const byName = await make([pat({ type: 'rectangular', dir1: [1, 0, 0], count1: '2', spacing1: '20' }, ['E4'])]);
+    expect(feats(byName).find((x) => x.type === 'lpattern')).toMatchObject({ seeds: [seed] });
+    const mir = await make([{ id: 5, name: 'Mir', type: 'mirror', suppressed: false, features: [4], plane: { type: 'origin', name: 'YZ' } }]);
+    expect(feats(mir).find((x) => x.type === 'mirror')).toMatchObject({ seeds: [seed] });
+    // a rectangular pattern of a seed that adds to a named body through a tool body (and a combine) is not repeated yet: a placeholder, saying why,
+    // and its tool body is not kept for it (the seed's own combine uses it up)
+    const tool = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1, { body_names: ['Disc'] }), sketch(3), extrude(4, 3, { operation: 'join', participants: ['Disc'] }),
+      pat({ type: 'rectangular', dir1: [1, 0, 0], count1: '3', spacing1: '20' })]), 'x');
+    expect(tool.rows.find((x) => x.name === 'Pat')).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/a pattern of "E4", which adds to or cuts named bodies through a tool body/) });
+    expect(feats(tool).find((x) => x.name === 'Pat')).toMatchObject({ type: 'importedUnsupported', suppressed: true });
+    expect(feats(tool).filter((x) => x.type === 'deleteBody')).toEqual([]);
+    expect(feats(tool).find((x) => x.type === 'combine')).toMatchObject({ keepTools: false });
+  });
+  it('a circular pattern of a seed that joins or cuts named bodies through a tool body: turned copies of the tool body, one combine with the target, then the tool body goes', async () => {
+    const pat = { id: 5, name: 'Vanes', type: 'pattern', suppressed: false, features: [4], pattern: { type: 'circular', axis: [1, 0, 0], origin: [-698, 0, 180], count: '4', angle: '360 deg' } };
+    const r = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1, { body_names: ['Disc'] }), sketch(3), extrude(4, 3, { operation: 'join', participants: ['Disc'] }), pat]), 'x');
+    expect(r.rows.map((x) => x.status), JSON.stringify(r.rows)).toEqual(['converted', 'converted', 'converted', 'converted', 'converted']);
+    const f = r.part!.features as Array<Record<string, any>>;
+    // the seed's own combine keeps its tool body for the pattern
+    expect(f.find((x) => x.type === 'combine' && x.name === 'E4')).toMatchObject({ op: 'union', target: { body: 'Disc' }, tools: [{ body: '__tool4' }], keepTools: true });
+    const copies = f.filter((x) => x.type === 'moveBody');
+    expect(copies.map((m) => [m.body, m.rotate.angle])).toEqual([['__tool4c1', 90], ['__tool4c2', 180], ['__tool4c3', 270]]);
+    expect(copies[0]).toMatchObject({ copy: true, bodies: [{ body: '__tool4' }], rotate: { axis: [1, 0, 0], origin: [-698, 180, 0] } });
+    const comb = f.find((x) => x.type === 'combine' && x.name === 'Vanes (E4)')!;
+    expect(comb).toMatchObject({ op: 'union', target: { body: 'Disc' }, tools: [{ body: '__tool4c1' }, { body: '__tool4c2' }, { body: '__tool4c3' }], keepTools: false });
+    const del = f.findIndex((x) => x.type === 'deleteBody');
+    expect(f[del]).toMatchObject({ bodies: [{ body: '__tool4' }] });
+    expect(del).toBeGreaterThan(f.indexOf(comb));
+    // a cut seed is repeated the same way, as a cut
+    const cut = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1, { body_names: ['Disc'] }), sketch(3), extrude(4, 3, { operation: 'cut', participants: ['Disc'] }), pat]), 'x');
+    expect((cut.part!.features as Array<Record<string, any>>).find((x) => x.type === 'combine' && x.name === 'Vanes (E4)')).toMatchObject({ op: 'cut', target: { body: 'Disc' } });
+    // mirrored and patterned: the tool body stays until the later of the two has used it
+    const both = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1, { body_names: ['Disc'] }), sketch(3), extrude(4, 3, { operation: 'join', participants: ['Disc'] }), pat,
+      { id: 6, name: 'Mir', type: 'mirror', suppressed: false, features: [4], plane: { type: 'origin', name: 'YZ' } }]), 'x');
+    const bf = both.part!.features as Array<Record<string, any>>;
+    expect(both.rows.every((x) => x.status === 'converted'), JSON.stringify(both.rows)).toBe(true);
+    const dels = bf.filter((x) => x.type === 'deleteBody');
+    expect(dels).toHaveLength(1);
+    expect(bf.indexOf(dels[0])).toBeGreaterThan(bf.findIndex((x) => x.type === 'moveBody' && x.mirror));
+  });
+  it('a cylinder whose side only touches the flat ring of a revolve in its body, where the kernel then fails, is moved 0.01 mm off it, with a note; kept only when that helps', async () => {
+    // a ring revolved about their x from the square x 10..20, y 0..10 (flat faces at x = 10 and x = 20), and a pin of radius 2 along their z at
+    // x = 8, y = 5 joined to it: its side touches the face x = 10 along a line (as a brake hose against a caliper face)
+    const ringSk = { id: 1, name: 'RS', type: 'sketch', suppressed: false, plane: { type: 'origin', name: 'XY' }, sketch: { points: [{ id: 'origin', pos: [0, 0] }, { id: 'a', pos: [10, 0] }, { id: 'b', pos: [20, 0] }, { id: 'c', pos: [20, 10] }, { id: 'd', pos: [10, 10] }],
+      curves: [{ id: 'l1', type: 'line', a: 1, b: 2 }, { id: 'l2', type: 'line', a: 2, b: 3 }, { id: 'l3', type: 'line', a: 3, b: 4 }, { id: 'l4', type: 'line', a: 4, b: 1 }], constraints: [] } };
+    const ring = { id: 2, name: 'Ring', type: 'revolve', suppressed: false, sketch: 1, profiles: { type: 'all' }, axis: { type: 'sketch_axis', axis: 'x' }, angle: '360 deg', operation: 'new_body', body_names: ['B'] };
+    const pin = { id: 3, name: 'Pin', type: 'cylinder', suppressed: false, base: [8, 5, -2], axis: [0, 0, 1], radius: '2', height: '4', operation: 'join', participants: ['B'] };
+    const seen: number[] = [];
+    const run = (fixes: boolean) => importSolidcraftDocument(doc([ringSk, ring, pin]), 'x', {
+      regenErrors: async (part) => {
+        const f = part.features as Array<Record<string, any>>;
+        seen.push(f.length);
+        const ext = f.find((x) => x.type === 'extrude' && x.name === 'Pin')!;
+        const moved = f.some((x) => x.type === 'moveBody');
+        return moved && fixes ? [] : [{ feature: 'F9', code: 'booleanFailed', faces: [`${ext.id}.S.e1`, 'F2.S.e4'], at: [10, 0, -5] }];
+      },
+    });
+    const r = await run(true);
+    expect(r.rows.map((x) => x.status), JSON.stringify(r.rows)).toEqual(['converted', 'converted', 'converted']);
+    const f = r.part!.features as Array<Record<string, any>>;
+    const ext = f.find((x) => x.type === 'extrude' && x.name === 'Pin')!;
+    const mv = f.find((x) => x.type === 'moveBody')!;
+    expect(f.indexOf(mv)).toBe(f.indexOf(ext) + 1);   // right after the pin, before its join
+    expect(mv).toMatchObject({ bodies: [{ body: ext.body }], translate: [-0.01, 0, 0] });   // away from the face, to the side of its own axis
+    expect(r.rows.find((x) => x.name === 'Pin')!.notes).toEqual([expect.stringMatching(/^moved 0.01 mm, its axis from x = 8 to 7.99 \(their axes\).*a stopgap/)]);
+    expect(r.summary.notes).toBe(1);
+    expect(seen).toHaveLength(2);
+    // the move does not help: taken back, no note
+    const no = await run(false);
+    expect((no.part!.features as Array<Record<string, any>>).some((x) => x.type === 'moveBody')).toBe(false);
+    expect(no.summary.notes).toBe(0);
+    // no failure: nothing is moved and nothing is said
+    const fine = await importSolidcraftDocument(doc([ringSk, ring, pin]), 'x', { regenErrors: async () => [] });
+    expect((fine.part!.features as Array<Record<string, any>>).some((x) => x.type === 'moveBody')).toBe(false);
+    // a pin against the flat face of a box (an extrude's side, like a rail against a mount) is left to the kernel: not even rebuilt
+    const box = { id: 1, name: 'Block', type: 'box', suppressed: false, corner: [0, 0, 0], length: '10', width: '10', height: '10', operation: 'new_body', body_names: ['B'] };
+    const pinX = { ...pin, id: 2, base: [12, 0, 5], axis: [0, 1, 0], height: '10' };
+    let calls = 0;
+    await importSolidcraftDocument(doc([box, pinX]), 'x', { regenErrors: async () => { calls++; return []; } });
+    expect(calls).toBe(0);
+  });
+  it('the nudge follows combines of any depth (a pin joined into a body that is then joined into the ringed body), and the move is always noted', async () => {
+    const ringSk = { id: 1, name: 'RS', type: 'sketch', suppressed: false, plane: { type: 'origin', name: 'XY' }, sketch: { points: [{ id: 'origin', pos: [0, 0] }, { id: 'a', pos: [10, 0] }, { id: 'b', pos: [20, 0] }, { id: 'c', pos: [20, 10] }, { id: 'd', pos: [10, 10] }],
+      curves: [{ id: 'l1', type: 'line', a: 1, b: 2 }, { id: 'l2', type: 'line', a: 2, b: 3 }, { id: 'l3', type: 'line', a: 3, b: 4 }, { id: 'l4', type: 'line', a: 4, b: 1 }], constraints: [] } };
+    const ring = { id: 2, name: 'Ring', type: 'revolve', suppressed: false, sketch: 1, profiles: { type: 'all' }, axis: { type: 'sketch_axis', axis: 'x' }, angle: '360 deg', operation: 'new_body', body_names: ['Main'] };
+    // the pin is joined into "Mid" (a block of its own beside it), and "Mid" is then joined into "Main": pin -> Mid -> Main
+    const block = { id: 3, name: 'Block', type: 'box', suppressed: false, corner: [0, 0, -10], length: '8', width: '10', height: '4', operation: 'new_body', body_names: ['Mid'] };
+    const pin = { id: 4, name: 'Pin', type: 'cylinder', suppressed: false, base: [8, 5, -2], axis: [0, 0, 1], radius: '2', height: '4', operation: 'join', participants: ['Mid'] };
+    const merge = { id: 5, name: 'Join', type: 'combine', suppressed: false, target: 'Main', tools: ['Mid'], operation: 'join', keep_tools: false };
+    const rebuilt: string[][] = [];
+    const r = await importSolidcraftDocument(doc([ringSk, ring, block, pin, merge]), 'x', {
+      regenErrors: async (part) => {
+        const f = part.features as Array<Record<string, any>>;
+        rebuilt.push(f.filter((x) => x.type === 'combine').map((x) => x.target.body));
+        const ext = f.find((x) => x.type === 'extrude' && x.name === 'Pin')!;
+        return f.some((x) => x.type === 'moveBody') ? [] : [{ feature: 'F9', code: 'booleanFailed', faces: [`${ext.id}.S.e1`, 'F2.S.e4'], at: [10, 0, -5] }];
+      },
+    });
+    expect(r.rows.map((x) => x.status), JSON.stringify(r.rows)).toEqual(['converted', 'converted', 'converted', 'converted', 'converted']);
+    // the pin's contact is with "Main", two combines away: found, and "Main" is what was rebuilt
+    expect(rebuilt.length).toBe(2);
+    expect(rebuilt[0]).toContain('Main');
+    const f = r.part!.features as Array<Record<string, any>>;
+    expect(f.find((x) => x.type === 'moveBody')).toMatchObject({ translate: [-0.01, 0, 0] });
+    const notes = r.rows.find((x) => x.name === 'Pin')!.notes!;
+    expect(notes).toHaveLength(1);
+    expect(noteKind(notes[0])).toBe('nudged');
+    expect(notes[0]).toMatch(/from x = 8 to 7.99 .*"Main"/);
   });
   it('progress is reported as the features are read, and an aborted import is refused as cancelled', async () => {
     const d = doc([sketch(1), extrude(2, 1), sketch(3), extrude(4, 3)]);
@@ -655,5 +844,51 @@ describe('surface extrude and thicken', () => {
     expect(thru.rows.find((x) => x.type === 'surface_extrude')).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/plain distance/) });
     const other = await importSolidcraftDocument(surfaceThickenDoc({ thicken: { bodies: ['Nope'] } }), 'test');
     expect(other.rows.find((x) => x.type === 'thicken')!.status).toBe('unsupported');
+  });
+});
+
+describe('coil start angle', () => {
+  const near = (p: number[], q: number[]) => p.forEach((v, i) => expect(v).toBeCloseTo(q[i], 12));
+  it('turnAbout turns x0 right-handed about the axis; quarter and whole turns are exact', () => {
+    const x0: [number, number, number] = [1, 0, 0], a: [number, number, number] = [0, 0, 1];
+    expect(turnAbout(x0, a, 0)).toBe(x0);
+    expect(turnAbout(x0, a, 720)).toBe(x0);
+    expect(turnAbout(x0, a, -360)).toBe(x0);
+    expect(turnAbout(x0, a, 90)).toEqual([0, 1, 0]);
+    expect(turnAbout(x0, a, 180)).toEqual([-1, 0, 0]);
+    expect(turnAbout(x0, a, 540)).toEqual([-1, 0, 0]);
+    expect(turnAbout(x0, a, -90)).toEqual([0, -1, 0]);
+    near(turnAbout(x0, a, 30), [Math.sqrt(3) / 2, 0.5, 0]);
+    // a tilted axis: the result stays square to it and a unit vector
+    const t = Math.SQRT1_2, b: [number, number, number] = [t, 0, t], x1: [number, number, number] = [t, 0, -t];
+    near(turnAbout(x1, b, 90), [0, 1, 0]);
+    near(turnAbout(x1, b, 180), [-t, 0, t]);
+    near(turnAbout(x1, b, -45), [0.5, -t, -0.5]);
+  });
+  const coilDoc = (o: object) => ({ format: 'solidcraft/30', units: 'mm', params: [], features: [
+    { id: 1, name: 'Coil1', type: 'coil', suppressed: false, base: [0, 0, 0], axis: [0, 0, 1], operation: 'new_body', section: 'circular', diameter: '40', turns: '0.5', pitch: '20', section_size: '4', ...o },
+  ] });
+  const planes = async (o: object) => (await importSolidcraftDocument(coilDoc(o), 'c')).part!.features.filter((f: any) => f.type === 'plane') as Array<Record<string, any>>;
+  it('puts the wire section on the plane through the helix start, for either hand', async () => {
+    for (const leftHand of [false, true]) {
+      const hand = leftHand ? { clockwise: true } : {};
+      // their Z axis is our Y; their X stays X, so the start turns from X towards our -Z (their Y)
+      const [, at0] = await planes({ ...hand });
+      expect(at0.xDir).toEqual([1, 0, 0]);
+      expect(at0.yDir).toEqual([0, 1, 0]);
+      expect((await planes({ ...hand, start_angle: '180 deg' }))[1].xDir).toEqual([-1, 0, 0]);
+      expect((await planes({ ...hand, start_angle: '540 deg' }))[1].xDir).toEqual([-1, 0, 0]);
+      expect((await planes({ ...hand, start_angle: '90 deg' }))[1].xDir).toEqual([0, 0, -1]);
+      expect((await planes({ ...hand, start_angle: '-90 deg' }))[1].xDir).toEqual([0, 0, 1]);
+      // the helix's own plane does not turn: the start angle is the helix's
+      expect((await planes({ ...hand, start_angle: '90 deg' }))[0]).toEqual((await planes({ ...hand }))[0]);
+    }
+  });
+  it('a whole number of turns imports byte for byte as start angle 0', async () => {
+    const part = async (o: object) => JSON.stringify((await importSolidcraftDocument(coilDoc(o), 'c')).part!.features.map((f: any) => (f.type === 'helix' ? { ...f, startAngle: 0 } : f)));
+    const zero = await part({});
+    expect(await part({ start_angle: '360 deg' })).toBe(zero);
+    expect(await part({ start_angle: '1440 deg' })).toBe(zero);
+    expect(await part({ start_angle: '-720 deg' })).toBe(zero);
   });
 });

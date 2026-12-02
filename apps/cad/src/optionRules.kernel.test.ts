@@ -7,7 +7,7 @@ import { createStore } from '@kit/store';
 import { Controller, type KernelFactory, type ViewSink } from './controller';
 import { edgeRefs } from './featureCommands';
 import {
-  objectRefPatch, patchBothWays, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchRadii, patchStart,
+  objectRefPatch, patchBothWays, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, patchRadii, patchRadiusLaw, patchStart,
 } from './optionRules';
 import { pickValue } from './featureCommands';
 
@@ -209,6 +209,28 @@ describe('chamfer, fillet and shell options against the kernel', { skip: !proces
     const lo = (1 - Math.PI / 4) * 1 * 40, hi = (1 - Math.PI / 4) * 9 * 40;
     expect(variable.removed).toBeGreaterThan(lo);
     expect(variable.removed).toBeLessThan(hi);
+    // the smooth law is accepted and stays between the two radii's rounds
+    const smooth = await fil({ ...v, ...patchRadiusLaw('smooth') });
+    expect(smooth.errors).toEqual([]);
+    expect(smooth.removed).toBeGreaterThan(lo);
+    expect(smooth.removed).toBeLessThan(hi);
+    // (the law changes the cut only on a wasm built from kernel main 5f212f95 or later; the 03e4736c wasm ignores the field, so no difference is asserted here)
+  }, 240000);
+
+  it('fillet two distances: the section is the ellipse tangent to both faces, (1 - pi/4) * d1 * d2 off the edge, and equal distances are the round', async () => {
+    const fil = (patch: Wire) => edited('fillet', (f) => ({ ...f, radius: 2, ...patch }));
+    const round = await fil({});
+    expect(round.errors).toEqual([]);
+    const equal = await fil(patchFilletDistances({ radius: 2 }, true));
+    expect(equal.errors).toEqual([]);
+    near(equal.removed, round.removed, 0.02);
+    const unequal = await fil({ ...patchFilletDistances({ radius: 2 }, true), ...patchDistance({ radius: 2, distance: 2, distance2: 2 }, 1, 4) });
+    expect(unequal.errors).toEqual([]);
+    near(unequal.removed, (1 - Math.PI / 4) * 2 * 4 * 40, 0.05);
+    // the first distance is on the first face and the second on the other: swapping them keeps the volume
+    const swapped = await fil({ ...patchFilletDistances({ radius: 2 }, true), distance: 4, distance2: 2 });
+    expect(swapped.errors).toEqual([]);
+    near(swapped.removed, unequal.removed, 0.02);
   }, 240000);
 
   it('shell: inward and outward walls', async () => {

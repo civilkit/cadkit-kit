@@ -21,7 +21,7 @@ function targetOf(r: Feat): KnurlTarget | null {
   if (!AXES.includes(String(r.axis)) || !Array.isArray(c) || !fin(c[0]) || !fin(c[1])) return null;
   if (!fin(r.radius) || !(r.radius > 0) || !fin(r.from) || !fin(r.to) || !(r.to > r.from)) return null;
   const ends = Array.isArray(r.ends) ? (r.ends as Feat[]).filter((e) => e && typeof e.face === 'string' && e.face && fin(e.at)).map((e) => ({ face: e.face as string, at: e.at as number })) : [];
-  return { axis: r.axis as KnurlTarget['axis'], center: [c[0], c[1]], radius: r.radius, from: r.from, to: r.to, ...(ends.length ? { ends } : {}) };
+  return { axis: r.axis as KnurlTarget['axis'], center: [c[0], c[1]], radius: r.radius, ...(fin(r.radius2) && r.radius2 > 0 ? { radius2: r.radius2 } : {}), from: r.from, to: r.to, ...(ends.length ? { ends } : {}) };
 }
 
 /** Optional values the wizard does not offer, kept only when they differ from the helper's defaults. */

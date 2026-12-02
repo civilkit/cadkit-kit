@@ -31,6 +31,19 @@ describe('CornerHolesPanel', () => {
     expect(m.calls[0].points.map((p) => `${p.x},${p.y}`).sort()).toEqual(['-20,-10', '-20,10', '20,-10', '20,10']);
     expect(m.calls[0].rec).toEqual({ inset: 10, matchFillet: false, nx: 2, ny: 2 });
   });
+  it('unticking two corners places only the other two and stores them as off', () => {
+    const m = mount();
+    for (const k of ['BL', 'TL']) fireEvent.click(m.container.querySelector(`[data-corner="${k}"] input`)!);
+    fireEvent.click(m.place());
+    expect(m.calls[0].points.map((p) => `${p.x},${p.y}`).sort()).toEqual(['20,-10', '20,10']);
+    expect(m.calls[0].rec.off).toEqual(['BL', 'TL']);
+  });
+  it('unticking all four blocks the button and says why', () => {
+    const m = mount();
+    for (const k of ['BL', 'BR', 'TL', 'TR']) fireEvent.click(m.container.querySelector(`[data-corner="${k}"] input`)!);
+    expect(m.place().disabled).toBe(true);
+    expect(m.issues()).toContain('noHoles');
+  });
   it('typing the inset moves the holes', () => {
     const m = mount();
     m.typeIn('inset', '5');

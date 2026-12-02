@@ -41,6 +41,8 @@ export interface BodyRow {
   origin: string | null;
   /** mm3 from the display mesh (signed tetrahedra); null when the body is not a closed shell (a sheet) */
   volume: number | null;
+  /** a surface body (open sheets), not a closed solid */
+  surface?: boolean;
   /** the look in effect (body entry over feature entry), {} when none */
   look: BodyLookSpec;
   hidden: boolean;
@@ -189,7 +191,7 @@ export function listBodies(
     else { name = dflt(i + 1); named = false; }
     let volume: number | null = null;
     if (opts.volumes) { let v = 0, any = false; for (const f of x.b.faces) { const fv = opts.volumes.get(f); if (fv !== undefined) { v += fv; any = true; } } volume = any && !x.b.surface ? Math.abs(v) : null; }
-    return { key: x.key, name, named, ...(docName ? { docName } : {}), faces: x.b.faces, edges: x.b.edges, origin: x.origin, volume, look: lookFor(fields, x.key, x.origin, nameKey), hidden: hidden.has(x.key) || (!!nameKey && hidden.has(nameKey)) || (!!x.origin && hidden.has(x.origin)) };
+    return { key: x.key, name, named, ...(x.b.surface ? { surface: true } : {}), ...(docName ? { docName } : {}), faces: x.b.faces, edges: x.b.edges, origin: x.origin, volume, look: lookFor(fields, x.key, x.origin, nameKey), hidden: hidden.has(x.key) || (!!nameKey && hidden.has(nameKey)) || (!!x.origin && hidden.has(x.origin)) };
   });
 }
 

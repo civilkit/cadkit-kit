@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sketchesToHide } from './sketchAutoHide';
+import { hiddenByDocument, sketchesToHide } from './sketchAutoHide';
 
 const sk = (id: string) => ({ id, type: 'sketch' });
 describe('sketchesToHide', () => {
@@ -18,5 +18,12 @@ describe('sketchesToHide', () => {
     expect(sketchesToHide(null, prev)).toEqual([]);
     expect(sketchesToHide(prev, [sk('A'), { id: 'B', type: 'extrude', sketch: 'A' }, sk('C')])).toEqual([]);
     expect(sketchesToHide(prev, prev.slice(0, 1))).toEqual([]);
+  });
+});
+
+describe('hiddenByDocument', () => {
+  it('lists the features the document marks visible:false, and only those', () => {
+    expect(hiddenByDocument([{ id: 'F1', type: 'plane', visible: false }, { id: 'F2', type: 'sketch' }, { id: 'F3', type: 'sketch', visible: true }, { id: 'F4', type: 'sketch', visible: false }])).toEqual(['F1', 'F4']);
+    expect(hiddenByDocument([])).toEqual([]);
   });
 });
