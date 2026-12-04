@@ -40,4 +40,13 @@ describe('kernel progress events', () => {
     expect(calls[1]!.opts).toBeUndefined();   // other calls pass through untouched
     h.end();
   });
+  it('a kernel that is a class instance keeps its prototype methods and live getters', async () => {
+    class K { n = 1; get live() { return this.n; } async request(_m: Record<string, unknown>) { return this.live; } twice() { return this.n * 2; } }
+    const inst = new K();
+    const k = withKernelProgress(inst);
+    inst.n = 5;
+    expect(k.live).toBe(5);
+    expect(k.twice()).toBe(10);
+    expect(await k.request({ type: 'x' })).toBe(5);
+  });
 });

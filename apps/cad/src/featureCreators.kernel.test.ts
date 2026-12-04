@@ -321,6 +321,23 @@ describe('creator commands against the real kernel', { skip: !process.env.CK_WAS
     expect((await w2.stats()).errors).toEqual([]);
   });
 
+  it('SubD box, ball, cylinder: a subd feature the kernel converts with no errors, and its conversion report', async () => {
+    for (const id of ['add-subd-box', 'add-subd-ball', 'add-subd-cylinder']) {
+      const w = await world(box());
+      await w.run(id);
+      expect(last(w)).toMatchObject({ type: 'subd', op: 'add', level: 1 });
+      const st = await w.stats();
+      expect(st.errors).toEqual([]);
+      expect(st.volume!).toBeGreaterThan(400 * 10);   // a box 40 x 25 x 10 plus the new solid
+      const reps = (await w.controller.subdReports()) as Array<{ id: string; faces: number; exactFaces: number; maxDeviation: number }>;
+      expect(reps).toHaveLength(1);
+      expect(reps[0].id).toBe(String(last(w).id));
+      expect(reps[0].faces).toBeGreaterThan(0);
+      expect(reps[0].maxDeviation).toBeGreaterThan(0);   // primitive cages have extraordinary points: approximated faces, measured
+      expect(reps[0].maxDeviation).toBeLessThan(0.5);
+    }
+  });
+
   it('bounding solid, dome, split face, offset surface: built from the picked face', async () => {
     for (const [id, type] of [['add-bounding-solid', 'boundingSolid'], ['add-dome', 'dome'], ['add-split-face', 'splitLine'], ['add-offset-surface', 'surfaceOffset']] as const) {
       const w = await world(id === 'add-dome' ? partOf([circle('F1', 0, 0, 10), { type: 'extrude', id: 'F2', op: 'add', sketch: 'F1', end: 'blind', depth: 10 }]) : box());

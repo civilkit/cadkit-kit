@@ -33,6 +33,7 @@
 - [Patterns, mirror and scale](modelling/patterns.md)
 - [Moving things: the move / rotate ball and handles](modelling/transforms.md)
 - [Surfaces](modelling/surfaces.md)
+- [SubD (subdivision) solids](modelling/subd.md)
 - [Curves on faces](modelling/curves.md)
 - [Sheet metal](modelling/sheet-metal.md)
 - [Bodies and combining](modelling/bodies.md)

@@ -25,6 +25,8 @@ Each movable mate has a row in the Motion list with a slider. Drag the slider an
 
 **Clearance (mm)** sets how close one part may come to another. A part stops when it comes closer than this, and the row says which two parts met. Parts that already touch where the motion starts (mated faces) only stop it if one pushes through the other.
 
+A joint that another mate moves (the driven side of a gear, a rack and pinion or a screw mate) has a slider that only shows its value: the leader's value times the ratio. A line under it says which joint it follows and by what ratio, for example "Follows Driver on shaft (x -0.5)". Move the leader and the follower moves with it; the follower's own slider is greyed and cannot be dragged.
+
 **Reset to the assembled pose** puts every slider back.
 
 ## Drag a part

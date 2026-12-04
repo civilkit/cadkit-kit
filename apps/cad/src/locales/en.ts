@@ -3,6 +3,7 @@ import { diagStrings } from '@kit/viewdata';
 import { inspectStrings } from './inspect';
 import { assemblyStrings } from './assembly';
 import { motionStrings } from './motion';
+import { subdStrings } from './subd';
 import { drawingStrings } from './drawing';
 import { toolbarStrings } from './toolbar';
 import { libraryStrings } from './library';
@@ -43,6 +44,8 @@ export const en: Catalog = {
   'opt.move.title': 'Move or copy', 'opt.move.bodies': 'Bodies', 'opt.move.how': 'Moved by', 'opt.move.copy': 'Make a copy', 'opt.move.none': 'not moved',
   'opt.move.axis': 'Move {axis}', 'opt.move.turned': 'Turned', 'opt.move.by': 'by {x}, {y}, {z} mm', 'opt.move.turn': 'turned {angle}° about ({x}, {y}, {z})',
   'opt.combine.title': 'Combine bodies', 'opt.combine.target': 'Target body', 'opt.combine.tools': 'Tool bodies', 'opt.combine.keepTools': 'Keep the tool bodies',
+  'opt.combine.explain.union': 'Join: the target and the tool bodies become one body {keep}.', 'opt.combine.explain.cut': 'Cut: the volume of the tool bodies is taken out of the target {keep}.', 'opt.combine.explain.intersect': 'Intersect: only the volume the target and the tool bodies share is left {keep}.', 'opt.combine.explain.split': 'Split: the target is cut into two bodies, the part outside the tool bodies and the part inside them {keep}.',
+  'opt.combine.explain.kept': '(the tool bodies stay as they are)', 'opt.combine.explain.used': '(the tool bodies are used up)', 'opt.combine.noTools': 'No tool bodies yet: pick at least one body to combine with the target.',
   'opt.combine.ref.face': 'the body with face {face}', 'opt.combine.ref.feature': 'the bodies made by {id}', 'opt.combine.ref.lump': 'body {n}', 'opt.combine.ref.surface': 'surface {id}', 'opt.bodyName': 'Body name',
   'opt.cut.nothing': 'Nothing to cut: no body under this sketch.', 'opt.cut.miss': 'Nothing to cut: this cut does not reach any body.', 'opt.cut.switchAdd': 'Add instead',
   'app.sketch.ok': 'OK', 'app.sketch.cancelShort': 'Cancel', 'app.fileMore': 'More file actions',
@@ -1372,6 +1375,7 @@ export const en: Catalog = {
   ...inspectStrings,
   ...assemblyStrings,
   ...motionStrings,
+  ...subdStrings,
   ...drawingStrings,
   ...toolbarStrings,
   ...libraryStrings,

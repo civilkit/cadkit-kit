@@ -15,7 +15,7 @@ import { folderToggleOps, HISTORY_FOLDER, standInOrigin } from '../historyFolder
 export interface SldprtKernel { request(msg: Record<string, unknown>): Promise<{ ok?: boolean; trap?: string; error?: unknown; result?: unknown }> }
 
 export type SldprtPartResult =
-  | { ok: true; part: PartDoc; /** true when the part is the file's rebuilt feature history rather than one imported body */ history?: boolean; /** with `history`: how many features were rebuilt and whether that is the whole file */ historyInfo?: HistoryInfo; view: Extract<StepImportResult, { ok: true }>['view']; faces: number; volume: number; /** what became of each part of the file (see importReport.ts) */ parts: Extract<StepImportResult, { ok: true }>['parts'] }
+  | { ok: true; part: PartDoc; /** true when the part is the file's rebuilt feature history rather than one imported body */ history?: boolean; /** with `history`: how many features were rebuilt and whether that is the whole file */ historyInfo?: HistoryInfo; view: Extract<StepImportResult, { ok: true }>['view']; faces: number; volume: number; /** the file has no feature history to rebuild (the kernel read it and found none): how many solids it holds, 0 when unknown */ noHistory?: { bodies: number }; /** the history was tried and not used (not 'no history'): why, in plain words */ historyNote?: string; /** what became of each part of the file (see importReport.ts) */ parts: Extract<StepImportResult, { ok: true }>['parts'] }
   | { ok: false; code: string; message: string; /** the view-only body, when the file could be read but not turned into a part */ fallback?: Extract<StepImportResult, { ok: true }> };
 
 /** The body read from the file and the part built from it must agree to this fraction of the volume. */
@@ -50,6 +50,36 @@ export interface HistoryInfo {
   rebuilt: number;
   /** false when the rest of the file is held as an imported body after the rebuilt features (`importBody`) */
   complete: boolean;
+  /** the kernel measured the rebuilt solid as close to the file's, not exact: the volume and area gap and the two face counts */
+  close?: { gap: string; rebuilt: number; file: number };
+  /** a partial history: the first step of the file that is kept as a body instead, why, and how many steps that body stands for */
+  remainder?: { from: string; reason: string; steps: number };
+  /** SolidWorks steps rebuilt of all the steps the kernel listed (sketches and planes included) */
+  steps?: { rebuilt: number; total: number };
+}
+
+/** The kernel's account of where a partial rebuild stopped (`outcome.remainder`, else `outcome.fallback`), in numbers and the kernel's own words; null when it says nothing usable. */
+export function remainderNote(outcome: { remainder?: { from?: { name?: unknown; kind?: unknown }; reason?: unknown; steps?: unknown[] } | null; fallback?: unknown } | undefined): HistoryInfo['remainder'] | null {
+  const r = outcome?.remainder;
+  const reason = typeof r?.reason === 'string' && r.reason ? r.reason : typeof outcome?.fallback === 'string' && outcome.fallback ? outcome.fallback : '';
+  if (!reason) return null;
+  const from = String(r?.from?.name ?? r?.from?.kind ?? '').trim();
+  return { from, reason: reason.slice(0, 200), steps: Array.isArray(r?.steps) ? r!.steps!.length : 0 };
+}
+
+/** Rebuilt steps of the steps listed; a step that is only "already part of the file's solid" (an imported-bodies file) is not a rebuilt step nor a failure. */
+export function stepCounts(steps: ReadonlyArray<{ status?: unknown }> | undefined): HistoryInfo['steps'] | null {
+  if (!Array.isArray(steps) || !steps.length) return null;
+  return { rebuilt: steps.filter((s) => s?.status === 'rebuilt').length, total: steps.length };
+}
+
+/** The kernel's "close, not exact" note of a history rebuild ("... agree to 3.4e-8, but the rebuild has 180 faces where the file has 156 ..."), as numbers; null for any other note. */
+export function closeNote(notes: readonly unknown[] | undefined): HistoryInfo['close'] | null {
+  for (const n of notes ?? []) {
+    const m = /^close, not exact: volume and area agree to (\S+?), but the rebuild has (\d+) faces where the file has (\d+)/.exec(String(n));
+    if (m) return { gap: m[1], rebuilt: +m[2], file: +m[3] };
+  }
+  return null;
 }
 
 /** The part with the folder switched as the toggle in the tree does it (the same ops), to check the state the user gets from one click. */
@@ -69,18 +99,29 @@ function toggled(part: PartDoc): PartDoc {
  * history of fewer than two features is no folder); never throws.
  */
 /** Why the file's feature history was not used, when the kernel says so (kept to explain a later failure in the same toast). */
-export interface HistoryWhy { code: string; message: string }
+export interface HistoryWhy { code: 'sldNoHistory' | 'sldNotEditable' | 'sldImport' | string; message: string; /** how many solids the file holds, when the kernel said */ bodies?: number }
 
-async function historyPart(k: SldprtKernel, bytes: Uint8Array, name: string, fileVolume: number, why?: { value?: HistoryWhy }): Promise<{ part: PartDoc; volume: number; info: HistoryInfo } | null> {
+async function historyPart(k: SldprtKernel, bytes: Uint8Array, name: string, fileVolume: number, why?: { value?: HistoryWhy }, onChecking?: () => void): Promise<{ part: PartDoc; volume: number; info: HistoryInfo } | null> {
   try {
     const h = await k.request({ type: 'sldprtHistory', name, data: base64Of(bytes) });
-    const r = h.ok && !h.trap ? (h.result as { ok?: boolean; complete?: boolean; part?: PartDoc; reason?: string; read?: { bodies?: number } } | undefined) : undefined;
+    const r = h.ok && !h.trap ? (h.result as { ok?: boolean; complete?: boolean; outcome?: { notes?: unknown[]; steps?: Array<{ status?: unknown }>; fallback?: unknown; remainder?: { from?: { name?: unknown; kind?: unknown }; reason?: unknown; steps?: unknown[] } | null } | null; part?: PartDoc; reason?: string; detail?: unknown; read?: { bodies?: number } } | undefined) : undefined;
     if (r && !r.ok && r.reason === 'noHistory' && why) {
       const n = Number(r.read?.bodies);
-      why.value = { code: 'sldNoHistory', message: n > 0 ? `the file is ${n} imported bod${n === 1 ? 'y' : 'ies'} with no feature history to rebuild` : 'the file has no feature history to rebuild' };
+      why.value = { code: 'sldNoHistory', bodies: n > 0 ? n : undefined, message: n > 0 ? `the file is ${n} imported bod${n === 1 ? 'y' : 'ies'} with no feature history to rebuild` : 'the file has no feature history to rebuild' };
+    }
+    if (r && !r.ok && why && !why.value && (r.reason === 'notEditable' || r.reason === 'import')) {
+      const d = typeof r.detail === 'string' ? r.detail.slice(0, 200) : '';
+      why.value = r.reason === 'import'
+        ? { code: 'sldImport', message: `its feature history could not be read${d ? ` (${d})` : ''}` }
+        : { code: 'sldNotEditable', message: `its feature history could not be rebuilt${d ? `: ${d}` : ''}` };
     }
     if (!r?.ok || !r.part || !Array.isArray(r.part.features)) return null;
     const all = r.part.features as unknown as Feature[];
+    // the kernel read the file and its "history" is the file's own solid as one imported body: the file has no feature history (an export from another system)
+    if (why && !why.value && all.length === 1 && all[0].type === 'importBody') {
+      const n = Number(r.read?.bodies);
+      why.value = { code: 'sldNoHistory', bodies: n > 0 ? n : undefined, message: n > 0 ? `the file is ${n} imported bod${n === 1 ? 'y' : 'ies'} with no feature history to rebuild` : 'the file has no feature history to rebuild' };
+    }
     const complete = r.complete === true;
     const tail = complete ? undefined : all.at(-1);
     if (!complete && tail?.type !== 'importBody') return null;
@@ -97,17 +138,20 @@ async function historyPart(k: SldprtKernel, bytes: Uint8Array, name: string, fil
       features.push({ type: 'importBody', id: `F${top + 1}`, name: 'Imported body', format: 'sldprt', blob: key, replace: true, suppressed: true, origin: standInOrigin(HISTORY_FOLDER) });
     } else features.push(tail!);
     const part = { ...emptyPart(name), ...r.part, name, features, blobs, seq: Math.max(top + 1 + (complete ? 1 : 0), r.part.seq ?? 1) } as unknown as PartDoc;
+    onChecking?.();
     // folder on, then folder off: neither may have errors, both give the volume of the file
     let volume = 0;
     for (const [i, doc] of [part, toggled(part)].entries()) {
       const regen = await k.request({ type: 'regen', tag: SCRATCH.part, part: doc, opts: { noView: true } });
       const errors = (regen.result as { errors?: unknown[] } | undefined)?.errors ?? [];
-      if (!regen.ok || regen.trap || errors.length) return null;
+      if (!regen.ok || regen.trap || errors.length) { if (why && !why.value) why.value = { code: 'sldNotEditable', message: `the rebuilt history has errors${i === 0 ? '' : ' with its folder switched off'}` }; return null; }
       const v = await volumeOf(k, SCRATCH.part);
-      if (!v || Math.abs(v - fileVolume) > VOLUME_TOLERANCE * fileVolume) return null;
+      if (!v || Math.abs(v - fileVolume) > VOLUME_TOLERANCE * fileVolume) { if (why && !why.value) why.value = { code: 'sldNotEditable', message: v ? `the rebuilt history differs by ${(Math.abs(v - fileVolume) / fileVolume * 100).toFixed(1)} % in volume from the file's solid${i === 0 ? '' : ' with its folder switched off'}` : 'the rebuilt history has no volume' }; return null; }
       if (i === 0) volume = v;
     }
-    return { part, volume, info: { rebuilt: rebuilt.length, complete } };
+    const close = closeNote(r.outcome?.notes);
+    const rem = complete ? null : remainderNote(r.outcome ?? undefined), sc = stepCounts(r.outcome?.steps);
+    return { part, volume, info: { rebuilt: rebuilt.length, complete, ...(close ? { close } : {}), ...(rem ? { remainder: rem } : {}), ...(sc && !complete ? { steps: sc } : {}) } };
   } catch { return null; }
 }
 
@@ -115,7 +159,9 @@ async function historyPart(k: SldprtKernel, bytes: Uint8Array, name: string, fil
  * Read a .SLDPRT (its bytes) with the kernel and build an editable part from its solid. Never throws: a failure is `{ ok: false }`, and when the
  * file itself was read (only the part could not be built) `fallback` holds the view-only body to show instead.
  */
-export async function sldprtAsPart(k: SldprtKernel, bytes: Uint8Array, name: string): Promise<SldprtPartResult> {
+export async function sldprtAsPart(k: SldprtKernel, bytes: Uint8Array, name: string, onStage?: (stage: 'reading' | 'history' | 'checking' | 'body') => void): Promise<SldprtPartResult> {
+  const stage = (s: 'reading' | 'history' | 'checking' | 'body') => { try { onStage?.(s); } catch { /* a display problem must not stop the import */ } };
+  stage('reading');
   let read;
   try { read = await k.request({ type: 'importSldprt', tag: SCRATCH.file, name, data: base64Of(bytes) }); } catch (e) { return { ok: false, code: 'trap', message: (e as Error).message }; }
   if (!read.ok || read.trap) return { ok: false, code: 'trap', message: String(read.trap ?? 'the kernel did not answer') };
@@ -130,7 +176,9 @@ export async function sldprtAsPart(k: SldprtKernel, bytes: Uint8Array, name: str
   const fileVolume = surfacesOnly ? 0 : await volumeOf(k, SCRATCH.file);
   if (!surfacesOnly && (!fileVolume || fileVolume <= 0)) return fail('noVolume', 'the solid in the file has no volume');
   if (!surfacesOnly && fileVolume) {
-    const hist = await historyPart(k, bytes, name, fileVolume, histWhy);
+    stage('history');
+    const hist = await historyPart(k, bytes, name, fileVolume, histWhy, () => stage('checking'));
+    if (!hist) stage('body');
     if (hist) return { ok: true, part: hist.part, history: true, historyInfo: hist.info, view: shown.view, faces: shown.faces, volume: hist.volume, parts: shown.parts };
   }
   let step: string;
@@ -148,5 +196,5 @@ export async function sldprtAsPart(k: SldprtKernel, bytes: Uint8Array, name: str
   if (surfacesOnly) return { ok: true, part, view: shown.view, faces: shown.faces, volume: 0, parts: shown.parts };
   const partVolume = await volumeOf(k, SCRATCH.part);
   if (!fileVolume || !partVolume || Math.abs(partVolume - fileVolume) > VOLUME_TOLERANCE * fileVolume) { console.info('[sldprt] volumes: part', partVolume, 'file', fileVolume); return fail('volumeDiffers', partVolume && fileVolume ? `its STEP copy differs by ${(Math.abs(partVolume - fileVolume) / fileVolume * 100).toFixed(1)} % in volume` : `the part has volume ${partVolume ?? 'none'} where the file's solid has ${fileVolume}`); }
-  return { ok: true, part, view: shown.view, faces: shown.faces, volume: partVolume, parts: shown.parts };
+  return { ok: true, part, view: shown.view, faces: shown.faces, volume: partVolume, parts: shown.parts, ...(histWhy.value?.code === 'sldNoHistory' ? { noHistory: { bodies: histWhy.value.bodies ?? 0 } } : histWhy.value ? { historyNote: histWhy.value.message } : {}) };
 }

@@ -1,0 +1,61 @@
+# SubD (subdivision) solids
+
+A SubD solid is built from a **cage**: a net of points joined by quad faces that you push and pull. The smooth solid follows the cage. The part stores the cage, not the smooth faces, so you can go back and reshape it at any time.
+
+CadKit uses Catmull-Clark subdivision. The kernel turns the cage into a solid made of B-spline faces each time the part rebuilds, so the result is an ordinary solid: you can fillet it, cut it, drill it and measure it like any other.
+
+## Make a SubD solid
+
+On the **Home** tab, in the Create group, **SubD box** is the main button. Its drop-down holds the other two:
+
+| Command | The cage it starts from |
+|---|---|
+| **SubD box** | A box cage of 2 x 2 quads on each side, so it has points to move in the middle of every face |
+| **SubD ball** | A box cage pushed onto a ball. It is not a true sphere: its radius varies by about 2% |
+| **SubD cylinder** | An 8-sided cylinder about Z with two bands. The ends come out rounded, not flat |
+
+The new solid is centred on the origin. Its size is half the longest side of the body on screen, or 20 mm when the part has no body yet. It is added to the part as one feature (a SubD feature in the tree).
+
+## What the tree note tells you
+
+Next to a SubD feature the tree shows a note such as `240 faces, 216 exact, max deviation 0.0029 mm`. Read it as the accuracy of the solid against the true smooth surface of the cage:
+
+- **Exact faces** are on the true Catmull-Clark surface. A face is exact where its four corners are regular points (each joins four edges) and no crease is near it.
+- **The other faces are an approximation.** Next to a point that joins more or fewer than four edges (the corners of a box, the ends of a cylinder), or next to a crease, the true surface cannot be written as one B-spline face. Those faces are fitted to the true surface, and the kernel measures how far they stray. The **max deviation** is that measure, in mm.
+- **Neighbouring faces meet without gaps (G0)**, so the solid is closed and valid. Where the cage has a point that does not join four edges, the surface is not guaranteed to be smooth across the seams: the normals are close but not equal. The solid is positionally continuous there, not tangent-continuous.
+- The note says "all exact" only when every face is exact. It never rounds an approximation up to exact.
+
+For the three starting shapes at the default 20 mm size, one smoothing step gives:
+
+| Shape | Faces | Exact | Max deviation |
+|---|---|---|---|
+| SubD box | 240 | 216 | 0.0029 mm |
+| SubD ball | 240 | 216 | 0.0027 mm |
+| SubD cylinder | 416 | 352 | 0.067 mm |
+
+Raising the smoothing level makes the approximated regions smaller (the box at level 2 has 528 faces, 504 exact, 0.0012 mm). A ball made this way is still within about 2% of a sphere because of the cage, not because of the conversion.
+
+**Limits.** The cage must be closed: every edge belongs to exactly two faces. An open cage (a surface with a boundary) is not supported yet; the kernel refuses it with a message that says what to change. A cage may make at most 400,000 faces.
+
+## Edit SubD
+
+Select a SubD feature in the tree (a new SubD solid is selected for you). The cage appears over the solid with its points, edges and faces, and **Edit SubD** opens as a card beside the feature tree, in the same place as the other feature editors. It is made of sections you can fold:
+
+- **Selection.** Choose what a click picks: **Points**, **Edges** or **Faces**. The line under the buttons says what to do, and how many are selected once you have picked; **Clear** empties the selection. Shift or Ctrl adds to the selection. A face is picked by clicking inside its outline or on its centre dot. The **?** explains the dragging below.
+- **Move.** Set the **Step (mm)**, then the **−** and **+** buttons of X, Y and Z move the selection by that much, for a precise move.
+- **Shape.** With faces picked, give a **Distance (mm)** and press **Extrude**: the faces grow outwards as new cage faces. With an edge picked, **Insert edge loop** adds a ring of new points and edges across the cage, so there is more cage to shape there. These appear only in the mode they belong to.
+- **Crease.** In Edges mode, **Crease the edges** keeps the picked edges sharp and **Clear the crease** makes them smooth again. A crease is where a SubD solid gets a hard edge.
+- **Smoothing.** How many times the cage is subdivided in the solid, from 1 to 4. Higher is smoother and slower.
+- **Done** (or the close button) leaves Edit SubD.
+
+### Dragging the cage
+
+You can also move the cage with the mouse. Press on a point, an edge or a face of the cage and drag: the selected points move in the plane of the view, and the smooth solid is redrawn while you drag (a quick preview of the surface, not the finished solid). Drag from something that is already selected and the whole selection moves. Hold **X**, **Y** or **Z** while dragging to keep the move to that axis (press the key again to let go). **Escape** cancels the drag and changes nothing. When you let go, the solid is rebuilt once, as one edit.
+
+Each change, by drag or by button, is one edit of the SubD feature: one undo step, and the solid and the tree note update at once. If the cage ends up in a state that does not close into a solid (for example an edge that no longer has two faces), the card says why and suggests undoing the last edit or moving the points back.
+
+## Good to know
+
+- A SubD solid is made for organic and free shapes. For a part made of planes and cylinders, ordinary features give exact faces and are easier to dimension.
+- The cage is plain data in the part file: points, faces, creases and the smoothing level. A script or another tool can write one.
+- The solid's faces are named after the feature and the cage's face order. An edit that changes the cage's face layout, such as an extrude or an edge loop, renumbers them, so a later feature that points at one of those faces may need to be picked again. Shape the cage first, then fillet or cut.

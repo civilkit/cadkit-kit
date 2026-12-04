@@ -15,6 +15,7 @@ export const SLOTS: Record<string, string[]> = {
   thin: ['add-thin-extrude', 'add-thin-cut', 'add-thin-revolve'],
   primitives: ['add-block', 'add-cylinder', 'add-sphere', 'add-cone', 'add-torus', 'add-boss', 'add-slot'],
   solids: ['add-pipe', 'add-coil', 'add-bounding-solid', 'add-wrap'],
+  subd: ['add-subd-box', 'add-subd-ball', 'add-subd-cylinder'],
   hole: ['add-hole', 'add-thread', 'teardrop-hole', 'heat-set-seat'],
   catalog: ['open-catalog', 'open-variables', 'open-script'],
   'edge-round': ['add-fillet', 'add-chamfer'],
@@ -51,7 +52,7 @@ const slot = (id: string, extra: Partial<Extract<RibbonEntry, object>> = {}): Ri
 export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEntry[] }>> = {
   Home: [
     { id: 'Sketch', entries: [slot('new-sketch', { fixed: true }), 'add-sketch3d'] },
-    { id: 'Create', entries: [slot('extrude', { fixed: true }), slot('thin'), 'add-revolve', slot('loft-sweep'), slot('primitives'), slot('solids'), slot('hole'), slot('catalog')] },
+    { id: 'Create', entries: [slot('extrude', { fixed: true }), slot('thin'), 'add-revolve', slot('loft-sweep'), slot('primitives'), slot('solids'), slot('subd'), slot('hole'), slot('catalog')] },
     { id: 'Modify', entries: [slot('edge-round'), 'add-shell', 'add-press-pull'] },
     { id: 'Pattern', entries: [slot('pattern')] },
     { id: 'Edit', entries: ['undo', 'redo', 'repeat-last', slot('history'), 'group-selected'] },
@@ -113,7 +114,7 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
 export const RAIL_SECTIONS: { id: string; entries: RibbonEntry[] }[] = [
   { id: 'history', entries: ['undo', 'redo', 'repeat-last', slot('history')] },
   { id: 'sketch', entries: [slot('new-sketch', { fixed: true }), 'add-sketch3d'] },
-  { id: 'create', entries: [slot('extrude', { fixed: true }), slot('thin'), 'add-revolve', slot('loft-sweep'), slot('primitives'), slot('solids'), slot('hole'), slot('gear'), 'add-plugin', 'community-hub', slot('reference'), slot('catalog')] },
+  { id: 'create', entries: [slot('extrude', { fixed: true }), slot('thin'), 'add-revolve', slot('loft-sweep'), slot('primitives'), slot('solids'), slot('subd'), slot('hole'), slot('gear'), 'add-plugin', 'community-hub', slot('reference'), slot('catalog')] },
   { id: 'modify', entries: [slot('edge-round'), 'add-shell', 'add-press-pull', slot('draft'), 'add-mirror', 'add-scale', 'add-split', 'add-split-face', 'add-combine', 'add-lip-joint', 'triball', 'add-pipe-cut', slot('delete-geom')] },
   { id: 'frame', entries: ['add-frame', 'frame-cutlist'] },
   { id: 'sheet', entries: ['sheet-rules', 'add-base-flange', 'add-edge-flange', 'add-contour-flange', 'add-sheet-convert', 'add-hem', 'add-fold', 'add-sheet-cut', 'add-sheet-corner', 'sheet-unfold', 'sheet-refold', 'sheet-flat'] },

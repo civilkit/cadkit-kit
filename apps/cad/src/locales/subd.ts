@@ -1,0 +1,22 @@
+// Strings of the Edit SubD panel, the SubD creators (subdCreators.ts) and the SubD tree note (useSubdNotes.ts).
+export const subdStrings: Record<string, string | Record<string, string>> = {
+  'subd.title': 'Edit SubD', 'subd.mode': 'Pick', 'subd.mode.point': 'Points', 'subd.mode.edge': 'Edges', 'subd.mode.face': 'Faces',
+  'subd.help': 'Drag a point, edge or face in the view to move it; drag from something already selected to move the whole selection. Hold X, Y or Z while dragging to keep to that axis (press it again to let go). Escape cancels a drag. The Step buttons move the selection by an exact amount.',
+  'subd.hint.point': 'Click or drag a point of the cage.', 'subd.hint.edge': 'Click or drag an edge of the cage.', 'subd.hint.face': 'Click or drag a face of the cage.',
+  'subd.sec.selection': 'Selection', 'subd.sec.move': 'Move', 'subd.sec.shape': 'Shape', 'subd.sec.smoothing': 'Smoothing',
+  'subd.selected': '{n} selected', 'subd.clear': 'Clear',
+  'subd.move': 'Move the selection', 'subd.move.step': 'Step', 'subd.move.dir': 'Move {dir}',
+  'subd.extrude': 'Extrude faces', 'subd.extrude.dist': 'Distance', 'subd.extrude.go': 'Extrude', 'subd.extrude.need': 'Pick one or more faces first.',
+  'subd.loop': 'Insert edge loop', 'subd.loop.need': 'Pick one edge across the cage first.',
+  'subd.crease': 'Crease', 'subd.crease.on': 'Crease the edges', 'subd.crease.off': 'Clear the crease', 'subd.crease.need': 'Pick one or more edges first.',
+  'subd.level': 'Smoothing level', 'subd.level.tip': 'How many times the cage is subdivided in the solid. Higher is smoother and slower.',
+  'subd.problem': 'The cage does not close into a solid: {why}. Undo the last edit, or move the points back.', 'subd.done': 'Done',
+  'cmd.add-subd-box': 'SubD box',
+  'cmd.add-subd-ball': 'SubD ball',
+  'cmd.add-subd-cylinder': 'SubD cylinder',
+  'tip.add-subd-box': 'A SubD (subdivision) solid from a box cage of 2 x 2 quads per side. The cage is kept and edited; the solid is made from it as B-spline faces, exact on regular quads and a measured approximation elsewhere (the tree shows the largest deviation).',
+  'tip.add-subd-ball': 'A rounded SubD solid from a box cage pushed onto a ball. It is not a true sphere: its radius varies by about 2%. The solid is made from the cage as B-spline faces; the tree shows the measured deviation.',
+  'tip.add-subd-cylinder': 'A SubD solid from an 8-sided cylinder cage about Z. The ends come out rounded, not flat. The solid is made from the cage as B-spline faces; the tree shows the measured deviation.',
+  'subd.note': '{faces} faces, {exact} exact, max deviation {dev} mm',
+  'subd.noteExact': '{faces} faces, all exact',
+};

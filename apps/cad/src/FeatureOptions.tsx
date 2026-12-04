@@ -174,6 +174,8 @@ function CombineOptions(p: { eff: Wire; change: Change }): JSX.Element {
   return (
     <Section id="combine" title={t('opt.op')}>
       <Segmented<string> name="op" label={t('opt.op')} value={op} choices={choices} text={(c) => t('opt.op.' + c)} onChange={(v) => change({ op: v })} />
+      <InfoTip testid="info-combine-op" text={t('opt.combine.explain.' + (choices.includes(op) ? op : 'union'), { keep: eff.keepTools === true ? t('opt.combine.explain.kept') : t('opt.combine.explain.used') })} />
+      {tools.length === 0 ? <FieldWarn testid="combine-no-tools" text={t('opt.combine.noTools')} /> : null}
       <RefText name="target" label={t('opt.combine.target')} text={bodyRefText(eff.target)} />
       <RefText name="tools" label={t('opt.combine.tools')} text={tools.map(bodyRefText).join(', ')} />
       <Check name="keepTools" label={t('opt.combine.keepTools')} value={eff.keepTools} onChange={(v) => change({ keepTools: v ? true : null })} />

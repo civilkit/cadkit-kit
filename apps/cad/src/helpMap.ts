@@ -127,6 +127,7 @@ export const HELP: Record<string, HelpEntry> = {
   'feature:sweepSurface': { page: 'modelling/surfaces.html', anchor: 'sweep-surface' },
   'feature:blendSurface': { page: 'modelling/surfaces.html', anchor: 'blend-surface' },
   'feature:freeform': { page: 'modelling/curves.html', anchor: 'freeform' },
+  'feature:subd': { page: 'modelling/subd.html', anchor: 'edit-subd' },
   'feature:knurlBand': { page: 'library/wizards.html', anchor: 'knurl' },
   'feature:importStep': { page: 'files/import.html', anchor: 'step' },
   'feature:repairPart': { page: 'files/import.html', anchor: 'the-import-report-and-repair' },

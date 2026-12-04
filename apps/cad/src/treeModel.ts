@@ -53,8 +53,8 @@ export function familyNesting(wire: Array<Record<string, unknown>>): { under: Re
 
 type Doc = { name?: string; material?: string; features: Array<{ id: string; type: string; name?: string }> };
 
-/** One row per feature of the document, in order. */
-export function featureRows(doc: Doc): FeatureRow[] {
+/** One row per feature of the document, in order. `notes` (feature id -> text) adds a note to a row that has none (a SubD feature's conversion report). */
+export function featureRows(doc: Doc, notes?: Record<string, string>): FeatureRow[] {
   const wire = doc.features as unknown as Array<Record<string, unknown>>;
   const threadUnder = threadParents(wire);
   const patterned = patternedBy(wire);
@@ -65,7 +65,7 @@ export function featureRows(doc: Doc): FeatureRow[] {
     op: f.type === 'sketch' && isPointSketch(f as never) ? 'point' : (f as { op?: string }).op,
     suppressed: (f as { suppressed?: boolean }).suppressed,
     uses: usedSketches(f), under: threadUnder[f.id] ?? fam.under[f.id], ...(fam.roots.has(f.id) ? { foldedAtStart: true } : {}), group: (f as { group?: string }).group,
-    note: patterned[f.id] ? t('tree.patternedBy', { id: patterned[f.id].join(', ') }) : undefined,
+    note: patterned[f.id] ? t('tree.patternedBy', { id: patterned[f.id].join(', ') }) : notes?.[f.id],
   }));
 }
 

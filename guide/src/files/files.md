@@ -123,7 +123,7 @@ Programs that read `.ckpart` as text (scripts, other tools) need the file decomp
 
 A large part takes a while to rebuild, and the app caches the finished view in the browser so the second open is quick. A file opened on another computer, or after the cache is cleared, would still rebuild from nothing. A file that carries the finished view shows the model and the tree within a few seconds of opening (in our tests about 3 seconds for a part of 2,800 features). The model still rebuilds behind it and replaces the view.
 
-While that happens the status bar says **Rebuilding** instead of Ready, and a **Cached view** chip is shown. You can look around, but picking and editing wait until the real build ends.
+While that happens the status bar says **Rebuilding** instead of Ready, and a **Cached view** item says the picture is saved with the part. You can look around, but picking and editing wait until the real build ends.
 
 **More file actions > Save geometry in file** is a toggle with three settings behind it, remembered between sessions:
 

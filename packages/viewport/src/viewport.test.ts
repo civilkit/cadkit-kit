@@ -75,7 +75,7 @@ describe('render loop: draws on demand and goes to sleep when idle', () => {
     const vec = { copy: () => vec, applyQuaternion: () => vec };
     Object.assign(v, { raf: 0, disposed: false, dirty: false, anim: null, hoverPending: null, down: null, sketchEdit: null, captures: [],
       fixSpriteScale: vi.fn(), sortGlass: vi.fn(), sunOffset: vec, sun: { position: vec }, camera: { quaternion: {} },
-      scene: { environmentRotation: { setFromQuaternion: vi.fn() } }, renderer: { render }, handleLayer: { render: vi.fn() }, triball: { render: vi.fn() },
+      scene: { environmentRotation: { setFromQuaternion: vi.fn() } }, renderer: { render }, handleLayer: { render: vi.fn() }, cageLayer: { render: vi.fn() }, triball: { render: vi.fn() },
       viewCube: null, controls: { target: {} }, ...over });
     v.loop = () => v.frame();
     const tick = () => { const cb = queue.shift(); cb?.(); };
@@ -145,7 +145,7 @@ describe('dispose frees what the viewport itself owns', () => {
     const renderer = { dispose: vi.fn() };
     const v = Object.create(Viewport.prototype) as Record<string, unknown> & { dispose(): void };
     Object.assign(v, { offTextures: null, offHdri: null, hdris: new Map(), disposed: false, refMeshes: { dispose: vi.fn() }, raf: 5, cursorRaf: 6, tween: 7, sketchRefreshRaf: 8,
-      dom: none(), viewCube: null, handleLayer: { dispose: vi.fn() }, triball: { dispose: vi.fn() }, controls: { dispose: vi.fn() }, sectionView: { clear: vi.fn() },
+      dom: none(), viewCube: null, handleLayer: { dispose: vi.fn() }, cageLayer: { dispose: vi.fn() }, triball: { dispose: vi.fn() }, controls: { dispose: vi.fn() }, sectionView: { clear: vi.fn() },
       setMeasure: vi.fn(), clearSketchOverlay: vi.fn(), clearBody: vi.fn(), renderer, scene, envTex, bgTexture, groundGrid: grid, underlay, refPlanes, requestRender: vi.fn() });
     v.dispose();
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1);

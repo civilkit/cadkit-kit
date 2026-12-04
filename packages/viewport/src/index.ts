@@ -13,6 +13,9 @@ export { planeCoords, planeToWorld, rayPlane, nearestSketchPoint, sketchEditPoly
 export * from './styles';
 export { pixelScale, hitHandle, beginDrag, readDrag, applyMods, NumericEntry, formatQuantity, rayLineParam, rayPlanePoint, restPosition, isPlanar, defaultStep, ringPoints, planeCorners, perpendicular, V } from './handles';
 export type { HandleSpec, HandleKind, HandleDragSink, Vec3 } from './handles';
+export { centreOf as cageCentre, centroidOf as cageFaceCentre, edgesOf as cageEdgesOf, pickCage, selectionAfter as cageSelectionAfter, sameEdge as sameCageEdge } from './cage';
+export type { CageShape, CageHit, CageMode, CageEdge } from './cage';
+export type { CageSink } from './cageLayer';
 export { mergeBodies, mergedBox, vertexTints, surfaceOwners, SURFACE_TINT } from './surfaces';
 export type { ViewSurface, MergedBody, SurfaceEdge } from './surfaces';
 export * from './triball';

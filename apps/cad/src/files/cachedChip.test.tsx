@@ -20,7 +20,8 @@ describe('cached view chip', () => {
     const { container } = bar(true);
     const chip = container.querySelector('.st-item')!;
     expect(chip.textContent).toContain('Cached view');
-    expect(chip.textContent).toContain('rebuilding');
+    expect(chip.textContent).toContain('saved with the part');
+    expect(chip.textContent).not.toMatch(/rebuilding/i);   // the state item on the left already says Rebuilding
     expect(chip.querySelector('b')!.className).toBe('warn');
     expect(cachedChip(true)!.title).toMatch(/Edits wait/);
   });

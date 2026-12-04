@@ -24,6 +24,8 @@ import { bodyScreenPx, isRightClick, rightClickSlop, scaledPickTol } from './nav
 import { navButtons, wheelFactor, zoomAbout, zoomedDistance } from './navButtons';
 import { RefPlanes, PLANE_PICK_TOL, type RefPlaneId } from './refplanes';
 import { HandleLayer } from './handleLayer';
+import { CageLayer, type CageSink } from './cageLayer';
+import type { CageMode, CageShape } from './cage';
 import { TriBallLayer, type TriSink, type TriView } from './triballLayer';
 import type { HandleDragSink, HandleSpec } from './handles';
 export type { RefPlaneId } from './refplanes';
@@ -315,6 +317,7 @@ export class Viewport {
   /** A running camera animation (a view change by the cube or the arrow ring): from the camera's pose at the start to `to`, over `ms`. */
   private anim: { t0: number; ms: number; q0: THREE.Quaternion; q1: THREE.Quaternion; to: ViewPose; from: THREE.Vector3; target: THREE.Vector3; dist: number } | null = null;
   private readonly handleLayer: HandleLayer;
+  private readonly cageLayer: CageLayer;
   private readonly triball: TriBallLayer;
   /** While set, a click on the body goes here (the name picked and the point on the surface) instead of selecting. */
   private pickIntercept: ((name: string | null, point: [number, number, number] | null) => void) | null = null;
@@ -347,6 +350,7 @@ export class Viewport {
 
     // before the orbit controls, so a handle gets the press first (see HandleLayer)
     this.handleLayer = new HandleLayer(this.dom, host, this.camera, () => { this.requestRender(); });
+    this.cageLayer = new CageLayer(this.dom, (p) => this.screenOf(p), () => { this.requestRender(); }, (x, y) => this.rayOf(x, y));
     this.triball = new TriBallLayer(this.dom, host, this.camera, () => { this.requestRender(); });
     this.controls = new OrbitControls(this.camera, this.dom);
     this.rig = new OrbitRig(this.camera, this.controls, this.dom, {
@@ -697,6 +701,37 @@ export class Viewport {
   setPickIntercept(fn: ((name: string | null, point: [number, number, number] | null) => void) | null): void { this.pickIntercept = fn; this.dom.style.cursor = fn ? 'crosshair' : ''; }
   /** True while a handle is being dragged. */
   handleDragging(): boolean { return this.handleLayer.dragging; }
+  /** The control cage of a subdivision feature (points, edges, creases, selection), drawn over the part and pickable by `mode`; null removes it. */
+  setCage(shape: CageShape | null, sink: CageSink | null, mode: CageMode = 'point'): void { this.cageLayer.set(shape, sink, mode); }
+  cageActive(): boolean { return this.cageLayer.active; }
+  /** The world ray through a client pixel (origin and unit direction). */
+  rayOf(x: number, y: number): { origin: [number, number, number]; dir: [number, number, number] } {
+    const r = this.host.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    const rc = new THREE.Raycaster(); rc.setFromCamera(ndc, this.camera);
+    return { origin: [rc.ray.origin.x, rc.ray.origin.y, rc.ray.origin.z], dir: [rc.ray.direction.x, rc.ray.direction.y, rc.ray.direction.z] };
+  }
+  private cagePreview: THREE.Mesh | null = null;
+  /** A triangle mesh shown instead of the model while the cage is dragged (the live preview); null puts the model back. */
+  setCagePreview(m: { positions: ArrayLike<number>; normals: ArrayLike<number>; indices: ArrayLike<number> } | null): void {
+    if (this.cagePreview) { this.scene.remove(this.cagePreview); this.cagePreview.geometry.dispose(); }
+    this.cagePreview = null;
+    const hideable = [this.mesh, this.hull, this.edgeLines, this.hiddenEdgeLines].filter(Boolean) as THREE.Object3D[];
+    if (!m) { for (const o of hideable) o.visible = o.userData.cageHidden === true ? true : o.visible; for (const o of hideable) delete o.userData.cageHidden; this.requestRender(); return; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from(m.positions), 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from(m.normals), 3));
+    g.setIndex(Array.from(m.indices));
+    const base = this.mesh?.material as THREE.MeshStandardMaterial | undefined;
+    const mat = base && 'clone' in base ? base.clone() : new THREE.MeshStandardMaterial({ color: '#9fb4c4', roughness: 0.5, metalness: 0.3 });
+    (mat as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    (mat as THREE.MeshStandardMaterial).vertexColors = false;
+    this.cagePreview = new THREE.Mesh(g, mat);
+    this.cagePreview.frustumCulled = false;
+    this.scene.add(this.cagePreview);
+    for (const o of hideable) if (o.visible) { o.userData.cageHidden = true; o.visible = false; }
+    this.requestRender();
+  }
 
   /** Sketch-edit overlay: draw the solved sketch on its plane, fade the body and
    *  turn off body picking. null clears the overlay and restores everything. */
@@ -2714,6 +2749,7 @@ export class Viewport {
     this.dom.removeEventListener('pointerdown', this.onRightDown);
     this.viewCube?.dispose();
     this.viewCube = null;
+    this.cageLayer.dispose();
     this.handleLayer.dispose();
     this.triball.dispose();
     this.dom.removeEventListener('pointerup', this.onUp);
@@ -3193,6 +3229,7 @@ export class Viewport {
       this.scene.environmentRotation.setFromQuaternion(this.camera.quaternion);   // the studio stays fixed to the screen, like a lit turntable
       this.sortGlass();
       this.renderer.render(this.scene, this.camera);
+      this.cageLayer.render(this.renderer, this.camera);
       this.handleLayer.render(this.renderer);
       this.triball.render();
       this.viewCube?.render(this.camera, this.controls.target);

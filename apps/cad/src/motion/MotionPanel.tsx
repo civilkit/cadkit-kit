@@ -51,6 +51,18 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
                 const v = s.values[d.mate] ?? 0;
                 const u = d.unit === 'deg' ? '°' : ' mm';
                 const f = s.found[d.mate];
+                const fo = store.followerOf(d.mate);
+                // a joint a gear, rack and pinion or screw mate moves: its value is the leader's times the ratio, so its slider only shows it
+                if (fo) {
+                  const fv = Math.round(fo.value * 100) / 100;
+                  return (
+                    <div class="asm-f wide" key={d.mate} data-driver={d.mate} data-follower={fo.leaderMate}>
+                      <span class="mtl-num">{store.label(d.mate)} ({fv.toFixed(d.kind === 'angle' ? 1 : 2)}{u})</span>
+                      <input type="range" disabled min={Math.min(r.min, fv)} max={Math.max(r.max, fv)} step="any" value={fv} aria-label={store.label(d.mate)} />
+                      <div class="asm-note" role="status">{t(fo.offset ? 'motion.followsOffset' : 'motion.follows', { leader: fo.leader, ratio: +fo.ratio.toFixed(4), offset: +fo.offset.toFixed(4) })}</div>
+                    </div>
+                  );
+                }
                 return (
                   <div class="asm-f wide" key={d.mate} data-driver={d.mate}>
                     <span class="mtl-num">{store.label(d.mate)} ({v.toFixed(d.kind === 'angle' ? 1 : 2)}{u})</span>

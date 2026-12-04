@@ -277,9 +277,10 @@ import { SettingsDialog } from './SettingsDialog';
 import { applyTheme, asTheme, type Theme } from './theme';
 import { loadIconSet, chooseIconSet } from './iconSetPref';
 import { t } from './i18n';
-import { importLine, progress, progressFraction, progressText, startProgress } from './regenProfile';
+import { importLine, type SldprtStage, progress, progressFraction, progressText, startProgress } from './regenProfile';
 import { withKernelProgress } from './kernelProgress';
 import { featureRows, refRows, treeKnurlRows } from './treeModel';
+import { useSubdNotes } from './useSubdNotes';
 import { watchForUpdate, runningBundle, fetchVersion, shouldWatch, reloadGuarded, decideUpdate, rememberUpdated, takeUpdated, updateServiceWorker, type UpdateWatch } from './updateCheck';
 import { loadAutoUpdate, saveAutoUpdate } from './updatePrefs';
 import { UpdateNotice } from './UpdateNotice';
@@ -287,6 +288,8 @@ import { runsInstalled, registerServiceWorker, watchInstall, type InstallEvent }
 import { installDismissGuard } from './dismissGuard';
 import { useSignals } from './useSignals';
 import { useHandles } from './useHandles';
+import { useSubdEdit } from './useSubdEdit';
+import { opensInEditSubd } from './subd/edit';
 import type { DepthArrowCtx } from './handles/depthArrow';
 import { profileCentre } from './handles/sizeBox';
 import { registerShapeSelect, selectShapeFeature } from './shapeSelect';
@@ -329,7 +332,7 @@ let scriptRunning = false;
 /** A SolidCraft import in progress (the file, how far it has read, and how to stop it); null when none runs. */
 /** The line the busy overlay shows instead of "Rebuilding model" while an export cuts knurl grooves. */
 const busyNote = signal<string | null>(null);
-const importing = signal<{ name: string; /** epoch ms the import began: one clock for reading and rebuilding */ startedAt: number; done: number; total: number; abort: () => void; /** 'reading' while the importer works, 'building' while the finished part is loaded into the kernel (it cannot be stopped) */ phase?: 'reading' | 'building' } | null>(null);
+const importing = signal<{ name: string; /** epoch ms the import began: one clock for reading and rebuilding */ startedAt: number; done: number; total: number; abort: () => void; /** 'reading' while the importer works, 'building' while the finished part is loaded into the kernel (it cannot be stopped) */ phase?: 'reading' | 'building'; /** a SolidWorks import: the kernel's step (no Cancel, no count) */ sldprt?: SldprtStage | true } | null>(null);
 /** This tab's own autosave slot: tabs on one origin no longer overwrite each other's backup. */
 const tabId = newTabId();
 const autosaver = createAutosaver(browserKV(), { key: slotKey(tabId), busy: () => store.busy.value || scriptRunning || !!importing.value, onProblem: (r) => store.notify(t(`files.autosave.${r}`), 'warn') });
@@ -717,6 +720,7 @@ function App() {
   const autoPickRef = useRef(autoPick);
   autoPickRef.current = autoPick;
   const startSketchRef = useRef<(plane: PlaneId) => void>(() => {});   // the viewport callbacks are created once
+  const subdActiveRef = useRef(false);   // Edit SubD is on: a click on the body does not select it or leave the mode
   const editingIdRef = useRef<string | null>(null);   // read by the viewport callbacks, which are created once
   // a feature (a new Plane after OK, a clicked plane) and a Front / Top / Right row are never both selected: the Plane tool reads ONE base from the tree
   useEffect(() => { if (selectedId) setRefSel(null); }, [selectedId]);
@@ -1008,6 +1012,7 @@ function App() {
     const vp = new Viewport(host.current!, {
       onPick: (names, additive, mode) => {
         if (pickBlocked()) return;
+        if (subdActiveRef.current) return;   // Edit SubD: a click that misses the cage leaves the solid and the feature alone
         // auto pick: the selection takes the kind of what was clicked, and does not mix kinds
         if (autoPickRef.current && mode !== store.mode.value) { store.mode.value = mode; viewport?.setPickMode(mode); additive = false; }
         // an active edge or face list field: a click or tap adds to it or takes out, with or without a modifier key; empty space changes nothing
@@ -1429,7 +1434,7 @@ function App() {
     return view;
   } } : {});
   const rememberView = () => { const d = controller.document(), v = controller.viewData(); if (d && v) void keepSnapshot(viewCache, kernelBuild, d, v); };
-  const load = async (text: string, o: { file?: string | null; keep?: boolean; restored?: boolean; keepView?: boolean } = {}): Promise<boolean> => {
+  const load = async (text: string, o: { file?: string | null; keep?: boolean; restored?: boolean; keepView?: boolean; /** the caller says what was opened in its own notice: no generic "Opened" line */ quiet?: boolean } = {}): Promise<boolean> => {
     const prevSig = cleanSig.current;
     { const cur = controller.document(); if (cur) void snapshots.note(packDocCached(cur).doc, files.partName ?? cur.name, 'load'); }   // the part being left stays recoverable
     try {
@@ -1475,7 +1480,7 @@ function App() {
       setEditingId(null); setEditingMaterial(false); setPropWiz(null); setImpWiz(null); setDraft({}); setPicked(null); setPickingPath(null); setPreviewHint(null); setLeftTab('Features');   // an editor left open belongs to the old part
       meshSolid.close();
       setSelectedId(null); setRefSel(null); store.select([]); rejections.value = []; viewport?.setSketchEdit(null); redraw((n) => n + 1);
-      store.notify(t(o.restored ? 'files.restored' : 'app.notice.opened', { name: doc.name || t('app.part.unnamed') }), 'success');
+      if (!o.quiet) store.notify(t(o.restored ? 'files.restored' : 'app.notice.opened', { name: doc.name || t('app.part.unnamed') }), 'success');
       for (const p of assetProblems) { const k = problemKey(p); store.notify(t(k.key, k.params), 'error'); }
       void warmPackCache(controller.document()).then(() => redraw((n) => n + 1));   // the backups then find the assets packed already
       if (!o.keepView && meshesOf(controller.document()).length) refreshMeshes(true);   // a part of meshes (and sketches on them) has no body to frame: frame the meshes
@@ -2063,14 +2068,23 @@ function App() {
   /** A SolidWorks part into a new part named after the file: its feature history when the kernel can rebuild it, else an editable imported body (see files/sldprtImport.ts); when that cannot be built, the solid is shown view only as for STEP. */
   const importSldprtBytes = (bytes: Uint8Array, file: string) => guarded(async () => {
     const name = partNameOf(file);
-    await load(JSON.stringify(blankPart(name)), { file: null });
-    const made = await controller.sldprtPart(bytes, name);
+    // the one import line (as for a SolidCraft file) from the first moment: the kernel's steps are named, the clock runs over all of them
+    const tStart = Date.now();
+    importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => {}, phase: 'reading', sldprt: true };
+    let made: Awaited<ReturnType<typeof controller.sldprtPart>>;
+    try {
+      await load(JSON.stringify(blankPart(name)), { file: null, quiet: true });
+      made = await controller.sldprtPart(bytes, name, (stage) => { importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => {}, phase: 'reading', sldprt: stage }; });
+    } catch (e) { importing.value = null; throw e; }
     if (made.ok) {
-      await load(JSON.stringify(made.part), { file: null });
-      viewport?.fit(); store.notify(made.history && made.historyInfo ? t(made.historyInfo.complete ? 'files.sldprt.history' : 'files.sldprt.historyPartial', { name: file, features: made.historyInfo.rebuilt, faces: made.faces, folder: HISTORY_FOLDER }) : t('files.sldprt.part', { name: file, faces: made.faces })); offerZUp(made.view.mesh);
+      // the finished part is rebuilt for the document next; the kernel counts its features there
+      importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => {}, phase: 'building', sldprt: true };
+      try { await load(JSON.stringify(made.part), { file: null, quiet: true }); } finally { importing.value = null; }
+      viewport?.fit(); store.notify(made.history && made.historyInfo ? t(made.historyInfo.complete ? 'files.sldprt.history' : 'files.sldprt.historyPartial', { name: file, features: made.historyInfo.rebuilt, faces: made.faces, folder: HISTORY_FOLDER }) + (made.historyInfo.remainder ? ' ' + (made.historyInfo.remainder.from ? t('files.sldprt.stoppedAt', { from: made.historyInfo.remainder.from, steps: made.historyInfo.remainder.steps, reason: userReason(made.historyInfo.remainder.reason) }) : t('files.sldprt.stoppedPlain', { reason: userReason(made.historyInfo.remainder.reason) })) + (made.historyInfo.steps ? ' ' + t('files.sldprt.stepsOf', made.historyInfo.steps) : '') : '') + (made.historyInfo.close ? ' ' + t('files.sldprt.close', { gap: made.historyInfo.close.gap, rebuilt: made.historyInfo.close.rebuilt, file: made.historyInfo.close.file }) : '') : made.historyNote ? t('files.sldprt.partWhy', { name: file, faces: made.faces, reason: userReason(made.historyNote) }) : made.noHistory ? t(made.noHistory.bodies > 1 ? 'files.sldprt.partNoHistoryN' : 'files.sldprt.partNoHistory', { name: file, faces: made.faces, bodies: made.noHistory.bodies }) : t('files.sldprt.part', { name: file, faces: made.faces })); offerZUp(made.view.mesh);
       reportImport(file, made.parts, false, () => void repairImport('F1'));
       return;
     }
+    importing.value = null;
     const r = await controller.importSldprt(bytes, name);
     if (r.ok) {
       viewport?.fit(); store.notify(t('files.sldprt.done', { name: file, faces: r.faces }) + (made.code ? ' ' + t('files.sldprt.why', { reason: userReason(made.message || made.code) }) : '')); offerZUp(r.view.mesh);
@@ -2611,7 +2625,8 @@ function App() {
   const selText = selModelNow ? summaryText(summarize(selModelNow, store.selection.value)) : '';
   const quickText = useQuickMeasure(controller, store.selection.value, selText, inspect.measuring || !!sketching);
   const doc = controller.document();
-  const rows = doc ? featureRows(doc as never) : [];
+  const subdNotes = useSubdNotes(controller, doc);
+  const rows = doc ? featureRows(doc as never, subdNotes) : [];
   const rev = useRevealInTree(store.selection.value, rows.map((r) => r.id), doc ? insertIds(doc as never) : new Set<string>(), !sketching);
   revealRef.current = rev;
   const feature = doc && selectedId ? (doc.features.find((f) => f.id === selectedId) as unknown as Record<string, unknown> | undefined) ?? null : null;
@@ -2992,11 +3007,15 @@ function App() {
   })();
   // Contextual handles (arrows and dots on the selection) and the right-click menu: see useHandles.tsx and docs/contextual-handles.md
   const sketchCommandsRef = useRef<Command[]>([]);   // filled further down, where the sketch's commands are built
+  const commitHandleOps = async (ops: EditOp[]) => { const r = await timed(() => controller.commit(ops));; if (r && !r.ok) await controller.cancelPreview(); redraw((n) => n + 1); };
+  // Edit SubD: a subdivision feature selected in the tree shows its cage and the card; the contextual handles stay off meanwhile
+  const subdEdit = useSubdEdit({ controller, viewport: () => viewport, selectedId, commitInPlace: commitHandleOps, busy: !!sketching || !!editingId, onDone: () => setSelectedId(null) });
+  subdActiveRef.current = subdEdit.active;
   const handles = useHandles({
     controller, store, viewport: () => viewport, commands, sketchCommands: () => sketchCommandsRef.current,
     create: (ops) => createFeature(ops),
-    commitInPlace: async (ops) => { const r = await timed(() => controller.commit(ops)); if (r && !r.ok) await controller.cancelPreview(); redraw((n) => n + 1); },
-    editingId, selectedId, sketching: !!sketching, enabled: ws.handles && !tri.on,
+    commitInPlace: commitHandleOps,
+    editingId, selectedId, sketching: !!sketching, enabled: ws.handles && !tri.on && !subdEdit.active,
     thread: threadEntry && editingId ? { id: editingId, entry: threadEntry, maxLength: threadExtent?.length ?? null, ops: (length) => opsFromDraft({ ...draft, length }) } : null,
     depthArrow,
     holePlace: editingFeature?.type === 'hole' && editingId && typeof editingFeature.face === 'string' && Array.isArray((draft.at ?? editingFeature.at)) && ((draft.at ?? editingFeature.at) as unknown[]).length === 3
@@ -4014,6 +4033,7 @@ function App() {
       const n = pipeCutNotice((r as { diff?: Parameters<typeof pipeCutNotice>[0] }).diff);
       if (n) store.notify(t(n === 'surface' ? 'app.pipeCut.surface' : 'app.pipeCut.nothing'), 'warn');
     }
+    if (added && opensInEditSubd(added)) { setSelectedId(added.id); setLeftTab('Features'); return; }   // a new SubD solid goes straight to its cage and the Edit SubD card, not the property form
     if (added) { newFeatureRef.current = added.id; startEditing(added.id); }
   };
   const fieldEvent = (id: string, value: number | null, commit: boolean, expr?: string) => {
@@ -6067,6 +6087,7 @@ function App() {
         {ws.leftPanel === 'floating' ? left : null}
         {rightMode === 'floating' ? right : null}
         {lay.floating}
+        {subdEdit.panel ? <div class="editor-card" data-testid="editor-card" style={{ left: editorCardLeft }}>{subdEdit.panel}</div> : null}
         {editorCard && editingNow ? <div class="editor-card" data-testid="editor-card" style={{ left: editorCardLeft }}>{editor}</div> : null}
         {!sketching ? <SelectionList selection={store.selection.value} model={controller.selModel()} onClear={() => store.select([])}
           onRemove={(n) => store.select(store.selection.value.filter((x) => x !== n))} onHover={(n) => viewport?.setHover(n, true)}
@@ -6168,7 +6189,7 @@ function App() {
               <button class="busy-cancel" onClick={() => { setPlanePick(false); holeSketchRef.current = false; redefinePlaneRef.current = null; }}>{t('app.sketch.pickPlane.cancel')}</button>
             </div>
           ) : null}
-          {importing.value ? (() => { const il = importLine(t, importing.value, progress.value); return <BusyOverlay busy delayMs={0} showElapsed since={importing.value.startedAt} cancelable={importing.value.phase !== 'building'} label={il.label} fraction={il.fraction} hint={t('files.solidcraft.hint')} onCancel={() => importing.value?.abort()} />; })()
+          {importing.value ? (() => { const il = importLine(t, importing.value, progress.value); return <BusyOverlay busy delayMs={0} showElapsed since={importing.value.startedAt} cancelable={importing.value.phase !== 'building' && !importing.value.sldprt} label={il.label} fraction={il.fraction} hint={t(importing.value.sldprt ? 'files.sldprt.hint' : 'files.solidcraft.hint')} onCancel={() => importing.value?.abort()} />; })()
             : <BusyOverlay busy={store.busy.value} label={busyNote.value ?? (progress.value ? progressText(t, progress.value) : undefined)} fraction={busyNote.value === null && progress.value ? progressFraction(progress.value) : undefined} showElapsed={busyNote.value !== null} onCancel={async () => { await controller.cancel(); redraw((n) => n + 1); }} />}
           {tabSet.active?.parent ? (
             <div class="busy-overlay" role="status" data-testid="edit-part-bar">

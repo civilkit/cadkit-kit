@@ -1,4 +1,55 @@
 {
+  "0.8.33": [
+    {
+      "id": "motion-followers",
+      "title": "Motion: a joint that follows another shows where it is",
+      "blurb": "A hinge or slide that a gear, rack and pinion or screw mate moves from another joint has a slider that only shows its value (the leader's value times the ratio), with a line saying who it follows.",
+      "guide": "/docs/cad/assemblies/motion.html#move-the-mechanism-with-the-sliders",
+      "guideText": "Move the mechanism with the sliders"
+    },
+    {
+      "id": "combine-tip",
+      "title": "The Combine editor says what it will do",
+      "blurb": "A tip next to Join, Cut, Intersect and Split says in words what happens to the target and the tool bodies, and whether the tools stay. A note appears at once when no tool body is picked.",
+      "guide": "/docs/cad/modelling/bodies.html#combine-bodies",
+      "guideText": "Combine bodies"
+    },
+    {
+      "id": "import-wait-note",
+      "title": "The import line says when it is waiting",
+      "blurb": "When a SolidCraft import (or a rebuild whose count the kernel reports) has not moved to the next feature for 15 seconds, the line adds how long ago the last one finished, so a long feature is not mistaken for a stuck import.",
+      "guide": "/docs/cad/files/import.html#solidcraft",
+      "guideText": "SolidCraft import"
+    },
+    {
+      "id": "cached-view-chip",
+      "title": "The status bar says Rebuilding once",
+      "blurb": "While a part opens from its saved picture, the left of the status bar says Rebuilding and the Cached view item says the picture is saved with the part, instead of repeating the word.",
+      "guide": "/docs/cad/files/files.html#save-the-built-geometry-in-the-file",
+      "guideText": "Save the built geometry in the file"
+    },
+    {
+      "id": "sldprt-progress-line",
+      "title": "A SolidWorks file shows what it is doing while it opens",
+      "blurb": "The overlay names each step the kernel is on (reading the file, rebuilding its feature history, checking the rebuilt part) with one clock, then counts features as the part loads. The notice afterwards says where a partial history stopped and why.",
+      "guide": "/docs/cad/files/import.html#solidworks-parts",
+      "guideText": "SolidWorks parts"
+    },
+    {
+      "id": "subd-create",
+      "title": "First release of SubD integration: SubD solids from an editable cage",
+      "blurb": "First release of SubD integration. SubD box, ball and cylinder start a smooth solid from a cage the part keeps; the solid is made of B-spline faces, exact on regular parts of the cage and a measured approximation elsewhere.",
+      "guide": "/docs/cad/modelling/subd.html#make-a-subd-solid",
+      "guideText": "Make a SubD solid"
+    },
+    {
+      "id": "subd-edit",
+      "title": "Edit SubD: drag the cage, the solid follows",
+      "blurb": "First release of SubD integration. A new SubD solid opens Edit SubD beside the feature tree: drag points, edges or faces of the cage with the mouse (one undo step per drag), extrude faces, insert an edge loop, crease an edge or raise the smoothing level.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    }
+  ],
   "0.8.32": [
     {
       "id": "cell-grid-fit",

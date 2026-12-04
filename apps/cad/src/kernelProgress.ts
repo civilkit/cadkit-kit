@@ -20,7 +20,9 @@ type Request = (msg: Record<string, unknown>, opts?: { onProgress?: (p: KernelPr
 /** The same kernel, whose `regen` calls also report progress to the line (the caller's own `onProgress`, if any, is kept). */
 export function withKernelProgress<K extends { request(msg: Record<string, unknown>): Promise<unknown> }>(k: K): K {
   const raw = k.request as unknown as Request;
-  return { ...k, request: (msg: Record<string, unknown>, opts?: { onProgress?: (p: KernelProgressEvent) => void }) => msg.type === 'regen'
+  // a Proxy, not a spread: the kernel may be a class instance (prototype methods, getters) and a copy would freeze or lose them
+  const request = (msg: Record<string, unknown>, opts?: { onProgress?: (p: KernelProgressEvent) => void }) => msg.type === 'regen'
     ? raw.call(k, msg, { ...opts, onProgress: (p) => { try { opts?.onProgress?.(p); } finally { onKernelProgress(p); } } })
-    : raw.call(k, msg, opts) } as K;
+    : raw.call(k, msg, opts);
+  return new Proxy(k, { get: (t, key) => (key === 'request' ? request : Reflect.get(t, key)) });
 }

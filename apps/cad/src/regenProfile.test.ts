@@ -112,6 +112,23 @@ describe('the longer progress line', () => {
     expect(k.label).toContain('rebuildingNamed'); expect(k.fraction).toBe(0.25);
     expect(importLine(t, { ...imp, phase: 'building' }, st({ done: 3, total: 12 })).label).toContain('files.solidcraft.rebuilding{');
   });
+  it('the SolidWorks import line names the kernel step (one clock, no count, no fake bar), then counts the rebuild when the kernel does', () => {
+    const imp = { name: 'a.SLDPRT', done: 0, total: 0, phase: 'reading' as const };
+    expect(importLine(t, { ...imp, sldprt: true }, null)).toEqual({ label: 'files.sldprt.reading{"name":"a.SLDPRT"}', fraction: null });
+    expect(importLine(t, { ...imp, sldprt: 'history' }, null).label).toContain('files.sldprt.history.stage');
+    expect(importLine(t, { ...imp, sldprt: 'checking' }, null).label).toContain('files.sldprt.checking');
+    expect(importLine(t, { ...imp, sldprt: 'body' }, null).label).toContain('files.sldprt.body');
+    expect(importLine(t, { ...imp, phase: 'building', sldprt: true }, null)).toEqual({ label: 'files.sldprt.building{"name":"a.SLDPRT"}', fraction: null });
+    const k = importLine(t, { ...imp, phase: 'building', sldprt: true }, st({ done: 3, total: 12, name: 'Boss-Extrude1' }));
+    expect(k.label).toContain('files.sldprt.rebuildingNamed'); expect(k.fraction).toBe(0.25);
+    expect(importLine(t, { ...imp, phase: 'building', sldprt: true }, st({ done: 3, total: 12, quietMs: 20000 })).label).toContain('app.progress.quiet');
+  });
+  it('the import line says so when the count has stood still for the quiet time, in reading and in rebuilding', () => {
+    const imp = { name: 'a.sc', done: 40, total: 160 };
+    expect(importLine(t, { ...imp, phase: 'reading' }, st({ done: 40, total: 160, quietMs: 20000 })).label).toContain('app.progress.quiet{"ago":"0:20"}');
+    expect(importLine(t, { ...imp, phase: 'building' }, st({ done: 3, total: 12, quietMs: 20000 })).label).toContain('app.progress.quiet');
+    expect(importLine(t, { ...imp, phase: 'reading' }, st({ done: 40, total: 160, quietMs: 3000 })).label).not.toContain('app.progress.quiet');
+  });
   it('past the estimate the line drops "of about" and says it takes longer; a count that stopped moving says when it last did', () => {
     const real = (k: string, v?: Record<string, string | number>) => ({ 'app.profile.phase.kernel': 'kernel', 'app.progress.about': ' of about {typical}', 'app.progress.over': ', taking longer than expected', 'app.progress.quiet': ', last feature finished {ago} ago', 'app.progress.counted': '{phase}: {done} / {total} features ({clock}{about})', 'app.progress.still': 'Still building ({clock}{about})', 'app.progress.total': '{phase}: {total} features ({clock}{about})' } as Record<string, string>)[k]!.replace(/\{(\w+)\}/g, (_m, n) => String(v?.[n] ?? ''));
     expect(progressText(real, st({ elapsedMs: 916000, typicalMs: 339000 }))).toBe('Still building (15:16, taking longer than expected)');

@@ -4,7 +4,7 @@
 import { signal } from '@preact/signals-core';
 import {
   clampTransformToContactSets, createPlayer, describeStop, detectContactSetCollisions, FPS, firstIssue, frameTime, isSweep, latestOnly, lerpPose, newContactSetId, newStudyId, poseDeltas, poseRequestAt, rangeOf, readContactSets, readMotion, readStopOnContact, readStudies, solvedFrom, studyFrames, toggleContactSetMember as toggleMember, withContactSet, withKey, withoutContactSet, withoutKey, withoutStudy, withStudy,
-  NO_MOTION, type BodyMeshMap, type ContactReply, type ContactSet, type DriverSetting, type Ease, type Frame, type KernelDriver, type MotionDoc, type Player, type Rigid, type Solved, type SolveReply, type Study, type StudyIssue, type SweepReply, type LoopMode,
+  NO_MOTION, followerOf, readCouples, readDriverCouples, readFollowers, type BodyMeshMap, type ContactReply, type ContactSet, type DriverSetting, type Ease, type Frame, type KernelDriver, type MotionDoc, type Player, type Rigid, type Solved, type SolveReply, type Study, type StudyIssue, type SweepReply, type LoopMode,
 } from '@kit/motion';
 import { t } from '../i18n';
 import { dragStep, localOf, worldOf, type Projector, type V2, type V3 } from './dragSolve';
@@ -442,6 +442,12 @@ export function createMotionStore() {
       return `${f?.kind ? t('asm.mate.kind.' + f.kind) : t('motion.mate')} ${d.nameOf(mate)}`;
     },
     nameOf(id: string): string { return need().nameOf(id); },
+    /** The mate with this name (a coupling names its leader by the joint's name), or undefined. */
+    mateNamed(name: string): string | undefined { const d = need(); return d.features.find((x) => x.type === 'mate' && d.nameOf(x.id) === name)?.id; },
+    /** A joint that a gear, rack and pinion or screw mate moves from another: who leads and the value it has now (the leader's times the ratio); null for a driver of its own. */
+    followerOf(mate: string): { leader: string; leaderMate: string; ratio: number; offset: number; value: number } | null {
+      return followerOf([...readCouples((deps?.features ?? []) as never), ...readFollowers(motion.value), ...readDriverCouples(drivers.value)], mate, (n) => store.mateNamed(n), values.value, (m) => store.nameOf(m));
+    },
     stopWords(s: SweepReply, unit: string): { key: string; params: Record<string, string | number> } { return describeStop(s.stop, need().nameOf, unit); },
     show(ids: string[]) { need().show(ids); },
 

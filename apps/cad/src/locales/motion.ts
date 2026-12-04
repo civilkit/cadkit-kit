@@ -9,6 +9,8 @@ export const motionStrings: Record<string, string> = {
   'motion.banner': 'Showing a motion pose. Measure, section, mass and export use the assembled positions.',
   'motion.note': 'Display only: nothing is rebuilt and the model is not changed. The range is a setting of this view.',
   'motion.clearance': 'Clearance (mm)', 'motion.clearanceTip': 'A part stops when it comes closer than this to another. Parts that already touch when the motion starts (mated faces) only stop it by pushing through.',
+  'motion.followsOffset': 'Follows {leader} (x {ratio} + {offset}): move {leader} and it moves with it.',
+  'motion.follows': 'Follows {leader} (x {ratio}): move {leader} and it moves with it.',
   'motion.find': 'Find limits', 'motion.finding': 'Finding...', 'motion.useRange': 'Use as range', 'motion.useRangeTip': 'Keep the limits found as this slider\'s range (a setting of this view; the mates are not changed)',
   'motion.toLimits': 'Copy range to a limit', 'motion.toLimitsTip': 'Add a limits mate with this range, so the model itself stops there (one undo step)',
   'motion.limitsFailed': 'A limit needs two flat faces (or two axes for an angle) to measure between. Use Mates > Limits and pick them.', 'motion.limitsAdded': 'Added a limits mate with this range.',

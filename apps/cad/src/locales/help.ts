@@ -234,6 +234,8 @@ export const helpStrings: Record<string, string | Record<string, string>> = {
   'help.feature.blendSurface.sum': 'Pick two faces and a radius to roll a ball between them and keep the blend as a surface.',
   'help.feature.freeform.name': 'Freeform',
   'help.feature.freeform.sum': 'Pull points on a face to bend it into a smooth shape.',
+  'help.feature.subd.name': 'SubD solid',
+  'help.feature.subd.sum': 'A smooth solid made from an editable cage of points and faces; select it to shape the cage.',
   'help.feature.knurlBand.name': 'Knurl band',
   'help.feature.knurlBand.sum': 'Edit the knurl pattern that was added to a cylindrical face.',
   'help.feature.importStep.name': 'Imported body',

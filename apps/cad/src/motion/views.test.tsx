@@ -245,3 +245,46 @@ describe('MotionTimeline on a small or short screen', () => {
   });
 });
 
+
+describe('MotionPanel followers', () => {
+  it('a joint a gear mate moves shows the leader times the ratio on a slider that cannot be moved; the leader and a free joint stay sliders', async () => {
+    const store = createMotionStore();
+    const names: Record<string, string> = { H1: 'Crank', H2: 'Wheel', G: 'Wheel follows Crank', S: 'Free' };
+    const { deps } = fakeDeps({
+      features: [{ id: 'H1', type: 'mate', kind: 'hinge' }, { id: 'H2', type: 'mate', kind: 'hinge' }, { id: 'G', type: 'mate', kind: 'gear' }, { id: 'S', type: 'mate', kind: 'hinge' }],
+      nameOf: (id) => names[id] ?? id,
+      motion: { version: 1, drivers: [], couplings: [{ joint: 'Wheel', mate: 'H2', follows: 'Crank', ratio: 2, root: 'Crank', rootRatio: -2, by: 'G' }] },
+      solve: async (poses) => ({ drivers: ['H1', 'H2', 'G', 'S'].map((mate) => ({ mate, kind: 'angle' as const, unit: 'deg' as const, value: 0 })), poses: poses.map(() => ({ ok: true, places: [] })) }),
+    });
+    store.attach(deps);
+    const { container, findAllByRole } = render(<MotionPanel store={store} />);
+    await findAllByRole('slider');
+    const row = (m: string) => container.querySelector(`[data-driver="${m}"]`) as HTMLElement;
+    await waitFor(() => expect(row('H2')).not.toBeNull());
+    expect(row('H1').hasAttribute('data-follower')).toBe(false);
+    expect(row('S').hasAttribute('data-follower')).toBe(false);
+    for (const m of ['H2', 'G']) { expect(row(m).getAttribute('data-follower')).toBe('H1'); expect((row(m).querySelector('input[type=range]') as HTMLInputElement).disabled).toBe(true); }
+    store.setValue('H1', 30);
+    await waitFor(() => expect(row('H2').textContent).toContain('-60.0'));
+    expect(row('G').textContent).toContain('-60.0');
+    expect(row('H2').textContent).toContain('Follows Crank (x -2)');
+  });
+
+  it('a couple feature of a native document makes its follower read-only, with the offset in the note', async () => {
+    const store = createMotionStore();
+    const names: Record<string, string> = { H1: 'Crank', H2: 'Arm' };
+    const { deps } = fakeDeps({
+      features: [{ id: 'H1', type: 'mate', kind: 'hinge' }, { id: 'H2', type: 'mate', kind: 'hinge' }, { id: 'C1', type: 'couple', leader: 'H1', follower: 'H2', ratio: 0.5, offset: 10 } as never],
+      nameOf: (id) => names[id] ?? id,
+      solve: async (poses) => ({ drivers: ['H1', 'H2'].map((mate) => ({ mate, kind: 'angle' as const, unit: 'deg' as const, value: 0 })), poses: poses.map(() => ({ ok: true, places: [] })) }),
+    });
+    store.attach(deps);
+    const { container } = render(<MotionPanel store={store} />);
+    await waitFor(() => expect(container.querySelector('[data-driver="H2"]')).not.toBeNull());
+    const row = container.querySelector('[data-driver="H2"]') as HTMLElement;
+    expect(row.getAttribute('data-follower')).toBe('H1');
+    store.setValue('H1', 40);
+    await waitFor(() => expect(row.textContent).toContain('30.0'));
+    expect(row.textContent).toContain('Follows Crank (x 0.5 + 10)');
+  });
+});

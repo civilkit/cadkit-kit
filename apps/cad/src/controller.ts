@@ -18,7 +18,7 @@ import { applyOpsLocal, saveThreadPrefs, warningsById, type ThreadRow, type Thre
 import { buildFolder, frozenPart, FOLDER_TAG, type FolderFormat } from './folderExport';
 import { bakedDoc, recordsInFaces, type FaceFact } from './exportKnurl';
 import type { BakeCache } from './bakeCache';
-import { queryInterference, queryIntersection, queryMass, queryMeasure, type FaceRunItem, type Interference, type IntersectionCheck } from './inspect/kernel';
+import { queryInterference, queryIntersection, queryMass, queryMeasure, sessionQuery, type FaceRunItem, type Interference, type IntersectionCheck } from './inspect/kernel';
 import { keyOf, type LumpInfo } from './bodies';
 import { namesBodies } from './bodyOps';
 import { drawingQuery } from './drawing/kernel';
@@ -1009,6 +1009,17 @@ export class Controller {
       return ((r?.ok ? r.result : null) as { frames?: unknown[] } | null)?.frames ?? [];
     } catch { return []; }
   }
+  /** The conversion report of the document's `subd` features (the regen reply's `subd`: faces, exact faces, measured deviation); empty without one. */
+  async subdReports(): Promise<unknown[]> {
+    const s = this.session;
+    const doc = s ? this.sdoc() : null;
+    if (!s || !doc?.features.some((f) => (f as { type?: string }).type === 'subd')) return [];
+    try {
+      const k = (s as unknown as { kernel?: { request(m: unknown): Promise<{ ok?: boolean; result?: unknown }> } }).kernel;
+      const r = await k?.request({ type: 'regen', tag: `${this.previewTagOf(s)}-x`, part: doc, opts: { noView: true } });
+      return ((r?.ok ? r.result : null) as { subd?: unknown[] } | null)?.subd ?? [];
+    } catch { return []; }
+  }
   /** The cut-list report of the frames as they would be after `ops` (what the Frame panel shows while it previews); empty on any failure. */
   async frameReportsOf(ops: EditOp[]): Promise<unknown[]> {
     const s = this.session;
@@ -1838,12 +1849,12 @@ export class Controller {
    * imported body (see files/sldprtImport.ts). Nothing is shown or changed here; the caller loads `part`. When the part cannot be built
    * the result says why, and `importSldprt` shows the body view-only instead.
    */
-  async sldprtPart(bytes: Uint8Array, name: string): Promise<SldprtPartResult> {
+  async sldprtPart(bytes: Uint8Array, name: string, onStage?: Parameters<typeof sldprtAsPart>[3]): Promise<SldprtPartResult> {
     if (this.realLoad) await this.whenReal();
     const k = this.transport();
     if (!k) return { ok: false, code: 'noSession', message: 'no document loaded' };
     this.store.busy.value = true;
-    try { return await sldprtAsPart(k, bytes, name); } finally { this.store.busy.value = false; }
+    try { return await sldprtAsPart(k, bytes, name, onStage); } finally { this.store.busy.value = false; }
   }
 
   /** The bodies of the last view-only import (STEP, SolidWorks, SketchUp) as STEP text, its surface bodies included (null when there is
@@ -2089,6 +2100,12 @@ export class Controller {
     const s = this.session;
     if (!s) return null;
     try { return await go(s); } catch (e) { this.store.notify((e as Error).message, 'error'); return null; }
+  }
+  /** The limit surface of a SubD cage as plain triangles (the kernel's stateless `subdMesh`, no B-rep): the live preview while a cage point is dragged. Null on any failure (a half-way cage is not worth a message). */
+  async subdMesh(data: { cage: unknown; creases?: unknown; corners?: unknown }, steps: number): Promise<{ positions: number[]; normals: number[]; indices: number[] } | null> {
+    const s = this.session;
+    if (!s) return null;
+    try { return await sessionQuery<{ positions: number[]; normals: number[]; indices: number[] }>(s, { type: 'subdMesh', ...data, steps }); } catch { return null; }
   }
   /** What the kernel says about each lump of the shown result (its document name, volume and centre), asked for only when the document names bodies. */
   lumps: LumpInfo[] = [];

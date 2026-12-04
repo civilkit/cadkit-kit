@@ -28,6 +28,12 @@
       "file": "js-component-bindgen-component.core",
       "match": "hint@metadata.code.branch",
       "reason": "the WebAssembly validator's own error text 'invalid value for branch hint@metadata.code.branch_hint annotation' inside the plugin installer's component transpiler (jco), not an address"
+    },
+    {
+      "id": "email",
+      "file": "whats-new/clips/subd-edit.webm",
+      "match": "Q@W.IG",
+      "reason": "random bytes inside a binary video file that happen to look like an email address (checked with a byte regex over the file: this is the only match; no text, no metadata)"
     }
   ]
 }

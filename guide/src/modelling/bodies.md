@@ -85,7 +85,7 @@ Join, Cut, Intersect and Split make a **Combine bodies** feature.
 | Intersect | Only the volume shared by all of them is kept |
 | Split | The target is cut into two bodies: the part outside the other bodies and the part inside them. The other bodies are used up |
 
-Double-click the Combine bodies feature in the tree to open its Editor.
+Double-click the Combine bodies feature in the tree to open its Editor. The **(i)** next to the operation says in words what that operation does to the target and to the tool bodies, and whether the tools stay. When no tool body is picked, a note says so at once ("No tool bodies yet: pick at least one body to combine with the target.") instead of waiting for the build to fail.
 
 | Option | What it does | Default |
 |---|---|---|

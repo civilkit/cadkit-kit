@@ -2587,5 +2587,11 @@
   "history.later.lost",
   "history.later.moved",
   "history.later.unchanged"
+ ],
+ "opt.combine.explain.+": [
+  "opt.combine.explain.cut",
+  "opt.combine.explain.intersect",
+  "opt.combine.explain.split",
+  "opt.combine.explain.union"
  ]
 }
