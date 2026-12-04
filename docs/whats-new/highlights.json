@@ -1,4 +1,34 @@
 {
+  "0.8.34": [
+    {
+      "id": "subd-panel",
+      "title": "SubD body panels from section sketches",
+      "blurb": "Pick section sketches across a panel and SubD panel makes an open sheet through their points. Mirror it about the centre line, give it a thickness, and read what the kernel measured: faces, exact faces, shape error and the thickness range. The surface is a measured approximation, matched to the sections at their points.",
+      "guide": "/docs/cad/modelling/subd.html#body-panels-from-sections",
+      "guideText": "Body panels from sections"
+    },
+    {
+      "id": "sketch-face-offset",
+      "title": "Sketch on a face at an offset, in one step",
+      "blurb": "Select a face, choose At an offset..., type a distance (negative goes into the part) and the sketch opens on a new plane that far from the face. The plane is an ordinary feature in the tree.",
+      "guide": "/docs/cad/sketching/start.html#choose-a-plane-or-a-face",
+      "guideText": "Choose a plane or a face"
+    },
+    {
+      "id": "trim-axes",
+      "title": "Trim can cut at the sketch axes",
+      "blurb": "Tick Include axes while Trim is active and the X and Y axes cut too: trim a line back to the centre line, with the new end bound to the axis.",
+      "guide": "/docs/cad/sketching/tools.html#tool-trim",
+      "guideText": "Trim"
+    },
+    {
+      "id": "motion-poses",
+      "title": "Named poses in Motion",
+      "blurb": "Save the slider values under a name and go back to them later: Open, Closed, Folded. A pose changes no mate and adds no key to a study.",
+      "guide": "/docs/cad/assemblies/motion.html#named-poses",
+      "guideText": "Named poses"
+    }
+  ],
   "0.8.33": [
     {
       "id": "motion-followers",

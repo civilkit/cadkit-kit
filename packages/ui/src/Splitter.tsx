@@ -58,6 +58,20 @@ const STEP = 16, BIG = 64;
 export function Splitter(p: SplitterProps): JSX.Element {
   const drag = useRef<{ id: number; from: number; start: number; last: number } | null>(null);
   const maxNow = () => (typeof p.max === 'function' ? p.max() : p.max);
+  // a max given as a function reads the layout (the window, the viewport's height): read during render it forced a full layout of the
+  // page in the middle of every App render (0.2 s with the Bodies list of a big assembly open), so it is read after the frame instead
+  const el = useRef<HTMLDivElement | null>(null);
+  const shownMax = useRef<number | null>(typeof p.max === 'function' ? null : p.max);
+  useEffect(() => {
+    if (typeof p.max !== 'function') return;
+    const id = requestAnimationFrame(() => {
+      const m = Math.round(maxNow());
+      if (m === shownMax.current) return;
+      shownMax.current = m;
+      el.current?.setAttribute('aria-valuemax', String(m));
+    });
+    return () => cancelAnimationFrame(id);
+  });
   useResizeSafety(() => drag.current !== null || document.documentElement.hasAttribute(RESIZING));
   const lim = (): DragLimits => ({ min: p.min, max: maxNow(), collapsible: p.collapsible });
   const vert = p.orientation === 'vertical';
@@ -108,9 +122,9 @@ export function Splitter(p: SplitterProps): JSX.Element {
   const reset = () => { if (p.value !== p.def) p.onCommit(p.def); };
 
   return (
-    <div role="separator" tabIndex={0} class={'splitter ' + (vert ? 'sp-v ' : 'sp-h ') + (p.value === 0 ? 'sp-collapsed ' : '') + (p.class ?? '')}
+    <div ref={el} role="separator" tabIndex={0} class={'splitter ' + (vert ? 'sp-v ' : 'sp-h ') + (p.value === 0 ? 'sp-collapsed ' : '') + (p.class ?? '')}
       aria-orientation={vert ? 'vertical' : 'horizontal'} aria-label={p.label}
-      aria-valuenow={Math.round(p.value)} aria-valuemin={p.min} aria-valuemax={Math.round(maxNow())}
+      aria-valuenow={Math.round(p.value)} aria-valuemin={p.min} aria-valuemax={typeof p.max === 'function' ? (shownMax.current ?? undefined) : Math.round(p.max)}
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={(e) => end(e, false)} onPointerCancel={(e) => end(e, true)} onLostPointerCapture={(e) => { if (drag.current && drag.current.id === e.pointerId) end(e, false); }}
       onKeyDown={onKey} onDblClick={reset} />
   );

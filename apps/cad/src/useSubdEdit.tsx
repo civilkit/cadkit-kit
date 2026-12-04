@@ -2,12 +2,13 @@
 // Every edit replaces the cage / creases / corners / level of the feature as one undo step (edit.ts); main.tsx only calls this and switches the
 // contextual handles off while `active`.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { subd } from '@ck/part-model';
 import type { EditOp } from '@ck/session';
 import type { CageHit, CageMode, Viewport } from '@kit/viewport';
 import type { Controller } from './controller';
-import { SubdPanel } from './subd/SubdPanel';
-import { cageProblems, creaseOps, dataOf, extrudeOps, isSubd, levelOps, loopOps, moveOps, opsFor, selectedPoints, shapeOf, type CageSelection, type SubdFeatureLike } from './subd/edit';
+import { SubdPanel, type PanelReport, type PanelToolsProps } from './subd/SubdPanel';
+import { t } from './i18n';
+import { cageProblems, creaseOps, extrudeOps, isPanel, isSubd, levelOps, loopOps, mirrorOps, mirrorProblem, mirrorRebuildOps, mirrorStandsApart, movedData, moveOps, opsFor, rebuildOps, selectedPoints, shapeOf, thicknessOps, type CageSelection, type SubdFeatureLike } from './subd/edit';
+import { sectionPolyline, type PlaneId } from './subd/sections';
 import { EMPTY, count, forMode, pick, prune } from './subd/selection';
 
 export interface SubdEditDeps {
@@ -34,11 +35,65 @@ export function useSubdEdit(p: SubdEditDeps) {
   const [sel, setSel] = useState<CageSelection>(EMPTY);
   const [step, setStep] = useState('5');
   const [dist, setDist] = useState('10');
+  // body-panel tools (mirror, thickness, the kernel's report, Rebuild from sections)
+  const [thick, setThick] = useState('0');
+  const [side, setSide] = useState<'back' | 'front'>('back');
+  const [mirrorMsg, setMirrorMsg] = useState<string | null>(null);
+  const [armed, setArmed] = useState(false);
+  const [rebuildMsg, setRebuildMsg] = useState<string | null>(null);
+  const [report, setReport] = useState<PanelReport | null>(null);
+  const [edited, setEdited] = useState(true);
+  const [planeSel, setPlaneSel] = useState<PlaneId>('xz');
   const ref = useRef({ feature, sel, mode });
   ref.current = { feature, sel, mode };
 
   // a different feature starts clean; an edit that changed the cage drops what no longer exists
-  useEffect(() => { setSel(EMPTY); }, [p.selectedId]);
+  useEffect(() => { setSel(EMPTY); setArmed(false); setRebuildMsg(null); setMirrorMsg(null); }, [p.selectedId]);
+  const fid = feature?.id, fthick = feature?.thickness;
+  useEffect(() => { setThick(String(fthick?.t ?? 0)); setSide(fthick?.side ?? 'back'); }, [fid, fthick?.t, fthick?.side]);
+  useEffect(() => { const pl = (feature?.symmetry?.plane as { kind?: string; id?: string } | undefined); setPlaneSel(pl?.kind === 'std' && (pl.id === 'xz' || pl.id === 'yz' || pl.id === 'xy') ? pl.id : 'xz'); }, [fid, JSON.stringify(feature?.symmetry)]);
+  // the kernel's report of this panel, fetched after its fields change (not on every render)
+  const panelKey = feature && isPanel(feature) ? JSON.stringify([feature.cage, feature.op, feature.thickness, feature.symmetry, feature.level, feature.creases, feature.corners]) : '';
+  useEffect(() => {
+    if (!panelKey || !feature) { setReport(null); return; }
+    let live = true;
+    void p.controller.subdReports().then((rs) => {
+      const r = (rs as Array<Record<string, unknown>>).find((x) => x && x.id === feature.id);
+      if (!live) return;
+      if (!r || typeof r.faces !== 'number') { setReport(null); return; }
+      const n = (k: string): number | undefined => (typeof r[k] === 'number' ? (r[k] as number) : undefined);
+      setReport({ faces: r.faces as number, exactFaces: n('exactFaces') ?? 0, normalDeviation: n('normalDeviation'), thicknessMin: n('thicknessMin'), thicknessMax: n('thicknessMax'), thickness: feature.thickness?.t, fromSections: feature.source?.kind === 'sections' });
+    });
+    return () => { live = false; };
+  }, [panelKey]);
+  // the thickness is committed once typing stops
+  useEffect(() => {
+    if (!feature || !isPanel(feature)) return;
+    const v = Number(thick.replace(',', '.'));
+    if (!Number.isFinite(v) || v < 0) return;
+    const cur = feature.thickness?.t ?? 0;
+    if (Math.abs(v - cur) < 1e-9 && (side === (feature.thickness?.side ?? 'back') || v === 0)) return;
+    const h = setTimeout(() => { void p.commitInPlace(thicknessOps(feature, v, side)); }, 700);
+    return () => clearTimeout(h);
+  }, [thick, side]);
+  const sectionLines = (f: SubdFeatureLike): Array<Array<[number, number, number]>> | null => {
+    const doc = p.controller.document();
+    const lines: Array<Array<[number, number, number]>> = [];
+    for (const s of f.source?.sections ?? []) {
+      const sk = (doc?.features ?? []).find((x) => x.id === s.sketch) as never;
+      const fr = p.controller.sketchFrameOf(s.sketch);
+      const l = sk && fr ? sectionPolyline(sk, fr) : null;
+      if (!l) return null;
+      lines.push(l);
+    }
+    return lines;
+  };
+  useEffect(() => {
+    setArmed(false);
+    if (!feature || feature.source?.kind !== 'sections') return;
+    const lines = sectionLines(feature);
+    try { const r = lines ? rebuildOps(feature, lines) : null; setEdited(r ? r.edited : true); } catch { setEdited(true); }
+  }, [panelKey]);
   useEffect(() => { if (feature?.cage) setSel((s) => prune(s, feature.cage!.points.length, feature.cage!.faces.length)); }, [feature]);
 
   useEffect(() => {
@@ -50,9 +105,9 @@ export function useSubdEdit(p: SubdEditDeps) {
       const job = live.pending;
       if (!job || live.busy || !live.on) return;
       live.pending = null; live.busy = true;
-      const d = subd.movePoints(dataOf(feature), job.ids, job.delta);
+      const d = movedData(feature, job.ids, job.delta);
       const faces = d.cage.faces.length;
-      void p.controller.subdMesh(d, faces > 2000 ? 1 : faces > 300 ? 2 : 3).then((m) => { if (m && live.on) vp.setCagePreview(m); }).finally(() => { live.busy = false; pump(); });
+      void p.controller.subdMesh({ ...d, ...(feature.symmetry ? { symmetry: feature.symmetry } : {}) }, faces > 2000 ? 1 : faces > 300 ? 2 : 3).then((m) => { if (m && live.on) vp.setCagePreview(m); }).finally(() => { live.busy = false; pump(); });
     };
     const sink = {
       pick: (hit: CageHit, additive: boolean) => setSel((s) => pick(s, hit, additive)),
@@ -61,7 +116,7 @@ export function useSubdEdit(p: SubdEditDeps) {
         move: (ids: number[], delta: [number, number, number]) => { live.pending = { ids, delta }; pump(); },
         end: async (ids: number[], delta: [number, number, number]) => {
           live.on = false;
-          try { await p.commitInPlace(opsFor(feature.id, subd.movePoints(dataOf(feature), ids, delta))); } finally { vp.setCagePreview(null); }
+          try { await p.commitInPlace(opsFor(feature.id, movedData(feature, ids, delta))); } finally { vp.setCagePreview(null); }
         },
         cancel: () => { live.on = false; vp.setCagePreview(null); },
       },
@@ -73,6 +128,40 @@ export function useSubdEdit(p: SubdEditDeps) {
   const edit = (ops: EditOp[] | null) => { if (ops) void p.commitInPlace(ops); };
   const num = (s: string): number => { const v = Number(s.replace(',', '.')); return Number.isFinite(v) ? v : 0; };
   const f = feature;
+  const panelTools = (g: SubdFeatureLike): PanelToolsProps => {
+    const mirrorOn = !!g.symmetry;
+    return {
+      mirror: mirrorOn, plane: planeSel, mirrorApart: mirrorOn && mirrorStandsApart(g), mirrorProblem: mirrorMsg ?? (mirrorOn ? mirrorProblem(g) : null),
+      // an unedited panel is made again from its sections for the new setting (so it is not taken for a hand edit afterwards); an edited one keeps its cage
+      onMirror: (on) => {
+        setMirrorMsg(null);
+        const lines = !edited ? sectionLines(g) : null;
+        if (lines) { const r = mirrorRebuildOps(g, on, planeSel, lines); if (r.problem) { setMirrorMsg(r.problem); return; } if (r.ops) { edit(r.ops); return; } }
+        if (!on) { edit(mirrorOps(g, false)); return; }
+        const why = mirrorProblem(g, planeSel); if (why) { setMirrorMsg(why); return; }
+        edit(mirrorOps(g, true, planeSel));
+      },
+      onPlane: (pl) => {
+        setPlaneSel(pl); setMirrorMsg(null);
+        if (!g.symmetry) return;
+        const lines = !edited ? sectionLines(g) : null;
+        if (lines) { const r = mirrorRebuildOps(g, true, pl, lines); if (r.problem) { setMirrorMsg(r.problem); return; } if (r.ops) { edit(r.ops); return; } }
+        const why = mirrorProblem(g, pl); if (why) { setMirrorMsg(why); return; }
+        edit(mirrorOps(g, true, pl));
+      },
+      thickness: thick, onThickness: setThick, side, onSide: setSide,
+      canRebuild: g.source?.kind === 'sections',
+      edited, armed, rebuildProblem: rebuildMsg,
+      onRebuild: () => {
+        setRebuildMsg(null);
+        const lines = sectionLines(g);
+        if (!lines) { setRebuildMsg(t('subd.panel.sectionsGone')); return; }
+        if (edited && !armed) { setArmed(true); setTimeout(() => setArmed(false), 6000); return; }
+        try { const r = rebuildOps(g, lines); setArmed(false); if (r) edit(r.ops); } catch (e) { setRebuildMsg((e as Error).message); }
+      },
+      report,
+    };
+  };
   const panel = active && f ? (
     <SubdPanel
       mode={mode} onMode={(m) => { setMode(m); setSel((s) => forMode(s, m)); }}
@@ -86,6 +175,7 @@ export function useSubdEdit(p: SubdEditDeps) {
       canCrease={!!sel.edges?.length} onCrease={(on) => edit(creaseOps(f, sel.edges ?? [], on ? undefined : 0))}
       level={f.level ?? 1} onLevel={(n) => edit(levelOps(f, n))}
       problems={cageProblems(f)}
+      panel={isPanel(f) ? panelTools(f) : undefined}
       onDone={p.onDone}
     />
   ) : null;

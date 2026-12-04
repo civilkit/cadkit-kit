@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { JSX } from 'preact';
+import { Component, type JSX } from 'preact';
 import { Icon, textAttrs, createSlowClick } from '@kit/ui';
 import { DEFAULT_APPEARANCE, FINISHES, PICK_OPACITY, finishParams } from '@kit/viewport';
 import { t } from './i18n';
+import { locale } from '@kit/i18n';
 import { TexturePicker, type LibraryControls } from './SurfaceControls';
 import { FINISH_LABEL_KEY, GLASS_PRESET, SWATCH_DEFAULT, type BodyLookSpec, type BodyRow, type Finish } from './bodies';
 
@@ -51,6 +52,12 @@ export function BodiesPanel(p: BodiesPanelProps): JSX.Element {
   useEffect(() => { if (renaming && !p.rows.some((r) => r.key === renaming)) setRenaming(null); }, [p.rows, renaming]);
   const focusRow = (i: number): void => { (listRef.current?.querySelectorAll<HTMLElement>('li.body-row')[i])?.focus(); };
   const commit = (): void => { if (renaming) p.onRename(renaming, draft); setRenaming(null); };
+  // the rows read the handlers through this (always the latest), so a row whose own values did not change is not drawn again: a big
+  // assembly's list (950 rows) was diffed whole on every render of the app (each body hidden, each tab switch)
+  const ctx = useRef<RowCtx>(null as unknown as RowCtx);
+  ctx.current = { p, slow, setRenaming, setDraft, focusRow, commit, count: p.rows.length };
+  const madeByOf = new Map<string, string | null>();
+  const lang = locale.value;   // a row's words change with the language
 
   const hint = p.rows.length ? <div class="bodies-hint">{t('bodies.pick')}</div> : null;
   const detail = cur ? <LookEditor row={cur} onLook={(patch) => p.onLook(cur.key, patch)} {...(p.library ? { library: p.library } : {})} /> : hint;
@@ -79,45 +86,66 @@ export function BodiesPanel(p: BodiesPanelProps): JSX.Element {
       {p.rows.length === 0 ? <div class="empty">{t('bodies.empty')}</div> : (
         <ul class="body-list" role="listbox" aria-multiselectable="true" aria-label={t('bodies.list')} ref={listRef}>
           {p.rows.map((r, i) => {
-            const sel = p.selected.includes(r.key);
-            const sw = r.look.color ?? SWATCH_DEFAULT;
-            return (
-              <li key={r.key} class={'body-row' + (sel ? ' sel' : '') + (r.hidden ? ' off' : '')} role="option" aria-selected={sel} tabIndex={0} data-key={r.key}
-                aria-label={r.name + (r.hidden ? ', ' + t('bodies.hidden') : '')}
-                onClick={(e) => { slow.click(r.key, p.selected.length === 1 && p.selected[0] === r.key, !(e.shiftKey || e.ctrlKey || e.metaKey)); p.onSelect(r.key, e.shiftKey || e.ctrlKey || e.metaKey); }}
-                onDblClick={() => { slow.cancel(); setRenaming(r.key); setDraft(r.name); }}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === ' ') { e.preventDefault(); p.onToggleHidden(r.key); }
-                  else if (e.key === 'Enter') { e.preventDefault(); p.onSelect(r.key, e.shiftKey); }
-                  else if (e.key === 'F2') { e.preventDefault(); setRenaming(r.key); setDraft(r.name); }
-                  else if (e.key === 'ArrowDown') { e.preventDefault(); focusRow(Math.min(p.rows.length - 1, i + 1)); }
-                  else if (e.key === 'ArrowUp') { e.preventDefault(); focusRow(Math.max(0, i - 1)); }
-                }}>
-                <button type="button" class="body-eye" aria-pressed={!r.hidden} aria-label={(r.hidden ? t('bodies.show') : t('bodies.hide')) + ': ' + r.name} title={r.hidden ? t('bodies.show') : t('bodies.hide')}
-                  onClick={(e) => { e.stopPropagation(); p.onToggleHidden(r.key); }}><Icon name={r.hidden ? 'eye-off' : 'eye'} size={15} /></button>
-                <span class="body-swatch" style={{ background: sw, opacity: Math.max(0.25, r.look.opacity ?? 1) }} aria-hidden="true" />
-                {renaming === r.key ? (
-                  <input {...textAttrs} class="body-name-edit" value={draft} aria-label={t('bodies.rename')} autoFocus
-                    onClick={(e) => e.stopPropagation()} onInput={(e) => setDraft((e.currentTarget as HTMLInputElement).value)} onBlur={commit}
-                    onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commit(); else if (e.key === 'Escape') setRenaming(null); }} />
-                ) : (
-                  <span class="body-names">
-                    <span class="body-name" title={r.name}>{r.name}</span>
-                    {p.kindLine ? <span class="body-origin">{t(r.surface ? 'bodies.kind.surface' : 'bodies.kind.solid', { faces: r.faces.length })}</span> : null}
-                    {r.origin && p.madeBy?.(r.origin) ? <span class="body-origin">{t('bodies.madeBy', { name: p.madeBy(r.origin)! })}</span> : null}
-                  </span>
-                )}
-                <span class="body-vol">{fmtVol(r.volume)}</span>
-                <button type="button" class="body-solo" aria-label={t('bodies.solo') + ': ' + r.name} title={t('bodies.solo')}
-                  onClick={(e) => { e.stopPropagation(); p.onSolo(r.key); }}><Icon name="isolate" size={15} /></button>
-              </li>
-            );
+            const origin = r.origin ? (madeByOf.has(r.origin) ? madeByOf.get(r.origin)! : madeByOf.set(r.origin, p.madeBy?.(r.origin) ?? null).get(r.origin)!) : null;
+            return <BodyRowItem key={r.key} r={r} i={i} sel={p.selected.includes(r.key)} madeBy={origin} kindLine={!!p.kindLine}
+              renaming={renaming === r.key} draft={renaming === r.key ? draft : ''} ctx={ctx} lang={lang} />;
           })}
         </ul>
       )}
       {detail}
     </section>
+  );
+}
+
+interface RowCtx {
+  p: BodiesPanelProps; slow: ReturnType<typeof createSlowClick>; setRenaming(k: string | null): void; setDraft(v: string): void;
+  focusRow(i: number): void; commit(): void; count: number;
+}
+interface RowProps { r: BodyRow; i: number; sel: boolean; madeBy: string | null; kindLine: boolean; renaming: boolean; draft: string; ctx: { current: RowCtx }; lang: string }
+/** What a row shows: when none of it changed, the row is left as it is. */
+const sameRow = (a: RowProps, b: RowProps): boolean => a.r.key === b.r.key && a.r.name === b.r.name && a.r.hidden === b.r.hidden && !!a.r.surface === !!b.r.surface
+  && a.r.faces.length === b.r.faces.length && a.r.volume === b.r.volume && a.r.origin === b.r.origin && a.r.look.color === b.r.look.color && a.r.look.opacity === b.r.look.opacity
+  && a.i === b.i && a.sel === b.sel && a.madeBy === b.madeBy && a.kindLine === b.kindLine && a.renaming === b.renaming && a.draft === b.draft && a.ctx === b.ctx && a.lang === b.lang;
+/** A row drawn again only when what it shows changed (preact core, not compat: compat changes how events behave across the app's tests). */
+class BodyRowItem extends Component<RowProps> {
+  shouldComponentUpdate(next: RowProps): boolean { return !sameRow(this.props, next); }
+  render(): JSX.Element { return bodyRow(this.props); }
+}
+function bodyRow({ r, i, sel, madeBy, kindLine, renaming, draft, ctx }: RowProps): JSX.Element {
+  const sw = r.look.color ?? SWATCH_DEFAULT;
+  const c = () => ctx.current;
+  return (
+    <li class={'body-row' + (sel ? ' sel' : '') + (r.hidden ? ' off' : '')} role="option" aria-selected={sel} tabIndex={0} data-key={r.key}
+      aria-label={r.name + (r.hidden ? ', ' + t('bodies.hidden') : '')}
+      onClick={(e) => { const { p, slow } = c(); slow.click(r.key, p.selected.length === 1 && p.selected[0] === r.key, !(e.shiftKey || e.ctrlKey || e.metaKey)); p.onSelect(r.key, e.shiftKey || e.ctrlKey || e.metaKey); }}
+      onDblClick={() => { const x = c(); x.slow.cancel(); x.setRenaming(r.key); x.setDraft(r.name); }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        const x = c();
+        if (e.key === ' ') { e.preventDefault(); x.p.onToggleHidden(r.key); }
+        else if (e.key === 'Enter') { e.preventDefault(); x.p.onSelect(r.key, e.shiftKey); }
+        else if (e.key === 'F2') { e.preventDefault(); x.setRenaming(r.key); x.setDraft(r.name); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); x.focusRow(Math.min(x.count - 1, i + 1)); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); x.focusRow(Math.max(0, i - 1)); }
+      }}>
+      <button type="button" class="body-eye" aria-pressed={!r.hidden} aria-label={(r.hidden ? t('bodies.show') : t('bodies.hide')) + ': ' + r.name} title={r.hidden ? t('bodies.show') : t('bodies.hide')}
+        onClick={(e) => { e.stopPropagation(); c().p.onToggleHidden(r.key); }}><Icon name={r.hidden ? 'eye-off' : 'eye'} size={15} /></button>
+      <span class="body-swatch" style={{ background: sw, opacity: Math.max(0.25, r.look.opacity ?? 1) }} aria-hidden="true" />
+      {renaming ? (
+        <input {...textAttrs} class="body-name-edit" value={draft} aria-label={t('bodies.rename')} autoFocus
+          onClick={(e) => e.stopPropagation()} onInput={(e) => c().setDraft((e.currentTarget as HTMLInputElement).value)} onBlur={() => c().commit()}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') c().commit(); else if (e.key === 'Escape') c().setRenaming(null); }} />
+      ) : (
+        <span class="body-names">
+          <span class="body-name" title={r.name}>{r.name}</span>
+          {kindLine ? <span class="body-origin">{t(r.surface ? 'bodies.kind.surface' : 'bodies.kind.solid', { faces: r.faces.length })}</span> : null}
+          {madeBy ? <span class="body-origin">{t('bodies.madeBy', { name: madeBy })}</span> : null}
+        </span>
+      )}
+      <span class="body-vol">{fmtVol(r.volume)}</span>
+      <button type="button" class="body-solo" aria-label={t('bodies.solo') + ': ' + r.name} title={t('bodies.solo')}
+        onClick={(e) => { e.stopPropagation(); c().p.onSolo(r.key); }}><Icon name="isolate" size={15} /></button>
+    </li>
   );
 }
 

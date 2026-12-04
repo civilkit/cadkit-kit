@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsOrient, DEFAULT_SKETCH_PREFS, loadSketchPrefs, sanitizeSketchPrefs, saveSketchPrefs, toToolSettings } from './sketchPrefs';
+import { constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsFit, reopenNeedsOrient, DEFAULT_SKETCH_PREFS, loadSketchPrefs, sanitizeSketchPrefs, saveSketchPrefs, toToolSettings } from './sketchPrefs';
 
 describe('keep view when entering a sketch', () => {
   it('is on by default, can be turned off, ignores junk', () => {
@@ -76,7 +76,7 @@ describe('sketch preferences', () => {
     expect(() => saveSketchPrefs(DEFAULT_SKETCH_PREFS, { setItem: () => { throw new Error('quota'); } })).not.toThrow();
   });
   it('maps to the tools settings', () => {
-    expect(toToolSettings({ ...DEFAULT_SKETCH_PREFS, autoConstraints: false, arcSwitch: 'keys', onViewValues: 'both', gridSnap: true })).toEqual({ autoConstraints: false, arcSwitch: 'keys', onViewValues: 'both', typedAngleDims: true });
+    expect(toToolSettings({ ...DEFAULT_SKETCH_PREFS, autoConstraints: false, arcSwitch: 'keys', onViewValues: 'both', gridSnap: true })).toEqual({ autoConstraints: false, arcSwitch: 'keys', onViewValues: 'both', typedAngleDims: true, trimAxes: false });
   });
 });
 
@@ -128,7 +128,22 @@ describe('re-opening a sketch', () => {
     expect(reopenNeedsOrient(true, 61)).toBe(true);
     expect(reopenNeedsOrient(true, 60)).toBe(false);
     expect(reopenNeedsOrient(true, 20)).toBe(false);
+    // framing: a view that is kept is fitted only when part of the sketch is out of view; unknown (no sketch points) leaves it alone
+    expect(reopenNeedsFit(false)).toBe(true);
+    expect(reopenNeedsFit(true)).toBe(false);
+    expect(reopenNeedsFit(null)).toBe(false);
     expect(reopenNeedsOrient(true, null)).toBe(false);
     expect(reopenNeedsOrient(false, 0)).toBe(true);
+  });
+});
+
+describe('Include axes for Trim', () => {
+  it('is off by default, remembered when set, and reaches the tools as the setting', () => {
+    expect(DEFAULT_SKETCH_PREFS.trimAxes).toBe(false);
+    expect(toToolSettings(DEFAULT_SKETCH_PREFS).trimAxes).toBe(false);
+    const stored = { getItem: () => JSON.stringify({ trimAxes: true }) };
+    expect(loadSketchPrefs(stored).trimAxes).toBe(true);
+    expect(toToolSettings(loadSketchPrefs(stored)).trimAxes).toBe(true);
+    expect(loadSketchPrefs({ getItem: () => JSON.stringify({ trimAxes: 'yes' }) }).trimAxes).toBe(false);
   });
 });

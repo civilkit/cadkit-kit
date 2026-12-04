@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ctx } from './featureCommands';
 import { subd } from '@ck/part-model';
-import { fmtDeviation, subdBallOps, subdBoxOps, subdCylinderOps, subdReport, subdSize } from './subdCreators';
+import { canSubdPanel, fmtDeviation, panelSections, subdBallOps, subdBoxOps, subdCylinderOps, subdPanelOps, subdReport, subdSize } from './subdCreators';
 import { subdNote, subdNotes } from './useSubdNotes';
 import { featureRows } from './treeModel';
 
@@ -36,3 +36,30 @@ describe('SubD creators', () => {
     expect(rows[0].note).toBe('24 faces, 0 exact, max deviation 0.035 mm');
   });
 });
+
+describe('SubD panel from sections', () => {
+  const sk = (id: string, y0: number) => ({ id, type: 'sketch', points: [{ id: 'p1', x: 0, y: y0 }, { id: 'p2', x: 10, y: y0 }, { id: 'p3', x: 20, y: y0 + 4 }], entities: [{ id: 'e1', type: 'line', p1: 'p1', p2: 'p2' }, { id: 'e2', type: 'line', p1: 'p2', p2: 'p3' }] });
+  const frames: Record<string, { o: [number, number, number]; x: [number, number, number]; y: [number, number, number]; z: [number, number, number] }> = {
+    S1: { o: [0, 0, 0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] }, S2: { o: [15, 0, 0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] }, S3: { o: [30, 0, 0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] },
+  };
+  const pc = (ids: string[], over: Partial<Ctx> = {}): Ctx => ctx({ doc: { features: [sk('S1', 0), sk('S2', 1), sk('S3', 2), { id: 'F9', type: 'extrude' }] } as never, selectedIds: ids, sketchFrame: (id) => frames[id] ?? null, ...over });
+  it('needs two or more selected sketches that each hold an open chain and are on screen', () => {
+    expect(canSubdPanel(pc(['S1']))).toBe(false);
+    expect(canSubdPanel(pc([]))).toBe(false);
+    expect(canSubdPanel(pc(['S1', 'F9']))).toBe(false);   // a feature that is not a sketch does not count
+    expect(canSubdPanel(pc(['S1', 'S2']))).toBe(true);
+    expect(canSubdPanel(pc(['S1', 'S2'], { sketchFrame: () => null }))).toBe(false);
+    expect(canSubdPanel(pc(['S1', 'S2'], { doc: null }))).toBe(false);
+    expect(panelSections(pc(['S2', 'S1', 'S3']))!.ids).toEqual(['S2', 'S1', 'S3']);   // the order picked
+  });
+  it('makes one open sheet feature that remembers its sections, with an open cage the kernel accepts as a sheet', () => {
+    const f = one(subdPanelOps(pc(['S1', 'S2', 'S3'])));
+    expect(f).toMatchObject({ type: 'subd', op: 'surface', level: 1, source: { kind: 'sections', sections: [{ sketch: 'S1' }, { sketch: 'S2' }, { sketch: 'S3' }], pointsPerSection: 7, interpolate: true } });
+    const cage = f.cage as subd.SubdCage;
+    expect(subd.checkCage(cage, { open: true })).toEqual([]);
+    expect(subd.checkCage(cage)).not.toEqual([]);
+    expect(cage.points).toHaveLength(21);
+    expect(subdPanelOps(pc(['S1']))).toBeNull();
+  });
+});
+

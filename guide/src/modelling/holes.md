@@ -190,7 +190,7 @@ When threads are made together, or sit next to each other with identical setting
 | | Cosmetic (default) | Modelled |
 |---|---|---|
 | Body geometry | Unchanged | A helical groove is cut |
-| In the view | Dashed rings and lines at the thread, with the size as a label; hide them with **View > Appearance > Show > Threads** | The groove itself |
+| In the view | A helix along the threaded length (one turn per pitch, turning the way the thread's hand says), dashed rings at both ends and the size as a label; hide them with **View > Appearance > Show > Threads**. A very long thread shows at most 60 turns, so the helix is a picture of a thread, not its exact pitch | The groove itself |
 | Rebuild time | Fast | Slower, many more triangles |
 | Good for | Normal modelling, drawings, hole callouts | Showing or printing a real thread |
 

@@ -16,7 +16,7 @@ export { isOpenSketch, isClosedSketch, isPointSketch, hasCurves, isSurfaceFeatur
 import { combineBodyOps, refOf as bodyRefOf, type BodyTarget } from './bodyOps';
 import { cylinderOfFace } from './threadData';
 import { newCellGrid } from './cellGrid';
-import { subdBoxOps, subdBallOps, subdCylinderOps } from './subdCreators';
+import { subdBoxOps, subdBallOps, subdCylinderOps, subdPanelOps, canSubdPanel } from './subdCreators';
 import { axisLine, edgeRefs, faceNames, niceSize, patternSeed, type Box, type Ctx, type FeatureActions, type ViewEdge } from './featureCommands';
 
 
@@ -695,6 +695,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-subd-box', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdBoxOps },
   { id: 'add-subd-ball', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdBallOps },
   { id: 'add-subd-cylinder', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdCylinderOps },
+  { id: 'add-subd-panel', tab: 'Features', group: 'Create', tip: true, enabled: canSubdPanel, ops: subdPanelOps },
   { id: 'add-bounding-solid', tab: 'Features', group: 'Create', tip: true, enabled: (c) => hasSolid(c), ops: boundingSolidOps },
   { id: 'add-dome', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => domeOps(c) !== null, ops: domeOps },
   { id: 'add-cell-grid', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => hasSolid(c) && cellGridOps(c) !== null, ops: cellGridOps },

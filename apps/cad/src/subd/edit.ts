@@ -4,8 +4,19 @@
 import { subd, type SubdCage, type SubdCrease, type SubdData } from '@ck/part-model';
 import type { EditOp } from '@ck/session';
 import type { CageEdge, CageShape } from '@kit/viewport';
+import { panelCage, symmetryPlane, SYMMETRY_PLANES, type PanelSource, type PlaneId, type SymmetryField } from './sections';
 
-export interface SubdFeatureLike { id: string; type?: string; cage?: SubdCage; creases?: SubdCrease[]; corners?: number[]; level?: number; suppressed?: boolean }
+export interface SubdFeatureLike {
+  id: string; type?: string; cage?: SubdCage; creases?: SubdCrease[]; corners?: number[]; level?: number; suppressed?: boolean;
+  /** `surface` makes a sheet (an open cage is fine); `add`, `cut`, `newBody` make a solid */
+  op?: string;
+  /** the cage is one half of a mirrored panel */
+  symmetry?: SymmetryField;
+  /** a panel's skin: the thickness and the side of the faces it grows on */
+  thickness?: { t: number; side?: 'back' | 'front' };
+  /** what a panel was made from (the section sketches), for Rebuild from sections */
+  source?: PanelSource;
+}
 export interface CageSelection { points?: number[]; edges?: CageEdge[]; faces?: number[] }
 
 /** A feature just added by a command: a SubD solid is shaped in Edit SubD (its cage and card), every other feature opens its property form. */
@@ -28,10 +39,29 @@ export function shapeOf(f: SubdFeatureLike, sel: CageSelection): CageShape {
 /** The points an edit acts on: those picked, the ends of the picked edges and the corners of the picked faces. */
 export const selectedPoints = (f: SubdFeatureLike, sel: CageSelection): number[] => subd.pointsOf(dataOf(f), sel);
 
+/**
+ * The cage with `ids` moved by `delta`. On a mirrored panel the points on the symmetry plane (the seam) only slide along it: the kernel refuses
+ * a half whose seam points leave the plane, so the part of the move across the plane is dropped for them.
+ */
+export function movedData(f: SubdFeatureLike, ids: number[], delta: [number, number, number]): SubdData {
+  const d = dataOf(f);
+  const plane = f.symmetry ? symmetryPlane(f.symmetry) : null;
+  if (!plane) return subd.movePoints(d, ids, delta);
+  const l = Math.hypot(...plane.normal), n = plane.normal.map((x) => x / l) as [number, number, number];
+  const tol = plane.tolerance ?? 1e-3;
+  const onSeam = (i: number): boolean => Math.abs(d.cage.points[i].reduce((a, v, k) => a + (v - plane.origin[k]) * n[k], 0)) <= tol;
+  const seam = ids.filter(onSeam), rest = ids.filter((i) => !onSeam(i));
+  const along = delta.map((v, k) => v - n[k] * (delta[0] * n[0] + delta[1] * n[1] + delta[2] * n[2])) as [number, number, number];
+  let out = d;
+  if (rest.length) out = subd.movePoints(out, rest, delta);
+  if (seam.length && along.some((v) => Math.abs(v) > 1e-12)) out = subd.movePoints(out, seam, along);
+  return out;
+}
+
 export function moveOps(f: SubdFeatureLike, sel: CageSelection, delta: [number, number, number]): EditOp[] | null {
   const ids = selectedPoints(f, sel);
   if (!ids.length || delta.every((v) => v === 0)) return null;
-  return opsFor(f.id, subd.movePoints(dataOf(f), ids, delta));
+  return opsFor(f.id, movedData(f, ids, delta));
 }
 
 /** Extrude the picked faces; `faces` is the new selection (the point numbers can change). Null with no face picked or no distance. */
@@ -53,5 +83,88 @@ export function creaseOps(f: SubdFeatureLike, edges: CageEdge[], sharpness?: num
 
 export const levelOps = (f: SubdFeatureLike, level: number): EditOp[] => [set(f.id, 'level', Math.max(1, Math.min(4, Math.round(level))))];
 
-/** Why the cage cannot be sent to the kernel (empty when it can): the kernel refuses an open or inconsistently oriented cage. */
-export const cageProblems = (f: SubdFeatureLike): string[] => subd.checkCage(dataOf(f).cage);
+/** A panel feature: a sheet (`surface`), a thickened skin, a mirrored half or one made from sections. Plain SubD solids are not. */
+export const isPanel = (f: SubdFeatureLike): boolean => f.op === 'surface' || !!f.thickness || !!f.symmetry || f.source?.kind === 'sections';
+/** The cage may be open: a sheet, or a skin grown from an open cage. */
+const openAllowed = (f: SubdFeatureLike): boolean => f.op === 'surface' || !!f.thickness;
+
+/** Why the cage cannot be sent to the kernel (empty when it can): the kernel refuses an inconsistently oriented cage, and an open one unless the feature is a sheet or a thickened skin. */
+export const cageProblems = (f: SubdFeatureLike): string[] => subd.checkCage(dataOf(f).cage, { open: openAllowed(f) });
+
+/** Why the half cage cannot be mirrored in `plane` (a sentence from the cage maths), or null when it can. */
+export function mirrorProblem(f: SubdFeatureLike, plane: PlaneId | null = null): string | null {
+  const sym = plane ? SYMMETRY_PLANES[plane] : symmetryPlane(f.symmetry);
+  if (!sym) return null;
+  try { subd.mirrorCage(dataOf(f), sym); return null; } catch (e) { return (e as Error).message; }
+}
+
+/** True when no point of the half cage lies on the symmetry plane: the mirror image then stands apart from the half as a second panel (nothing joins them). */
+export function mirrorStandsApart(f: SubdFeatureLike): boolean {
+  const sym = symmetryPlane(f.symmetry);
+  const pts = f.cage?.points ?? [];
+  if (!sym || !pts.length) return false;
+  const l = Math.hypot(...sym.normal), tol = sym.tolerance ?? 1e-3;
+  return !pts.some((p) => Math.abs(p.reduce((a, v, k) => a + (v - sym.origin[k]) * (sym.normal[k] / l), 0)) <= tol);
+}
+
+const replaceOps = (f: SubdFeatureLike, patch: Record<string, unknown>, drop: string[] = []): EditOp[] => {
+  const next: Record<string, unknown> = { ...(f as unknown as Record<string, unknown>), ...patch };
+  for (const k of drop) delete next[k];
+  return [{ op: 'replace', id: f.id, feature: next } as EditOp];
+};
+const isOpenCage = (c: SubdCage): boolean => subd.checkCage(c).length > 0 && subd.checkCage(c, { open: true }).length === 0;
+
+/** Turn the mirror on (in the plane `plane`, Y = 0 by default) or off. The cage then stands for one half. */
+export function mirrorOps(f: SubdFeatureLike, on: boolean, plane: PlaneId = 'xz'): EditOp[] {
+  if (!on) return replaceOps(f, {}, ['symmetry']);
+  // a corner tag on the seam would keep the whole panel's centre line sharp: the seam is inner points once mirrored, so those tags go
+  const sym = SYMMETRY_PLANES[plane], l = Math.hypot(...sym.normal), tol = 1e-3;
+  const onSeam = (i: number): boolean => { const p = f.cage?.points[i]; return !!p && Math.abs(p.reduce((a, v, k) => a + (v - sym.origin[k]) * (sym.normal[k] / l), 0)) <= tol; };
+  return replaceOps(f, { symmetry: { plane: { kind: 'std', id: plane } }, corners: (f.corners ?? []).filter((i) => !onSeam(i)) });
+}
+
+/**
+ * Give the sheet a thickness `t` (mm) on `side`, which makes it a solid (a new body); `t` of 0 or less takes the skin off again and the open cage is a
+ * sheet. A closed cage keeps its operation: the kernel refuses a thickness on it.
+ */
+export function thicknessOps(f: SubdFeatureLike, t: number, side: 'back' | 'front'): EditOp[] {
+  const open = isOpenCage(dataOf(f).cage);
+  if (t > 0) return replaceOps(f, { thickness: { t, side }, ...(open && f.op === 'surface' ? { op: 'newBody' } : {}) });
+  return replaceOps(f, open ? { op: 'surface' } : {}, ['thickness']);
+}
+
+const sameCage = (a: SubdCage, b: SubdCage): boolean =>
+  a.points.length === b.points.length && a.faces.length === b.faces.length && a.points.every((p, i) => p.every((v, k) => Math.abs(v - b.points[i][k]) < 1e-6));
+
+export interface Rebuilt { ops: EditOp[]; residual: number; /** the cage differs from the one the sections give: hand edits would be replaced */ edited: boolean }
+/**
+ * The cage rebuilt from the section sketches (their world polylines, in the order of `source`): the cage, corners and creases of the feature are
+ * replaced, so the hand edits of the cage are gone. Null when the feature has no sections source. Throws a sentence when the cage cannot be made.
+ */
+export function rebuildOps(f: SubdFeatureLike, lines: Array<Array<[number, number, number]>>): Rebuilt | null {
+  if (f.source?.kind !== 'sections') return null;
+  const { data, residual } = panelCage(lines, { pointsPerSection: f.source.pointsPerSection, spacing: f.source.spacing, symmetry: f.symmetry ? symmetryPlane(f.symmetry) : null });
+  const edited = !sameCage(dataOf(f).cage, data.cage);
+  return { ops: replaceOps(f, { cage: data.cage, corners: data.corners ?? [], creases: data.creases ?? [] }), residual, edited };
+}
+
+/**
+ * Turn the mirror on (in `plane`) or off for a panel that is not hand edited: the cage is made again from the sections for the new setting (the surface is
+ * interpolated through the section points on the whole mirrored cage, as the helper intends), so it still equals what Rebuild from sections would give and
+ * is not taken for a hand edit. `problem` says why the half cannot be mirrored in that plane (nothing is changed then); null `ops` when the feature has no sections.
+ */
+export function mirrorRebuildOps(f: SubdFeatureLike, on: boolean, plane: PlaneId, lines: Array<Array<[number, number, number]>>): { ops: EditOp[] | null; problem: string | null } {
+  if (f.source?.kind !== 'sections') return { ops: null, problem: null };
+  const sym = on ? SYMMETRY_PLANES[plane] : null;
+  let data: SubdData;
+  try { data = panelCage(lines, { pointsPerSection: f.source.pointsPerSection, spacing: f.source.spacing, symmetry: sym }).data; } catch (e) { return { ops: null, problem: (e as Error).message }; }
+  if (sym) { try { subd.mirrorCage(data, sym); } catch (e) { return { ops: null, problem: (e as Error).message }; } }
+  const next = { ...(f as unknown as Record<string, unknown>), cage: data.cage, corners: data.corners ?? [], creases: data.creases ?? [] } as Record<string, unknown>;
+  if (sym) next.symmetry = { plane: { kind: 'std', id: plane } }; else delete next.symmetry;
+  return { ops: [{ op: 'replace', id: f.id, feature: next } as EditOp], problem: null };
+}
+
+/** A new panel feature from the sections: an open sheet, level 1, remembering what it was made from. */
+export function panelFeature(data: SubdData, source: PanelSource): Record<string, unknown> {
+  return { type: 'subd', op: 'surface', level: 1, cage: data.cage, corners: data.corners ?? [], creases: data.creases ?? [], source };
+}

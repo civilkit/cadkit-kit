@@ -134,6 +134,68 @@ describe('controller with the real kernel', { skip: !process.env.CK_WASM }, () =
     expect(controller.hasImportedBody()).toBe(false);
   });
 
+  it('an imported STEP body is shown again when its tab is returned to (reshow), and an edit still replaces it', async () => {
+    const store = createStore();
+    const { view, bodies } = fakeView();
+    const f = nodeFactory();
+    factories.push(f);
+    const controller = new Controller({ store, view, kernel: f.kernel });
+    const src = await Session.open(plateDoc());
+    const text = await src.step();
+    await src.close();
+
+    await controller.load(emptyPart('Imported'));
+    expect((await controller.importStep(text, 'Plate')).ok).toBe(true);
+    const shown = bodies.at(-1);
+    await controller.reshow();   // what switching away and back does
+    expect(controller.hasImportedBody()).toBe(true);
+    expect(bodies.at(-1)).toBe(shown);
+    expect(bodies.at(-1)).not.toBeNull();
+    await controller.load(plateDoc());
+    await controller.reshow();   // a real part is rebuilt from its features as before
+    expect(controller.hasImportedBody()).toBe(false);
+    expect(bodies.at(-1)).not.toBe(shown);
+  });
+
+  it('a tab returned to with nothing changed shows its body again without asking the kernel; an edit made meanwhile is shown', async () => {
+    const store = createStore();
+    const { view, bodies } = fakeView();
+    let asks = 0;
+    const kernel: KernelFactory = {
+      async open(doc: PartDoc) {
+        const s = await Session.open(doc);
+        const k = (s as unknown as { kernel: { request(m: unknown): Promise<unknown> } }).kernel;
+        const req = k.request.bind(k);
+        k.request = (m) => { asks++; return req(m); };
+        opened.push(s);
+        return s;
+      },
+    };
+    const opened: Session[] = [];
+    factories.push({ async closeAll() { await Promise.all(opened.map((s) => s.close().catch(() => {}))); } });
+    const controller = new Controller({ store, view, kernel });
+    await controller.load(plateDoc());
+    const shown = bodies.at(-1), statuses = store.featureStatus.value;
+    store.featureStatus.value = [];   // another tab's statuses were up meanwhile
+    const before = asks;
+    await controller.cancelPreview();   // leaving the tab: nothing was previewed, so nothing is redrawn
+    expect(bodies.at(-1)).toBe(shown);
+    const drawn = bodies.length;
+    await controller.reshow();
+    expect(asks).toBe(before);
+    expect(bodies.length).toBe(drawn + 1);
+    expect(bodies.at(-1)).toBe(shown);
+    expect(store.featureStatus.value).toBe(statuses);
+    const r = await controller.commit([{ op: 'set', id: 'F2', path: 'depth', value: 12 }]);
+    expect(r.ok).toBe(true);
+    const edited = bodies.at(-1) as { box: { max: number[] } };
+    expect(edited).not.toBe(shown);
+    store.featureStatus.value = [];
+    await controller.reshow();
+    expect(bodies.at(-1)).toBe(edited);
+    expect(store.featureStatus.value.length).toBe(2);
+  });
+
   it('a failing cut keeps the previous body and shows the hint', async () => {
     const store = createStore();
     const { view, bodies } = fakeView();

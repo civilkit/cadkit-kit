@@ -404,6 +404,14 @@ svg.icon-sc[data-sc="construction"] { --sc-a1: var(--sc-construction-1); --sc-a2
 .dof-pop .sketch-cons li { min-width: 0; }
 .dof-pop .sketch-cons .cdel, .dof-pop .sketch-cons .cdrv { flex: none; }
 .face-sketch-chip { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: var(--z-hud); font: inherit; padding: 5px 12px; border-radius: 16px; border: 0; cursor: pointer; background: var(--accent); color: var(--on-accent); box-shadow: 0 3px 12px #0004; }
+.face-sketch-chips { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); z-index: var(--z-hud); display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: calc(100% - 16px); }
+.face-sketch-chips .face-sketch-chip { position: static; transform: none; }
+.face-sketch-chips .face-sketch-chip.alt { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+.face-offset { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 3px 12px #0005; color: var(--text); }
+.face-offset label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.face-offset input { width: 5.5em; font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); text-align: right; }
+.face-offset .hint { font-size: 11px; color: var(--text-2); }
+.face-offset .face-sketch-chip { align-self: flex-end; }
 .set-section { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .set-head { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
 .sketch-palette { position: absolute; right: 12px; top: 176px; z-index: var(--z-vp-layer); width: 92px; max-height: calc(100% - 192px); overflow-y: auto; scrollbar-width: thin; padding: 6px; border-radius: 12px; display: flex; flex-direction: column; gap: 6px;
@@ -1273,6 +1281,8 @@ html[data-resizing="corner"], html[data-resizing="corner"] * { cursor: nwse-resi
 .bodies-btn:focus-visible, .body-row:focus-visible, .body-eye:focus-visible, .body-solo:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .body-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .body-row { display: grid; grid-template-columns: 24px 14px minmax(0, 1fr) auto 24px; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 6px; cursor: default; }
+/* a big assembly lists hundreds of bodies: the rows out of sight are not laid out or painted (the size a row last had stands in for it) */
+.body-row { content-visibility: auto; contain-intrinsic-size: auto 30px; }
 .body-row:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .body-row.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .body-row.off .body-name, .body-row.off .body-vol { opacity: 0.45; text-decoration: line-through; }
@@ -1668,8 +1678,8 @@ html, body, body > * { touch-action: pan-x pan-y; }   /* the body and what is mo
 #app[data-layout="phone"] .vp-notes .quick-measure, #app[data-layout="tablet"] .vp-notes .quick-measure { margin-left: 0; order: -1; }
 #app[data-layout="phone"] .vp-notes .sizebox-about, #app[data-layout="tablet"] .vp-notes .sizebox-about { flex-wrap: wrap; }
 #app[data-layout="phone"] .sel-list, #app[data-layout="tablet"] .sel-list { left: auto; right: 8px; bottom: 8px; width: min(320px, calc(100% - 16px)); max-height: 28%; }
-#app[data-layout="phone"] .face-sketch-chip, #app[data-layout="tablet"] .face-sketch-chip { top: auto; bottom: calc(28% + 16px); min-height: var(--tap); }
-#app[data-layout="phone"] .face-sketch-chip { left: 8px; transform: none; }   /* centred it would reach under the arrow ring when the canvas is short (a sheet is open) */
+#app[data-layout="phone"] .face-sketch-chips, #app[data-layout="tablet"] .face-sketch-chips, #app[data-layout="phone"] .face-sketch-chip, #app[data-layout="tablet"] .face-sketch-chip { top: auto; bottom: calc(28% + 16px); min-height: var(--tap); }
+#app[data-layout="phone"] .face-sketch-chip, #app[data-layout="phone"] .face-sketch-chips { left: 8px; transform: none; }   /* centred it would reach under the arrow ring when the canvas is short (a sheet is open) */
 #app[data-layout="phone"] .start-close { width: 44px; height: 44px; top: 0; right: 0; font-size: 24px; }
 #app[data-layout="phone"] .start-card { left: 8px; right: 8px; bottom: 8px; transform: none; max-width: none; }
 #app[data-layout="phone"] .handle-hint { bottom: 8px; max-width: calc(100% - 16px); }

@@ -29,6 +29,12 @@ A joint that another mate moves (the driven side of a gear, a rack and pinion or
 
 **Reset to the assembled pose** puts every slider back.
 
+### Named poses
+
+The **Poses** card keeps slider settings under a name, such as Open and Folded, so you can jump between states without building a study. Move the sliders, press **Save pose**, and the pose appears in the list as Pose 1, Pose 2 and so on; type in its name box to rename it. **Go to** moves the sliders and the mechanism to that pose, and the delete button removes it. **Save pose** is off until a slider has been set, because a pose is the slider values you have set.
+
+A pose is saved in the file next to the studies. It changes no mate and no feature: going to a pose is the same as moving the sliders by hand, so it does not add a key to a study. If a mate that a pose names has been deleted, Go to skips it and says how many were skipped; a value outside a slider's Min and Max is held at the end of the range.
+
 ## Drag a part
 
 You can also move the mechanism directly. In the 3D view, press on a part and drag: the hinge or slide that moves that part follows your cursor, and the part stays under the pointer as far as the mechanism allows.

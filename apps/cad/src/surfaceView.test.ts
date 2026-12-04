@@ -14,6 +14,9 @@ describe('which features make a surface body', () => {
     expect(makesSurface({ type: 'knit', solid: false })).toBe(true);
     expect(makesSurface({ type: 'knit', solid: true })).toBe(false);
     expect(makesSurface({ type: 'sweep', surface: true })).toBe(true);
+    // a SubD panel is a sheet only when it is made as one; a SubD solid, and a skin grown from a panel, are solids
+    expect(makesSurface({ type: 'subd', op: 'surface' })).toBe(true);
+    for (const op of ['add', 'cut', 'newBody']) expect(makesSurface({ type: 'subd', op })).toBe(false);
     for (const type of ['sketch', 'extrude', 'fillet', 'thread', 'sweep', 'loft']) expect(makesSurface({ type })).toBe(false);
     expect(hasSurfaceFeatures([{ type: 'sketch' }, { type: 'extrude' }])).toBe(false);
     expect(hasSurfaceFeatures([{ type: 'sketch' }, { type: 'surfacePlanar' }])).toBe(true);

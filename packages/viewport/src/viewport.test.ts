@@ -144,7 +144,7 @@ describe('dispose frees what the viewport itself owns', () => {
     const refPlanes = { dispose: vi.fn() };
     const renderer = { dispose: vi.fn() };
     const v = Object.create(Viewport.prototype) as Record<string, unknown> & { dispose(): void };
-    Object.assign(v, { offTextures: null, offHdri: null, hdris: new Map(), disposed: false, refMeshes: { dispose: vi.fn() }, raf: 5, cursorRaf: 6, tween: 7, sketchRefreshRaf: 8,
+    Object.assign(v, { offTextures: null, offHdri: null, hdris: new Map(), disposed: false, retired: [], refMeshes: { dispose: vi.fn() }, raf: 5, cursorRaf: 6, tween: 7, sketchRefreshRaf: 8,
       dom: none(), viewCube: null, handleLayer: { dispose: vi.fn() }, cageLayer: { dispose: vi.fn() }, triball: { dispose: vi.fn() }, controls: { dispose: vi.fn() }, sectionView: { clear: vi.fn() },
       setMeasure: vi.fn(), clearSketchOverlay: vi.fn(), clearBody: vi.fn(), renderer, scene, envTex, bgTexture, groundGrid: grid, underlay, refPlanes, requestRender: vi.fn() });
     v.dispose();
@@ -173,10 +173,19 @@ describe('clearBody and the silhouette hull geometry', () => {
     const v = Object.create(Viewport.prototype) as Record<string, unknown> & { clearBody(): void };
     Object.assign(v, { clearLayers: noop, dropThreadGroup: noop, dropFat: noop, dropFeatureHover: noop, dropIssueMeshes: noop, dropIssueHover: noop,
       threadFocusObj: null, hoverObj: null, shapeHover: null, edgeHighlight: null, hiddenEdgeLines: null, glass: [], own: [], scene,
-      mesh, edgeLines: null, highlight: null, hull, analysis: { dispose: noop } });
+      mesh, edgeLines: null, highlight: null, hull, analysis: { dispose: noop }, retired: [] });
+    const mats = [mesh.material, hull.material].map((m) => vi.spyOn(m, 'dispose'));
     v.clearBody();
-    return { bodyDispose, hullDispose, hull: v.hull };
+    return { bodyDispose, hullDispose, hull: v.hull, mats, v: v as unknown as { retired: THREE.Material[]; mesh: unknown; freeRetired(): void } };
   };
+  it('keeps the materials it takes off until a body has been drawn again, so the next body reuses their shader programs', () => {
+    const r = clear(() => new THREE.BufferGeometry());
+    for (const m of r.mats) expect(m).not.toHaveBeenCalled();
+    expect(r.v.retired.length).toBe(2);
+    r.v.freeRetired();
+    for (const m of r.mats) expect(m).toHaveBeenCalledTimes(1);
+    expect(r.v.retired.length).toBe(0);
+  });
   it('frees a hull geometry of its own (the wrapper buildGlass makes when there are clear or textured bodies)', () => {
     const r = clear(() => new THREE.BufferGeometry());
     expect(r.hullDispose).toHaveBeenCalledTimes(1);

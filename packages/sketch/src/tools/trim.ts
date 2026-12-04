@@ -18,11 +18,23 @@
  *  - points left unused are removed and every constraint with a dangling ref is dropped (`pruneDangling`), so a
  *    result never has an unresolved ref.
  * Splines and ellipses are neither trimmed nor used as cutters.
+ *
+ * Include axes (`ToolSettings.trimAxes`, off by default): the sketch's X and Y axes through the origin also cut. The draft has no axis entities, so a
+ * cut on an axis adds (or reuses) the fixed construction line on that axis (`axisLine`, as Mirror does) and binds the new end to it with `pointOnLine`;
+ * a cut that crosses the origin reuses the origin point. Nothing is added to the draft by the preview, only by a trim that is applied.
  */
 import type { DraftConstraint, SketchDraft } from '../types';
 import { add, arcSweep, dist, dot, len, scale, sub, intersect, paramEnd, paramOf, pointAt, sample, TAU, TOL, wrap, type CurveG } from './edit-geom';
 import { curveOf, dropOrphans, entityOf, pruneDangling, removeEntities, replaceEntity, withConstraint, withEntity, withPoint } from './edit-draft';
+import { axisLine } from './axisLine';
 import type { Pt, PreviewShape, Tool, ToolOutput } from './types';
+
+/** The cutter id of a virtual axis: a real construction line is made only when a cut on it is applied. */
+const AXIS_PREFIX = 'axis:';
+const axisCutters = (draft: SketchDraft): Array<{ id: string; g: CurveG }> => {
+  const reach = Math.max(1000, ...draft.points.flatMap((p) => [Math.abs(p.x), Math.abs(p.y)])) * 10;
+  return [{ id: AXIS_PREFIX + 'x', g: { kind: 'line', a: { x: -reach, y: 0 }, b: { x: reach, y: 0 } } }, { id: AXIS_PREFIX + 'y', g: { kind: 'line', a: { x: 0, y: -reach }, b: { x: 0, y: reach } } }];
+};
 
 /** `point`: an existing sketch point to cut at (the cutter's own end, at a tangent contact it stops on) */
 interface Cut { t: number; at: Pt; cutter: string; cutterType: string; point?: string }
@@ -74,7 +86,7 @@ function tangentEnds(draft: SketchDraft, g: CurveG, h: CurveG, ends: Array<strin
   return out;
 }
 
-function cutsOf(draft: SketchDraft, id: string, g: CurveG): Cut[] {
+function cutsOf(draft: SketchDraft, id: string, g: CurveG, axes = false): Cut[] {
   const end = paramEnd(g);
   const tol = g.kind === 'line' ? TOL : TOL / g.r;
   // a crossing found within rounding of the curve's own end is that end (a touch at a shared corner), not a place to cut
@@ -94,6 +106,17 @@ function cutsOf(draft: SketchDraft, id: string, g: CurveG): Cut[] {
       cuts.push({ t, at: p, cutter: e.id, cutterType: String(e.type), ...(point ? { point } : {}) });
     }
   }
+  if (axes) {
+    // the axes cut too, after the real entities: where a line already lies on an axis its own cut comes first and is the one kept
+    for (const ax of axisCutters(draft)) {
+      for (const p of intersect(g, ax.g)) {
+        let t = paramOf(g, p);
+        if (g.kind === 'arc' && t > TAU - endTol) t = 0;
+        if (g.kind !== 'circle' && !(t > endTol && t < end - endTol)) continue;
+        cuts.push({ t, at: p, cutter: ax.id, cutterType: 'line' });
+      }
+    }
+  }
   cuts.sort((a, b) => a.t - b.t);
   // merge cut points that are the same place (a crossing through a shared corner reports twice)
   const out: Cut[] = [];
@@ -106,12 +129,12 @@ function cutsOf(draft: SketchDraft, id: string, g: CurveG): Cut[] {
   return out;
 }
 
-export function planTrim(draft: SketchDraft, entityId: string, at: Pt): TrimPlan | string {
+export function planTrim(draft: SketchDraft, entityId: string, at: Pt, axes = false): TrimPlan | string {
   const e = entityOf(draft, entityId);
   const g = e ? curveOf(draft, e) : null;
   if (!e || !g) return 'app.sketch.hint.pickCurve';
   const type = g.kind;
-  const cuts = cutsOf(draft, entityId, g);
+  const cuts = cutsOf(draft, entityId, g, axes);
   if (!cuts.length) return { entityId, curve: g, type, whole: true };
   let tc = paramOf(g, at);
   if (g.kind === 'line') tc = Math.min(Math.max(tc, 0), paramEnd(g));
@@ -139,8 +162,8 @@ function removedShapes(plan: TrimPlan): PreviewShape[] {
 const COPY_TO_PIECE = new Set(['horizontal', 'vertical', 'parallel', 'perpendicular', 'collinear']);
 const DROP_ON_LINE = new Set(['equal', 'midpoint']);
 
-export function trimAt(draft: SketchDraft, entityId: string, at: Pt): TrimRes {
-  const plan = planTrim(draft, entityId, at);
+export function trimAt(draft: SketchDraft, entityId: string, at: Pt, axes = false): TrimRes {
+  const plan = planTrim(draft, entityId, at, axes);
   if (typeof plan === 'string') return { ok: false, hint: plan };
   const removed = removedShapes(plan);
   if (plan.whole) return { ok: true, draft: removeEntities(draft, [entityId]), removed };
@@ -151,6 +174,14 @@ export function trimAt(draft: SketchDraft, entityId: string, at: Pt): TrimRes {
     if (c.point) return c.point;
     const near = d.points.find((p) => dist(p, c.at) <= TOL);
     if (near) return near.id;
+    // a cut on an axis: the point is bound to the construction line on that axis (made now if the sketch has none)
+    if (c.cutter.startsWith(AXIS_PREFIX)) {
+      const al = axisLine(d, c.cutter.slice(AXIS_PREFIX.length) as 'x' | 'y');
+      d = al.draft;
+      const added = withPoint(d, c.at);
+      d = withConstraint(added.draft, 'pointOnLine', [added.id, al.id]);
+      return added.id;
+    }
     // a tangent contact: the solver leaves the touching end of the cutter a hair off the exact contact, so a cut
     // there reuses that end (the pieces then join at one point) instead of adding a second point beside it
     const tangent = draft.constraints.some((k) => k.type === 'tangent' && k.refs?.includes(entityId) && k.refs.includes(c.cutter));
@@ -207,20 +238,21 @@ export interface TrimState { hover?: { entityId: string; at: Pt } }
 export const trimTool: Tool<TrimState> = {
   id: 'trim',
   start: () => ({}),
-  step(state, ev, draft): ToolOutput<TrimState> {
+  step(state, ev, draft, settings): ToolOutput<TrimState> {
+    const axes = settings?.trimAxes === true;
     switch (ev.type) {
       case 'move': {
         const id = ev.snap?.entityId;
         if (!id) return { state: {}, draft, preview: [], fields: [] };
         const at = ev.snap?.at ?? ev.at;
-        const plan = planTrim(draft, id, at);
+        const plan = planTrim(draft, id, at, axes);
         if (typeof plan === 'string') return { state: {}, draft, preview: [], fields: [], hint: plan };
         return { state: { hover: { entityId: id, at } }, draft, preview: removedShapes(plan), fields: [] };
       }
       case 'click': {
         const id = ev.snap?.entityId;
         if (!id) return { state, draft, preview: [], fields: [], hint: 'app.sketch.hint.pickCurve' };
-        const r = trimAt(draft, id, ev.snap?.at ?? ev.at);
+        const r = trimAt(draft, id, ev.snap?.at ?? ev.at, axes);
         if (!r.ok) return { state, draft, preview: [], fields: [], hint: r.hint };
         return { state: {}, draft: r.draft, preview: [], fields: [] };
       }

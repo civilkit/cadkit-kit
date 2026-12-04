@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   planeCoords, planeToWorld, rayPlane, nearestSketchPoint,
-  sketchEditPolylines, sketchPointWorld, sketchFitView, sketchEditFit, lookAngleDeg,
+  sketchEditPolylines, sketchPointWorld, sketchFitView, sketchEditFit, lookAngleDeg, pointsInView,
 } from './sketchedit';
 import type { Frame } from './layers';
 
@@ -196,3 +196,20 @@ describe('keepsSketchDrag (a point drag lives through the solver frames of its s
     expect(keepsSketchDrag('p1', view('F1', ['p1']), view('F1', ['p2']))).toBe(false);
   });
 });
+
+describe('pointsInView (is the sketch inside the view)', () => {
+  it('true when every point is inside the picture and in front of the camera', () => {
+    expect(pointsInView([[0, 0, 0.5], [0.9, -0.9, 0.2]])).toBe(true);
+  });
+  it('false when one point is outside the picture or behind the camera, and for no points', () => {
+    expect(pointsInView([[0, 0, 0.5], [1.2, 0, 0.5]])).toBe(false);
+    expect(pointsInView([[0, 0, 0.5], [0, -1.01, 0.5]])).toBe(false);
+    expect(pointsInView([[0, 0, 1.5]])).toBe(false);
+    expect(pointsInView([])).toBe(false);
+  });
+  it('a point right at the edge is outside (a small margin keeps the sketch off the border)', () => {
+    expect(pointsInView([[0.99, 0, 0]])).toBe(false);
+    expect(pointsInView([[0.97, 0, 0]])).toBe(true);
+  });
+});
+

@@ -402,3 +402,56 @@ describe('motion store: dragging a mechanism whose drivers are coupled', () => {
     release();
   });
 });
+
+describe('motion store: named poses', () => {
+  it('Save pose keeps the slider values under a name that is saved in the motion record; with no slider set there is nothing to save', async () => {
+    const { store, calls, release } = await ready();
+    expect(store.savePose()).toBeNull();
+    expect(store.namedPoses()).toEqual([]);
+    store.setValue('F3', 5);
+    await flush();
+    const p = store.savePose();
+    expect(p).toMatchObject({ id: 'pose1', values: { F3: 5 } });
+    expect(p!.name).toBe('Pose 1');
+    expect(store.namedPoses()).toHaveLength(1);
+    expect((calls.saved.at(-1) as { poses: unknown[] }).poses).toHaveLength(1);
+    store.setValue('F3', 6);
+    await flush();
+    expect(store.savePose('Pose 1')!.name).toBe('Pose 1 2');   // a name is never used twice
+    release();
+  });
+  it('Go to moves the sliders and the mechanism to the pose, and is not a keyframe', async () => {
+    const { store, calls, release } = await ready();
+    store.setValue('F3', 5);
+    await flush();
+    const open = store.savePose('Open')!;
+    store.setValue('F3', 0);
+    await flush();
+    const before = calls.solves.length;
+    const missing = await store.goToPose(open.id);
+    await flush();
+    expect(missing).toEqual([]);
+    expect(store.values.value).toEqual({ F3: 5 });
+    expect(calls.solves.length).toBeGreaterThan(before);
+    expect(calls.solves.at(-1)!.poses[0]).toMatchObject({ F3: 5 });
+    expect(await store.goToPose('nope')).toBeNull();
+    release();
+  });
+  it('a mate that is not a driver any more is skipped and reported; renaming and deleting work, and a pose is held to the driver range', async () => {
+    const { store, release } = await ready();
+    store.setValue('F3', 5);
+    await flush();
+    const p = store.savePose('Open')!;
+    // the saved record names a mate that is gone
+    store.motion.value = { ...store.motion.value, poses: [{ ...p, values: { F3: 5, GONE: 9 } }] } as never;
+    expect(await store.goToPose(p.id)).toEqual(['GONE']);
+    expect(store.values.value).toEqual({ F3: 5 });
+    store.renamePose(p.id, 'Folded');
+    expect(store.namedPoses()[0].name).toBe('Folded');
+    store.renamePose(p.id, '   ');
+    expect(store.namedPoses()[0].name).toBe('Folded');
+    store.removePose(p.id);
+    expect(store.namedPoses()).toEqual([]);
+    release();
+  });
+});

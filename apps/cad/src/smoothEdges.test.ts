@@ -35,6 +35,19 @@ describe('markSmoothEdges (mesh from synthetic faces)', () => {
   });
 });
 
+describe('markSmoothEdges is worked out once per reply', () => {
+  it('the same edge list on the same mesh gives the same answer without reading the mesh again; another mesh is read anew', () => {
+    const flat = twoFaces('flat'), edges = [edge];
+    const first = markSmoothEdges(flat, edges);
+    expect(markSmoothEdges(flat, edges)).toBe(first);
+    expect(markSmoothEdges({ ...flat }, edges)).toBe(first);   // a new wrapper around the same arrays (what each bodyForView hands out)
+    const wall = markSmoothEdges(twoFaces('wall'), edges);
+    expect(wall).not.toBe(first);
+    expect(wall[0].smooth).toBeUndefined();
+    expect(markSmoothEdges(flat, [edge])[0].smooth).toBe(true);   // a new list of the same edges is read anew
+  });
+});
+
 describe('markSmoothEdges: the 10 degree picture threshold (numbers from the knurl edge data, #26)', () => {
   // face b stands in the z = 0 plane but its normals are tilted by `deg` about the edge (the x axis)
   const tilted = (deg: number): Parameters<typeof markSmoothEdges>[0] => {

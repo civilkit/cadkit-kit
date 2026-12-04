@@ -49,6 +49,15 @@ describe('Splitter', () => {
     expect(sep.getAttribute('aria-valuemax')).toBe('600');
     expect(sep.tabIndex).toBe(0);
   });
+  it('a max given as a function is not read while rendering (it reads the layout) but after the frame, and drags still obey it', async () => {
+    const max = vi.fn(() => 500);
+    const { sep, onCommit } = setup({ max });
+    expect(max).not.toHaveBeenCalled();
+    await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+    expect(sep.getAttribute('aria-valuemax')).toBe('500');
+    fireEvent.keyDown(sep, { key: 'End' });
+    expect(onCommit).toHaveBeenLastCalledWith(500);
+  });
   it('drags: live updates, one commit on release, busy flag on the document', () => {
     const { sep, onLive, onCommit } = setup();
     pointer.down(sep, { clientX: 280, pointerId: 1, button: 0 });

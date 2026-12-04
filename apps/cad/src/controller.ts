@@ -1055,6 +1055,9 @@ export class Controller {
     this.previewView = null;
     const s = this.session;
     if (!s) return;
+    // nothing previewed since the committed body went up: it is still on screen, and showing it again rebuilds the whole view
+    // (every tab switch and every editor closed came through here: 0.5 s on a 7500-face part)
+    if (this.shown && this.shownBody === this.shown && !this.importedOnScreen) return;
     const body = await this.bodyNow(s).catch(() => null);
     this.show(body);
   }
@@ -1875,7 +1878,7 @@ export class Controller {
     this.store.busy.value = true;
     try {
       const r = await importSkpView(this.session, bytes, name, opts);
-      if (r.ok) { this.importedLookNow = r.look; this.importedOnScreen = true; this.previewNodes = null; this.view.setBody(r.view); bumpViewportContent(); }
+      if (r.ok) { this.importedLookNow = r.look; this.importedOnScreen = true; this.previewNodes = null; this.view.setBody(r.view); this.importedView = r.view; this.lastView = withSmoothEdges(mergedView(r.view as never)); bumpViewportContent(); }
       return r;
     } finally { this.store.busy.value = false; }
   }
@@ -2102,7 +2105,7 @@ export class Controller {
     try { return await go(s); } catch (e) { this.store.notify((e as Error).message, 'error'); return null; }
   }
   /** The limit surface of a SubD cage as plain triangles (the kernel's stateless `subdMesh`, no B-rep): the live preview while a cage point is dragged. Null on any failure (a half-way cage is not worth a message). */
-  async subdMesh(data: { cage: unknown; creases?: unknown; corners?: unknown }, steps: number): Promise<{ positions: number[]; normals: number[]; indices: number[] } | null> {
+  async subdMesh(data: { cage: unknown; creases?: unknown; corners?: unknown; symmetry?: unknown }, steps: number): Promise<{ positions: number[]; normals: number[]; indices: number[] } | null> {
     const s = this.session;
     if (!s) return null;
     try { return await sessionQuery<{ positions: number[]; normals: number[]; indices: number[] }>(s, { type: 'subdMesh', ...data, steps }); } catch { return null; }
@@ -2412,8 +2415,23 @@ export class Controller {
   /** Show this document again (its tab was brought back): wait for a background build, then publish its view, status and facts. */
   async reshow(): Promise<void> {
     await this.settled();
+    // a view-only import (STEP, SketchUp, mesh preview) is not in the document: coming back to the tab shows it again instead of the empty part
+    if (this.importedOnScreen && this.importedView) { this.view.setBody(this.importedView as never); bumpViewportContent(); return; }
+    // nothing changed since this document last showed itself (an edit, undo, load or rollback always goes through refresh): put the same
+    // body, markers and statuses back without asking the kernel again (the worker is shared, so that waited behind the other tabs' work)
+    // and without rebuilding what was read from that body (smooth edges, selection model)
+    if (this.session && this.published && this.published.revision === this.revision) {
+      this.previewView = null;
+      this.show(this.shown);
+      this.applyExtras(this.committedExtras);
+      this.store.featureStatus.value = this.published.status;
+      bumpViewportContent();
+      return;
+    }
     await this.refresh();
   }
+  /** What the last refresh put out, for showing the document again unchanged (see reshow). */
+  private published: { revision: number; status: Store['featureStatus']['value'] } | null = null;
   private async refresh(): Promise<void> {
     const s = this.session;
     if (!s) return;
@@ -2452,6 +2470,7 @@ export class Controller {
     this.store.featureStatus.value = featureStatuses(this.sdoc().features, report.regen.errors, report.hints, this.committedDiag);
     this.lastGood = this.sdoc();
     this.lastGoodHistory = typeof s.history === 'function' ? s.history().length : 0;
+    this.published = { revision: this.revision, status: this.store.featureStatus.value };
     // a font too big to embed whole travels as the glyphs of the document's text: ask for those after every change of the text
     await this.ph('fonts', () => this.fontPool.syncEmbeds(this.sdoc()).catch(() => {}));
   }

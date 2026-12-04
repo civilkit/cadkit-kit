@@ -4,7 +4,7 @@
 import { meshFromBody } from '@ck/mesh';
 import { mergedBox, type ViewSurface } from '@kit/viewport';
 
-type Feat = { type?: string; surface?: unknown; solid?: unknown };
+type Feat = { type?: string; surface?: unknown; solid?: unknown; op?: unknown };
 
 /** Feature types that leave a surface body registered under their id. */
 export const SURFACE_TYPES = ['surfacePlanar', 'surfaceExtrude', 'surfaceRevolve', 'surfaceOffset', 'trimSurface', 'fill', 'extend', 'pipeCut', 'sweepSurface', 'blendSurface'];
@@ -14,6 +14,8 @@ export function makesSurface(f: Feat): boolean {
   if (SURFACE_TYPES.includes(f.type ?? '')) return true;
   if (f.type === 'knit') return f.solid !== true;
   if (f.type === 'sweep' || f.type === 'loft') return f.surface === true;
+  // a SubD panel made as a sheet (`op: "surface"`): the open sheet is a surface body
+  if (f.type === 'subd') return f.op === 'surface';
   // an import keeps the parts of its file that are not valid solids as surface bodies (until Repair Part makes them solids)
   return f.type === 'deleteFace' || f.type === 'freeform' || f.type === 'importStep';
 }

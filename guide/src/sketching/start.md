@@ -22,7 +22,7 @@ There are several ways in; all of them open the same sketch editor.
 | The ribbon | On the **Home** tab, in the **Sketch** group, click the sketch button. It holds **Sketch on selected face or plane**, **Sketch on selected face**, and **New sketch: front plane**, **top plane** and **right plane**, **New sketch from DXF** and **New sketch from SVG**. The button shows the one you used last. |
 | The keyboard | Select a plane (click its row in the tree) or a face, then press `S`. If nothing is selected, the three origin planes appear in the view to pick from (see below). |
 | Pick in the view | Press `S` with nothing selected, or use **New sketch: pick a plane in the view** (the **Pick plane** entry of the sketch button, also in the command search). **Front**, **Top** and **Right** are drawn as translucent sheets at the origin with the axes; the sheet under the pointer turns orange and shows its name. Click a sheet to sketch on it. You can also click a flat face of the part, or a plane you made yourself. On a touch screen, tap: a tap near a sheet's outline counts, so an edge-on sheet is still easy to hit. `Esc` or **Cancel** in the bar at the top gives up. |
-| The viewport | Select a face and click the **Sketch on this face** chip that appears over the viewport. For a plane feature the chip says **Sketch on this plane**. |
+| The viewport | Select a face and click the **Sketch on this face** chip that appears over the viewport. For a plane feature the chip says **Sketch on this plane**. Next to the face chip, **At an offset...** asks for a distance (positive goes away from the part, negative into it) and makes a plane that distance from the face, then starts the sketch on it in one step: the plane is an ordinary Plane feature in the tree, with its offset in the editor. |
 | The right-click menu | With a face selected, choose **Sketch on selected face**. With nothing selected, the menu offers the three **New sketch** commands. |
 
 When you start a sketch from a face, edges and faces you had selected are remembered. The **Project edges** tool can bring them into the sketch (see [Offsets and references](offset-reference.md)).
@@ -63,7 +63,7 @@ Switching to another document tab while a sketch is open finishes the sketch and
 
 ## Reopen and reuse a sketch
 
-- **Edit it again.** Double-click the sketch's row in the feature tree. A sketch that a feature uses is tucked under that feature; the features that depend on it rebuild when you finish.
+- **Edit it again.** Double-click the sketch's row in the feature tree. A sketch that a feature uses is tucked under that feature; the features that depend on it rebuild when you finish. The view frames the sketch: when the camera is more than 60 degrees from looking at its plane (or **Keep the view when entering a sketch** is off) the view is squared up to the plane and fitted to the sketch; when the view is kept but part of the sketch is out of view, it is fitted to the sketch with the direction unchanged. A view that already shows the whole sketch is left alone.
 - **Use it again.** **Extrude** and the other sketch-based commands use the sketch selected in the tree, or else the last sketch that no feature uses yet. If every sketch is already used, CivilKit CAD says so: select a sketch in the tree to use it again, or draw a new one (`S`).
 - **Rename it.** Select the row and press `F2`.
 - **Delete it.** Select the row and press `Delete`. If a feature uses it, CivilKit CAD refuses and names the features that depend on it.

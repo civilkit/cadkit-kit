@@ -263,7 +263,7 @@ import { isPathCurve, isText, patchText, textFields, textNotes, textOutlineOf, t
 import { equationFields, equationSpec, isEquation, patchEquation, type EquationFields, type EquationResult } from '@kit/sketch';
 import { SketchReadout, ModelReadout, CursorLabel, readout, clearReadout } from './sketchReadout';
 import { uppForPercent } from './sketchStatus';
-import { DEFAULT_SKETCH_PREFS, constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsOrient, loadSketchPrefs, saveSketchPrefs, toToolSettings, type SketchPrefs } from './sketchPrefs';
+import { DEFAULT_SKETCH_PREFS, constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsFit, reopenNeedsOrient, loadSketchPrefs, saveSketchPrefs, toToolSettings, type SketchPrefs } from './sketchPrefs';
 import { SketchAnnotations, type AnnotationItem } from './SketchAnnotations';
 import { separateMarks, visibleChips } from './annotChips';
 import { placeTip } from './tipPlace';
@@ -289,6 +289,8 @@ import { installDismissGuard } from './dismissGuard';
 import { useSignals } from './useSignals';
 import { useHandles } from './useHandles';
 import { useSubdEdit } from './useSubdEdit';
+import { planeDefaultName } from './featureLabels';
+import { offsetDistance, offsetPlaneFeature } from './sketchOffset';
 import { opensInEditSubd } from './subd/edit';
 import type { DepthArrowCtx } from './handles/depthArrow';
 import { profileCentre } from './handles/sizeBox';
@@ -436,6 +438,16 @@ function bodyRowsFor(volumes: boolean, opts: { committed?: boolean } = {}): Body
   const m = previewing ?? controller.selModel();
   if (!m) return [];
   const d = controller.document();
+  // asked several times for each change (the view's colours, the list, the panel's render): the same inputs give the same rows (read only)
+  const key = [controller, m, d, controller.lumps, pluginLook, controller.bodyFaces()?.positions, localeSignal.value];
+  const slot = `${volumes}|${!!opts.committed}`, hit = rowsMemo.get(slot);
+  if (hit && hit.key.length === key.length && hit.key.every((x, i) => x === key[i])) return hit.rows;
+  const rows = bodyRowsNow(m, d, !!previewing, volumes);
+  rowsMemo.set(slot, { key, rows });
+  return rows;
+}
+const rowsMemo = new Map<string, { key: unknown[]; rows: BodyRow[] }>();
+function bodyRowsNow(m: NonNullable<ReturnType<typeof controller.selModel>>, d: ReturnType<typeof controller.document>, previewing: boolean, volumes: boolean): BodyRow[] {
   const feats = new Map((d?.features ?? []).map((f) => [f.id, (f as { name?: string }).name ?? null] as const));
   // the names the document gives its bodies: asked of the kernel (controller.lumps) and matched to the list by volume and centre
   const docNames = !previewing && controller.lumps.length ? matchLumps(bodyShapes(m.bodies(), faceMoments(controller.bodyFaces())), controller.lumps) : undefined;
@@ -835,6 +847,8 @@ function App() {
     if (!r.ok && r.diagnosis?.roots.length) setPreviewDiag({ d: r.diagnosis, fresh: newBreakage(r.diagnosis, controller.diagnosis()) });
   };
   const [sketching, setSketching] = useState<{ id: string; name: string; plane?: string } | null>(null);
+  const [offsetFace, setOffsetFace] = useState<string | null>(null);   // 'At an offset...' on the Sketch on this face chip: the face the offset sketch plane is made from
+  const [offsetVal, setOffsetVal] = useState('-5');
   const [lookChip, setLookChip] = useState(false);   // the 'Look normal (N)' chip of the sketch bar: shown when a sketch is entered with the view angled to its plane
   const [sketchHint, setSketchHint] = useState<string | null>(null);
   // Per-sketch mode: new geometry from the draw tools is made as construction (dashed, never extruded). UI state, not saved.
@@ -1064,11 +1078,19 @@ function App() {
     });
     viewport = vp;
     vp.setAutoPick(autoPickRef.current);
-    let ownerDoc: unknown = null, ownerInserts: ReadonlySet<string> = new Set();
+    // asked for every face of the view on each rebuild (several times: colours, section, hidden bodies): the answers are kept per name
+    // until the document's components change (viewOwner runs regexes: 0.2 s per rebuild on a 7500-face assembly without this)
+    let ownerDoc: unknown = null, ownerInserts: ReadonlySet<string> = new Set(), ownerKey = '', owners = new Map<string, string | null>();
     vp.setOwnerFn((n) => {
       const d = controller.document();
-      if (d !== ownerDoc) { ownerDoc = d; ownerInserts = d ? insertIds(d as never) : new Set(); }
-      return viewOwner(n, ownerInserts);
+      if (d !== ownerDoc) {
+        ownerDoc = d; ownerInserts = d ? insertIds(d as never) : new Set();
+        const key = [...ownerInserts].join(',');
+        if (key !== ownerKey || owners.size > 200_000) { ownerKey = key; owners = new Map(); }
+      }
+      let o = owners.get(n);
+      if (o === undefined) { o = viewOwner(n, ownerInserts); owners.set(n, o); }
+      return o;
     });
     try { if (localStorage.getItem('cad.ortho') === '1') vp.setOrtho(true); } catch { /* private window */ }
     vp.setNavigation(loadNavPrefs());
@@ -1530,6 +1552,22 @@ function App() {
   };
   // defined before the Sketch button's tooltip: the commands table is built during render and calls it, before anything lower down exists
   /** The Plane feature (an offset or tangent reference plane) selected in the tree or clicked in the viewport. */
+  /** Sketch on a face at an offset, in one step: an offset Plane feature from the face (positive away from the part, negative into it), then a new sketch on it. */
+  const sketchAtOffset = (face: string, distance: number) => {
+    setOffsetFace(null);
+    void (async () => {
+      const before = controller.document()?.features.length ?? 0;
+      const f = offsetPlaneFeature(face, distance);
+      await timed(() => controller.edit([{ op: 'add', feature: { ...f, name: planeDefaultName(controller.document() as never, f as never), autoName: true } }]));
+      const made = controller.document()?.features;
+      const pl = made && made.length > before ? made[made.length - 1] : null;
+      const bad = store.featureStatus.value.find((s) => s.id === pl?.id && !s.ok);
+      if (!pl || bad) { if (pl) await timed(() => controller.edit([{ op: 'remove', id: pl.id }])); store.notify(t('app.sketch.offsetFailed'), 'error'); return; }
+      startNewSketch({ kind: 'feature', id: pl.id });
+    })();
+  };
+  const sFace = selectedFace();
+  useEffect(() => { if (offsetFace && offsetFace !== sFace) setOffsetFace(null); }, [sFace]);
   const selectedPlaneFeature = () => (selectedId ? controller.document()?.features.find((x) => x.id === selectedId && x.type === 'plane') ?? null : null);
   const planeLabel = (id: string) => { const d = controller.document(); const f = d?.features.find((x) => x.id === id); return f ? featureLabel(d, f as never) : id; };
   /** Where the Sketch button would sketch now: the selected face, plane or plane feature, else the plane of the last sketch. */
@@ -2417,7 +2455,7 @@ function App() {
   bodyDoubleRef.current = ti.onBodyDouble;
   treeKeyRef.current = (e, onCanvas) => treeKey(e, ti.actions, onCanvas);
   const featureActions: FeatureActions = {
-    context: () => ({ doc: controller.document(), selection: store.selection.value, mode: store.mode.value, box: controller.bodyBox(), edges: controller.bodyEdges(), selectedId, selectedIds: ti.actions.selected(), refPlane: refSel, editing: editingId ? ((controller.document()?.features.find((f) => f.id === editingId) as { type?: string } | undefined)?.type ?? null) : null, tangentChain: tangentChainOn(), bodyRows: () => bodyRowsFor(false) }),
+    context: () => ({ doc: controller.document(), selection: store.selection.value, mode: store.mode.value, box: controller.bodyBox(), edges: controller.bodyEdges(), selectedId, selectedIds: ti.actions.selected(), sketchFrame: (id: string) => controller.sketchFrameOf(id), refPlane: refSel, editing: editingId ? ((controller.document()?.features.find((f) => f.id === editingId) as { type?: string } | undefined)?.type ?? null) : null, tangentChain: tangentChainOn(), bodyRows: () => bodyRowsFor(false) }),
     create: (ops) => void createFeature(ops),
     holeOnFace: (face) => { holeSketchRef.current = true; startNewSketch({ kind: 'face', id: face }); },
     holePickFace: () => { if (sketchingRef.current || editingIdRef.current) return; beginPlanePick(); holeSketchRef.current = true; },   // the pick bar says "hole"; the picked face starts the hole sketch
@@ -3043,10 +3081,11 @@ function App() {
     if (controller.setMaterial(c.name)) store.notify(t('material.changed', { name: c.name }));
     closeMaterial(); redraw((n) => n + 1);
   };
-  /** The camera on entering a sketch: squared up when the view is not kept, or for a NEW sketch with 'Auto look normal'; otherwise left alone, with a Look normal chip when it is angled to the plane (more than 5 degrees). */
+  /** The camera on entering a sketch: squared up when the view is not kept, or for a NEW sketch with 'Auto look normal'; otherwise left alone, with a Look normal chip when it is angled to the plane (more than 5 degrees). Re-opening an existing sketch also frames it: squared up and fitted, or, with the view kept, fitted when part of the sketch is out of view. */
   const enteredSketch = (isNew: boolean) => {
     const p = prefsRef.current;
-    if (!p.keepView || (isNew && p.autoLookNormal) || (!isNew && reopenNeedsOrient(true, viewport?.sketchLookAngle() ?? null))) { viewport?.orientToSketch(); setLookChip(false); return; }
+    if (!p.keepView || (isNew && p.autoLookNormal) || (!isNew && reopenNeedsOrient(true, viewport?.sketchLookAngle() ?? null))) { viewport?.orientToSketch(!isNew); setLookChip(false); return; }
+    if (!isNew && reopenNeedsFit(viewport?.sketchFullyVisible() ?? null)) viewport?.fit();
     setLookChip(lookChipNeeded(viewport?.sketchLookAngle() ?? null));
   };
   const lookNormal = () => { viewport?.orientToSketch(); setLookChip(false); };
@@ -3139,6 +3178,11 @@ function App() {
     if (calibRef.current) { calibRef.current = null; setCalibState(null); }   // choosing a tool ends a calibration
     // leaving the Line tool mid-chain (Escape, another tool): the tool ends its chain first, which removes a start point nothing was drawn from
     for (let i = 0; i < 3 && sketchToolRef.current === 'line' && (toolStateRef.current as { last?: string } | null)?.last; i++) runTool({ type: 'key', key: 'Escape' });
+    // leaving a spline with points picked (another tool, the check mark): the curve is finished with the points it has, or, with too few for a curve, its points go away; it used to vanish and leave the points behind
+    if (['spline', 'cvspline'].includes(sketchToolRef.current ?? '') && (toolStateRef.current as { pts?: string[] } | null)?.pts?.length) {
+      runTool({ type: 'key', key: 'Enter' });
+      if ((toolStateRef.current as { pts?: string[] } | null)?.pts?.length) runTool({ type: 'key', key: 'Escape' });
+    }
     // pressing a tool that works on a picked set (Mirror, the patterns) again while it is on does nothing: starting it over would drop the set it already took
     if (id && id === sketchToolRef.current && ['mirror', 'pattern-linear', 'pattern-circular'].includes(id)) return;
     const entry = id ? toolById(id) : undefined;
@@ -6121,6 +6165,7 @@ function App() {
             </div>
           ) : null;
         })() : null}
+        {sketching && sketchToolId === 'trim' ? <div class="sketch-prompt" role="status"><label class="sketch-prompt-opt"><input type="checkbox" data-sketch-flag="trimAxes" checked={sketchPrefs.trimAxes} onChange={(e) => updatePrefs({ trimAxes: (e.currentTarget as HTMLInputElement).checked })} /> <span>{t('app.sketch.trimAxes')}</span></label></div> : null}
         {sketching && sketchToolId === 'mirror' && sketchHint ? <div class="sketch-prompt" role="status">{sketchHint}{(toolStateRef.current as { phase?: string; selected?: unknown[] } | null)?.phase === 'select' && ((toolStateRef.current as { selected?: unknown[] } | null)?.selected?.length ?? 0) > 0 ? <button type="button" class="rb-btn" data-action="mirror-next" onClick={() => runTool({ type: 'key', key: 'Enter' })}>{t('app.sketch.prompt.next')}</button> : null}</div> : null}
         {sketching && !sketchToolId && !entityOut && hoverTip && !conTip ? <div class="sketch-tip" style={{ left: hoverTip.x + 'px', top: hoverTip.y + 'px' }}>{hoverTip.text}</div> : null}
         {sketching ? <SketchAnnotations items={annotItems} hot={hotConstraint} touch={layout.value !== 'desktop'} selected={selConstraint} inert={!!sketchToolId} onSelect={(id) => { setSelConstraint(id); selectEntity(null, 0, 0); }} onEdit={startDimEdit} onHover={hoverConstraint} onToggleDriven={toggleDriven} onFlip={flipDim} onDragDim={dragDim} onDropDim={dropDim} onMenu={(a, x, y) => setDimMenu({ id: a.id, type: a.type ?? '', driven: !!a.driven, placed: !!(sketchDraftNow && placementsOf(sketchDraftNow)[a.id]), x, y })} /> : null}
@@ -6219,7 +6264,19 @@ function App() {
           </div>
         ) : null}
         {!sketching && !selectedFace() && selectedPlaneFeature() ? <button class="face-sketch-chip" data-act="sketch-on-plane" onClick={() => { const p = selectedPlaneFeature(); if (p) startNewSketch({ kind: 'feature', id: p.id }); }}>{t('app.sketch.onPlane')}</button> : null}
-        {!sketching && selectedFace() ? <button class="face-sketch-chip" onClick={() => { const f = selectedFace(); if (f) startNewSketch({ kind: 'face', id: f }); }}>{t('app.sketch.onFace')}</button> : null}
+        {!sketching && selectedFace() ? (
+          <div class="face-sketch-chips">
+            <button class="face-sketch-chip" onClick={() => { const f = selectedFace(); if (f) startNewSketch({ kind: 'face', id: f }); }}>{t('app.sketch.onFace')}</button>
+            <button class="face-sketch-chip alt" data-act="sketch-offset" aria-expanded={offsetFace !== null} onClick={() => setOffsetFace(offsetFace ? null : selectedFace())}>{t('app.sketch.atOffset')}</button>
+            {offsetFace ? (
+              <form class="face-offset" data-testid="face-offset" onSubmit={(e) => { e.preventDefault(); const v = offsetDistance(offsetVal); if (v !== null) sketchAtOffset(offsetFace, v); }}>
+                <label><span>{t('app.sketch.offsetLabel')}</span><input type="text" inputMode="decimal" value={offsetVal} autoFocus onInput={(e) => setOffsetVal(e.currentTarget.value)} aria-label={t('app.sketch.offsetLabel')} /><span class="unit">mm</span></label>
+                <div class="hint">{t('app.sketch.offsetHint')}</div>
+                <button type="submit" class="face-sketch-chip" disabled={offsetDistance(offsetVal) === null}>{t('app.sketch.offsetGo')}</button>
+              </form>
+            ) : null}
+          </div>
+        ) : null}
         {sketchBar}
           </>}
           bottom={<>

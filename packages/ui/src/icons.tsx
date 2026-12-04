@@ -299,6 +299,7 @@ const ICONS: Record<string, string> = {
   'add-coil': P('M5 6c4-2 10-2 14 0M5 10c4-2 10-2 14 0M5 14c4-2 10-2 14 0M5 18c4-2 10-2 14 0'),
   'add-subd-box': C('M4 4h16v16H4z') + P('M9 6h6c2 0 3 1 3 3v6c0 2-1 3-3 3H9c-2 0-3-1-3-3V9c0-2 1-3 3-3z'),
   'add-subd-ball': C('M4 4h16v16H4z') + O(12, 12, 6.5),
+  'add-subd-panel': C('M3 8c4-3 14-3 18 0v8c-4 3-14 3-18 0z') + P('M3 12c4-2 14-2 18 0'),
   'add-subd-cylinder': C('M5 3h14v18H5z') + P('M8 6c0-1.5 8-1.5 8 0v12c0 1.5-8 1.5-8 0z'),
   'add-bounding-solid': P('M4 4h16v16H4z') + C('M8 8h8v8H8z') + A('M4 4l4 4M20 4l-4 4M4 20l4-4M20 20l-4-4'),
   'add-cell-grid': P('M4 6h16v12H4z') + T('M8 9.5l1.5-.9 1.5.9v1.8l-1.5.9-1.5-.9zM13 9.5l1.5-.9 1.5.9v1.8l-1.5.9-1.5-.9zM10.5 13.5l1.5-.9 1.5.9v1.8L12 16.2l-1.5-.9z'),

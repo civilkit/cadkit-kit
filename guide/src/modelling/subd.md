@@ -54,6 +54,31 @@ You can also move the cage with the mouse. Press on a point, an edge or a face o
 
 Each change, by drag or by button, is one edit of the SubD feature: one undo step, and the solid and the tree note update at once. If the cage ends up in a state that does not close into a solid (for example an edge that no longer has two faces), the card says why and suggests undoing the last edit or moving the points back.
 
+## Body panels from sections
+
+A SubD **panel** is a smooth sheet through a few section curves, the way a car bonnet or door skin is drawn: one sketch per section across the panel, each holding one open chain of lines, arcs or splines. It needs a build of the kernel that has open SubD sheets.
+
+1. Draw two or more section sketches, each with a single open chain.
+2. Select them in the feature tree, in the order they run across the panel (the order you pick is the order used).
+3. Open the **SubD** drop-down in the Create group and choose **SubD panel**. The command is available only when two or more of the picked sketches each hold one open chain and have a plane in the view.
+
+The result is a SubD feature that is an **open sheet**. The cage has the same number of points on every section (seven by default), joined as a grid; the points are then moved so that the smooth surface passes through the points taken along each section. Between those points the surface can depart from your section curves: it is matched at the points, not along the curves. The feature remembers the section sketches.
+
+In Edit SubD a panel has an extra **Panel** section:
+
+- **Mirror.** Turn it on when the cage holds one half of a symmetric panel. The mirror plane is Y = 0 by default (the centre line of a car) and can be X = 0 or Z = 0. The half must lie on one side of the plane and its centre edge must lie on the plane; if not, the card says why and does not turn the mirror on. Points on the plane only slide along it when you move them. If the half does not reach the plane, the mirror image stands apart as a second panel, and the card says so; draw the sections up to the plane to join them.
+- **Thickness.** A thickness of 0 keeps the open sheet. A thickness (mm) makes a solid skin as a new body, grown on the **back** or the **front** of the faces. The card shows the thickness the kernel measured, as a range, next to the one you set.
+- **The report.** The card shows how many faces there are and how many are exact, the shape error measured along the surface normal, and the measured thickness range.
+- **Rebuild from sections.** Makes the cage again from the section sketches, for example after you changed a sketch. **This replaces every edit you made to the cage by hand.** When the cage has been edited, the card says so and the button asks once more ("Replace my edits and rebuild"). One undo brings the edits back.
+
+### What to expect
+
+- **The numbers are measured, not guaranteed.** A face is exact where the surface can be written exactly; the others are fitted, and the report says how far the fitted surface is from the true one.
+- **The skin can be thinner than set.** Next to a point of the cage where three faces meet (such as the corner of a box-like panel) the skin can be up to about 8 % thinner than the thickness you set, whatever the cage density. The measured range shows it.
+- **Two parts of a sheet closer together than the thickness are not detected.** The skins overlap there.
+- **It is not an offset surface.** The thickness is built into the cage and measured, not computed as an exact offset.
+- **Faces of a mirrored panel are numbered after the faces of the half you edit,** so a later feature that points at a face of the mirrored side can lose it when the cage changes.
+
 ## Good to know
 
 - A SubD solid is made for organic and free shapes. For a part made of planes and cylinders, ordinary features give exact faces and are easier to dimension.

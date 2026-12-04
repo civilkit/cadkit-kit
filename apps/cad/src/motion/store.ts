@@ -3,6 +3,7 @@
 // viewer access comes in through `MotionDeps`, handed over by the app on every redraw (`attach`), so the store is tested with a fake.
 import { signal } from '@preact/signals-core';
 import {
+  readNamedPoses, withNamedPose, withoutNamedPose, newPoseId, uniquePoseName, poseTargets, type NamedPose,
   clampTransformToContactSets, createPlayer, describeStop, detectContactSetCollisions, FPS, firstIssue, frameTime, isSweep, latestOnly, lerpPose, newContactSetId, newStudyId, poseDeltas, poseRequestAt, rangeOf, readContactSets, readMotion, readStopOnContact, readStudies, solvedFrom, studyFrames, toggleContactSetMember as toggleMember, withContactSet, withKey, withoutContactSet, withoutKey, withoutStudy, withStudy,
   NO_MOTION, followerOf, readCouples, readDriverCouples, readFollowers, type BodyMeshMap, type ContactReply, type ContactSet, type DriverSetting, type Ease, type Frame, type KernelDriver, type MotionDoc, type Player, type Rigid, type Solved, type SolveReply, type Study, type StudyIssue, type SweepReply, type LoopMode,
 } from '@kit/motion';
@@ -51,6 +52,7 @@ export function createMotionStore() {
   // ---- the pose on screen
   const pose = signal<ReadonlyMap<string, Rigid> | null>(null);
   const values = signal<Record<string, number>>({});
+  const sliders = values;   // the slider values on screen (what Save pose keeps)
   const problem = signal<string | null>(null);
   const contact = signal<ContactReply | null>(null);
   const stopOnContact = signal(false);
@@ -92,6 +94,7 @@ export function createMotionStore() {
   const studies = (): Study[] => readStudies(motion.value);
   const study = (): Study | null => { const all = studies(); return all.find((s) => s.id === studyId.value) ?? all[0] ?? null; };
   const contactSets = (): ContactSet[] => readContactSets(motion.value);
+  const namedPoses = (): NamedPose[] => readNamedPoses(motion.value);
   const parts = (): string[] => {
     if (!deps) return [];
     const ids = new Set<string>();
@@ -147,7 +150,7 @@ export function createMotionStore() {
     // state
     autoKey, dragging, movable, pose, values, problem, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, computing, studyProblem, exporting, exported, selectedKey,
     /** The saved motion record is the app's copy plus what was saved here since. */
-    studies, study, contactSets, parts,
+    studies, study, contactSets, namedPoses, parts,
 
     /** Called on every redraw of the app: hands over the document and the services. Refreshes what depends on the document when it changed. */
     attach(d: MotionDeps) {
@@ -178,6 +181,35 @@ export function createMotionStore() {
     set: showPose,
     reset,
     setBodyMeshes(m: BodyMeshMap | null) { bodyMeshes.value = m; },
+
+    // ---- named poses (the slider values saved under a name; display only)
+    /** Save the slider values now as a pose; null (nothing saved) when no slider has been set. The name is made different from the others. */
+    savePose(name?: string): NamedPose | null {
+      const values: Record<string, number> = {};
+      for (const [k, x] of Object.entries(sliders.value)) if (Number.isFinite(x)) values[k] = x;
+      if (!Object.keys(values).length) return null;
+      const all = namedPoses();
+      const id = newPoseId(all);
+      const pose: NamedPose = { id, name: uniquePoseName(all, name ?? t('motion.poses.name', { n: id.replace(/^pose/, '') })), values };
+      save({ ...motion.value, poses: withNamedPose(motion.value, pose) } as MotionDoc);
+      return pose;
+    },
+    /** Move the sliders and the mechanism to a saved pose. Returns the mates the pose names that are no longer drivers (skipped), or null when there is no such pose. */
+    async goToPose(id: string): Promise<string[] | null> {
+      const p = namedPoses().find((x) => x.id === id);
+      if (!p) return null;
+      const ds = drivers.value ?? [];
+      const t_ = poseTargets(p, ds, (mate) => { const dr = ds.find((d) => d.mate === mate); return dr ? rangeOf(dr, motion.value.drivers) : null; });
+      values.value = t_.values;
+      await store.drive(t_.values);
+      return t_.missing;
+    },
+    renamePose(id: string, name: string) {
+      const p = namedPoses().find((x) => x.id === id);
+      if (!p || !name.trim()) return;
+      save({ ...motion.value, poses: withNamedPose(motion.value, { ...p, name: uniquePoseName(namedPoses(), name, p.name) }) } as MotionDoc);
+    },
+    removePose(id: string) { save({ ...motion.value, poses: withoutNamedPose(motion.value, id) } as MotionDoc); },
 
     // ---- contact sets
     addContactSet(init?: Partial<ContactSet>): ContactSet {

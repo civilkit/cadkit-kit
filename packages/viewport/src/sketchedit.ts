@@ -111,6 +111,10 @@ export function lookAngleDeg(sight: number[], normal: number[]): number {
   if (m < 1e-12) return 0;
   return (Math.acos(Math.min(1, Math.abs(dot) / m)) * 180) / Math.PI;
 }
+/** Whether every projected point (normalised device coordinates, x and y in -1..1, z in -1..1 in front of the camera) lies inside the view, with a small margin. */
+export function pointsInView(ndc: number[][], margin = 0.98): boolean {
+  return ndc.length > 0 && ndc.every((p) => Math.abs(p[0]) <= margin && Math.abs(p[1]) <= margin && p[2] >= -1 && p[2] <= 1);
+}
 /** Off the normal by more than this and entering a sketch offers `Look normal`. */
 export const LOOK_NORMAL_TOLERANCE_DEG = 5;
 

@@ -27,6 +27,26 @@ describe('MotionPanel', () => {
     expect(calls.shown).toEqual([['F1', 'F2']]);
   });
 
+  it('the Poses card: Save pose is off until a slider is set, saves a named pose, and Go to brings the sliders back to it; delete removes it', async () => {
+    const { store } = setup();
+    const { container, findByLabelText, getByTestId, queryByTestId } = render(<MotionPanel store={store} />);
+    const slider = (await findByLabelText('Slot Slide')) as HTMLInputElement;
+    expect((getByTestId('save-pose') as HTMLButtonElement).disabled).toBe(true);
+    expect(container.querySelector('[data-testid="poses-card"]')!.textContent).toContain('No poses saved yet');
+    fireEvent.input(slider, { target: { value: '5' } });
+    await waitFor(() => expect(store.values.value.F3).toBe(5));
+    await waitFor(() => expect((getByTestId('save-pose') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(getByTestId('save-pose'));
+    await waitFor(() => expect(queryByTestId('pose-pose1')).not.toBeNull());
+    expect((container.querySelector('[data-testid="pose-pose1"] input') as HTMLInputElement).value).toBe('Pose 1');
+    fireEvent.input(slider, { target: { value: '2' } });
+    await waitFor(() => expect(store.values.value.F3).toBe(2));
+    fireEvent.click(getByTestId('go-pose-pose1'));
+    await waitFor(() => expect(store.values.value.F3).toBe(5));
+    fireEvent.click(getByTestId('remove-pose-pose1'));
+    await waitFor(() => expect(queryByTestId('pose-pose1')).toBeNull());
+  });
+
   it('Enter in the Max box applies the range at once (a slider value past it comes in)', async () => {
     const { store } = setup();
     const { container, findByLabelText } = render(<MotionPanel store={store} />);

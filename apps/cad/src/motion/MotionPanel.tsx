@@ -23,6 +23,7 @@ export interface MotionPanelProps {
 export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJointChange, onPluginJointReset }: MotionPanelProps): JSX.Element {
   useEffect(() => store.use(), [store]);
   const [rangeNote, setRangeNote] = useState<string | null>(null);
+  const [poseNote, setPoseNote] = useState<string | null>(null);
   /** Apply a typed Min or Max; a refused one puts the box back to the range as it is and says why. */
   const setRangeIn = (input: HTMLInputElement, mate: string, key: 'min' | 'max'): void => {
     const ok = store.setRange(mate, { [key]: parseFloat(input.value) });
@@ -32,7 +33,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
   const s = useSig(() => ({
     drivers: store.drivers.value, values: store.values.value, motion: store.motion.value, found: store.found.value, finding: store.finding.value, clearance: store.clearance.value,
     problem: store.problem.value, contact: store.contact.value, posed: store.pose.value !== null,
-    contactSets: store.contactSets(), parts: store.parts(), stopOnContact: store.stopOnContact.value, activeContact: store.activeContact.value,
+    poses: store.namedPoses(), contactSets: store.contactSets(), parts: store.parts(), stopOnContact: store.stopOnContact.value, activeContact: store.activeContact.value,
   }));
   const say = (sw: Parameters<MotionStore['stopWords']>[0], unit: string): string => { const d = store.stopWords(sw, unit); return t(d.key, d.params); };
   const badge = s.activeContact ?? (s.contact ? { bodyA: s.contact.a, bodyB: s.contact.b } : null);
@@ -99,6 +100,24 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
         {s.posed ? <div class="asm-note" role="status">{t('motion.banner')}</div> : null}
         <div class="asm-note">{t('motion.note')}</div>
         <div class="asm-note">{t('motion.timelineHint')}</div>
+      </section>
+      <section class="asm-card" aria-label={t('motion.poses.title')} data-testid="poses-card">
+        <h4>{t('motion.poses.title')}</h4>
+        <div class="asm-bar">
+          <button class="btn" data-testid="save-pose" disabled={!Object.keys(s.values).length} title={Object.keys(s.values).length ? undefined : t('motion.poses.needValues')} onClick={() => { setPoseNote(null); store.savePose(); }}>{t('motion.poses.save')}</button>
+        </div>
+        {s.poses.length === 0 ? <div class="asm-note">{t('motion.poses.empty')}</div> : null}
+        {s.poses.map((p) => (
+          <div class="asm-row" key={p.id} data-pose={p.id} data-testid={`pose-${p.id}`}>
+            <input type="text" class="row-name" value={p.name} aria-label={t('motion.poses.rename', { name: p.name })} onChange={(ev) => store.renamePose(p.id, (ev.target as HTMLInputElement).value)} />
+            <span class="asm-acts">
+              <button class="btn" data-testid={`go-pose-${p.id}`} title={t('motion.poses.goTip')} onClick={() => { void store.goToPose(p.id).then((missing) => setPoseNote(missing && missing.length ? t('motion.poses.missing', { n: missing.length }) : null)); }}>{t('motion.poses.go')}</button>
+              <button class="row-act on del" title={t('motion.poses.remove')} aria-label={t('motion.poses.removeNamed', { name: p.name })} data-testid={`remove-pose-${p.id}`} onClick={() => store.removePose(p.id)}>&times;</button>
+            </span>
+          </div>
+        ))}
+        {poseNote ? <div class="asm-note" role="status" data-testid="pose-note">{poseNote}</div> : null}
+        <div class="asm-note">{t('motion.poses.note')}</div>
       </section>
       <section class="asm-card" aria-label={t('motion.contactSets.title')} data-testid="contact-sets-card" data-contact-sets>
         <h4>{t('motion.contactSets.title')}</h4>

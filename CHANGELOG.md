@@ -4,6 +4,26 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.34 - 2026-12-04
+
+- **A spline is kept when you pick another sketch tool.** A fit or control-point spline only ended on Enter or a second click on its last point; choosing the Line tool after clicking the end point threw the curve away and left its points behind, so a closed outline of curves and straight sides could not be drawn. Switching tool (or pressing the check mark) now finishes the spline with the points it has, and a spline with too few points is dropped with its points.
+
+- **An imported STEP file stays on screen when you switch tabs.** A STEP file opened into a new tab is shown as a view, not as features of the part, and going to another tab and back redrew the empty part. The tab now shows the import again. The same holds for a SketchUp import and a large-assembly mesh preview.
+
+- **The guide describes the extrude end and start conditions that are in the app.** The Extrude page said the app does not offer ends at a face; it has had End To object (a face, plane, corner, point or body, with an offset) and Start From object (with a start offset) since 31 October. The page now describes both and no longer says they are missing.
+
+- **Re-entering a sketch frames it.** Double-clicking a sketch used to leave the camera where it was unless it was more than 60 degrees off the plane, and even then it only squared up, so a sketch that had scrolled out of view stayed out of view. Now the view is squared up and fitted to the sketch in those cases, and when the view is kept but part of the sketch is out of view it is fitted with the direction unchanged. A view that already shows the whole sketch is left alone.
+
+- **Sketch on a face at an offset, in one step.** Next to the Sketch on this face chip, At an offset... asks for a distance (positive away from the part, negative into it), makes a Plane feature that far from the face and starts the sketch on it. Before, this took two steps: make the offset plane, then sketch on it.
+
+- **A cosmetic thread is drawn as a helix.** The marker of a cosmetic thread was two dashed rings and four straight lines. It is now a helix along the threaded length, one turn per pitch and turning the way the thread's hand says, with the dashed rings kept at both ends. A very long thread shows at most 60 turns, so the helix is a picture of the thread rather than its exact pitch. Display only: the thread feature and the model are unchanged.
+
+- **Trim can cut at the sketch axes.** A new Include axes box appears while the Trim tool is active (off by default, remembered): with it on, a line, arc or circle that crosses the X or Y axis can be trimmed back to the axis. The first cut on an axis adds a fixed construction line on it and binds the new end to the line; a cut through the origin reuses the origin. Break does not use the axes. Checked against the kernel: a rectangle across the Y axis trimmed back to the axis and closed along it builds as the half rectangle.
+
+- **Named poses in Motion.** A new Poses card keeps the slider values under a name (Open, Folded): Save pose, Go to, rename and delete. A pose is saved in the file with the studies and is display only: going to a pose moves the sliders and the mechanism like moving them by hand, adds no key to a study and changes no mate. A mate that was deleted since is skipped, with a note.
+
+- **SubD body panels from sections.** Select two or more section sketches (each one open chain) and choose SubD panel: the smooth surface passes through the points taken along each section, as an open sheet that remembers its sections. In Edit SubD a panel can be mirrored (Y = 0 by default, or X = 0 or Z = 0), given a thickness on either side of the faces, and rebuilt from its sections, which replaces any hand edits (the card says so and asks once more). The card shows the faces and how many are exact, the shape error along the normal and the measured thickness range, and says plainly what is not guaranteed: the surface is matched to the sections at their points only, the skin can be up to about 8 % thinner than set next to a point where three faces meet, and parts of the sheet closer together than the thickness are not detected. It needs a kernel build with open SubD sheets.
+
 ## 0.8.33 - 2026-12-04
 
 - **A SolidWorks file shows what it is doing while it opens.** The overlay names the kernel's steps (reading the file, rebuilding its feature history, checking the rebuilt part) with one running clock, instead of "Rebuilding model" with a Cancel button that stopped nothing; the kernel cannot be interrupted in these steps, so there is no Cancel there, and the line says so. When the part is loaded, it counts features as for a SolidCraft import.

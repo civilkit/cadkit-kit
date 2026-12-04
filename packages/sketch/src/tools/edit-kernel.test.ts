@@ -137,4 +137,32 @@ describe('edit tools produce sketches the real kernel accepts', { skip: !process
     expect(facts.volume!).toBeCloseTo(2 * Math.PI * 25, 3);
     expect(r.body!.sketches[0].status!.conflicts).toEqual([]);
   });
+
+  it('trim at the axes: a rectangle across the Y axis is cut back to the axis, the cut ends are bound to it, and the kernel builds the right half', async () => {
+    const pts = [{ id: 'p1', x: -20, y: 5 }, { id: 'p2', x: 20, y: 5 }, { id: 'p3', x: 20, y: 25 }, { id: 'p4', x: -20, y: 25 }];
+    let d: SketchDraft = {
+      id: 'F1', plane: { kind: 'std', id: 'front' }, temp: [], points: pts,
+      entities: [['e1', 'p1', 'p2'], ['e2', 'p2', 'p3'], ['e3', 'p3', 'p4'], ['e4', 'p4', 'p1']].map(([id, p1, p2]) => ({ id, type: 'line', p1, p2 })),
+      constraints: [{ id: 'k1', type: 'horizontal', refs: ['e1'] }, { id: 'k2', type: 'vertical', refs: ['e2'] }, { id: 'k3', type: 'horizontal', refs: ['e3'] }, { id: 'k4', type: 'vertical', refs: ['e4'] }],
+    };
+    const axes = { ...DEFAULT_SETTINGS, trimAxes: true };
+    const step = (ev: ToolEvent) => { const o = trimTool.step({}, ev, d, axes); d = o.draft; };
+    step(clickOn('e1', -10, 5)); step(clickOn('e3', -10, 25)); step(clickOn('e4', -20, 15));
+    const at = (x: number, y: number) => d.points.find((p) => Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9)!;
+    const lo = at(0, 5), hi = at(0, 25);
+    expect(lo && hi).toBeTruthy();
+    // the two cuts are bound to the one construction line on the Y axis
+    const axis = d.entities.find((e) => e.type === 'line' && e.construction)!;
+    expect(d.constraints.filter((k) => k.type === 'pointOnLine' && k.refs?.includes(axis.id)).map((k) => k.refs![0]).sort()).toEqual([lo.id, hi.id].sort());
+    // close the profile along the axis, as the user would, and build
+    d = { ...d, entities: [...d.entities, { id: 'e9', type: 'line', p1: hi.id, p2: lo.id }] };
+    expect(resolves(d)).toBe(true);
+    const { r, facts } = await build(d, 4);
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
+    const [w, h] = size(r.body!.box);
+    expect(w).toBeCloseTo(20, 6); expect(h).toBeCloseTo(20, 6);
+    expect(facts.volume!).toBeCloseTo(20 * 20 * 4, 6);
+  });
 });
+

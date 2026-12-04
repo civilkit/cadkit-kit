@@ -1,10 +1,29 @@
 // The Edit SubD card: pick mode, what is selected and the edits of the cage (move by a typed step along an axis, extrude faces, insert an edge loop,
 // crease, smoothing level). Every button gives the feature one edit (one undo step); the maths is in edit.ts and the picking in the viewport.
+import type { JSX } from 'preact';
 import type { CageMode } from '@kit/viewport';
 import { EditorSection, Icon } from '@kit/ui';
 import { t } from '../i18n';
 
+/** What the panel tools of a body panel (an open sheet, a mirrored half, a skin) need; absent for a plain SubD solid. */
+export interface PanelToolsProps {
+  mirror: boolean; plane: 'xz' | 'yz' | 'xy'; onMirror(on: boolean): void; onPlane(p: 'xz' | 'yz' | 'xy'): void;
+  /** why the mirror cannot be on or in that plane (a sentence), or null */
+  mirrorProblem: string | null;
+  /** the mirror is on but the half does not touch the plane: the image stands apart as a second panel (a note, not a refusal) */
+  mirrorApart?: boolean;
+  thickness: string; onThickness(v: string): void; side: 'back' | 'front'; onSide(s: 'back' | 'front'): void;
+  /** the sections the panel was made from are known (Rebuild from sections is offered) */
+  canRebuild: boolean;
+  /** the cage differs from the one the sections give: a rebuild replaces hand edits, so it asks once more */
+  edited: boolean; armed: boolean; onRebuild(): void; rebuildProblem: string | null;
+  /** the kernel's report of this feature, null until it has built */
+  report: PanelReport | null;
+}
+export interface PanelReport { faces: number; exactFaces: number; normalDeviation?: number; thicknessMin?: number; thicknessMax?: number; thickness?: number; fromSections: boolean }
+
 export interface SubdPanelProps {
+  panel?: PanelToolsProps;
   mode: CageMode; onMode(m: CageMode): void;
   selected: number; onClear(): void;
   step: string; onStep(v: string): void; onMove(axis: 0 | 1 | 2, sign: 1 | -1): void;
@@ -80,10 +99,66 @@ export function SubdPanel(p: SubdPanelProps) {
           <span class="subd-smooth-val" data-testid="subd-level">{p.level}</span>
         </div>
       </EditorSection>
+      {p.panel ? <PanelSection p={p.panel} num={num} /> : null}
       {p.problems.length ? <div class="thread-fit bad" role="alert" data-testid="subd-problem">{t('subd.problem', { why: p.problems[0] })}</div> : null}
       <div class="prop-nav">
         <button type="button" class="fedit-card-btn prop-create" data-act="done" onClick={p.onDone}>{t('subd.done')}</button>
       </div>
     </div>
+  );
+}
+
+const PLANES: Array<['xz' | 'yz' | 'xy', () => string]> = [['xz', () => t('subd.panel.plane.xz')], ['yz', () => t('subd.panel.plane.yz')], ['xy', () => t('subd.panel.plane.xy')]];
+const mm = (v: number): string => (v === 0 ? '0' : v >= 0.01 ? String(+v.toPrecision(3)) : v.toExponential(1));
+
+/** The body-panel tools: mirror, thickness, the kernel's report with its plain limits, and Rebuild from sections. */
+function PanelSection(props: { p: PanelToolsProps; num(v: string, on: (v: string) => void, label: string, unit?: string): JSX.Element }) {
+  const { p, num } = props;
+  const r = p.report;
+  const thin = Number(p.thickness) > 0;
+  return (
+    <EditorSection id="subd.panel" title={t('subd.sec.panel')} help={t('subd.panel.help')}>
+      <label class="fedit-fld" data-path="mirror">
+        <span class="fedit-fld-label">{t('subd.panel.mirror')}</span>
+        <input type="checkbox" checked={p.mirror} disabled={!p.mirror && !!p.mirrorProblem} aria-label={t('subd.panel.mirror')} data-act="mirror" onChange={(e) => p.onMirror(e.currentTarget.checked)} />
+      </label>
+      {p.mirror ? (
+        <label class="fedit-fld" data-path="plane">
+          <span class="fedit-fld-label">{t('subd.panel.plane')}</span>
+          <select value={p.plane} aria-label={t('subd.panel.plane')} onChange={(e) => p.onPlane(e.currentTarget.value as 'xz' | 'yz' | 'xy')}>
+            {PLANES.map(([id, label]) => <option key={id} value={id}>{label()}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {p.mirrorProblem ? <div class="thread-hint" role="status" data-testid="subd-mirror-problem">{p.mirrorProblem}</div> : null}
+      {p.mirror && p.mirrorApart ? <div class="thread-hint" role="status" data-testid="subd-mirror-apart">{t('subd.panel.mirrorApart')}</div> : null}
+      {num(p.thickness, p.onThickness, t('subd.panel.thickness'))}
+      {thin ? (
+        <label class="fedit-fld" data-path="side">
+          <span class="fedit-fld-label">{t('subd.panel.side')}</span>
+          <select value={p.side} aria-label={t('subd.panel.side')} onChange={(e) => p.onSide(e.currentTarget.value as 'back' | 'front')}>
+            <option value="back">{t('subd.panel.side.back')}</option>
+            <option value="front">{t('subd.panel.side.front')}</option>
+          </select>
+        </label>
+      ) : <div class="thread-hint">{t('subd.panel.sheet')}</div>}
+      {r ? (
+        <div class="subd-report" data-testid="subd-report">
+          <div>{t('subd.rep.faces', { faces: r.faces, exact: r.exactFaces })}</div>
+          {r.normalDeviation !== undefined ? <div>{t('subd.rep.shape', { dev: mm(r.normalDeviation) })}</div> : null}
+          {thin && r.thicknessMin !== undefined && r.thicknessMax !== undefined ? <div>{mm(r.thicknessMin) === mm(r.thicknessMax) ? t('subd.rep.thickOne', { v: mm(r.thicknessMin), t: mm(r.thickness ?? Number(p.thickness)) }) : t('subd.rep.thick', { min: mm(r.thicknessMin), max: mm(r.thicknessMax), t: mm(r.thickness ?? Number(p.thickness)) })}</div> : null}
+          <div class="thread-hint">{t('subd.limit.measured')}</div>
+          {r.fromSections ? <div class="thread-hint">{t('subd.limit.sections')}</div> : null}
+          {thin ? <div class="thread-hint">{t('subd.limit.thin')}</div> : null}
+        </div>
+      ) : null}
+      {p.canRebuild ? (
+        <>
+          <button type="button" class={'fedit-card-btn subd-wide' + (p.armed ? ' on' : '')} data-act="rebuild" onClick={p.onRebuild}>{p.armed ? t('subd.panel.rebuildConfirm') : t('subd.panel.rebuild')}</button>
+          <div class="thread-hint" data-testid="subd-rebuild-warning">{t(p.edited ? 'subd.panel.rebuildWarnEdited' : 'subd.panel.rebuildWarn')}</div>
+        </>
+      ) : null}
+      {p.rebuildProblem ? <div class="thread-fit bad" role="alert" data-testid="subd-rebuild-problem">{p.rebuildProblem}</div> : null}
+    </EditorSection>
   );
 }

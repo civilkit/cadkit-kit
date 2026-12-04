@@ -102,8 +102,17 @@ export function lookFor(fields: BodyFields, key: string, origin: string | null, 
 /** Signed volume and volume-weighted centre moment (sum of volume x centroid) of the triangles of each face. A closed shell's total volume is its volume and
  *  moment / volume its centre of mass. */
 export function faceMoments(mesh: { positions: ArrayLike<number>; triFace: ArrayLike<number>; faceIds: string[] } | null | undefined): Map<string, { v: number; m: [number, number, number] }> {
+  if (!mesh) return new Map();
+  // asked again on every render of the Bodies list and every change of the view, always of the same display mesh: kept per mesh (read only)
+  const key = mesh.positions as unknown as object, hit = typeof key === 'object' ? momentMemo.get(key) : undefined;
+  if (hit && hit.triFace === mesh.triFace && hit.faceIds === mesh.faceIds) return hit.out;
+  const out = faceMomentsNow(mesh);
+  if (typeof key === 'object') momentMemo.set(key, { triFace: mesh.triFace, faceIds: mesh.faceIds, out });
+  return out;
+}
+const momentMemo = new WeakMap<object, { triFace: unknown; faceIds: unknown; out: Map<string, { v: number; m: [number, number, number] }> }>();
+function faceMomentsNow(mesh: { positions: ArrayLike<number>; triFace: ArrayLike<number>; faceIds: string[] }): Map<string, { v: number; m: [number, number, number] }> {
   const out = new Map<string, { v: number; m: [number, number, number] }>();
-  if (!mesh) return out;
   const P = mesh.positions;
   for (let t = 0; t < mesh.triFace.length; t++) {
     const o = t * 9;
@@ -119,10 +128,15 @@ export function faceMoments(mesh: { positions: ArrayLike<number>; triFace: Array
 
 /** Signed volume of the triangles of the given faces (a closed shell gives its volume). */
 export function faceVolumes(mesh: { positions: ArrayLike<number>; triFace: ArrayLike<number>; faceIds: string[] } | null | undefined): Map<string, number> {
+  const moments = faceMoments(mesh);
+  const hit = volumeMemo.get(moments);
+  if (hit) return hit;
   const out = new Map<string, number>();
-  for (const [f, e] of faceMoments(mesh)) out.set(f, e.v);
+  for (const [f, e] of moments) out.set(f, e.v);
+  volumeMemo.set(moments, out);
   return out;
 }
+const volumeMemo = new WeakMap<object, Map<string, number>>();
 
 /** What the kernel says about one lump (`massProps` with `bodies: true`): the name its document gave it, if any, and its volume and centre of mass. */
 export interface LumpInfo { name?: string; volume: number; com: readonly number[] }
@@ -163,6 +177,18 @@ export function bodyShapes(bodies: readonly Body[], moments: Map<string, { v: nu
   });
 }
 
+/** The bodies with their keys and creating features, ordered by that feature, then key: the same for a body list every time (the list is
+ *  rebuilt on each render of the panel and each change of the view; 0.1 s for 950 bodies), so kept per list (read only). */
+function sortedBodies(bodies: readonly Body[]): ReadonlyArray<{ b: Body; key: string; origin: string | null }> {
+  const hit = sortedMemo.get(bodies);
+  if (hit) return hit;
+  const base = bodies.map((b) => ({ b, key: keyOf(b.faces), origin: originOf(b.faces) }));
+  base.sort((x, y) => (x.origin ? order(x.origin) : Infinity) - (y.origin ? order(y.origin) : Infinity) || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+  sortedMemo.set(bodies, base);
+  return base;
+}
+const sortedMemo = new WeakMap<readonly Body[], ReadonlyArray<{ b: Body; key: string; origin: string | null }>>();
+
 /** The rows of the Bodies list: ordered by creating feature, then key. */
 export function listBodies(
   bodies: readonly Body[],
@@ -170,8 +196,7 @@ export function listBodies(
   opts: { featureName?(id: string): string | null; volumes?: Map<string, number>; defaultName?(n: number): string; docNames?: Map<string, string> } = {},
 ): BodyRow[] {
   const hidden = new Set(fields.view?.hiddenBodies ?? []);
-  const base = bodies.map((b) => ({ b, key: keyOf(b.faces), origin: originOf(b.faces) }));
-  base.sort((x, y) => (x.origin ? order(x.origin) : Infinity) - (y.origin ? order(y.origin) : Infinity) || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
+  const base = sortedBodies(bodies);
   const perOrigin = new Map<string, number>();
   /** bodies are told apart by the feature that made them, those of a component by the insert (the component's name) */
   const group = (o: string): string => o.split('@')[1] ?? o;

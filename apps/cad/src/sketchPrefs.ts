@@ -32,6 +32,8 @@ export interface SketchPrefs {
   dimDisplay: DimDisplay;
   /** A typed angle in the Line tool also makes a driving angle dimension against the previous line. */
   typedAngleDims: boolean;
+  /** Trim also cuts at the sketch's X and Y axes (the Include axes box shown with the Trim tool). Off by default. */
+  trimAxes: boolean;
   /** A right angle dimension is drawn as a small square corner mark instead of an arc. */
   rightAngleSquare: boolean;
   /** The pointer's sketch coordinates in a small label beside it (hover pointers only). */
@@ -59,7 +61,7 @@ export interface SketchShow {
 }
 export const DEFAULT_SHOW: SketchShow = { dimensions: true, relations: true, reference: true, colours: true, panel: true };
 
-export const DEFAULT_SKETCH_PREFS: SketchPrefs = { autoConstraints: true, guideConstraints: false, keepView: true, autoLookNormal: true, hideSketchOnUse: false, arcSwitch: 'hover', onViewValues: 'dimensions', gridSnap: true, snapOn: true, gridSpacing: 0, snaps: ALL_SNAPS, show: DEFAULT_SHOW, dimDisplay: 'all', typedAngleDims: true, rightAngleSquare: true, cursorLabel: true, constraintMarkers: 'hover', showConstraints: null };
+export const DEFAULT_SKETCH_PREFS: SketchPrefs = { autoConstraints: true, guideConstraints: false, keepView: true, autoLookNormal: true, hideSketchOnUse: false, arcSwitch: 'hover', onViewValues: 'dimensions', gridSnap: true, snapOn: true, gridSpacing: 0, snaps: ALL_SNAPS, show: DEFAULT_SHOW, dimDisplay: 'all', typedAngleDims: true, trimAxes: false, rightAngleSquare: true, cursorLabel: true, constraintMarkers: 'hover', showConstraints: null };
 
 const pick = <T extends string>(v: unknown, ok: readonly T[], fallback: T): T => ((ok as readonly unknown[]).includes(v) ? (v as T) : fallback);
 
@@ -88,6 +90,7 @@ export function sanitizeSketchPrefs(raw: unknown): SketchPrefs {
     show: flags(r.show, DEFAULT_SHOW, Object.keys(DEFAULT_SHOW) as Array<keyof SketchShow>),
     dimDisplay: pick(r.dimDisplay, DIM_DISPLAYS, DEFAULT_SKETCH_PREFS.dimDisplay),
     typedAngleDims: typeof r.typedAngleDims === 'boolean' ? r.typedAngleDims : DEFAULT_SKETCH_PREFS.typedAngleDims,
+    trimAxes: typeof r.trimAxes === 'boolean' ? r.trimAxes : DEFAULT_SKETCH_PREFS.trimAxes,
     rightAngleSquare: typeof r.rightAngleSquare === 'boolean' ? r.rightAngleSquare : DEFAULT_SKETCH_PREFS.rightAngleSquare,
     cursorLabel: typeof r.cursorLabel === 'boolean' ? r.cursorLabel : DEFAULT_SKETCH_PREFS.cursorLabel,
     constraintMarkers: pick(r.constraintMarkers, MARK_MODES, DEFAULT_SKETCH_PREFS.constraintMarkers),
@@ -105,8 +108,10 @@ export const lookChipNeeded = (angleDeg: number | null): boolean => angleDeg !==
 /** Re-opening an existing sketch squares the view up when it is not kept, or when the camera is further than this many degrees from looking at the plane (an edge-on view shows the sketch as a line). */
 export const REOPEN_ORIENT_DEG = 60;
 export const reopenNeedsOrient = (keepView: boolean, angleDeg: number | null): boolean => !keepView || (angleDeg !== null && angleDeg > REOPEN_ORIENT_DEG);
+/** Re-opening an existing sketch always frames it: when the view is squared up it is also fitted to the sketch, and when the view is kept but part of the sketch is out of view, the view is fitted (the direction stays). */
+export const reopenNeedsFit = (visible: boolean | null): boolean => visible === false;
 
-export const toToolSettings = (p: SketchPrefs): ToolSettings => ({ autoConstraints: p.autoConstraints, arcSwitch: p.arcSwitch, onViewValues: p.onViewValues, typedAngleDims: p.typedAngleDims });
+export const toToolSettings = (p: SketchPrefs): ToolSettings => ({ autoConstraints: p.autoConstraints, arcSwitch: p.arcSwitch, onViewValues: p.onViewValues, typedAngleDims: p.typedAngleDims, trimAxes: p.trimAxes });
 
 const KEY = 'cad.sketchPrefs';
 export function loadSketchPrefs(storage: Pick<Storage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): SketchPrefs {

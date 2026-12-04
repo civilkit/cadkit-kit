@@ -188,3 +188,22 @@ describe('BodiesPanel Isolate', () => {
     expect(onExitIsolate).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('BodiesPanel rows drawn again only when they change', () => {
+  it('a row keeps its element when nothing it shows changed, follows a change of its own, and its buttons call the latest handlers', () => {
+    const { p, r, li } = setup();
+    const a = li('@body:a'), b = li('@body:b');
+    const onToggleHidden = vi.fn();
+    const rows = [p.rows[0], { ...p.rows[1], hidden: true }, p.rows[2]].map((x) => ({ ...x }));   // new objects, as every list rebuild makes
+    r.rerender(<BodiesPanel {...p} rows={rows} onToggleHidden={onToggleHidden} />);
+    expect(li('@body:a')).toBe(a);
+    expect(li('@body:b')).toBe(b);
+    expect(li('@body:b').classList.contains('off')).toBe(true);
+    expect(li('@body:a').classList.contains('off')).toBe(false);
+    fireEvent.click(li('@body:a').querySelector('.body-eye')!);
+    expect(onToggleHidden).toHaveBeenCalledWith('@body:a');
+    expect(p.onToggleHidden).not.toHaveBeenCalled();
+    r.rerender(<BodiesPanel {...p} rows={rows} selected={['@body:a']} onToggleHidden={onToggleHidden} />);
+    expect(li('@body:a').classList.contains('sel')).toBe(true);
+  });
+});

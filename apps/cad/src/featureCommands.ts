@@ -141,6 +141,8 @@ export interface Ctx {
   tangentChain?: boolean;
   /** The bodies on screen with the faces of each (read lazily: only Combine needs it). */
   bodyRows?(): Array<{ docName?: string; faces: string[] }>;
+  /** The plane frame of a sketch as it stands on screen (origin and axes in the world), for the commands that read a sketch in 3D (SubD panel from sections). */
+  sketchFrame?(id: string): { o: [number, number, number]; x: [number, number, number]; y: [number, number, number]; z: [number, number, number] } | null;
 }
 
 const feats = (doc: PartDoc | null): Feat[] => (doc?.features ?? []) as unknown as Feat[];

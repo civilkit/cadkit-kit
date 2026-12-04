@@ -52,10 +52,15 @@ Number fields accept expressions and variables. The draft angle is the exception
 | Through all | From the sketch plane through the whole body. |
 | Through all, both ways | Through the whole body on both sides of the sketch plane. |
 | Up to next | To the next face of the body in the extrusion direction. |
+| To object | To a face, a plane, a corner or point, or a named body that you pick in the **Up to** field. The reference is read again on every rebuild, so the end follows it. **Offset along the extrusion** moves the end past (positive) or short of (negative) the object. |
 
 With no body yet, Through all uses a length of 1000 mm. Up to next with no body, or with no face ahead of the sketch, fails with a message in the Editor.
 
-The kernel also knows the end conditions Up to face, Offset from face and Up to point, but it does not cut them yet, so the app does not offer them. To end a boss at a face, use Through all or Up to next, or set a Blind depth.
+To end a boss at a face, choose **To object** and pick the face (a corner or a plane works the same way); a number in **Offset along the extrusion** stops it that far before or beyond the face. The older end conditions Up to face, Offset from face and Up to point are no longer offered, because To object covers them; a feature saved with one still shows it.
+
+#### Start from an object
+
+With a Blind or To object end, the **Start** field can be changed from **Sketch plane** to **From object**. Pick a face or a corner in **Start at**, and the extrusion starts there instead of on the sketch plane; **Start offset** moves the start along the extrusion. This is how a pocket starts a set distance below the sketch plane. Revolve has no start offset. If the picked start or end is lost after an edit (the face no longer exists), the kernel refuses the feature with a hint; it never guesses another face.
 
 ### Add, cut or new body
 

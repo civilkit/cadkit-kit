@@ -4,6 +4,8 @@
 import type { EditOp } from '@ck/session';
 import { subd } from '@ck/part-model';
 import { niceSize, type Ctx } from './featureCommands';
+import { panelCage, panelSource, sectionsOf, type SketchLike } from './subd/sections';
+import { panelFeature } from './subd/edit';
 
 /** The size of a new SubD primitive: half the longest side of the body on screen, 20 mm with no body. */
 export function subdSize(c: Ctx): number {
@@ -56,4 +58,22 @@ export function subdReport(result: { subd?: unknown } | null | undefined, id: st
 export function fmtDeviation(mm: number): string {
   if (!(mm > 0)) return '0';
   return mm >= 1e-3 ? String(+mm.toPrecision(2)) : mm.toExponential(1);
+}
+
+/** The sketches selected in the tree that hold one open chain each, with their world polylines; null when fewer than two (a SubD panel needs two or more sections). */
+export function panelSections(c: Ctx): { ids: string[]; lines: Array<Array<[number, number, number]>> } | null {
+  const feats = (c.doc?.features ?? []) as unknown as Array<SketchLike & { type?: string }>;
+  const picked = (c.selectedIds ?? []).map((id) => feats.find((f) => f.id === id)).filter((f): f is SketchLike => !!f && f.type === 'sketch');
+  return sectionsOf(picked, (id) => c.sketchFrame?.(id) ?? null);
+}
+export const canSubdPanel = (c: Ctx): boolean => !!c.doc && panelSections(c) !== null;
+
+/**
+ * SubD panel from sections: the sketches picked in the tree (in the order picked, one open chain each) become an open sheet whose smooth surface passes
+ * through the points of each section. The sections are kept in the feature, so the cage can be rebuilt from them (which replaces hand edits).
+ */
+export function subdPanelOps(c: Ctx): EditOp[] | null {
+  const r = panelSections(c);
+  if (!r) return null;
+  try { return [{ op: 'add', feature: panelFeature(panelCage(r.lines).data, panelSource(r.ids)) } as EditOp]; } catch { return null; }
 }

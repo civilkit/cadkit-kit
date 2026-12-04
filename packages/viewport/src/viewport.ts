@@ -44,7 +44,8 @@ import { DEFAULT_ANALYSIS, sanitizeAnalysis, type AnalysisOptions, type Legend }
 import { markerSegments, markerColor, MARKER_HALF_PX, ANCHOR_HALF_PX, type MarkerStyle } from './snapMarks';
 import { cursorFor, type CursorContext } from './cursorPolicy';
 import { adaptiveGrid } from './gridSpacing';
-import { planeToWorld, rayPlane, lookNormalPose, sketchEditPolylines, sketchEditFit, sketchPointWorld, lookAngleDeg, keepsSketchDrag } from './sketchedit';
+import { planeToWorld, rayPlane, lookNormalPose, sketchEditPolylines, sketchEditFit, sketchPointWorld, lookAngleDeg, pointsInView, keepsSketchDrag } from './sketchedit';
+import { threadHelix } from './threadHelix';
 
 export interface ViewFrame {
   o: number[];
@@ -231,6 +232,7 @@ export class Viewport {
   private hull: THREE.Mesh | null = null;
   /** Per-body appearance and visibility (see setBodyView) and the meshes of the transparent bodies, drawn back to front after the opaque ones. */
   private bodyView: BodyViewSpec = { bodies: [], looks: {}, hidden: [] };
+  private bodyViewBare: string | null = null;
   private glass: Array<{ mesh: THREE.Mesh; key: string; opacity: number; centre: THREE.Vector3; tris: Float32Array; index: Uint32Array; start: number }> = [];
   /** camera pose the glass triangles were last sorted for (position and look direction); null: sort at the next frame */
   private glassSortedFor: number[] | null = null;
@@ -1276,8 +1278,19 @@ export class Viewport {
     return lookAngleDeg([sight.x, sight.y, sight.z], v.frame.z as number[]);
   }
 
-  /** Point the camera normal to the sketch plane, looking at its centre. */
-  orientToSketch(): void {
+  /** Whether all of the sketch's points (the fixed origin aside) are inside the view now; null outside a sketch or when it has none. */
+  sketchFullyVisible(): boolean | null {
+    const v = this.sketchEdit;
+    if (!v) return null;
+    const pts = v.sketch.points.filter((p) => !(p as { fixed?: boolean }).fixed);
+    if (!pts.length) return null;
+    this.camera.updateMatrixWorld();
+    const ndc = sketchPointWorld(pts, v.frame as never).map((p) => { const q = new THREE.Vector3(...p.xyz).project(this.camera); return [q.x, q.y, q.z]; });
+    return pointsInView(ndc);
+  }
+
+  /** Point the camera normal to the sketch plane, looking at its centre; with `fit` also at a distance that frames the whole sketch (as Fit does in a sketch). */
+  orientToSketch(fit = false): void {
     const v = this.sketchEdit;
     if (!v) return;
     const pts = v.sketch.points;
@@ -1308,6 +1321,7 @@ export class Viewport {
     this.camera.position.set(...pose.position);
     this.camera.lookAt(c);
     this.controls.update();
+    if (fit) this.fit();
     this.rebuildSketchGrid();
     this.requestRender();
   }
@@ -1506,7 +1520,7 @@ export class Viewport {
       if (!o) continue;
       this.scene.remove(o);
       o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
+      this.retire(o.material as THREE.Material);
     }
     this.sketchLines = this.sketchQuiet = this.curveLines = this.planeLines = this.axisLines = null;
     this.planeQuads = [];
@@ -1602,11 +1616,14 @@ export class Viewport {
     geo.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array((g.positions.length / 3) * 2).fill(-1), 2));
     this.grouped = g;
     this.faceLooks(geo);
+    this.tintsFresh = geo;   // the first applyMeshLook below need not paint the same colours again
     const bodyMat = makeBodyMaterial(this.shownLook(), this.bodyFade(), this.baseTints !== null);
     this.analysis.install(bodyMat);
     this.knurls.install(bodyMat);
     installLook(bodyMat, bodyMat.userData.lookU as LookUniforms);   // last: it chains the hooks above
     geo.computeBoundingBox();
+    // the sphere for culling and picking from the box (three would read every vertex again for it on the first frame)
+    if (geo.boundingBox) geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
     if (geo.boundingBox) {   // the grain runs along the longest side unless the look names an axis
       const sz = geo.boundingBox.getSize(new THREE.Vector3());
       bodyMat.userData.longAxis = sz.x >= sz.y && sz.x >= sz.z ? 'x' : sz.y >= sz.z ? 'y' : 'z';
@@ -1650,8 +1667,7 @@ export class Viewport {
     this.buildIssueMeshes();
     this.setFeatureHover(this.featureHoverIds, this.featureHoverSolid);
     this.setSelectedSketch(this.selectedSketchId);
-    this.applyMeshLook();
-    this.applySection();
+    this.applySection();   // it applies the mesh look as well
     // the camera is framed once per document (load, new part, first body); edits, drags, previews and undo keep the user's view
     // the reference planes are sized from the body, so a new body (an imported part, a much bigger edit) resizes them
     if (this.lastRefPlanes) this.setRefPlanes(...this.lastRefPlanes);
@@ -1673,8 +1689,10 @@ export class Viewport {
    *  in a transparent pass, farthest first, without writing depth; a click on one below PICK_OPACITY means the body behind it. */
   setBodyView(spec: BodyViewSpec, rebuild = true): void {
     const bare = (v: BodyViewSpec): string => JSON.stringify({ ...v, knurls: undefined });   // cosmetic knurls are uniforms: a change of them alone rebuilds nothing
-    const same = bare(spec) === bare(this.bodyView);
+    // the spec of a 950-body part stringifies to megabytes: the one on screen is kept stringified (it is a copy nobody else changes)
+    const now = bare(spec), same = now === (this.bodyViewBare ??= bare(this.bodyView));
     this.bodyView = { bodies: spec.bodies.map((b) => ({ ...b })), looks: { ...spec.looks }, hidden: [...spec.hidden], ...(spec.faces ? { faces: { ...spec.faces } } : {}), ...(spec.knurls?.length ? { knurls: spec.knurls } : {}) };
+    this.bodyViewBare = now;
     if (this.knurls.set(spec.knurls ?? [])) this.requestRender();   // the shader reads them from uniforms: no rebuild
     this.faceLookMap = new Map();
     for (const b of spec.bodies) {
@@ -1820,7 +1838,8 @@ export class Viewport {
   private applyMeshLook(): void {
     const spec = styleSpec(this.look.style);
     if (this.mesh) {
-      this.faceLooks(this.mesh.geometry);
+      if (this.tintsFresh !== this.mesh.geometry) this.faceLooks(this.mesh.geometry);
+      this.tintsFresh = null;
       const mat = this.mesh.material as THREE.MeshStandardMaterial;
       applyBodyLook(mat, this.shownLook(), this.bodyFade(), this.baseTints !== null);
       if (this.baseTints && spec.faces === 'shaded') mat.color.setHex(0xffffff);   // the colour is in the vertices
@@ -1909,6 +1928,8 @@ export class Viewport {
   }
 
   /** Per-face colour (and finish) of the body: the surface tint, the component's colour in an assembly, white for technical. Sets `baseTints`. */
+  /** The geometry whose face colours setBody has just painted (cleared by the applyMeshLook that follows). */
+  private tintsFresh: THREE.BufferGeometry | null = null;
   private faceLooks(geo: THREE.BufferGeometry): void {
     const g = this.grouped;
     if (!g) return;
@@ -1934,9 +1955,11 @@ export class Viewport {
       if (this.surfaceFaces.has(r.name)) c.multiply(this.tintColor.setRGB(SURFACE_TINT[0], SURFACE_TINT[1], SURFACE_TINT[2]));
       const mp = fl && fl.roughness !== null ? this.scaledFinish({ roughness: fl.roughness, metalness: fl.metalness ?? 0 }) : this.scaledFinish(materialParams(app.material));
       const custom = comps || (fl !== undefined && fl.roughness !== null);
-      for (let v = r.start; v < r.start + r.count; v++) {
-        col.setXYZ(v, c.r, c.g, c.b);
-        surf.setXY(v, custom ? mp.roughness : -1, custom ? mp.metalness : -1);
+      // straight into the arrays: setXYZ / setXY per vertex cost ~100 ms on a 186k-triangle part
+      const ca = col.array as Float32Array, sa = surf.array as Float32Array, ro = custom ? mp.roughness : -1, me = custom ? mp.metalness : -1;
+      for (let v = r.start, end = r.start + r.count; v < end; v++) {
+        ca[v * 3] = c.r; ca[v * 3 + 1] = c.g; ca[v * 3 + 2] = c.b;
+        sa[v * 2] = ro; sa[v * 2 + 1] = me;
       }
     }
     col.needsUpdate = true; surf.needsUpdate = true;
@@ -2076,7 +2099,19 @@ export class Viewport {
       const ring = (d: number) => { const p: number[][] = []; for (let i = 0; i <= 48; i++) { const q = at((i / 48) * Math.PI * 2, d); p.push([q.x, q.y, q.z]); } return p; };
       segs.push(ring(0));
       segs.push(ring(th.length));
-      for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) { const p0 = at(a, 0), p1 = at(a, th.length); segs.push([[p0.x, p0.y, p0.z], [p1.x, p1.y, p1.z]]); }
+      // with a usable pitch the thread is a helix along its length (see threadHelix.ts); without one the old four lines mark the extent
+      const helix = threadHelix(th);
+      if (!helix) for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) { const p0 = at(a, 0), p1 = at(a, th.length); segs.push([[p0.x, p0.y, p0.z], [p1.x, p1.y, p1.z]]); }
+      if (helix) {
+        const hl = this.addFatLines([helix.points] as never, 0x1f6feb, 1.2, true, 0.9);
+        if (hl) {
+          this.scene.remove(hl);
+          const hm = hl.material as LineMaterial;
+          hm.depthTest = false; hl.renderOrder = 5;
+          this.threadMats.push(hm);
+          group.add(hl);
+        }
+      }
       const lines = this.addFatLines(segs as never, 0x1f6feb, 1.2, true, 0.8);
       if (lines) {
         this.scene.remove(lines);                       // addFatLines adds to the scene; the thread group owns it
@@ -2166,7 +2201,7 @@ export class Viewport {
     l.geometry.dispose();
     const m = l.material as THREE.Material;
     this.fatMaterials = this.fatMaterials.filter((x) => x !== (m as unknown));
-    m.dispose();
+    this.retire(m);
   }
 
   /** The face or edge under the pointer: a lighter fill for a face, an amber thick line for an edge (selected ones keep their own look). */
@@ -2719,6 +2754,7 @@ export class Viewport {
     for (const t of this.hdris.values()) t?.dispose();
     this.hdris.clear();
     this.disposed = true;
+    this.freeRetired();
     this.refMeshes.dispose();
     cancelAnimationFrame(this.raf); this.raf = 0;
     if (this.tween !== null) { cancelAnimationFrame(this.tween); this.tween = null; }
@@ -2794,24 +2830,24 @@ export class Viewport {
     this.dropFat(this.shapeHover); this.shapeHover = null;
     this.dropFat(this.edgeHighlight); this.edgeHighlight = null;
     this.dropIssueMeshes(); this.dropIssueHover();
-    if (this.hiddenEdgeLines) { this.scene.remove(this.hiddenEdgeLines); (this.hiddenEdgeLines.material as THREE.Material).dispose(); this.hiddenEdgeLines = null; }
-    for (const gl of this.glass) { this.scene.remove(gl.mesh); gl.mesh.geometry.dispose(); (gl.mesh.material as THREE.Material).dispose(); }
+    if (this.hiddenEdgeLines) { this.scene.remove(this.hiddenEdgeLines); this.retire(this.hiddenEdgeLines.material as THREE.Material); this.hiddenEdgeLines = null; }
+    for (const gl of this.glass) { this.scene.remove(gl.mesh); gl.mesh.geometry.dispose(); this.retire(gl.mesh.material as THREE.Material); }
     this.glass = [];
-    for (const o of this.own) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); (o.mesh.material as THREE.Material).dispose(); }
+    for (const o of this.own) { this.scene.remove(o.mesh); o.mesh.geometry.dispose(); this.retire(o.mesh.material as THREE.Material); }
     this.own = [];
     const bodyGeo = this.mesh?.geometry;
     for (const o of [this.mesh, this.edgeLines, this.highlight]) {
       if (!o) continue;
       this.scene.remove(o);
       o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
+      this.retire(o.material as THREE.Material);
     }
     this.mesh = this.edgeLines = this.highlight = null;
     this.edgeGeoAll?.dispose(); this.edgeGeoCrease?.dispose(); this.edgeGeoAll = this.edgeGeoCrease = null;
     if (this.hull) {
       this.scene.remove(this.hull);
       if (this.hull.geometry !== bodyGeo) this.hull.geometry.dispose();   // the body's own geometry is freed above; buildGlass hands the hull a wrapper of its own when there are clear or textured bodies
-      (this.hull.material as THREE.Material).dispose(); this.hull = null;
+      this.retire(this.hull.material as THREE.Material); this.hull = null;
     }
     this.edgeMats = [];
     this.analysis.dispose();
@@ -2822,6 +2858,14 @@ export class Viewport {
     this.edges = [];
     this.box = null;
   }
+
+  /** Materials taken off the scene, freed only after a frame has drawn a body again. Freeing a material at once releases its shader
+   *  program when no other material uses it, so the body rebuilt next (a tab switch, a body hidden) compiled and linked the same shaders
+   *  again (60 to 130 ms on a 186k-triangle part). Kept until new body materials have drawn once, they share the programs; a tab with
+   *  no body in between (an empty part) keeps them too, so coming back to a part does not compile either. */
+  private retired: THREE.Material[] = [];
+  private retire(m: THREE.Material): void { this.retired.push(m); }
+  private freeRetired(): void { if (this.retired.length) for (const m of this.retired.splice(0)) m.dispose(); }
 
   private ndc(x: number, y: number): THREE.Vector2 {
     const r = this.dom.getBoundingClientRect();
@@ -3229,6 +3273,7 @@ export class Viewport {
       this.scene.environmentRotation.setFromQuaternion(this.camera.quaternion);   // the studio stays fixed to the screen, like a lit turntable
       this.sortGlass();
       this.renderer.render(this.scene, this.camera);
+      if (this.mesh) this.freeRetired();
       this.cageLayer.render(this.renderer, this.camera);
       this.handleLayer.render(this.renderer);
       this.triball.render();

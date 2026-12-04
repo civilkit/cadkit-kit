@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { subd } from '@ck/part-model';
-import { opensInEditSubd, creaseOps, dataOf, extrudeOps, isSubd, levelOps, loopOps, moveOps, opsFor, selectedPoints, shapeOf, cageProblems } from './edit';
+import { mirrorRebuildOps, mirrorStandsApart, isPanel, mirrorOps, mirrorProblem, movedData, rebuildOps, thicknessOps, opensInEditSubd, creaseOps, dataOf, extrudeOps, isSubd, levelOps, loopOps, moveOps, opsFor, selectedPoints, shapeOf, cageProblems } from './edit';
 
 const f = { id: 'F1', type: 'subd', cage: subd.boxCage([20, 20, 20]), creases: [], corners: [], level: 1 };
 const apply = (ops: Array<{ path?: string; value?: unknown }>) => ({ ...f, ...Object.fromEntries(ops.map((o) => [o.path!, o.value])) });
@@ -61,3 +61,83 @@ describe('what a new feature opens', () => {
     expect(opensInEditSubd(null)).toBe(false);
   });
 });
+
+describe('body panels: mirror, thickness, rebuild, seam', () => {
+  const sheet = (): SubdFeatureLikeT => ({ id: 'F5', type: 'subd', op: 'surface', level: 1, cage: { points: [[0, 1, 0], [0, 2, 0], [0, 3, 0], [10, 1, 0], [10, 2, 0], [10, 3, 0]], faces: [[0, 3, 4, 1], [1, 4, 5, 2]] }, corners: [], creases: [] });
+  type SubdFeatureLikeT = Parameters<typeof cageProblems>[0];
+  const lines = (dx: number) => [[0, 5, 10].map((y) => [dx, y, 3 + y * 0.1] as [number, number, number])][0];
+
+  it('a sheet or a thickened skin may be open, a solid may not', () => {
+    expect(cageProblems(sheet())).toEqual([]);
+    expect(cageProblems({ ...sheet(), op: 'add' })).not.toEqual([]);
+    expect(cageProblems({ ...sheet(), op: 'add', thickness: { t: 2 } })).toEqual([]);
+    expect(isPanel(sheet())).toBe(true);
+    expect(isPanel({ id: 'F1', type: 'subd', cage: subd.boxCage([20, 20, 20]) })).toBe(false);
+  });
+  it('the mirror replaces the feature with one that has (or has not) a symmetry, in one edit', () => {
+    const on = mirrorOps(sheet(), true, 'yz');
+    expect(on).toHaveLength(1);
+    expect(on[0]).toMatchObject({ op: 'replace', id: 'F5', feature: { symmetry: { plane: { kind: 'std', id: 'yz' } }, op: 'surface' } });
+    const off = mirrorOps({ ...sheet(), symmetry: {} }, false)[0] as { feature: Record<string, unknown> };
+    expect('symmetry' in off.feature).toBe(false);
+  });
+  it('the mirror says why a half that crosses the plane cannot be mirrored', () => {
+    const half = { ...sheet(), cage: { points: sheet().cage!.points.map((p): [number, number, number] => [p[0], p[1] - 2, p[2]]), faces: sheet().cage!.faces } };   // y from -1 to 1: crosses y = 0
+    expect(mirrorProblem(half, 'xz')).toMatch(/crosses the symmetry plane/);
+    expect(mirrorProblem(sheet(), 'xz')).toBeNull();   // y 1..3: one side, none on the plane: a gap, but not a crossing... checked by the kernel's cases
+  });
+  it('a thickness makes the open sheet a new body; 0 takes it off again; a closed cage keeps its operation', () => {
+    const f = (thicknessOps(sheet(), 2, 'front')[0] as { feature: Record<string, unknown> }).feature;
+    expect(f).toMatchObject({ op: 'newBody', thickness: { t: 2, side: 'front' } });
+    const back = (thicknessOps(f as never, 0, 'back')[0] as { feature: Record<string, unknown> }).feature;
+    expect(back.op).toBe('surface'); expect('thickness' in back).toBe(false);
+    const closed = { id: 'F1', type: 'subd', op: 'add', cage: subd.boxCage([20, 20, 20]) };
+    expect((thicknessOps(closed as never, 2, 'back')[0] as { feature: Record<string, unknown> }).feature.op).toBe('add');
+  });
+  it('points on the symmetry plane only slide along it', () => {
+    const half = { id: 'F5', type: 'subd', op: 'surface', symmetry: {}, cage: { points: [[0, 0, 0], [0, 5, 0], [10, 0, 0], [10, 5, 0]] as Array<[number, number, number]>, faces: [[0, 2, 3, 1]] } };
+    const d = movedData(half as never, [0, 1], [1, 3, 2]);   // y is the plane normal
+    expect(d.cage.points[0]).toEqual([1, 0, 2]);   // on the seam: the y part of the move is dropped
+    expect(d.cage.points[1]).toEqual([1, 8, 2]);   // off it: the whole move
+  });
+  it('rebuild gives the cage the sections give, flags hand edits, and has nothing to do without sections', () => {
+    const src = { kind: 'sections' as const, sections: [{ sketch: 'S1' }, { sketch: 'S2' }], pointsPerSection: 3, interpolate: true, spacing: 'arcLength' as const };
+    const ls = [lines(0), lines(20)];
+    const fresh = rebuildOps({ ...sheet(), source: src }, ls)!;
+    const built = (fresh.ops[0] as unknown as { feature: { cage: { points: number[][] } } }).feature;
+    expect(built.cage.points).toHaveLength(6);
+    const unedited = rebuildOps({ ...sheet(), cage: built.cage as never, source: src }, ls)!;
+    expect(unedited.edited).toBe(false);
+    const hand = { ...sheet(), cage: { ...(built.cage as never as { faces: number[][] }), points: built.cage.points.map((p, i) => (i === 2 ? [p[0], p[1], p[2] + 1] : p)) } as never, source: src };
+    expect(rebuildOps(hand, ls)!.edited).toBe(true);
+    expect(rebuildOps(sheet(), ls)).toBeNull();
+  });
+  it('a mirrored half that does not touch the plane stands apart; one with points on the plane does not', () => {
+    const apart = { ...sheet(), symmetry: {} };   // y runs from 1 to 3: nothing on y = 0
+    expect(mirrorStandsApart(apart)).toBe(true);
+    expect(mirrorStandsApart({ ...apart, cage: { points: [[0, 0, 0], [0, 1, 0], [10, 0, 0], [10, 1, 0]], faces: [[0, 2, 3, 1]] } })).toBe(false);
+    expect(mirrorStandsApart(sheet())).toBe(false);   // no mirror, nothing to say
+  });
+  it('the mirror on an unedited panel makes the cage again from the sections for the new setting, so it still equals a rebuild (no false hand-edit warning)', () => {
+    const src = { kind: 'sections' as const, sections: [{ sketch: 'S1' }, { sketch: 'S2' }], pointsPerSection: 3, interpolate: true, spacing: 'arcLength' as const };
+    // half sections that start on the centre plane y = 0
+    const ls = [0, 20].map((x) => [0, 5, 10].map((y) => [x, y, 3 + y * 0.1] as [number, number, number]));
+    const first = rebuildOps({ ...sheet(), source: src }, ls)!;
+    const base = { ...(first.ops[0] as unknown as { feature: Record<string, unknown> }).feature } as unknown as Parameters<typeof rebuildOps>[0];
+    const on = mirrorRebuildOps(base, true, 'xz', ls);
+    expect(on.problem).toBeNull();
+    const mirrored = (on.ops![0] as unknown as { feature: Record<string, unknown> }).feature as unknown as Parameters<typeof rebuildOps>[0];
+    expect(mirrored.symmetry).toEqual({ plane: { kind: 'std', id: 'xz' } });
+    expect(rebuildOps(mirrored, ls)!.edited).toBe(false);   // a rebuild gives this very cage
+    const off = mirrorRebuildOps(mirrored, false, 'xz', ls);
+    const unmirrored = (off.ops![0] as unknown as { feature: Record<string, unknown> }).feature as unknown as Parameters<typeof rebuildOps>[0];
+    expect('symmetry' in unmirrored).toBe(false);
+    expect(rebuildOps(unmirrored, ls)!.edited).toBe(false);
+    // a half that crosses the plane says why and changes nothing
+    const cross = [0, 20].map((x) => [-5, 5].map((y) => [x, y, 3] as [number, number, number]));
+    const bad = mirrorRebuildOps({ ...base, source: { ...src, pointsPerSection: 2 } } as never, true, 'xz', cross);
+    expect(bad.ops).toBeNull(); expect(bad.problem).toMatch(/crosses the symmetry plane|plane/);
+    expect(mirrorRebuildOps(sheet(), true, 'xz', ls)).toEqual({ ops: null, problem: null });   // no sections: the plain mirror is used
+  });
+});
+

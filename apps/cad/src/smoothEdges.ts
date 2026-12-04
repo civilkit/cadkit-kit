@@ -25,6 +25,17 @@ function normalNear(m: BodyMesh, tris: number[], p: number[]): number[] | null {
 /** `edges` with `smooth` set on every two-face edge whose faces have the same normal along it (first, middle and last point, within 3 degrees: the Tangent chain's
  *  test) and `gentle` on those within 10 degrees (smooth ones included: what the view hides when Tangent edges is off). */
 export function markSmoothEdges<E extends SmoothEdge>(mesh: BodyMesh, edges: E[]): Array<E & { smooth?: boolean; gentle?: boolean }> {
+  // the same regen reply is marked again and again (each refresh, each re-show of a tab, the viewport's copy): 150 to 400 ms each on
+  // a 7500-face part, so the answer is kept with the edge list it was read from (a new reply brings a new list)
+  const hit = marked.get(edges);
+  if (hit && hit.positions === mesh.positions && hit.triFace === mesh.triFace) return hit.out as Array<E & { smooth?: boolean; gentle?: boolean }>;
+  const out = markSmoothEdgesNow(mesh, edges);
+  marked.set(edges, { positions: mesh.positions, triFace: mesh.triFace, out });
+  return out;
+}
+const marked = new WeakMap<object, { positions: unknown; triFace: unknown; out: unknown[] }>();
+
+function markSmoothEdgesNow<E extends SmoothEdge>(mesh: BodyMesh, edges: E[]): Array<E & { smooth?: boolean; gentle?: boolean }> {
   const cosSmooth = Math.cos((SMOOTH_DEG * Math.PI) / 180), cosGentle = Math.cos((GENTLE_DEG * Math.PI) / 180);
   const byFace = new Map<string, number[]>();
   const faceIndex = new Map(mesh.faceIds.map((id, i) => [id, i]));

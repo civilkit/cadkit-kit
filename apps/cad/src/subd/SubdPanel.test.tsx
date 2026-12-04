@@ -44,3 +44,57 @@ describe('Edit SubD panel', () => {
     expect(q(container, '[data-testid="subd-problem"]').textContent).toContain('an edge is shared by three faces');
   });
 });
+
+describe('Edit SubD body-panel tools', () => {
+  const panel = (over: Record<string, unknown> = {}) => ({ mirror: false, plane: 'xz' as const, onMirror: vi.fn(), onPlane: vi.fn(), mirrorProblem: null, thickness: '0', onThickness: vi.fn(), side: 'back' as const, onSide: vi.fn(), canRebuild: true, edited: false, armed: false, onRebuild: vi.fn(), rebuildProblem: null, report: null, ...over });
+  it('a plain SubD solid has no Panel section', () => {
+    const { container } = render(<SubdPanel {...props()} />);
+    expect(container.querySelector('[data-act="mirror"]')).toBeNull();
+    expect(container.querySelector('[data-act="rebuild"]')).toBeNull();
+  });
+  it('the mirror box, the plane and the rebuild button call their handlers; the rebuild warning is always there', () => {
+    const pn = panel();
+    const { container } = render(<SubdPanel {...props({ panel: pn })} />);
+    fireEvent.click(q(container, '[data-act="mirror"]'));
+    expect(pn.onMirror).toHaveBeenCalledWith(true);
+    fireEvent.click(q(container, '[data-act="rebuild"]'));
+    expect(pn.onRebuild).toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="subd-rebuild-warning"]')!.textContent).toMatch(/Edits you make to the cage afterwards are lost/);
+  });
+  it('after hand edits the warning says they will be lost, and an armed button asks to replace them', () => {
+    const { container } = render(<SubdPanel {...props({ panel: panel({ edited: true, armed: true }) })} />);
+    expect(container.querySelector('[data-testid="subd-rebuild-warning"]')!.textContent).toMatch(/edited by hand.*your edits are lost/);
+    expect(q(container, '[data-act="rebuild"]').textContent).toMatch(/Replace my edits/);
+  });
+  it('the side is offered only with a thickness; the report shows measured numbers and the plain limits, never smooth or exact claims for approximations', () => {
+    const r = { faces: 280, exactFaces: 256, normalDeviation: 0.0004, thicknessMin: 1.86, thicknessMax: 2.0, thickness: 2, fromSections: true };
+    const sheet = render(<SubdPanel {...props({ panel: panel({ report: r }) })} />);
+    expect(sheet.container.querySelector('select[aria-label="Skin on"]')).toBeNull();
+    expect(sheet.container.textContent).not.toMatch(/Thickness measured/);
+    sheet.unmount();
+    const { container } = render(<SubdPanel {...props({ panel: panel({ thickness: '2', report: r }) })} />);
+    const text = container.querySelector('[data-testid="subd-report"]')!.textContent!;
+    expect(text).toMatch(/280 faces, 256 exact/);
+    expect(text).toMatch(/Shape error along the surface normal: up to 4\.0e-4 mm/);
+    expect(text).toMatch(/Thickness measured from 1\.86 to 2(\.0)? mm \(set 2 mm\)/);
+    expect(text).toMatch(/measured, not guaranteed/);
+    const even = render(<SubdPanel {...props({ panel: panel({ thickness: '2', report: { ...r, thicknessMin: 2, thicknessMax: 2 } }) })} />);
+    expect(even.container.querySelector('[data-testid="subd-report"]')!.textContent).toMatch(/Thickness measured: 2 mm \(set 2 mm\)/);
+    expect(text).toMatch(/matched to the sections at their points only/);
+    expect(text).toMatch(/up to about 8 % thinner/);
+    expect(text).not.toMatch(/perfect|guaranteed smooth|exactly smooth/i);
+  });
+  it('says why the mirror cannot be turned on', () => {
+    const { container } = render(<SubdPanel {...props({ panel: panel({ mirrorProblem: 'the half cage crosses the symmetry plane' }) })} />);
+    expect(container.querySelector('[data-testid="subd-mirror-problem"]')!.textContent).toContain('crosses the symmetry plane');
+    expect((q(container, '[data-act="mirror"]') as unknown as HTMLInputElement).disabled).toBe(true);
+  });
+  it('says when the mirror image will stand apart, and shows an even thickness range as one number', () => {
+    const { container } = render(<SubdPanel {...props({ panel: panel({ mirror: true, mirrorApart: true, thickness: '2', report: { faces: 4, exactFaces: 4, thicknessMin: 1.996, thicknessMax: 2.004, thickness: 2, fromSections: true } }) })} />);
+    expect(container.querySelector('[data-testid="subd-mirror-apart"]')!.textContent).toContain('stands apart as a second panel');
+    expect(container.querySelector('[data-testid="subd-report"]')!.textContent).toMatch(/Thickness measured: 2 mm \(set 2 mm\)/);
+    const off = render(<SubdPanel {...props({ panel: panel({ mirror: false, mirrorApart: true }) })} />);
+    expect(off.container.querySelector('[data-testid="subd-mirror-apart"]')).toBeNull();
+  });
+});
+

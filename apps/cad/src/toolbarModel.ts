@@ -15,7 +15,7 @@ export const SLOTS: Record<string, string[]> = {
   thin: ['add-thin-extrude', 'add-thin-cut', 'add-thin-revolve'],
   primitives: ['add-block', 'add-cylinder', 'add-sphere', 'add-cone', 'add-torus', 'add-boss', 'add-slot'],
   solids: ['add-pipe', 'add-coil', 'add-bounding-solid', 'add-wrap'],
-  subd: ['add-subd-box', 'add-subd-ball', 'add-subd-cylinder'],
+  subd: ['add-subd-box', 'add-subd-ball', 'add-subd-cylinder', 'add-subd-panel'],
   hole: ['add-hole', 'add-thread', 'teardrop-hole', 'heat-set-seat'],
   catalog: ['open-catalog', 'open-variables', 'open-script'],
   'edge-round': ['add-fillet', 'add-chamfer'],

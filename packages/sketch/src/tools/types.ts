@@ -36,6 +36,8 @@ export interface ToolSettings {
   onViewValues: 'both' | 'dimensions' | 'off';
   /** A typed angle in the Line tool also makes a driving angle dimension between the new line and the previous one (default on). */
   typedAngleDims?: boolean;
+  /** Trim also cuts at the sketch's X and Y axes (default off). */
+  trimAxes?: boolean;
 }
 export const DEFAULT_SETTINGS: ToolSettings = { autoConstraints: true, arcSwitch: 'hover', onViewValues: 'dimensions', typedAngleDims: true };
 

@@ -274,3 +274,60 @@ describe('mirror', () => {
     expect(run(mirrorTool, d, [clickOn('e1'), clickOn('e2'), { type: 'key', key: 'Escape' }]).state.selected).toEqual([]);
   });
 });
+
+describe('trim at the origin axes (Include axes)', () => {
+  // a horizontal line from (-20, 10) to (20, 10): it crosses the Y axis (x = 0) at (0, 10) and never touches the X axis
+  const across = (): SketchDraft => ({
+    id: 'F1', plane: { kind: 'std', id: 'front' }, temp: [],
+    points: [{ id: 'O', x: 0, y: 0, fixed: true }, { id: 'a', x: -20, y: 10 }, { id: 'b', x: 20, y: 10 }],
+    entities: [{ id: 'e1', type: 'line', p1: 'a', p2: 'b' }],
+    constraints: [{ id: 'k1', type: 'horizontal', refs: ['e1'] }],
+  });
+  it('does nothing about the axes by default: a lone line that crosses no entity goes whole', () => {
+    const r = trimAt(across(), 'e1', { x: -10, y: 10 });
+    expect(r.ok && r.draft.entities).toEqual([]);
+  });
+  it('with the axes on, the Y axis cuts the line: the far piece is kept, its new end is on a fixed construction line on the axis and bound to it', () => {
+    const r = trimAt(across(), 'e1', { x: -10, y: 10 }, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const line = r.draft.entities.find((e) => e.id === 'e1')!;
+    // the left piece (clicked) is removed: the line now runs from the cut on the axis to b
+    const cut = r.draft.points.find((p) => p.id === String(line.p1))!;
+    expect(cut.x).toBeCloseTo(0, 9); expect(cut.y).toBeCloseTo(10, 9);
+    expect(String(line.p2)).toBe('b');
+    const axis = r.draft.entities.find((e) => e.type === 'line' && e.construction)!;
+    expect(axis).toBeTruthy();
+    const ends = [axis.p1, axis.p2].map((id) => r.draft.points.find((p) => p.id === String(id))!);
+    expect(ends.every((p) => p.fixed && Math.abs(p.x) < 1e-9)).toBe(true);   // lies on the Y axis, both ends fixed
+    expect(r.draft.constraints.some((k) => k.type === 'pointOnLine' && k.refs?.includes(cut.id) && k.refs.includes(axis.id))).toBe(true);
+    expect(r.draft.entities.filter((e) => e.type === 'line' && e.construction)).toHaveLength(1);
+  });
+  it('a cut through the origin reuses the origin point and adds no axis line', () => {
+    const d = across();
+    d.points = d.points.map((p) => (p.id === 'a' ? { ...p, y: 0 } : p.id === 'b' ? { ...p, y: 0 } : p));   // the line lies on the X axis through O: crosses the Y axis at the origin
+    const r = trimAt(d, 'e1', { x: -10, y: 0 }, true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const line = r.draft.entities.find((e) => e.id === 'e1')!;
+    expect(String(line.p1)).toBe('O');
+  });
+  it('an axis line the sketch already has is reused, not added again', () => {
+    const first = trimAt(across(), 'e1', { x: -10, y: 10 }, true);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    // a second line across the same axis
+    const d = { ...first.draft, points: [...first.draft.points, { id: 'c', x: -30, y: 20 }, { id: 'e', x: 30, y: 20 }], entities: [...first.draft.entities, { id: 'e9', type: 'line', p1: 'c', p2: 'e' }] };
+    const second = trimAt(d, 'e9', { x: -15, y: 20 }, true);
+    expect(second.ok).toBe(true);
+    if (second.ok) expect(second.draft.entities.filter((e) => e.type === 'line' && e.construction)).toHaveLength(1);
+  });
+  it('the tool reads the setting: the hover preview shows the cut part only with Include axes on', () => {
+    const ev = (): ToolEvent => ({ type: 'move', at: { x: -10, y: 10 }, snap: { kind: 'point', at: { x: -10, y: 10 }, entityId: 'e1' } as never, mods: { shift: false, ctrl: false, alt: false } });
+    const off = trimTool.step(trimTool.start(), ev(), across(), DEFAULT_SETTINGS);
+    const on = trimTool.step(trimTool.start(), ev(), across(), { ...DEFAULT_SETTINGS, trimAxes: true });
+    const len = (shapes: Array<{ kind: string; a?: { x: number }; b?: { x: number } }>) => Math.max(...shapes.flatMap((s) => [s.a?.x ?? 0, s.b?.x ?? 0])) - Math.min(...shapes.flatMap((s) => [s.a?.x ?? 0, s.b?.x ?? 0]));
+    expect(len(off.preview as never)).toBeCloseTo(40, 6);   // the whole line would go
+    expect(len(on.preview as never)).toBeCloseTo(20, 6);    // only the part left of the axis
+  });
+});
