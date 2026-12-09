@@ -86,6 +86,7 @@ export function pickValue(path: string, selection: string[], edges: ViewEdge[], 
     const all = [...r, ...border];
     return all.length ? all : null;
   }
+  if (path === 'sections') { const f = faceNames(selection); return f.length >= 2 ? f.slice(0, 2).map((id) => ({ kind: 'face', id })) : null; }   // a loft between two body faces: ends when the second face is picked
   if (path === 'faces') { const r = faceNames(selection); return r.length ? r : null; }
   if (path === 'face') return faceNames(selection)[0] ?? null;   // an offset curve's support face
   if (path === 'side1' || path === 'center' || path === 'side2') return faceNames(selection)[0] ?? null;   // a full round's faces

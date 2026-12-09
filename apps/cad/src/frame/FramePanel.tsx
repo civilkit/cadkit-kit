@@ -6,8 +6,9 @@ import type { JSX } from 'preact';
 import { Icon, numberAttrs, textAttrs , ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from '../i18n';
 import { clearStoredLibrary, exampleLibrary, importLibraryText, storedLibrary } from './frameUserLib';
-import { CATALOGUE_REGIONS, FITTINGS, HW_PLACES, bom, defaultHardware, loadRegion, onRegionLoaded, profileById, profileGroups, profileMaterial, regionLoaded, regionOf, regionOfId, type Corner, type FrameParams, type FrameReport, type HwPlace, type Region } from './frameLib';
+import { CATALOGUE_REGIONS, FITTINGS, HW_PLACES, bom, defaultHardware, loadRegion, onRegionLoaded, profileById, profileGroups, profileMaterial, regionLoaded, regionOf, regionOfId, type Corner, type FrameParams, type JointCorner, type FrameReport, type HwPlace, type Region } from './frameLib';
 import { HelpButton } from '../HelpButton';
+import { type GeomJoint, type Seg } from './frameGeom';
 
 export interface FramePanelProps {
   params: FrameParams;
@@ -27,6 +28,10 @@ export interface FramePanelProps {
   onFocusJoint?(key: string | null): void;
   /** the pointer is over a joint's row (null: left) */
   onHoverJoint?(key: string | null): void;
+  /** the skeleton read as geometry (members with their lengths, the joints with the angle they make); null when it cannot be read */
+  geometryOf?(sketch: string, segments: string[] | null): { segs: Seg[]; joints: GeomJoint[] } | null;
+  /** an angle typed for a joint: move the far end of member `moves` so the two members make `deg` (the frame is previewed again after it) */
+  onAngle?(sketch: string, segments: string[] | null, joint: GeomJoint, moves: string, deg: number): Promise<void> | void;
 }
 
 const sameJoint = (a: [string, string], b: [string, string]): boolean => (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
@@ -96,17 +101,89 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
   const shown = find.trim() ? profileGroups(find, undefined, region).reduce((n, g) => n + g.profiles.length, 0) : 0;
   const groupLabel = (g: { region: string; standard: string; family: string }): string => [t('frame.region.' + g.region, undefined, g.region), g.standard, t('frame.family.' + g.family, undefined, g.family)].filter(Boolean).join(' / ');
   const setPlace = (place: HwPlace, id: string): void => change({ hardware: { ...draft.hardware, [place]: id || null } });
-  const setJoint = (segments: [string, string], patch: { connector?: string; both?: boolean }): void => {
+  const setJoint = (segments: [string, string], patch: { connector?: string; both?: boolean; corner?: JointCorner | ''; through?: string }): void => {
     const cur = draft.joints.find((j) => sameJoint(j.segments, segments));
-    const next = { segments, connector: patch.connector ?? cur?.connector ?? 'default', both: patch.both ?? cur?.both ?? false };
+    const corner = patch.corner === undefined ? cur?.corner : patch.corner || undefined;
+    const through = patch.corner === '' || patch.corner === 'mitre' ? undefined : patch.through === undefined ? cur?.through : patch.through || undefined;   // a mitre has no through member
+    const next = { segments: cur?.segments ?? segments, connector: patch.connector ?? cur?.connector ?? 'default', both: patch.both ?? cur?.both ?? false };
     const rest = draft.joints.filter((j) => !sameJoint(j.segments, segments));
-    change({ joints: next.connector === 'default' && !next.both ? rest : [...rest, { segments, connector: next.connector, ...(next.both ? { both: true } : {}) }] });
+    change({ joints: next.connector === 'default' && !next.both && !corner && !through ? rest : [...rest, { segments: next.segments, connector: next.connector, ...(next.both ? { both: true } : {}), ...(corner ? { corner } : {}), ...(through ? { through } : {}) }] });
+  };
+  const setMember = (segment: string, patch: { profile?: string; rotate?: number }): void => {
+    const cur = (draft.members ?? []).find((m) => m.segment === segment);
+    const next = { segment, ...(cur ?? {}), ...patch };
+    if (!next.profile || next.profile === draft.profile) delete next.profile;
+    if (!next.rotate) delete next.rotate;
+    const rest = (draft.members ?? []).filter((m) => m.segment !== segment);
+    change({ members: next.profile || next.rotate ? [...rest, next] : rest });
   };
   const focusRow = useRef<HTMLDivElement | null>(null);
   useEffect(() => { focusRow.current?.scrollIntoView?.({ block: 'nearest' }); }, [p.focusJoint]);
   const hw = p.report?.hardware;
   const rows = p.report ? bom([p.report]).filter((b) => b.kind === 'fitting') : [];
   const pieces = rows.reduce((n, b) => n + b.qty, 0);
+  const geo = sk ? p.geometryOf?.(sk.id, draft.segments) ?? null : null;
+  const lenOf = (key: string): number => { const s = geo?.segs.find((x) => x.key === key); return s ? Math.round(Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1], s.b[2] - s.a[2]) * 10) / 10 : 0; };
+  // members: each skeleton line with its own section and turn (a bicycle has a fat head tube and thin stays)
+  const membersBlock = (): JSX.Element | null => {
+    if (!sk || used.length < 2) return null;
+    const own = (k: string) => (draft.members ?? []).find((m) => m.segment === k);
+    return (
+      <details class="frame-members" data-testid="frame-members" open={!!draft.members?.length}>
+        <summary>{t('frame.members.title', { n: draft.members?.length ?? 0 })}</summary>
+        {used.map((k) => (
+          <div key={k} class="frame-member" data-member={k}>
+            <span class="frame-member-name">{k}{lenOf(k) ? ` · ${lenOf(k)} mm` : ''}</span>
+            <select value={own(k)?.profile ?? ''} aria-label={t('frame.members.profile', { name: k })} data-testid={'frame-member-profile-' + k} onChange={(e) => setMember(k, { profile: (e.currentTarget as HTMLSelectElement).value })}>
+              <option value="">{t('frame.members.same')}</option>
+              {groups.map((g) => <optgroup key={g.key} label={groupLabel(g)}>{g.profiles.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</optgroup>)}
+            </select>
+            <input {...numberAttrs('signed')} type="number" step={15} value={String(own(k)?.rotate ?? 0)} aria-label={t('frame.members.rotate', { name: k })} data-testid={'frame-member-rotate-' + k}
+              onChange={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (Number.isFinite(v)) setMember(k, { rotate: v }); }} />
+          </div>
+        ))}
+      </details>
+    );
+  };
+  // joints of the skeleton: the angle the members make (typing one moves the end of the second member), the corner and which member runs through
+  const jointsBlock = (): JSX.Element | null => {
+    const list = (geo?.joints ?? []).filter((j) => used.includes(j.a) && used.includes(j.b));
+    if (!list.length) return null;
+    return (
+      <div class="frame-geo-joints" data-testid="frame-geo-joints">
+        <div class="fedit-fld-label">{t('frame.joints.title', { n: list.length })}</div>
+        {list.map((j) => {
+          const segs: [string, string] = [j.a, j.b];
+          const own = draft.joints.find((o) => sameJoint(o.segments, segs));
+          const corner: JointCorner | '' = own?.corner ?? '';
+          const eff = corner || (j.kind === 'tee' ? 'butt' : draft.corner);
+          return (
+            <div key={j.a + '/' + j.b} class="frame-geo-joint" data-geo-joint={j.a + '/' + j.b}>
+              <span class="frame-geo-name">{t(j.kind === 'tee' ? 'frame.joints.tee' : 'frame.joints.corner', { a: j.a, b: j.b })}</span>
+              <span class="fedit-num">
+                <input {...numberAttrs('positive')} type="number" step={1} min={1} max={179} value={String(Math.round(j.angle * 10) / 10)} aria-label={t('frame.joints.angle', { a: j.a, b: j.b })} data-testid={`frame-angle-${j.a}-${j.b}`}
+                  onChange={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (Number.isFinite(v) && v > 0 && v < 180) void Promise.resolve(p.onAngle?.(sk!.id, draft.segments, j, j.b, v)).then(() => p.onDraft(draft)); }} />
+                <span class="fedit-unit">deg</span>
+              </span>
+              <select value={corner} aria-label={t('frame.joints.cornerOf', { a: j.a, b: j.b })} data-testid={`frame-corner-${j.a}-${j.b}`} onChange={(e) => setJoint(segs, { corner: (e.currentTarget as HTMLSelectElement).value as JointCorner | '' })}>
+                <option value="">{t('frame.joints.cornerDefault', { corner: t('frame.corner.' + (eff === 'cope' ? 'cope' : eff)) })}</option>
+                {j.kind === 'corner' ? <option value="mitre">{t('frame.corner.mitre')}</option> : null}
+                <option value="butt">{t('frame.corner.butt')}</option>
+                <option value="cope">{t('frame.corner.cope')}</option>
+              </select>
+              {j.kind === 'corner' && eff !== 'mitre' ? (
+                <select value={own?.through ?? ''} aria-label={t('frame.joints.through', { a: j.a, b: j.b })} data-testid={`frame-through-${j.a}-${j.b}`} onChange={(e) => setJoint(segs, { through: (e.currentTarget as HTMLSelectElement).value })}>
+                  <option value="">{t('frame.joints.throughDefault')}</option>
+                  <option value={j.a}>{t('frame.joints.runs', { name: j.a })}</option>
+                  <option value={j.b}>{t('frame.joints.runs', { name: j.b })}</option>
+                </select>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
   const hwBlock = (): JSX.Element | null => {
     const offered = HW_PLACES.filter((pl) => prof?.hardware?.[pl]?.length);
     if (!offered.length) return null;
@@ -228,6 +305,7 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
               <select value={draft.corner} aria-label={t('frame.corner')} onChange={(e) => change({ corner: (e.currentTarget as HTMLSelectElement).value as Corner })}>
                 <option value="mitre">{t('frame.corner.mitre')}</option>
                 <option value="butt">{t('frame.corner.butt')}</option>
+                <option value="cope">{t('frame.corner.cope')}</option>
               </select>
             </label>
             <label class="fedit-fld" data-path="rotate">
@@ -238,6 +316,8 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
                 <span class="fedit-unit">deg</span>
               </span>
             </label>
+            {membersBlock()}
+            {jointsBlock()}
             <div class="thread-hint" data-testid="frame-note">{t('frame.note')}</div>
             {hwBlock()}
             <PanelHint hint={p.hint} testid="frame-hint" />

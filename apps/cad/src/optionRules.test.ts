@@ -222,3 +222,27 @@ describe('through all, both directions', () => {
     expect(cutMissOffers({ end: 'toObject' }, 'away')).toEqual({ flip: false, both: false });
   });
 });
+
+import { dir1Of, dir2Of, dir2Offered, patchDirs } from './optionRules';
+describe('Direction 2 of a blind extrude', () => {
+  const base = { sketch: 'S1', end: 'blind', depth: 10 };
+  it('is the From object start at a point of the sketch itself, moved back', () => {
+    const p = patchDirs(base, 10, 50, 'p0');
+    expect(p).toEqual({ depth: 60, start: 'fromObject', startRef: { kind: 'sketchPoint', sketch: 'S1', point: 'p0' }, startOffset: -50 });
+    const eff = { ...base, ...p };
+    expect(dir2Of(eff)).toBe(50);
+    expect(dir1Of(eff)).toBe(10);
+  });
+  it('0 goes back to the plain sketch-plane start', () => {
+    const eff = { ...base, ...patchDirs(base, 10, 50, 'p0') };
+    expect(patchDirs(eff, 10, 0, 'p0')).toEqual({ start: null, startRef: null, startOffset: null, depth: 10 });
+  });
+  it('a start of the user\'s own is not read as direction 2 and the field is not offered over it', () => {
+    const own = { ...base, start: 'fromObject', startRef: { kind: 'face', id: 'F1.S1' }, startOffset: -5 };
+    expect(dir2Of(own)).toBe(0);
+    expect(dir2Offered(own, 'blind', 'p0')).toBe(false);
+    expect(dir2Offered(base, 'blind', 'p0')).toBe(true);
+    expect(dir2Offered(base, 'mid', 'p0')).toBe(false);
+    expect(dir2Offered({ ...base, depth: 'w' }, 'blind', 'p0')).toBe(false);
+  });
+});

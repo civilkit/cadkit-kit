@@ -113,3 +113,88 @@ describe('placeTip', () => {
     }
   });
 });
+
+describe('tips and open flyouts', () => {
+  it('never places a tip over an obstacle: tries the other sides, else gives none', async () => {
+    const { placeTip } = await import('./Tip');
+    const a = { left: 600, top: 300, right: 640, bottom: 340 };
+    const fly = { left: 300, top: 290, right: 590, bottom: 350 };            // an open flyout just left of the anchor
+    const p = placeTip(a, 150, 50, 1000, 700, 'left', [fly])!;
+    expect(p.side).not.toBe('left');
+    expect(p.x < fly.right && p.x + 150 > fly.left && p.y < fly.bottom && p.y + 50 > fly.top).toBe(false);
+    const wall = { left: 0, top: 0, right: 1000, bottom: 700 };
+    expect(placeTip(a, 150, 50, 1000, 700, 'left', [wall])).toBeNull();
+  });
+  it('shows no tip while its button is aria-expanded', () => {
+    const { container } = render(<Tip label="Layers"><button type="button" aria-expanded={true}>x</button></Tip>);
+    ptr(container.querySelector('button')!, 'pointerenter', 'mouse');
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  });
+});
+
+describe('tips stay off the Display panel tab strip', () => {
+  it('the tab strip is among the things a tip is never placed over', async () => {
+    const { TIP_AVOID } = await import('./Tip');
+    expect(TIP_AVOID).toContain('.dm-tabs');
+    expect(TIP_AVOID).toContain('.rail-fly');
+  });
+});
+
+describe('a tip never lingers', () => {
+  const key = (k: string) => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); });
+  const mouse = () => act(() => { document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+  it('hides on pointer leave even while the button has the focus', () => {
+    const { btn } = setup();
+    key('Tab'); fireEvent.focus(btn);
+    ptr(btn, 'pointerenter', 'mouse');
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    ptr(btn, 'pointerleave', 'mouse');
+    fireEvent.pointerLeave(btn, { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+  it('focus that follows a mouse click (a menu closing hands it back) shows no tip; Tab brings keyboard tips back', () => {
+    const { btn } = setup();
+    mouse(); fireEvent.focus(btn);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.blur(btn);
+    key('Tab'); fireEvent.focus(btn);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    fireEvent.blur(btn);
+    key('Escape'); fireEvent.focus(btn);                     // focus returned by Escape: no tip
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+  it('a press (click) hides it', () => {
+    const { btn } = setup();
+    ptr(btn, 'pointerenter', 'mouse');
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    act(() => { btn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+  it('hides on scroll, on window blur, and when its button opens a popup (aria-expanded)', () => {
+    const { btn } = setup();
+    ptr(btn, 'pointerenter', 'mouse'); act(() => { document.dispatchEvent(new Event('scroll')); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    ptr(btn, 'pointerleave', 'mouse'); ptr(btn, 'pointerenter', 'mouse'); act(() => { window.dispatchEvent(new Event('blur')); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    cleanup();
+    const r = render(<Tip label="Menu"><button type="button" aria-expanded={false}>m</button></Tip>);
+    const b = r.container.querySelector('button')!;
+    ptr(b, 'pointerenter', 'mouse'); expect(screen.getByRole('tooltip')).toBeTruthy();
+    r.rerender(<Tip label="Menu"><button type="button" aria-expanded={true}>m</button></Tip>);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+  it('removes its tip when the button goes away or is disabled, and only one tip exists at a time', () => {
+    vi.useFakeTimers();
+    const r = render(<div><Tip label="A"><button id="a">a</button></Tip><Tip label="B"><button id="b">b</button></Tip></div>);
+    ptr(r.container.querySelector('#a')!, 'pointerenter', 'mouse');
+    ptr(r.container.querySelector('#b')!, 'pointerenter', 'mouse');
+    expect(document.querySelectorAll('[role="tooltip"]').length).toBe(1);
+    expect(screen.getByRole('tooltip').textContent).toBe('B');
+    (r.container.querySelector('#b') as HTMLButtonElement).disabled = true;
+    act(() => { vi.advanceTimersByTime(300); });
+    expect(document.querySelectorAll('[role="tooltip"]').length).toBe(0);
+    ptr(r.container.querySelector('#a')!, 'pointerenter', 'mouse');
+    r.unmount();
+    expect(document.querySelectorAll('[role="tooltip"]').length).toBe(0);
+  });
+});

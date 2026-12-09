@@ -331,6 +331,37 @@ s3d.attach(a, "label", s3d.at(s3d.box("tag", 20, 10, 1), z=10))
     const c = importPyCad('import sand3d as s3d\np = s3d.poly([(0, 0), (20, 0), s3d.spline([(20, 0), (10, 5), (0, 0)])])\ns3d.extrude("S", p, 5, taper=5)\n');
     expect(c.report.skipped.join(' ')).toMatch(/tapered extrude of an outline with a spline/);
   });
+  it('sweep(): a section along a path is a sketch of the section plus a sweep along a 3D path; scale and twist are named as skipped', () => {
+    const r = importPyCad('import sand3d as s3d\ns3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (0, 0, 50)]))\n');
+    const f = (r.part.features as Array<any>);
+    expect(f.filter((x) => x.type === 'sweep')).toHaveLength(1);
+    expect(f.some((x) => x.type === 'sketch3d')).toBe(true);
+    expect(r.report.skipped).toEqual([]);
+    const sk = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (0, 0, 50)]), scale=0.5)\n');
+    expect(sk.report.skipped.join(' ')).toMatch(/section changes size/);
+    const tw = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (0, 0, 50)]), twist=90)\n');
+    expect(tw.report.skipped.join(' ')).toMatch(/section turns/);
+  });
+  it('thread() with a size that is not in the kernel metric tables, and knurl() with straight ridges, are named as skipped', () => {
+    const t = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.thread("rod", 8, 20, 1.1)\n');
+    expect(t.report.skipped.join(' ')).toMatch(/metric sizes/);
+    const k = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.knurl("g", 20, 12, 2, straight=True)\n');
+    expect(k.report.skipped.join(' ')).toMatch(/straight ridges/);
+  });
+  it('wire(points, d, fillet=R) is one sketch3d of lines and tangent arcs and one sweep; a radius too large for the pieces is named as skipped', () => {
+    const r = importPyCad('import sand3d as s3d\ns3d.wire("hose", [(0, 0, 0), (0, 0, 300), (200, 0, 300)], 32, fillet=60)\n');
+    const f = r.part.features as Array<any>;
+    const sk = f.find((x) => x.type === 'sketch3d');
+    expect(sk.entities.map((e: any) => e.type)).toEqual(['line', 'arc', 'line']);
+    expect(f.filter((x) => x.type === 'sweep')).toHaveLength(1);
+    expect(r.report.skipped).toEqual([]);
+    const big = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.wire("hose", [(0, 0, 0), (0, 0, 50), (40, 0, 50)], 4, fillet=60)\n');
+    expect(big.report.skipped.join(' ')).toMatch(/smaller radius fits/);
+  });
+  it('a profile minus a profile outside it is named as skipped', () => {
+    const r = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.extrude("x", s3d.circle(10) - s3d.rect(30, 2), 5)\n');
+    expect(r.report.skipped.join(' ')).toMatch(/not clearly inside/);
+  });
   it('supports prismatic joints, coupled follows/ratio joints, pose(), bbox(), anchor=, and pure loft/wire assembly parts', () => {
     const src = `import sand3d as s3d
 base = s3d.box("Base", 60, 40, 10)

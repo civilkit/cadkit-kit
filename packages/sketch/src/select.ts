@@ -87,7 +87,7 @@ export const ENTITY_PICK_TOOLS: ReadonlySet<string | null> = new Set<string | nu
 export const CONSTRAINT_PICK_TOOLS: ReadonlySet<string> = new Set(['horizontal', 'vertical', 'coincident', 'equal', 'parallel', 'perpendicular', 'collinear', 'midpoint', 'tangent', 'symmetric', 'fix', 'concentric']);
 
 /**
- * The snap a curve-picking tool receives. Offset takes the nearest line, circle or arc; Add spline point takes only a fit spline, at
+ * The snap a curve-picking tool receives. Offset takes the nearest line, circle, arc or fit spline; Add spline point takes only a fit spline, at
  * the pointer itself (the tool finds the place on the curve), so a snap to some other curve cannot send it elsewhere. Other tools: unchanged.
  */
 export function withPickedEntity<S extends { kind: string; at: Pt; entityId?: string; pointId?: string; model?: string }>(toolId: string | null, draft: SketchDraft, at: Pt, tolerance: number, snap: S | undefined): S | { kind: 'grid'; at: Pt; entityId: string } | undefined {
@@ -104,7 +104,8 @@ export function withPickedEntity<S extends { kind: string; at: Pt; entityId?: st
     return id ? { kind: 'grid', at, entityId: id } : undefined;
   }
   if (snap?.entityId) return snap;
-  const entityId = pickEntity(draft, at, tolerance);
+  // Offset also takes a fit spline (pickEntity knows lines, circles, arcs and text only)
+  const entityId = pickEntity(draft, at, tolerance) ?? (toolId === 'offset' ? pickSpline(draft, at, tolerance) : null);
   return entityId ? (snap ? { ...snap, entityId } : { kind: 'grid', at, entityId }) : snap;
 }
 

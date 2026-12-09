@@ -62,6 +62,15 @@ describe('editor fixes', () => {
     expect(editorFixes({ code: 'cutNoEffect' }, { type: 'extrude', op: 'cut' }, { flip: true }).fixes[0].value).toBe(false);
     expect(editorFixes({ code: 'cutNoEffect' }, { type: 'extrude', op: 'add' }).fixes).toEqual([]);
   });
+  it('an intersect that shares no volume with the body (or finds no body) offers the same Flip, with its own sentence', () => {
+    for (const code of ['intersectNoOverlap', 'nothingToCut', 'cutNoEffect']) {
+      const r = editorFixes({ code }, { type: 'extrude', op: 'intersect' });
+      expect(r.message).toBe('The intersect does not reach the body in this direction. Flip?');
+      expect(r.fixes).toEqual([{ key: 'flip', label: 'Flip direction', path: 'flip', value: true }]);
+    }
+    expect(editorFixes({ code: 'intersectNoOverlap' }, { type: 'extrude', op: 'intersect', flip: true }).fixes[0].value).toBe(false);
+    expect(editorFixes({ code: 'intersectNoOverlap' }, { type: 'extrude', op: 'add' }).fixes).toEqual([]);
+  });
   it('the card carries a button per fix', () => {
     const d = diagnose([{ id: 'F5', code: 'cutNoEffect' }], [{ id: 'F5', type: 'extrude' }]);
     const run = vi.fn();
@@ -69,6 +78,14 @@ describe('editor fixes', () => {
     expect(container.querySelector('.diag-advice')).toBeNull();   // the sentence lives in the alert popover now; the card carries the button
     fireEvent.click(container.querySelector('[data-fix="flip"]')!);
     expect(run).toHaveBeenCalled();
+  });
+});
+
+describe('auto cut direction (intersect included)', () => {
+  it('an intersect that finds no overlap tries the other direction like a cut', async () => {
+    const probe = (results: boolean[]) => async (flip: boolean) => ({ ok: results[flip ? 1 : 0], codes: results[flip ? 1 : 0] ? [] : ['intersectNoOverlap'] });
+    expect(await autoCutFlip(false, probe([false, true]))).toEqual({ flip: true, ok: true });
+    expect(await autoCutFlip(false, probe([false, false]))).toEqual({ flip: false, ok: false });
   });
 });
 

@@ -34,6 +34,12 @@
       "file": "whats-new/clips/subd-edit.webm",
       "match": "Q@W.IG",
       "reason": "random bytes inside a binary video file that happen to look like an email address (checked with a byte regex over the file: this is the only match; no text, no metadata)"
+    },
+    {
+      "id": "email",
+      "file": "bike-frame.webm",
+      "match": ".@Z.NVZ",
+      "reason": "random bytes inside the Bicycle frame clip's video data that fit the email pattern (found by hand: the string is not a name or an address)"
     }
   ]
 }

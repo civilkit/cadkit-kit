@@ -63,21 +63,31 @@ In an assembly each component carries its own material, so each is drawn in its 
 
 ## The Display menu
 
-The **Display** button sits on the viewport. It holds, from the top:
+The **Display** button sits on the viewport (and on the View tab). It is the one place for everything about how the model looks. The panel is frosted glass over the viewport and holds, from the top:
 
 | Section | Controls |
 |---|---|
-| Style | Display style (see below). For Ghost, an Opacity slider from 5 to 100 percent. |
-| Appearance | Eight colour swatches and a Material finish list: Default, Plastic, Brushed metal, Glass, Matte. |
-| Scene | Four lighting presets, a Light strength slider (0.3 to 2), a Reflections switch, Edge width (Thin, Medium, Bold), a Silhouette outline switch and the Background list (Theme, Light, Dark, Gradient). |
+| Saved views | Your named views (see [Saved views](../getting-started/navigation.md#saved-views)). |
+| Style | A row of five buttons: Shaded, Shaded with edges, Wireframe, Hidden lines and Ghost (an Opacity slider appears for Ghost), then Edge width (Thin, Medium, Bold) and a Silhouette outline switch. |
+| Scene | Round swatches for the Background (Theme, Light, Dark, Gradient), four lighting presets, a Light strength slider (0.3 to 2), round swatches for the Sky (dawn, noon, dusk, night) and the body Shader (Standard, Metallic, Edge only, Piano black, Zebra), and a Reflections switch. |
+| Appearance | A line saying what it applies to, then colour, finish and more. See below. |
 | Analysis | Surface analysis modes (zebra stripes, curvature, draft). |
 | Show | Switches for Edges, Sketches, Curves, Planes, Axes, Grid, Relations, Overall size, Threads and Design issues. While a sketch is open the sketch's own show switches appear here too. |
 
 A **Show all** button appears when something is hidden. Layers you switch off in Show are only hidden from view; the model is not changed.
 
-![The Display popover open on a part, showing Style, Appearance swatches, Scene presets and the Show list.](../img/display-menu.png)
+### What the Appearance section applies to
 
-The View ribbon tab has the same style, lighting and background choices as commands, so they can be reached from the command search too.
+The first line of the Appearance section tells you:
+
+- **Applies to: Whole part (default)** when nothing is selected. Colour and material set the part's default look, as before.
+- **Applies to: 1 selected body** or **Applies to: N selected bodies** when you have selected bodies, whether by clicking in the model (a face or edge of a body selects its body) or in the Bodies tab. Colour, finish, opacity and roughness then change those bodies only. They write the same per-body appearance as the Bodies tab, so both always show the same thing and the change is saved with the part.
+- When the selected bodies differ in a setting, that setting reads **Mixed** and no swatch is lit. Picking a value sets it on all of them. **Reset to part default** clears the per-body look.
+- In an assembly, with a component selected, the line names the component and the section works as before.
+
+![The Display panel in dark and light glass: style row, scene swatches and the Appearance section.](../img/display-menu.png)
+
+The View ribbon tab no longer repeats these controls. It keeps **Views** (standard views, Fit, Projection, Up axis, Turntable), **Show** (Hide, Show all, Face history) and one **Display** button that opens this panel. The style, lighting, background, shader, sky and layer commands still exist with the same shortcuts (Alt+1 to Alt+5 for the styles) and in the command search.
 
 ### Display styles
 
@@ -103,6 +113,22 @@ Picking and hover highlights work in every style. While you edit a sketch, the b
 Light strength scales every light. With Reflections off, metals lose their metal look, and the Flat and Technical presets never have it. The default background is the gradient, which follows the light or dark theme.
 
 Under the presets, **Choose an environment...** replaces the built-in studio light with a real-world light environment (an HDRI) from the [Poly Haven](https://polyhaven.com) library, so metal and varnish reflect a room, a street or a sky instead of the studio softboxes. The list has thumbnails and a search, and **Studio (built in)** goes back to the default. Only the reflections and the image based light change, not the background. An environment has the same rules as a texture: it needs **Settings > General > Use online libraries** (off until you turn it on), only the 1K version (about 1.5 MB) is downloaded, it is kept in the same browser cache with the same 120 MB limit, and the author is credited under the choice. The Flat preset and the Reflections switch still turn the reflections off. The choice is kept on this device with the other display settings.
+
+**Studio render.** The Background menu also holds **Studio render (shadow and AO when still)**, off by default. It gives the shaded view a light neutral backdrop, a soft contact shadow under the part, smoothed shading on curved faces and, once the view has stopped moving for a moment, ambient occlusion in the creases. While it is on the edge lines and the sketch, curve, plane and axis markings are hidden; **Studio: faint edges** and **Studio: normal edges** bring the edge lines back (the default is **Studio: no edges**), and a sketch you are editing is always drawn. It works only with the Shaded and Shaded with edges styles, and is paused in a section view and in the analysis views. If the frames get slow it turns itself off until the page is reloaded. It changes the picture only, not the part, the drawings or the exports.
+
+### Shaders and sky
+
+The **View** tab has a **Shader** menu and a **Sky** menu in the Appearance group. Both only change how the part is shown; nothing is saved in the part.
+
+| Shader | Shows |
+|---|---|
+| Standard | Puts back the look you had before you picked a shader (your colour, style and lighting). |
+| Metallic | Polished metal under High contrast light. |
+| Edge only | The edges alone, no faces (the Wireframe style). |
+| Piano black | Glossy black lacquer, a good way to judge reflections. |
+| Zebra | Zebra stripes, the same as Evaluate > Surface analysis > Zebra stripes. |
+
+**Sky** paints the background as a sky for dawn, noon, dusk or night. Pick the same one again to turn it off. Standard also clears the sky. The sky changes the backdrop only; the lighting stays the preset you chose.
 
 ### Edges and silhouette
 

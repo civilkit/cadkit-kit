@@ -50,89 +50,105 @@ export function vertexCurvatures(positions: ArrayLike<number>, normals: ArrayLik
   const nv = positions.length / 3;
   const k1 = new Float32Array(nv), k2 = new Float32Array(nv);
   const faces = ranges.length ? ranges : [{ name: '', start: 0, count: nv }];
+  // This runs on every step of a handle or cage drag while a curvature map is on, so it works on typed arrays: no string keys, no array per vertex.
   for (const r of faces) {
-    // the tensors of different triangles live in different frames, so they are averaged as 3x3 matrices (6 numbers)
-    const acc = new Map<string, { m: number[]; w: number }>();
-    const keyOf = (v: number) => `${Math.round(positions[v * 3] * 1e3)},${Math.round(positions[v * 3 + 1] * 1e3)},${Math.round(positions[v * 3 + 2] * 1e3)}`;
-    const tri: Array<{ v: number[]; m: number[]; w: number }> = [];
-    for (let v = r.start; v + 2 < r.start + r.count; v += 3) {
-      const s = shapeOperator(positions, normals, v);
-      if (s) tri.push({ v: [v, v + 1, v + 2], m: s.m, w: s.area });
+    const nTri = Math.floor(r.count / 3);
+    if (nTri <= 0) continue;
+    const one = new Float64Array(6);
+    const tm = new Float64Array(nTri * 6), tw = new Float64Array(nTri);   // each triangle's tensor (xx, xy, xz, yy, yz, zz) and area; 0 = degenerate
+    for (let t = 0; t < nTri; t++) {
+      tw[t] = shapeOperator(positions, normals, r.start + t * 3, one);
+      if (tw[t] > 0) for (let q = 0; q < 6; q++) tm[t * 6 + q] = one[q];
     }
-    for (const t of tri) for (const v of t.v) {
-      const k = keyOf(v);
-      const e = acc.get(k) ?? { m: [0, 0, 0, 0, 0, 0], w: 0 };
-      for (let q = 0; q < 6; q++) e.m[q] += t.m[q] * t.w;
-      e.w += t.w;
-      acc.set(k, e);
+    // weld the vertices of this face by position (millimetre thousandths): group id per vertex, open addressing on an int32 hash
+    const n = nTri * 3;
+    let size = 16; while (size < n * 2) size <<= 1;
+    const table = new Int32Array(size).fill(-1), gid = new Int32Array(n), qx = new Int32Array(n), qy = new Int32Array(n), qz = new Int32Array(n);
+    let ng = 0;
+    for (let i = 0; i < n; i++) {
+      const v = r.start + i;
+      const x = Math.round(positions[v * 3] * 1e3) | 0, y = Math.round(positions[v * 3 + 1] * 1e3) | 0, z = Math.round(positions[v * 3 + 2] * 1e3) | 0;
+      qx[i] = x; qy[i] = y; qz[i] = z;
+      let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (size - 1);
+      for (;;) {
+        const j = table[h];
+        if (j < 0) { table[h] = i; gid[i] = ng++; break; }
+        if (qx[j] === x && qy[j] === y && qz[j] === z) { gid[i] = gid[j]; break; }
+        h = (h + 1) & (size - 1);
+      }
     }
-    for (const t of tri) for (const v of t.v) {
-      const e = acc.get(keyOf(v))!;
-      const m = e.m.map((x) => x / e.w);   // xx, xy, xz, yy, yz, zz
-      const n = [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]];
-      const nl = Math.hypot(n[0], n[1], n[2]) || 1;
-      const nn = n.map((x) => x / nl);
-      const h = Math.abs(nn[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-      let u = [nn[1] * h[2] - nn[2] * h[1], nn[2] * h[0] - nn[0] * h[2], nn[0] * h[1] - nn[1] * h[0]];
-      const ul = Math.hypot(u[0], u[1], u[2]);
-      u = u.map((x) => x / ul);
-      const w2 = [nn[1] * u[2] - nn[2] * u[1], nn[2] * u[0] - nn[0] * u[2], nn[0] * u[1] - nn[1] * u[0]];
-      const quad = (p: number[], q: number[]) => p[0] * (m[0] * q[0] + m[1] * q[1] + m[2] * q[2]) + p[1] * (m[1] * q[0] + m[3] * q[1] + m[4] * q[2]) + p[2] * (m[2] * q[0] + m[4] * q[1] + m[5] * q[2]);
-      const a = quad(u, u), b = quad(u, w2), c = quad(w2, w2);
-      const mean = (a + c) / 2, d = Math.hypot((a - c) / 2, b);
-      k1[v] = mean + d; k2[v] = mean - d;
+    // area-weighted mean tensor per welded vertex (tensors of different triangles live in different frames, so they are averaged as 3x3 matrices)
+    const acc = new Float64Array(ng * 7);
+    for (let t = 0; t < nTri; t++) {
+      const w = tw[t];
+      if (w === 0) continue;
+      for (let c = 0; c < 3; c++) {
+        const o = gid[t * 3 + c] * 7;
+        for (let q = 0; q < 6; q++) acc[o + q] += tm[t * 6 + q] * w;
+        acc[o + 6] += w;
+      }
+    }
+    for (let t = 0; t < nTri; t++) {
+      if (tw[t] === 0) continue;
+      for (let c = 0; c < 3; c++) {
+        const v = r.start + t * 3 + c, o = gid[t * 3 + c] * 7, iw = 1 / acc[o + 6];
+        const m0 = acc[o] * iw, m1 = acc[o + 1] * iw, m2 = acc[o + 2] * iw, m3 = acc[o + 3] * iw, m4 = acc[o + 4] * iw, m5 = acc[o + 5] * iw;   // xx, xy, xz, yy, yz, zz
+        let nx = normals[v * 3], ny = normals[v * 3 + 1], nz = normals[v * 3 + 2];
+        const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+        const hx = Math.abs(nx) < 0.9 ? 1 : 0, hy = hx ? 0 : 1;   // helper axis (1,0,0) or (0,1,0), hz = 0
+        let ux = ny * 0 - nz * hy, uy = nz * hx - nx * 0, uz = nx * hy - ny * hx;
+        const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
+        const wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux;
+        const a = ux * (m0 * ux + m1 * uy + m2 * uz) + uy * (m1 * ux + m3 * uy + m4 * uz) + uz * (m2 * ux + m4 * uy + m5 * uz);
+        const b = ux * (m0 * wx + m1 * wy + m2 * wz) + uy * (m1 * wx + m3 * wy + m4 * wz) + uz * (m2 * wx + m4 * wy + m5 * wz);
+        const cc = wx * (m0 * wx + m1 * wy + m2 * wz) + wy * (m1 * wx + m3 * wy + m4 * wz) + wz * (m2 * wx + m4 * wy + m5 * wz);
+        const mean = (a + cc) / 2, d = Math.hypot((a - cc) / 2, b);
+        k1[v] = mean + d; k2[v] = mean - d;
+      }
     }
   }
   return { k1, k2 };
 }
 
-/** The shape operator of the triangle starting at vertex `v` as a symmetric 3x3 (xx, xy, xz, yy, yz, zz), and its area; null for a degenerate triangle. */
-function shapeOperator(p: ArrayLike<number>, n: ArrayLike<number>, v: number): { m: number[]; area: number } | null {
-  const at = (a: ArrayLike<number>, i: number): [number, number, number] => [a[(v + i) * 3], a[(v + i) * 3 + 1], a[(v + i) * 3 + 2]];
-  const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const p0 = at(p, 0), e1 = sub(at(p, 1), p0), e2 = sub(at(p, 2), p0);
-  const n0 = at(n, 0), dn1 = sub(at(n, 1), n0), dn2 = sub(at(n, 2), n0);
-  const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-  const len = Math.hypot(cr[0], cr[1], cr[2]);
-  if (len < 1e-12) return null;
-  const fn = [cr[0] / len, cr[1] / len, cr[2] / len];
-  const l1 = Math.hypot(e1[0], e1[1], e1[2]);
-  const t1 = [e1[0] / l1, e1[1] / l1, e1[2] / l1];
-  const t2 = [fn[1] * t1[2] - fn[2] * t1[1], fn[2] * t1[0] - fn[0] * t1[2], fn[0] * t1[1] - fn[1] * t1[0]];
-  const a = [[dot(e1, t1), dot(e1, t2)], [dot(e2, t1), dot(e2, t2)]];
-  const b = [[dot(dn1, t1), dot(dn1, t2)], [dot(dn2, t1), dot(dn2, t2)]];
-  // S a_i = b_i, i = 1, 2, with S = [[A, B], [B, C]]: rows [ax ay 0], [0 ax ay] for the unknowns (A, B, C)
-  const rows: number[][] = [], rhs: number[] = [];
-  for (let i = 0; i < 2; i++) { rows.push([a[i][0], a[i][1], 0], [0, a[i][0], a[i][1]]); rhs.push(b[i][0], b[i][1]); }
-  const ata = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], atb = [0, 0, 0];
-  rows.forEach((r, k) => { for (let i = 0; i < 3; i++) { atb[i] += r[i] * rhs[k]; for (let j = 0; j < 3; j++) ata[i][j] += r[i] * r[j]; } });
-  const x = solve3(ata, atb);
-  if (!x) return null;
-  // S = A t1 t1' + B (t1 t2' + t2 t1') + C t2 t2'
-  const [A, B, C] = x;
-  const m = [
-    A * t1[0] * t1[0] + 2 * B * t1[0] * t2[0] + C * t2[0] * t2[0],
-    A * t1[0] * t1[1] + B * (t1[0] * t2[1] + t2[0] * t1[1]) + C * t2[0] * t2[1],
-    A * t1[0] * t1[2] + B * (t1[0] * t2[2] + t2[0] * t1[2]) + C * t2[0] * t2[2],
-    A * t1[1] * t1[1] + 2 * B * t1[1] * t2[1] + C * t2[1] * t2[1],
-    A * t1[1] * t1[2] + B * (t1[1] * t2[2] + t2[1] * t1[2]) + C * t2[1] * t2[2],
-    A * t1[2] * t1[2] + 2 * B * t1[2] * t2[2] + C * t2[2] * t2[2],
-  ];
-  return { m, area: len / 2 };
-}
-function solve3(m: number[][], b: number[]): [number, number, number] | null {
-  const a = m.map((r, i) => [...r, b[i]]);
-  for (let c = 0; c < 3; c++) {
-    let p = c;
-    for (let r = c + 1; r < 3; r++) if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r;
-    if (Math.abs(a[p][c]) < 1e-14) return null;
-    [a[c], a[p]] = [a[p], a[c]];
-    for (let r = c + 1; r < 3; r++) { const f = a[r][c] / a[c][c]; for (let k = c; k < 4; k++) a[r][k] -= f * a[c][k]; }
+/** The shape operator of the triangle starting at vertex `v` as a symmetric 3x3 written to `out` (xx, xy, xz, yy, yz, zz); returns its area, 0 for a degenerate triangle. No allocation: it runs per triangle on every drag step. */
+function shapeOperator(p: ArrayLike<number>, n: ArrayLike<number>, v: number, out: Float64Array): number {
+  const i0 = v * 3, i1 = i0 + 3, i2 = i0 + 6;
+  const e1x = p[i1] - p[i0], e1y = p[i1 + 1] - p[i0 + 1], e1z = p[i1 + 2] - p[i0 + 2];
+  const e2x = p[i2] - p[i0], e2y = p[i2 + 1] - p[i0 + 1], e2z = p[i2 + 2] - p[i0 + 2];
+  const d1x = n[i1] - n[i0], d1y = n[i1 + 1] - n[i0 + 1], d1z = n[i1 + 2] - n[i0 + 2];
+  const d2x = n[i2] - n[i0], d2y = n[i2 + 1] - n[i0 + 1], d2z = n[i2 + 2] - n[i0 + 2];
+  const cx = e1y * e2z - e1z * e2y, cy = e1z * e2x - e1x * e2z, cz = e1x * e2y - e1y * e2x;
+  const len = Math.hypot(cx, cy, cz);
+  if (len < 1e-12) return 0;
+  const fx = cx / len, fy = cy / len, fz = cz / len;
+  const l1 = Math.hypot(e1x, e1y, e1z);
+  const t1x = e1x / l1, t1y = e1y / l1, t1z = e1z / l1;
+  const t2x = fy * t1z - fz * t1y, t2y = fz * t1x - fx * t1z, t2z = fx * t1y - fy * t1x;
+  // S a_i = b_i for the two edges, S = [[A, B], [B, C]] in the (t1, t2) frame: least squares on the unknowns (A, B, C)
+  let s00 = 0, s01 = 0, s11 = 0, s12 = 0, s22 = 0, r0 = 0, r1 = 0, r2 = 0;
+  for (let i = 0; i < 2; i++) {
+    const ex = i ? e2x : e1x, ey = i ? e2y : e1y, ez = i ? e2z : e1z, dx = i ? d2x : d1x, dy = i ? d2y : d1y, dz = i ? d2z : d1z;
+    const x = ex * t1x + ey * t1y + ez * t1z, y = ex * t2x + ey * t2y + ez * t2z;
+    const bx = dx * t1x + dy * t1y + dz * t1z, by = dx * t2x + dy * t2y + dz * t2z;
+    s00 += x * x; s01 += x * y; s11 += y * y + x * x; s12 += x * y; s22 += y * y;
+    r0 += x * bx; r1 += y * bx + x * by; r2 += y * by;
   }
-  const x: number[] = [0, 0, 0];
-  for (let r = 2; r >= 0; r--) { let s = a[r][3]; for (let k = r + 1; k < 3; k++) s -= a[r][k] * x[k]; x[r] = s / a[r][r]; }
-  return x as [number, number, number];
+  const det = s00 * (s11 * s22 - s12 * s12) - s01 * (s01 * s22 - s12 * 0) + 0;
+  if (!(Math.abs(det) > 1e-24)) return 0;
+  // Cramer's rule on [[s00 s01 0], [s01 s11 s12], [0 s12 s22]]
+  const dA = r0 * (s11 * s22 - s12 * s12) - s01 * (r1 * s22 - s12 * r2);
+  const dB = s00 * (r1 * s22 - s12 * r2) - r0 * (s01 * s22);
+  const dC = s00 * (s11 * r2 - r1 * s12) - s01 * (s01 * r2 - r1 * 0) + r0 * (s01 * s12);
+  const A = dA / det, B = dB / det, C = dC / det;
+  if (!Number.isFinite(A + B + C)) return 0;
+  // S = A t1 t1' + B (t1 t2' + t2 t1') + C t2 t2'
+  out[0] = A * t1x * t1x + 2 * B * t1x * t2x + C * t2x * t2x;
+  out[1] = A * t1x * t1y + B * (t1x * t2y + t2x * t1y) + C * t2x * t2y;
+  out[2] = A * t1x * t1z + B * (t1x * t2z + t2x * t1z) + C * t2x * t2z;
+  out[3] = A * t1y * t1y + 2 * B * t1y * t2y + C * t2y * t2y;
+  out[4] = A * t1y * t1z + B * (t1y * t2z + t2y * t1z) + C * t2y * t2z;
+  out[5] = A * t1z * t1z + 2 * B * t1z * t2z + C * t2z * t2z;
+  return len / 2;
 }
 
 export const gaussianOf = (k1: Float32Array, k2: Float32Array): Float32Array => k1.map((k, i) => k * k2[i]);

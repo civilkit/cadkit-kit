@@ -1,6 +1,6 @@
 # Parametric wizards
 
-This chapter covers the commands that build a whole part from a few parameters: gears (spur, ring, helical, herringbone and rack), propellers (airfoil and marine), turbo impellers, ball bearings, screws, washers, nuts, standoffs, heat-set inserts, springs, a two-part case, grid trays and bins, knurls, and corner holes on a plate. Each one produces ordinary features that you can inspect and edit afterwards.
+This chapter covers the commands that build a whole part from a few parameters: gears (spur, ring, helical, herringbone and rack), propellers (airfoil and marine), turbo impellers, bicycle gears and chain, ball bearings, screws, washers, nuts, standoffs, heat-set inserts, springs, a two-part case, grid trays and bins, knurls, and corner holes on a plate. Each one produces ordinary features that you can inspect and edit afterwards.
 
 All of these are about geometry only. The app does not calculate strength, lubrication, or aerodynamic or hydrodynamic performance.
 
@@ -242,6 +242,37 @@ The review step reports the radii, blade counts, wrap, section line length and t
 - There is one meridional blade shape. There is no leading-edge sweep, no changing wrap along the span, and no shroud surface. The hub contour's knee is fixed at 75 % of the length.
 - Blades are joined to the hub without a root fillet.
 - Reopen the wizard by clicking any feature the impeller made.
+
+## Bicycle gears and chain
+
+**Bicycle gears and chain** adds a chainring, a cassette of rear sprockets and, if you turn it on, the chain round two of them, as ordinary features. Start it from **Features > Create** (the gear group of the ribbon) or command search. It has three steps: **Chainring**, **Cassette** and **Chain**. The sprockets stand upright in the Front plane (XZ in the Z-up view) with the wheel axles along Y: the chainring is at the origin and the cassette at the centre distance along X.
+
+| Parameter | What it does | Default |
+| --- | --- | --- |
+| Chain pitch, Roller diameter, Inner width | The chain the sprockets are cut for (ISO 606). The pitch is the distance between roller centres. | 12.7 mm, 7.75 mm, 2.38 mm (the 1/2 x 3/32 in bicycle chain) |
+| Teeth, Thickness | Of the chainring. A sprocket must be thinner than the inner width, or the chain does not fit. | 50 teeth, 2 mm |
+| Bore, Bolt circle (BCD), Bolts, Bolt hole diameter | The centre hole and the holes the chainring bolts to the crank with. | 90 mm, 110 mm, 5, 8.5 mm |
+| Tooth counts, Spacing, Thickness, Bore | The cassette: one sprocket for each count, from the smallest, each its own body, one spacing apart along the axle. Pick a range or type your own (11-14 gives 11, 12, 13, 14). | 11 to 34 in 12 steps, 4.3 mm, 1.8 mm, 30 mm |
+| Centre distance | From the crank axle to the rear axle. | 410 mm |
+| Chain | **None**, **Simple** (the plates only) or **Full links** (plates, rollers and pins). | None |
+| Runs on, Chain line offset | The cassette sprocket the chain runs on, and how far the chainring sits to the side of the straight chain line. | The fifth sprocket, 0 mm |
+
+The tooth form follows ISO 606: a roller seat just larger than the roller in every gap, with a straight flank to the tip of the tooth. There are no shifting ramps, pins or chamfers, so use the result to fit and show a drivetrain, not to cut gears.
+
+The chain has a whole, even number of links (so there is no half link). The wizard rounds the link count up from the length round the two pitch circles, then sets the centre distance so the chain is exactly that long; it says so when it moves the distance. The read-out gives the gear ratio, the number of links, the chain length and the centre distance used. If the sprockets would overlap at the centre distance (tip circles), the wizard says so and does not add anything.
+
+The chain is one curve pattern of a pair of links along an open path on the pitch circles. The path is left open by 0.3 mm because the pattern cannot follow a closed loop. **Simple** is quick to rebuild. **Full links** make several bodies for every link and take about a tenth of a second for each: about ten seconds for the 99 links of the default drivetrain, so the wizard warns above 60 links and suggests Simple while you set the sizes.
+
+The features are added in one folder and one undo step. They are built at the numbers you gave: reopening the wizard on them is not offered, so change a number by editing the sketch or the feature, or undo and add the wizard again.
+
+## Bicycle frame
+
+**Bicycle frame** builds a bicycle frame from the numbers a frame builder works with and adds two ordinary features: a **3D sketch** of the frame's centre lines (shell, dropouts, seat tube, down tube, head tube, top tube, chain stays, seat stays) and a **Frame** on it. Start it from **Features > Create** (the gear group of the ribbon) or command search. Side view: the bottom bracket is at the origin, X runs forward, Z up and Y across the bike.
+
+- **Geometry:** seat angle and head angle, seat tube length (bottom bracket to the top tube centre), head tube length, stack, then **reach or wheelbase**: pick which one you type and the other is worked out, using the fork's axle-to-crown length and offset to place the front axle. Chain stay length and bottom bracket drop place the rear axle, dropout spacing sets the width of the stays, and the seat stays join the seat tube a set distance below the top tube.
+- **Tubes:** the outside diameter and wall of each tube. They are added to the file as its own stock ("Bicycle tube"), so the Frame panel can change them later. The readout shows the wheelbase, reach, effective top tube, the cut length of the top tube and the stay lengths.
+
+The skeleton is a normal 3D sketch: drag its points, or edit them in the 3D Sketch panel, and the frame follows. In the Frame panel each joint shows the angle the two tubes make (type a new angle to move the second tube's end), the corner and which tube runs through, and each tube can have its own section. Round tubes are coped: each end is cut as a fish-mouth to the tube it meets, the smaller tube taking the cut, and a joint can be set to mitre, butt or cope.
 
 ## Bearings
 

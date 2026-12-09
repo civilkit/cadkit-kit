@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { DEFAULT_WORKSPACE } from '@kit/store';
-import { computeLayout, effectiveWorkspace, migrateEditorCard, narrowTablet, asLayoutPref, layout, layoutPref, viewportInfo, watchViewport } from './layoutMode';
+import { computeLayout, effectiveWorkspace, migrateEditorCard, narrowTablet, asLayoutPref, layout, layoutPref, phoneViewport, viewportInfo, watchViewport } from './layoutMode';
+import { effect } from '@preact/signals-core';
 
 const v = (w: number, h: number, coarse = false) => ({ w, h, coarse });
 
@@ -95,6 +96,23 @@ describe('watchViewport', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
     window.dispatchEvent(new Event('resize'));
     expect(viewportInfo.value.w).toBe(390);
+  });
+  it('a desktop window drag changes viewportInfo but nothing the app re-renders on, and does not rewrite the root style', () => {
+    const stop = watchViewport(window);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1400 });
+    window.dispatchEvent(new Event('resize'));
+    let runs = 0;
+    const off = effect(() => { layout.value; narrowTablet.value; phoneViewport.value; runs++; });
+    const set = vi.spyOn(document.documentElement.style, 'setProperty');
+    for (const w of [1390, 1300, 1200, 1150]) { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); window.dispatchEvent(new Event('resize')); }
+    expect(viewportInfo.value.w).toBe(1150);
+    expect(runs).toBe(1);   // only the first, subscribing run
+    expect(set).not.toHaveBeenCalled();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });   // crossing into a phone does re-render, and a phone follows its size
+    window.dispatchEvent(new Event('resize'));
+    expect(phoneViewport.value).toBe(`600x${window.innerHeight}`);
+    expect(runs).toBe(2);
+    set.mockRestore(); off(); stop();
   });
   it('publishes the keyboard inset from the visual viewport', () => {
     const listeners: Record<string, () => void> = {};

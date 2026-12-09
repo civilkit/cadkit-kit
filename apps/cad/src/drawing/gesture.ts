@@ -31,7 +31,7 @@ export function isDoubleTap(prev: { t: number; x: number; y: number } | null, no
 /** How far from a point a tap still picks something, in sheet mm. A finger is blunter than a mouse, but on a small sheet (a phone) the same pixels would cover most of it
  *  and a tap in the middle would grab a dimension instead of the view, so the reach is capped to a share of the sheet's shorter side on screen. */
 export function hitTolMm(pointerType: string, size: [number, number], k: number, pxPerMm: number): number {
-  const base = pointerType === 'touch' || pointerType === 'pen' ? 10 : 5;
+  const base = pointerType === 'touch' || pointerType === 'pen' ? 10 : 8;
   const sheetPx = Math.min(size[0], size[1]) * pxPerMm * k;
   const px = Math.min(base, Math.max(2, sheetPx * 0.03));
   return px / (pxPerMm * k);

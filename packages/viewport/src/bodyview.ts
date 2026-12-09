@@ -80,14 +80,21 @@ export function withoutFaces<E extends { key?: string }>(mesh: BodyMesh, edges: 
   const keptEdges = edges.filter((e) => !(e.key && edgeKeys.has(e.key)));
   const hide = mesh.faceIds.map((n) => faces.has(n));
   if (!hide.some(Boolean)) return { mesh, edges: keptEdges };
-  const keep: number[] = [];
-  for (let t = 0; t < mesh.triFace.length; t++) if (!hide[mesh.triFace[t]]) keep.push(t);
-  const positions = new Float32Array(keep.length * 9), normals = new Float32Array(keep.length * 9), triFace = new Int32Array(keep.length);
-  keep.forEach((t, k) => {
-    positions.set(mesh.positions.subarray(t * 9, t * 9 + 9), k * 9);
-    normals.set(mesh.normals.subarray(t * 9, t * 9 + 9), k * 9);
-    triFace[k] = mesh.triFace[t];
-  });
+  const tf = mesh.triFace, n = tf.length;
+  let kept = 0;
+  for (let t = 0; t < n; t++) if (!hide[tf[t]]) kept++;
+  const positions = new Float32Array(kept * 9), normals = new Float32Array(kept * 9), triFace = new Int32Array(kept);
+  // copied in runs of kept triangles (a face's triangles are mostly together), not one subarray per triangle
+  let k = 0;
+  for (let t = 0; t < n;) {
+    if (hide[tf[t]]) { t++; continue; }
+    let e = t + 1;
+    while (e < n && !hide[tf[e]]) e++;
+    positions.set(mesh.positions.subarray(t * 9, e * 9), k * 9);
+    normals.set(mesh.normals.subarray(t * 9, e * 9), k * 9);
+    triFace.set(tf.subarray(t, e), k);
+    k += e - t; t = e;
+  }
   return { mesh: { positions, normals, triFace, faceIds: mesh.faceIds }, edges: keptEdges };
 }
 

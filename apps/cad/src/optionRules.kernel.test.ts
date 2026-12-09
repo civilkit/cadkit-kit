@@ -7,7 +7,7 @@ import { createStore } from '@kit/store';
 import { Controller, type KernelFactory, type ViewSink } from './controller';
 import { edgeRefs } from './featureCommands';
 import {
-  objectRefPatch, patchBothWays, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, patchRadii, patchRadiusLaw, patchStart,
+  objectRefPatch, patchBothWays, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, patchRadii, patchRadiusLaw, patchStart, patchDirs,
 } from './optionRules';
 import { pickValue } from './featureCommands';
 
@@ -240,5 +240,19 @@ describe('chamfer, fillet and shell options against the kernel', { skip: !proces
     const outward = await edited('shell', (f) => ({ ...f, outward: true }));
     expect(outward.errors).toEqual([]);
     expect(Math.abs(outward.removed - inward.removed)).toBeGreaterThan(1);
+  });
+});
+
+describe('Direction 2 against the kernel', { skip: !process.env.CK_WASM }, () => {
+  it('10 mm ahead and 50 mm behind the sketch plane is one 60 mm solid', async () => {
+    const one = (extra: Wire) => measure({ ...emptyPart('Two'), features: [rect('F1', 0, 0, 10, 10), { type: 'extrude', id: 'F2', op: 'add', sketch: 'F1', end: 'blind', depth: 10, ...extra }], seq: 3 } as unknown as PartDoc);
+    const plain = await one({});
+    near(plain.volume, 1000);
+    const two = await one(patchDirs({ sketch: 'F1', depth: 10 }, 10, 50, 'p1'));
+    expect(two.errors).toEqual([]);
+    near(two.volume, 6000);
+    const flipped = await one({ ...patchDirs({ sketch: 'F1', depth: 10 }, 10, 50, 'p1'), flip: true });
+    expect(flipped.errors).toEqual([]);
+    near(flipped.volume, 6000);
   });
 });

@@ -49,6 +49,7 @@ Build the static web app into `dist-pages-civilkit/cad` first (`npm run build:pa
 
 - Code signing and notarisation (Apple Developer ID / Windows Authenticode).
 - Auto-update (#44).
+- Starting the agent service (the local service the Chat tab connects to) from the app: no Start service button, no automatic hand-over of the session, and the app's own origins are not on the service's allow list by default. The Chat tab connects the same way here as in a browser (the tab, the agent's MCP entry, a pairing code); see `docs/agent-chat.md`, "Needs service changes".
 
 ## Release workflow
 

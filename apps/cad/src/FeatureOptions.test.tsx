@@ -140,9 +140,9 @@ describe('To object and From object', () => {
 describe('the operation of a solid feature', () => {
   const pressed = (m: ReturnType<typeof mount>) => [...m.q('op')!.querySelectorAll('button')].find((b) => b.getAttribute('aria-checked') === 'true')?.textContent;
   const press = (m: ReturnType<typeof mount>, label: string) => fireEvent.click([...m.q('op')!.querySelectorAll('button')].find((b) => b.textContent === label)!);
-  it('offers New body, Add and Cut, and a body the feature names shows as New body with its name', () => {
+  it('offers New body, Add, Cut and Intersect, and a body the feature names shows as New body with its name', () => {
     const m = mount({ ...EXTRUDE, op: 'newBody', body: 'Case' });
-    expect([...m.q('op')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['New body', 'Add', 'Cut']);
+    expect([...m.q('op')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['New body', 'Add', 'Cut', 'Intersect']);
     expect(pressed(m)).toBe('New body');
     expect((m.q('body')!.querySelector('input') as HTMLInputElement).value).toBe('Case');
     expect(m.container.querySelectorAll('[data-path="body"]')).toHaveLength(1);   // the generic field is hidden
@@ -230,6 +230,21 @@ describe('fillet options from the kernel (blendOptions)', () => {
     const m = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [] }, null);
     expect(m.calls.length).toBe(0);
     expect([...(m.container.querySelector('[data-path="profile"] select') as HTMLSelectElement).options].some((o) => o.disabled)).toBe(false);
+  });
+  it('greys out the sharp corners choice with the kernel reason when it changes nothing; a smooth one stays switchable back', async () => {
+    const why = 'Corner style applies only to the top or bottom edges of a profile with curved and straight sides.';
+    const reply = { fillet: { circular: { ok: true }, cornerStyle: { ok: false, reason: why } } };
+    const a = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [EDGE] }, reply);
+    const sel = a.container.querySelector('[data-path="cornerStyle"] select') as HTMLSelectElement;
+    expect(sel.disabled).toBe(true);
+    expect((a.container.querySelector('[data-path="cornerStyle"]') as HTMLElement).title).toBe(why);
+    expect(a.container.querySelector('[data-path="blendWhy"]')?.textContent).toBe(why);
+    cleanup();
+    const b = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [EDGE], cornerStyle: 'smooth' }, reply);
+    expect((b.container.querySelector('[data-path="cornerStyle"] select') as HTMLSelectElement).disabled).toBe(false);
+    cleanup();
+    const c = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [EDGE] }, { fillet: { cornerStyle: { ok: true } } });
+    expect((c.container.querySelector('[data-path="cornerStyle"] select') as HTMLSelectElement).disabled).toBe(false);
   });
   it('the sharp corners choice writes smooth, and removes the field for the default mitre', () => {
     const m = mount({ type: 'fillet', id: 'F3', radius: 2, edges: [] });
@@ -419,6 +434,26 @@ describe('loft centre line and connectors', () => {
     fireEvent.change(sel, { target: { value: '' } });
     expect(m.drafts.at(-1)).toMatchObject({ centreLine: null });
   });
+  it('twist: Auto and Degrees set it, None removes it; face sections are kept and not listed for editing', () => {
+    const m = mountLoft(LOFT);
+    const sel = m.container.querySelector('[data-path="twistMode"] select') as HTMLSelectElement;
+    fireEvent.change(sel, { target: { value: 'auto' } });
+    expect(m.drafts.at(-1)).toMatchObject({ twist: 'auto' });
+    fireEvent.change(sel, { target: { value: 'deg' } });
+    expect(m.drafts.at(-1)).toMatchObject({ twist: 90 });
+    fireEvent.change(sel, { target: { value: 'none' } });
+    expect(m.drafts.at(-1)).toMatchObject({ twist: null });
+    const f = mountLoft({ type: 'loft', id: 'F4', sketches: [{ kind: 'face', id: 'A.C1' }, { kind: 'face', id: 'B.C0' }], twist: 45 });
+    expect(f.q('sketches')).toBeNull();
+    expect(f.container.querySelector('[data-note="loftFaces"]')).not.toBeNull();
+    expect((f.q('twist')!.querySelector('input') as HTMLInputElement).value).toBe('45');
+  });
+  it('Loft between two faces: the button asks for a pick; a face-section loft has none-edit list', () => {
+    const picks: string[] = [];
+    const m = mount(LOFT, { options: (a: never) => optionsFor({ ...(a as object), onPickRequest: (x: string) => picks.push(x) } as never, doc) });
+    (m.container.querySelector('[data-act="pick-faces"]') as HTMLElement).click();
+    expect(picks).toEqual(['sections']);
+  });
   it('a connector per profile: a number sets it, blank removes it', () => {
     const m = mountLoft(LOFT);
     const inp = (i: number) => m.q('connectors.' + i)!.querySelector('input') as HTMLInputElement;
@@ -597,6 +632,33 @@ describe('extrude target body', () => {
     const newBtn = [...m.container.querySelectorAll('[data-path="op"] button')].find((b) => b.textContent === 'New body') as HTMLElement;
     fireEvent.click(newBtn);
     expect(m.drafts.at(-1)).toMatchObject({ op: 'newBody', target: null });
+  });
+});
+
+describe('extrude intersect', () => {
+  const doc = { features: [{ type: 'importStep', id: 'F1', body: 'Original (STEP)' }, { type: 'extrude', id: 'F3', op: 'newBody', body: 'History' }] } as never;
+  const withDoc = (feature: Wire) => mount(feature, { options: (a: never) => optionsFor(a, doc) });
+  const pressed = (m: ReturnType<typeof mount>) => [...m.q('op')!.querySelectorAll('button')].find((b) => b.getAttribute('aria-checked') === 'true')?.textContent;
+  const opBtn = (m: ReturnType<typeof withDoc>, text: string) => [...m.container.querySelectorAll('[data-path="op"] button')].find((b) => b.textContent === text) as HTMLElement | undefined;
+  it('the Operation control offers Intersect next to New body, Add and Cut, and choosing it writes op intersect with no body name', () => {
+    const m = withDoc({ type: 'extrude', id: 'F5', op: 'add', sketch: 'F4', end: 'blind', depth: 5 });
+    expect([...m.container.querySelectorAll('[data-path="op"] button')].map((b) => b.textContent)).toEqual(['New body', 'Add', 'Cut', 'Intersect']);
+    fireEvent.click(opBtn(m, 'Intersect')!);
+    expect(m.drafts.at(-1)).toMatchObject({ op: 'intersect', body: null });
+  });
+  it('an intersect shows Intersect with the named bodies (Add shows Target body, Cut shows Cut from); the choice is written as a target list', () => {
+    const m = withDoc({ type: 'extrude', id: 'F5', op: 'intersect', sketch: 'F4', end: 'blind', depth: 5 });
+    expect(pressed(m)).toBe('Intersect');
+    const grp = m.container.querySelector('[data-path="target"]')!;
+    expect(grp.textContent).toContain('Intersect with');
+    expect(grp.textContent).toContain('History');
+    fireEvent.click(grp.querySelector('[data-path="target.History"] input, input[name="target.History"]') as HTMLElement);
+    expect(m.drafts.at(-1)).toMatchObject({ target: [{ body: 'History' }] });
+  });
+  it('the alias common reads as Intersect', () => {
+    const m = withDoc({ type: 'extrude', id: 'F5', op: 'common', sketch: 'F4', end: 'blind', depth: 5 });
+    expect(pressed(m)).toBe('Intersect');
+    expect(m.container.querySelector('[data-path="target"]')!.textContent).toContain('Intersect with');
   });
 });
 

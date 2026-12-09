@@ -29,6 +29,42 @@ While a sketch is open the left button is used for drawing and picking, so the o
 | Zoom | Scroll the wheel. The view zooms towards the pointer, so you can reach a small detail without panning first. |
 | Square the view to the sketch plane | Press `N`, or click **Look normal**. |
 
+## Saved views
+
+Name the views you keep coming back to. A row of small chips sits under the view cube, and the same list is the first section of the **Display** panel.
+
+1. Set up the view you want: orbit, choose a display style or scene, hide some bodies.
+2. Press **+**. The new chip opens for naming (Enter keeps the name, Esc keeps the default).
+3. Click a chip to switch to that view; the camera glides there (at once if you prefer reduced motion). The chip stays lit while the camera is where the view put it.
+4. Right-click a chip (or press F2 on it for rename, the menu key for the list) to **Rename**, **Update to the current view** or **Delete**.
+5. The first nine views have the keys **Alt+Shift+1** to **Alt+Shift+9**. They are ordinary entries of the keyboard shortcut sheet, so you can rebind them. **Save current view** is in the command search.
+
+A saved view keeps the camera (position, target, zoom, perspective or orthographic), the up axis, the display style, the edges layer, the lighting preset and strength, the background, the shader, the sky time and which bodies are hidden. It does **not** keep colours, finishes or materials: those belong to the part and its bodies. Saved views are stored with the part (as viewer state: no feature, no undo step, and exports are unchanged).
+
+**The view is remembered between sessions.** The view a part was left in (camera, style, scene, shader, sky, hidden bodies) is kept in this browser, separately for each part name, and comes back when you reopen the part; the part is framed to fit only when no such view exists. It is not written into the file, so orbiting never marks the part as modified.
+
+## Pie menus
+
+Pie menus are radial command menus, the kind found in other surface modellers. They are **on by default** (keys `A`, `D` and `W`) and never fire while you type in a field, the code editor or a dialog.
+
+**Turn them off:** Settings (the gear), **Navigation** tab, untick **Pie menus**. A setting you saved earlier is kept.
+
+**Use one:**
+
+1. Put the pointer over the model and press and hold a pie key. The ring opens at the pointer.
+2. Flick the pointer towards a command. The wedge lights up and the hub in the middle shows its name, its number and its shortcut.
+3. Release the key to run it. Release over the middle, or press `Esc`, to do nothing.
+
+If you only tap the key, the pie stays open: click a command, press `1` to `8`, or use the arrow keys and `Enter`. `Esc`, a click outside or a right click closes it. The wedges show icons only. A dimmed command cannot run on the current selection; the hub says why.
+
+| Key | Pie | Commands (clockwise from the top) |
+| --- | --- | --- |
+| `A` | Curves | New sketch, Helix, Project curve, Edit curve, Offset curve, Composite curve, Pipe, Sketch on a plane |
+| `D` | Surfaces | Planar, Extrude, Revolve, Loft, Sweep, Blend, Fill, Extend |
+| `W` | Edit | Fillet, Trim, Knit, Thicken, Offset surface, Freeform, Delete face, Split face |
+
+The pies only run commands that already exist in the ribbon, so they act on the same selection. Change the keys in the keyboard shortcuts (press `?`, then click a key): the three entries are called **Pie menu: Curves**, **Pie menu: Surfaces** and **Pie menu: Edit**. With pie menus off those keys do nothing. A pie does not open while a sketch is open, because the sketch tools own the letters there.
+
 ## The view cube
 
 The view cube sits in the top right corner of the viewport and follows the camera. It is a chamfered cube labelled **RIGHT**, **LEFT**, **TOP**, **BOTTOM**, **FRONT** and **BACK**, with coloured arms for the +X, +Y and +Z axes. It has 26 targets, and the one under the pointer (or under your finger while you press) lights up in the accent colour:
@@ -89,6 +125,12 @@ Open **Settings** and choose the **Navigation** tab (or click **Up axis** on the
 | **Orbit around** | **Model centre** (default), **Point under the cursor**, **Selection** | The point the camera turns about. With **Point under the cursor** the pivot is the point of the model under the pointer when you start the drag. With **Selection** it is the middle of the selected faces or edges. |
 
 The up axis changes only the camera. Parts, sketches, reference planes and exported files are exactly the same on either setting, and a part saved with one opens correctly with the other.
+
+## Turntable
+
+**Turntable** turns the camera slowly and steadily once round the up axis, so you can look at a part from every side without touching the mouse, or screen-record it. Start it from the command search (press F and type "turntable") or from the **View** tab.A drag or the mouse wheel on the view stops it. It does not change the part, only the camera.
+
+For a set of still pictures of a full turn from the command line, run `snapshot.mjs --turntable N` (N frames).
 
 ## Display styles while you work
 

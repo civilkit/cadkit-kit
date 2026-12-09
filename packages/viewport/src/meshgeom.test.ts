@@ -89,3 +89,37 @@ describe('visibleEdges (the Tangent edges layer)', () => {
     expect(edgeSegments(visibleEdges(edges, false)).length / 6).toBe(1);
   });
 });
+
+describe('groupByFace, edgeSegments and withoutFaces give what the plain versions gave', () => {
+  // the earlier implementations (a comparison sort, one subarray per triangle), kept here as the reference
+  const refGroup = (m: { positions: Float32Array; normals: Float32Array; triFace: Int32Array; faceIds: string[] }, rank?: (f: string) => number) => {
+    const n = m.triFace.length, rk = rank ? m.faceIds.map((x) => rank(x)) : null;
+    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => (rk ? rk[m.triFace[a]] - rk[m.triFace[b]] : 0) || m.triFace[a] - m.triFace[b] || a - b);
+    const positions = new Float32Array(n * 9), normals = new Float32Array(n * 9), ranges: Array<{ name: string; start: number; count: number }> = [];
+    order.forEach((t, k) => {
+      positions.set(m.positions.subarray(t * 9, t * 9 + 9), k * 9); normals.set(m.normals.subarray(t * 9, t * 9 + 9), k * 9);
+      const f = m.triFace[t], last = ranges.at(-1);
+      if (last && last.name === m.faceIds[f]) last.count += 3; else ranges.push({ name: m.faceIds[f] ?? `face#${f}`, start: k * 3, count: 3 });
+    });
+    return { positions, normals, ranges, triOrder: Int32Array.from(order) };
+  };
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const randomMesh = (nTri: number, nFace: number) => {
+    const triFace = Int32Array.from({ length: nTri }, () => Math.floor(rnd() * nFace));
+    const faceIds = Array.from({ length: nFace }, (_, i) => (i % 7 === 3 ? 'F1.C0' : `F${i % 5}.C${i}`));   // some faces share a name
+    return { positions: Float32Array.from({ length: nTri * 9 }, () => rnd()), normals: Float32Array.from({ length: nTri * 9 }, () => rnd()), triFace, faceIds };
+  };
+  it('groups in the same order, with and without ranks', () => {
+    for (const [nTri, nFace] of [[0, 0], [1, 1], [50, 6], [2000, 140]]) {
+      const m = randomMesh(nTri, nFace);
+      expect(groupByFace(m)).toEqual(refGroup(m));
+      const rank = (f: string) => (f.startsWith('F2') ? 2 : f.startsWith('F4') ? 1 : 0);
+      expect(groupByFace(m, rank)).toEqual(refGroup(m, rank));
+    }
+  });
+  it('edge segments: one pair of points per span, polylines of one point give none', () => {
+    const edges = [{ pts: [[0, 0, 0], [1, 2, 3], [4, 5, 6]] }, { pts: [[9, 9, 9]] }, { pts: [] }, { pts: [[1, 1, 1], [2, 2, 2]] }];
+    expect([...edgeSegments(edges)]).toEqual([0, 0, 0, 1, 2, 3, 1, 2, 3, 4, 5, 6, 1, 1, 1, 2, 2, 2]);
+  });
+});

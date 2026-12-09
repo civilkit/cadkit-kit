@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SelModel } from './select/model';
 import { box, meshOf } from './select/fixtures';
 import { kernelBodies } from './controller';
+import { resolveFaceLooks } from './bodies';
 import { cleanLook, nameKeyOf, faceVolumes, hideOthers, keyOf, listBodies, lookFor, originOf, readBodyFields, rowOfName, setHidden, solo, soloAll, toggleHidden, viewSpec, withLook, withLooks, withName, visibleMesh, splitBodies } from './bodies';
 import { exportStl } from './exportFiles';
 
@@ -257,5 +258,41 @@ describe('kernel body identity', () => {
     expect(kernelBodies({ faces: [] })).toEqual({});
     expect(kernelBodies({ faceBody: [0, 0, 1], bodyNames: ['A', ''] })).toEqual({ faceBody: [0, 0, 1], bodyNames: ['A', null] });
     expect(new SelModel({ mesh, edges: [...a.edges, ...b.edges] }).bodies()).toHaveLength(2);
+  });
+});
+
+describe('resolveFaceLooks', () => {
+  // the earlier implementation (every key against every face), kept as the reference
+  const ref = (entries: Record<string, Record<string, unknown>>, faceNames: string[]) => {
+    const out: Record<string, Record<string, unknown>> = {};
+    for (const k of Object.keys(entries).sort((a, b) => a.length - b.length)) {
+      const l = cleanLook(entries[k] as never) as Record<string, unknown>;
+      if (l.color === undefined && l.finish === undefined && l.metallic === undefined && l.roughness === undefined) continue;
+      const pre = k.endsWith('*') ? k.slice(0, -1) : null;
+      for (const f of faceNames) if (pre !== null ? f.startsWith(pre) : f === k) out[f] = { ...out[f], color: l.color ?? out[f]?.color, finish: l.finish ?? out[f]?.finish, metallic: l.metallic ?? out[f]?.metallic, roughness: l.roughness ?? out[f]?.roughness };
+    }
+    for (const o of Object.values(out)) for (const k of ['color', 'finish', 'metallic', 'roughness']) if (o[k] === undefined) delete o[k];
+    return out;
+  };
+  const faces = ['F1.C0', 'F1.C1', 'F12.C0', 'F2@3:F1.C0', 'F2@3:F1.C2', 'F2@30:F1.C0', 'F3.C0', 'F3.C0', 'Z'];
+  it('gives what comparing every key with every face gave: exact names, prefixes, longer keys over shorter ones', () => {
+    const entries = { 'F1*': { color: '#ff0000' }, 'F1.C1': { finish: 'chrome' }, 'F2@3:*': { color: '#00ff00', metallic: 0.5 }, 'F2@3:F1.C2': { color: '#0000ff' }, 'F3.C0': { roughness: 0.2 }, 'Q*': { color: '#123456' }, 'F9.C0': { color: '#abcdef' }, 'F12*': { opacity: 0.5 } };
+    const got = resolveFaceLooks(entries as never, faces);
+    expect(got).toEqual(ref(entries, faces));
+    expect(got['F2@3:F1.C2']).toEqual({ color: '#0000ff', metallic: 0.5 });
+    expect(got['F2@30:F1.C0']).toBeUndefined();
+    expect(resolveFaceLooks(undefined, faces)).toEqual({});
+    expect(resolveFaceLooks({ '*': { color: '#111111' } } as never, faces)).toEqual(ref({ '*': { color: '#111111' } }, faces));
+  });
+});
+
+describe('see-through bodies', () => {
+  it('lists the bodies with an opacity under 100 percent and clears only the opacity', async () => {
+    const { seeThrough, withoutOpacity } = await import('./bodies');
+    const fields = { appearance: { a: { opacity: 0.3, color: '#ff0000' }, b: { opacity: 0.18 }, c: { color: '#00ff00' }, d: { opacity: 1 } } } as never;
+    expect(seeThrough(fields).sort()).toEqual(['a', 'b']);
+    const next = withoutOpacity(fields);
+    expect(next).toEqual({ a: { color: '#ff0000' }, c: { color: '#00ff00' } });   // b had nothing else: dropped
+    expect(seeThrough({ appearance: next } as never)).toEqual([]);
   });
 });

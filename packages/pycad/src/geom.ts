@@ -128,7 +128,7 @@ export type Ent =
   | { t: 'ellipse'; c: P2; a: N; b: N }       // semi-axes along the outline's x (a) and y (b)
   // through its points from the first to the last; with end tangents it is a cubic B-spline (control points `cv`, full knot vector `knots`)
   | { t: 'spline'; pts: P2[]; cv?: P2[]; knots?: number[]; closed?: boolean };   // closed: a periodic spline through pts (a whole loop on its own)
-export interface Loop { kind: 'rect' | 'poly' | 'circle' | 'slot' | 'ellipse'; ents: Ent[]; corners?: P2[] }
+export interface Loop { kind: 'rect' | 'poly' | 'circle' | 'slot' | 'ellipse' | 'text'; ents: Ent[]; corners?: P2[]; /** lettering (text()): the kernel lays it out, `h` is its cap height; `ents` is empty */ text?: { s: string; h: N; font: string } }
 export interface Profile { loops: Loop[] }   // the outer loop first, later loops are holes
 
 const pt = (x: number, y: number): P2 => [C(x), C(y)];

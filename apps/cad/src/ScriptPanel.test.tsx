@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
+import { PY_SAMPLES } from '@kit/pycad';
 import { ScriptPanel } from './ScriptPanel';
 
 afterEach(cleanup);
@@ -84,5 +85,45 @@ describe('ScriptPanel result rows', () => {
     rerender(<ScriptPanel saved="a" onRun={async () => []} initial={{ errors: [{ line: 1, message: 'late' }], checks: [{ line: 1, ok: false, message: 'late' }], ran: null }} />);
     expect((await screen.findByTestId('script-error-banner')).textContent).toContain('late');
     expect(screen.getByTestId('script-checks').querySelectorAll('li.fail')).toHaveLength(1);
+  });
+});
+
+describe('ScriptPanel languages and room', () => {
+  it('lists the Python samples, loads one into the box, and links the Sand3D guide', () => {
+    render(<ScriptPanel saved="" onRun={async () => []} />);
+    const opts = [...screen.getByRole('combobox').querySelectorAll('option')].map((o) => o.getAttribute('value'));
+    for (const x of PY_SAMPLES) expect(opts).toContain('py:' + x.id);
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'py:vase-turned' } });
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('s3d.revolve');
+    expect(screen.getByTestId('script-lang').textContent).toBe('Python (Sand3D)');
+    const a = screen.getByTestId('script-docs') as HTMLAnchorElement;
+    expect(a.getAttribute('href')).toMatch(/^https?:\/\/.*files\/python-cad\.html$/);
+  });
+  it('names the language from the import, and offers the Sand3D example', () => {
+    render(<ScriptPanel saved={'import sand3d as s3d\nb = s3d.box("B", 1, 2, 3)\n'} onRun={async () => []} />);
+    expect(screen.getByTestId('script-lang').textContent).toBe('Python (Sand3D)');
+    cleanup();
+    render(<ScriptPanel saved="" onRun={async () => []} />);
+    expect(screen.getByTestId('script-lang').textContent).toBe('Script');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'py-sand3d' } });
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('import sand3d');
+    expect(screen.getByTestId('script-lang').textContent).toBe('Python (Sand3D)');
+  });
+  it('a build123d program is named as such', () => {
+    render(<ScriptPanel saved={'from build123d import *\n'} onRun={async () => []} />);
+    expect(screen.getByTestId('script-lang').textContent).toBe('Python (build123d)');
+  });
+  it('the Split / Full / Back buttons ask for the other room, the current one is not offered', () => {
+    const onMode = vi.fn();
+    const { container, rerender } = render(<ScriptPanel saved="a" onRun={async () => []} mode="tab" onMode={onMode} />);
+    expect(container.querySelector('[data-act="code-tab"]')).toBeNull();
+    fireEvent.click(container.querySelector('[data-act="code-split"]')!);
+    expect(onMode).toHaveBeenLastCalledWith('split');
+    fireEvent.click(container.querySelector('[data-act="code-full"]')!);
+    expect(onMode).toHaveBeenLastCalledWith('full');
+    rerender(<ScriptPanel saved="a" onRun={async () => []} mode="split" onMode={onMode} />);
+    expect(container.querySelector('[data-act="code-split"]')).toBeNull();
+    fireEvent.click(container.querySelector('[data-act="code-tab"]')!);
+    expect(onMode).toHaveBeenLastCalledWith('tab');
   });
 });

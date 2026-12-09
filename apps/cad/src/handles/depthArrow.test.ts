@@ -17,6 +17,9 @@ describe('extrudeSign', () => {
     expect(extrudeSign('add', true)).toBe(-1);
     expect(extrudeSign('cut', false)).toBe(-1);
     expect(extrudeSign('cut', true)).toBe(1);
+    // an intersect goes into the material like a cut
+    expect(extrudeSign('intersect', false)).toBe(-1);
+    expect(extrudeSign('intersect', true)).toBe(1);
   });
 });
 

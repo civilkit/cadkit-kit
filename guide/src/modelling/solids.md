@@ -68,6 +68,7 @@ The **Operation** control decides how the solid meets the body you already have.
 
 - **Add** joins the new solid to the body.
 - **Cut** removes the new solid from the body.
+- **Intersect** keeps only the volume the new solid and the body share, and removes everything else of the body (the common of the two). It goes into the material like a cut, against the sketch normal, and **Flip** reverses it. **Intersect with** lists the bodies it acts on (every body the shape reaches when none is ticked). If the new solid shares no volume with the body, the feature is refused ("The intersect leaves nothing") and the Editor offers Flip; the body is left as it was. A feature that Intersect has already made cannot be patterned or mirrored: pattern the bodies instead. Extrude, Revolve, Loft, Sweep and Sphere offer it.
 - **New body** keeps the new solid as a separate body, even where it overlaps or touches another body. It gets a name (Body 1, Body 2, ...) that you can edit. To merge bodies later, use Join in the Bodies panel. See [Bodies and combining](bodies.md).
 
 A new Extrude starts as:
@@ -187,11 +188,19 @@ With no selection, Loft takes the unused closed sketches drawn since the last so
 
 **Order.** If the profiles do not run in order along the loft it would fold back on itself. Use **Auto-order**. A loft can only use sketches that come before it in the tree. If you pick a later sketch, the loft moves to just after it and the app says "Loft moved after ...".
 
+**Loft between two faces.** You can also loft between two faces of a body without drawing sketches. In the Loft editor choose **Loft between two faces**, then click the two flat faces to join in the view. The faces must be parallel and face each other. They are used as they are (the editor says "2 sections, picked as body faces").
+
+**Twist.** The **Twist** option turns the far section relative to the near one as the loft runs between them: **None** (the default) joins corner to matching corner, **Degrees** turns the far section by the **Total turn** you type, and **Auto (smallest turn)** picks the smallest turn that lines the corners up. Use it for twisted towers, drill-like fins and decorative columns.
+
 Each profile must be one closed region. Profiles with holes make a hollow loft; they need the same number of holes. See [loft](/docs/cad/kernel/format/features-solids.html#loft) in the kernel book.
 
 ## Primitives menu
 
 On the **Home** tab, the **Create** group's **Primitives** button lists **Box**, **Cylinder**, **Sphere**, **Cone**, **Torus**, **Boss** and **Slot**. Choose one, then click a face or plane to place it; its sizes are picked for you and edited in the Editor. **Press Pull** and **Combine** are in **Features > Modify** and act on faces you pick: Combine joins the bodies under the picked faces.
+
+## Box
+
+A box needs no sketch. Choose **Home > Create > Primitives > Box**, or drop **Box** from the **Catalog**. Double-click a Box feature in the tree to edit its size (width, depth, height), its centre and whether it adds material, cuts, makes a new body or keeps only the overlap.
 
 ## Sphere
 

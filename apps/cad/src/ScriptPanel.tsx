@@ -1,13 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { EXAMPLES, formatScript, createRunControl, formatElapsed, throttleProgress, type Progress, type RunOptions, type ScriptCheck, type ScriptError } from '@kit/script';
+import { PY_SAMPLES } from '@kit/pycad';
 import { t } from './i18n';
-import { highlight } from './scriptHighlight';
+import { docsBase } from './helpMap';
+import { highlight, highlightPython } from './scriptHighlight';
+import { detectScriptLang, LANG_LABEL, LANG_EXT } from './scriptLang';
+
+/** How much room the editor has: in the left tab, half the window beside the model (like OpenSCAD), or over the whole model view. */
+export type CodeMode = 'tab' | 'split' | 'full';
+
+export const PY_EXAMPLE = `import sand3d as s3d
+
+# a plate with a tube standing on it: change a number and press Run (Ctrl/Cmd+Enter);
+# only what changed is rebuilt
+plate = s3d.box("Plate", 60, 40, 5)
+tube = s3d.at(s3d.cylinder("Tube", 8, 30), z=5)
+s3d.join(plate, tube)
+`;
 
 /** The Script tab: a code box with line numbers, Run (Ctrl/Cmd+Enter), examples and the error list. Run builds a new part the first time and then rebuilds that same part in place (see scriptTarget.ts). */
 /** What a Run reports: the errors (as before), the expect...() rows and how many features it built. A bare error list is still accepted. */
 export type RunReport = ScriptError[] | { errors: ScriptError[]; checks?: ScriptCheck[]; features?: number };
-export function ScriptPanel(p: { saved: string; name?: string; /** the last report, kept by the app: a Run that opens another tab remounts the panel, which must still show it */ initial?: { errors: ScriptError[]; checks: ScriptCheck[]; ran: number | null }; onReport?(r: { errors: ScriptError[]; checks: ScriptCheck[]; ran: number | null }): void; onRun(code: string, run?: Pick<RunOptions, 'signal' | 'onProgress'>): Promise<RunReport> }): JSX.Element {
+export function ScriptPanel(p: { saved: string; name?: string; /** the last report, kept by the app: a Run that opens another tab remounts the panel, which must still show it */ initial?: { errors: ScriptError[]; checks: ScriptCheck[]; ran: number | null }; onReport?(r: { errors: ScriptError[]; checks: ScriptCheck[]; ran: number | null }): void; onRun(code: string, run?: Pick<RunOptions, 'signal' | 'onProgress'>): Promise<RunReport>; /** where the panel sits; with `onMode` it shows the Wider / Full / Back buttons */ mode?: CodeMode; onMode?(m: CodeMode): void }): JSX.Element {
   const [code, setCode] = useState(p.saved || EXAMPLES[0].code);
   const [errors, setErrors] = useState<ScriptError[]>(p.initial?.errors ?? []);
   const [checks, setChecks] = useState<ScriptCheck[]>(p.initial?.checks ?? []);
@@ -16,7 +31,8 @@ export function ScriptPanel(p: { saved: string; name?: string; /** the last repo
   const gutter = useRef<HTMLPreElement>(null);
   const bands = useRef<HTMLDivElement>(null);   // the tinted bars behind the lines that failed
   const under = useRef<HTMLPreElement>(null);   // the coloured copy of the code that sits under the transparent textarea
-  const toks = useMemo(() => highlight(code), [code]);
+  const lang = detectScriptLang(code);
+  const toks = useMemo(() => (lang === 'ts' ? highlight(code) : highlightPython(code)), [code, lang]);
   // a report the app hands over (a Run that opened another tab remounted this panel while it ran)
   useEffect(() => { if (p.initial) { setErrors(p.initial.errors); setChecks(p.initial.checks); setRan(p.initial.ran); } }, [p.initial]);
   // opening the tab puts the caret in the box, so typing never reaches the viewport's single-key shortcuts
@@ -62,11 +78,12 @@ export function ScriptPanel(p: { saved: string; name?: string; /** the last repo
     const blob = new Blob([code], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = (p.name ?? '').trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').concat('.script.js').replace(/^\.script/, 'script.script');
+    a.href = url; a.download = (p.name ?? '').trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').concat(LANG_EXT[lang]).replace(/^\.script/, 'script.script').replace(/^\.py$/, 'program.py');
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const format = (): void => {
+    if (lang !== 'ts') return;   // the formatter is for the app's script
     const next = formatScript(code);
     if (next === code) return;
     const el = area.current;
@@ -84,17 +101,30 @@ export function ScriptPanel(p: { saved: string; name?: string; /** the last repo
   };
   return (
     <div class="script-panel" style="display:flex;flex-direction:column;gap:6px;padding:8px;height:100%;box-sizing:border-box;min-height:0">
-      <select style="width:100%;min-width:0" aria-label={t('script.examples')} value="" onChange={(e) => { const ex = EXAMPLES.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (ex) { setCode(ex.code); setErrors([]); } }}>
+      <select style="width:100%;min-width:0" aria-label={t('script.examples')} value="" onChange={(e) => { const ex = EXAMPLES.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (ex) { setCode(ex.code); setErrors([]); } else if ((e.currentTarget as HTMLSelectElement).value === 'py-sand3d') { setCode(PY_EXAMPLE); setErrors([]); } else { const ps = PY_SAMPLES.find((x) => 'py:' + x.id === (e.currentTarget as HTMLSelectElement).value); if (ps) { setCode(ps.code); setErrors([]); } } }}>
         <option value="">{t('script.examples')}</option>
+        <option value="py-sand3d">{t('script.example.pySand3d')}</option>
+        <optgroup label={t('script.samples')}>{PY_SAMPLES.map((x) => <option key={x.id} value={'py:' + x.id}>{t('script.sample.' + x.id, undefined, x.title)}</option>)}</optgroup>
         {EXAMPLES.map((x) => <option key={x.id} value={x.id}>{t('script.example.' + x.id, undefined, x.title)}</option>)}
       </select>
+      <div class="script-head" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <span class="script-lang" data-lang={lang} data-testid="script-lang" title={t('script.lang.tip')}>{LANG_LABEL[lang]}</span>
+        <a class="script-docs" data-testid="script-docs" href={docsBase() + 'files/python-cad.html'} target="_blank" rel="noopener noreferrer" title={t('script.docs.tip')}>{t('script.docs')}</a>
+        {p.onMode ? (
+          <span class="script-modes" style="margin-left:auto;display:flex;gap:4px">
+            {p.mode !== 'split' ? <button class="btn" data-act="code-split" onClick={() => p.onMode!('split')} title={t('script.split.tip')}>{t('script.split')}</button> : null}
+            {p.mode !== 'full' ? <button class="btn" data-act="code-full" onClick={() => p.onMode!('full')} title={t('script.full.tip')}>{t('script.full')}</button> : null}
+            {p.mode && p.mode !== 'tab' ? <button class="btn" data-act="code-tab" onClick={() => p.onMode!('tab')} title={t('script.back.tip')}>{t('script.back')}</button> : null}
+          </span>
+        ) : null}
+      </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
         <button class="btn primary" disabled={!!prog} onClick={() => void run()} title="Ctrl/Cmd+Enter">{t('script.run')}</button>
         {prog ? <button class="btn" onClick={() => { ctl.current?.cancel(); setCancelling(true); }}>{t('script.cancel')}</button> : null}
         <button class="btn" onClick={() => fileIn.current?.click()} title={t('script.open.tip')}>{t('script.open')}</button>
         <button class="btn" onClick={save} title={t('script.save.tip')}>{t('script.save')}</button>
-        <button class="btn" onClick={format} title={t('script.format.tip')}>{t('script.format')}</button>
-        <input ref={fileIn} type="file" accept=".js,.ts,.mjs,.txt,text/plain,text/javascript" style="display:none" onChange={(e) => void openFile((e.currentTarget as HTMLInputElement).files?.[0])} />
+        <button class="btn" disabled={lang !== 'ts'} onClick={format} title={t('script.format.tip')}>{t('script.format')}</button>
+        <input ref={fileIn} type="file" accept=".js,.ts,.mjs,.py,.txt,text/plain,text/javascript,text/x-python" style="display:none" onChange={(e) => void openFile((e.currentTarget as HTMLInputElement).files?.[0])} />
       </div>
       {prog ? (
         <div role="status" aria-live="polite" style="font-size:12px;display:flex;flex-direction:column;gap:3px">

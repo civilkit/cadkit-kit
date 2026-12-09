@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SketchDraft } from './index';
-import { boxSelect, deleteEntity, entityDims, entityShape, pickEntity, setEntityDim } from './select';
+import { boxSelect, deleteEntity, entityDims, entityShape, pickEntity, setEntityDim, withPickedEntity } from './select';
 
 const draft = (): SketchDraft => ({
   id: 'F1', plane: { kind: 'std', id: 'front' }, temp: [],
@@ -23,6 +23,22 @@ describe('pickEntity', () => {
   it('picks nothing far from everything, and not the empty side of an arc', () => {
     expect(pickEntity(draft(), { x: 20, y: 20 }, 0.5)).toBeNull();
     expect(pickEntity(draft(), { x: 30 - 10, y: 0 }, 0.5)).toBeNull();   // the arc only runs from 0 to 90 degrees
+  });
+});
+
+describe('Offset picks a fit spline', () => {
+  const sp = (): SketchDraft => ({
+    id: 'F1', plane: { kind: 'std', id: 'front' }, temp: [],
+    points: [{ id: 'O', x: 0, y: 0, fixed: true }, ...[[-60, 0], [-45, 10], [-30, 0], [-15, 10], [0, 0], [15, 10], [30, 0]].map(([x, y], i) => ({ id: 'q' + i, x, y }))],
+    entities: [{ id: 'e1', type: 'spline', pts: ['q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6'], closed: false }], constraints: [],
+  } as unknown as SketchDraft);
+  it('the spline under the pointer is the pick for Offset (pickEntity alone does not know splines)', () => {
+    expect(pickEntity(sp(), { x: -37.5, y: 4.28 }, 0.5)).toBeNull();
+    expect(withPickedEntity('offset', sp(), { x: -37.5, y: 4.28 }, 0.5, undefined)).toMatchObject({ entityId: 'e1' });
+  });
+  it('nothing is picked away from the curve, and other tools are unchanged', () => {
+    expect(withPickedEntity('offset', sp(), { x: -37.5, y: 20 }, 0.5, undefined)).toBeUndefined();
+    expect(withPickedEntity('line', sp(), { x: -37.5, y: 4.28 }, 0.5, undefined)).toBeUndefined();
   });
 });
 

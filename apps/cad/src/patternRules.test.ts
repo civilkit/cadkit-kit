@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import './i18n';
-import { axisFor, axisStateOf, dirChoiceOf, patchAxisPart, patchDir2, patchDirChoice, patchDirVector, patchDistanceType, toPatch, toValue } from './patternRules';
+import { clearSkipPatch, copyCountOf, lastCopyOf, parseSkip, reconcileSkip, skipOf, skipText, toggleSkipPatch, axisFor, axisStateOf, dirChoiceOf, patchAxisPart, patchDir2, patchDirChoice, patchDirVector, patchDistanceType, toPatch, toValue } from './patternRules';
 import { chainLength, pathPatternOps } from './featureCreators';
 import type { Ctx } from './featureCommands';
 
@@ -61,5 +61,46 @@ describe('direction and axis rules', () => {
     expect(axisStateOf({ axis: { kind: 'axis', point: [5, 0, 0], dir: [0, 0, -1] } }).choice).toBe('custom');
     expect(axisStateOf({ axis: { kind: 'edge', faces: ['a', 'b'] } }).choice).toBe('ref');
     expect(patchAxisPart({ axis: { kind: 'edge', faces: ['a', 'b'] } }, 'point', 0, 3)).toEqual({});
+  });
+});
+
+describe('leaving copies out of a pattern (skip)', () => {
+  const lp = (over: Record<string, unknown> = {}) => ({ type: 'lpattern', dir: { kind: 'axis', axis: 'x' }, spacing: 10, count: 5, ...over });
+  it('the copies are numbered from 1 (the seed is 0): a one-direction pattern has count - 1, a grid has count x count2 x count3 - 1', () => {
+    expect(copyCountOf(lp())).toBe(5);
+    expect(lastCopyOf(lp())).toBe(4);
+    expect(lastCopyOf(lp({ dir2: { kind: 'axis', axis: 'y' }, count2: 3 }))).toBe(14);
+    expect(lastCopyOf(lp({ dir2: { kind: 'axis', axis: 'y' }, count2: 3, dir3: { kind: 'axis', axis: 'z' }, count3: 2 }))).toBe(29);
+    expect(lastCopyOf({ type: 'cpattern', count: 6, angle: 360 })).toBe(5);
+    expect(lastCopyOf({ type: 'curvepattern', count: 4 })).toBe(3);
+    // a count that cannot be told here: nothing to leave out
+    for (const c of [{ count: 'N' }, { count: undefined }, { count: 0 }, { count: 2.5 }]) expect(lastCopyOf(lp(c))).toBe(0);
+    expect(lastCopyOf(lp({ dir2: { kind: 'axis', axis: 'y' }, count2: 'M' }))).toBe(0);
+    expect(copyCountOf(lp({ count: '4' }))).toBe(4);   // a typed number that was kept as text
+  });
+  it('the list keeps only what means something, sorted and once; toggling adds, removes and clears (null = no field)', () => {
+    expect(skipOf(lp({ skip: [4, 2, 2, 0, 9, 1.5, 'x', -1] }))).toEqual([2, 4]);
+    expect(skipOf(lp())).toEqual([]);
+    expect(toggleSkipPatch(lp(), 3)).toEqual({ skip: [3] });
+    expect(toggleSkipPatch(lp({ skip: [3] }), 1)).toEqual({ skip: [1, 3] });
+    expect(toggleSkipPatch(lp({ skip: [1, 3] }), 3)).toEqual({ skip: [1] });
+    expect(toggleSkipPatch(lp({ skip: [3] }), 3)).toEqual({ skip: null });
+    expect(clearSkipPatch()).toEqual({ skip: null });
+  });
+  it('when the count drops, the numbers past the new last copy go (null when nothing is out of range or the count is unknown)', () => {
+    expect(reconcileSkip(lp({ count: 3, skip: [1, 2, 4] }))).toEqual({ skip: [1, 2] });
+    expect(reconcileSkip(lp({ count: 2, skip: [3, 4] }))).toEqual({ skip: null });
+    expect(reconcileSkip(lp({ count: 5, skip: [1, 4] }))).toBeNull();
+    expect(reconcileSkip(lp({ count: 'N', skip: [9] }))).toBeNull();
+    expect(reconcileSkip(lp())).toBeNull();
+    expect(reconcileSkip({ type: 'mirror', skip: [9], count: 2 })).toBeNull();
+    expect(reconcileSkip(lp({ count: 4, skip: [0, 2] }))).toEqual({ skip: [2] });   // the seed cannot be left out
+  });
+  it('a typed list: numbers, ranges, commas or spaces; what is outside 1..last or not a number is reported', () => {
+    expect(parseSkip('2, 5-7', 9)).toEqual({ skip: [2, 5, 6, 7], bad: [] });
+    expect(parseSkip('3 3  1', 9)).toEqual({ skip: [1, 3], bad: [] });
+    expect(parseSkip('0, 10, x, 4-2, 8', 9)).toEqual({ skip: [8], bad: ['0', '10', 'x', '4-2'] });
+    expect(parseSkip('', 9)).toEqual({ skip: [], bad: [] });
+    expect(skipText([2, 5])).toBe('2, 5');
   });
 });

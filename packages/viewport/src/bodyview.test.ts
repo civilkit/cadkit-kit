@@ -146,3 +146,18 @@ describe('triangle sort for blending', () => {
     expect(performance.now() - t0).toBeLessThan(150);
   });
 });
+
+describe('withoutFaces keeps exactly the triangles of the other faces, in order', () => {
+  it('matches a triangle-by-triangle filter', () => {
+    const faceIds = ['A', 'B', 'C', 'D'];
+    const triFace = Int32Array.from([0, 0, 1, 2, 2, 2, 1, 3, 0, 3, 3, 1]);
+    const positions = Float32Array.from({ length: triFace.length * 9 }, (_, i) => i), normals = Float32Array.from({ length: triFace.length * 9 }, (_, i) => -i);
+    for (const gone of [['B'], ['A', 'D'], ['C'], ['A', 'B', 'C', 'D']]) {
+      const out = withoutFaces({ positions, normals, triFace, faceIds }, [], new Set(gone), new Set());
+      const keep = [...triFace.keys()].filter((t) => !gone.includes(faceIds[triFace[t]]));
+      expect([...out.mesh.triFace]).toEqual(keep.map((t) => triFace[t]));
+      expect([...out.mesh.positions]).toEqual(keep.flatMap((t) => [...positions.subarray(t * 9, t * 9 + 9)]));
+      expect([...out.mesh.normals]).toEqual(keep.flatMap((t) => [...normals.subarray(t * 9, t * 9 + 9)]));
+    }
+  });
+});

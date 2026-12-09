@@ -1,5 +1,10 @@
 {
  "_comment": "dynamic t() keys -> the full keys they can produce; each must exist in en. Add variants here when a call site gains values.",
+ "cmd.studio-edges-+": [
+  "cmd.studio-edges-light",
+  "cmd.studio-edges-none",
+  "cmd.studio-edges-normal"
+ ],
  "chat.ctx.${k}": [
   "chat.ctx.comments",
   "chat.ctx.selection",
@@ -1871,7 +1876,31 @@
   "knurl.method.boolean",
   "knurl.method.faceted"
  ],
+ "bikeframe.issue.+": [
+  "bikeframe.issue.angle",
+  "bikeframe.issue.fork",
+  "bikeframe.issue.size",
+  "bikeframe.issue.stay",
+  "bikeframe.issue.tube",
+  "bikeframe.issue.wheelbase"
+ ],
+ "bikeframe.step.+": [
+  "bikeframe.step.geometry",
+  "bikeframe.step.tubes"
+ ],
+ "bikeframe.tube.+": [
+  "bikeframe.tube.chainStay",
+  "bikeframe.tube.down",
+  "bikeframe.tube.head",
+  "bikeframe.tube.seat",
+  "bikeframe.tube.seatStay",
+  "bikeframe.tube.shell",
+  "bikeframe.tube.top"
+ ],
  "frame.corner.+": [
+  "frame.corner.butt",
+  "frame.corner.cope",
+  "frame.corner.mitre",
   "frame.corner.butt.short",
   "frame.corner.mitre.short",
   "frame.corner.tee"
@@ -2593,5 +2622,81 @@
   "opt.combine.explain.intersect",
   "opt.combine.explain.split",
   "opt.combine.explain.union"
+ ],
+ "bike.issue.+": [
+  "bike.issue.nothing",
+  "bike.issue.pitch",
+  "bike.issue.teeth",
+  "bike.issue.size",
+  "bike.issue.bolts",
+  "bike.issue.width",
+  "bike.issue.collide",
+  "bike.issue.centre",
+  "bike.issue.sprocket"
+ ],
+ "bike.step.+": [
+  "bike.step.ring",
+  "bike.step.cassette",
+  "bike.step.chain"
+ ],
+ "bike.chain.mode.+": [
+  "bike.chain.mode.off",
+  "bike.chain.mode.simple",
+  "bike.chain.mode.links"
+ ],
+ "bike.chain.+": [
+  "bike.chain.simpleNote",
+  "bike.chain.linksNote"
+ ],
+ "cmd.sky-+": [
+  "cmd.sky-dawn",
+  "cmd.sky-noon",
+  "cmd.sky-dusk",
+  "cmd.sky-night"
+ ],
+ "cmd.shader-+": [
+  "cmd.shader-standard",
+  "cmd.shader-metallic",
+  "cmd.shader-edges",
+  "cmd.shader-piano",
+  "cmd.shader-zebra"
+ ],
+ "helixWire.warn.+": [
+  "helixWire.warn.touch",
+  "helixWire.warn.radius"
+ ],
+ "cmd.view-+": [
+  "cmd.view-top",
+  "cmd.view-front",
+  "cmd.view-right",
+  "cmd.view-back",
+  "cmd.view-left",
+  "cmd.view-bottom",
+  "cmd.view-iso"
+ ],
+ "display.tab.+": [
+  "display.tab.layers",
+  "display.tab.layers.tip",
+  "display.tab.style",
+  "display.tab.style.tip",
+  "display.tab.scene",
+  "display.tab.scene.tip",
+  "display.tab.appearance",
+  "display.tab.appearance.tip",
+  "display.tab.analysis",
+  "display.tab.analysis.tip"
+ ],
+ "edge.+": [
+  "edge.thin",
+  "edge.medium",
+  "edge.bold"
+ ],
+ "script.sample.+": [
+  "script.sample.plate-hole",
+  "script.sample.vase-turned",
+  "script.sample.row-of-posts",
+  "script.sample.loft-vase",
+  "script.sample.twisted-loft",
+  "script.sample.text-label"
  ]
 }

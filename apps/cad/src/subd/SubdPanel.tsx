@@ -17,6 +17,10 @@ export interface PanelToolsProps {
   canRebuild: boolean;
   /** the cage differs from the one the sections give: a rebuild replaces hand edits, so it asks once more */
   edited: boolean; armed: boolean; onRebuild(): void; rebuildProblem: string | null;
+  /** what is worth a look in the sections (ends that do not quite line up, a large miss of the section points); empty when the cage was edited by hand */
+  sectionNotes?: string[];
+  /** the largest distance (mm) of a section point from the smooth surface of the cage the sections give; null when the cage was edited by hand */
+  residual?: number | null;
   /** the kernel's report of this feature, null until it has built */
   report: PanelReport | null;
 }
@@ -149,6 +153,8 @@ function PanelSection(props: { p: PanelToolsProps; num(v: string, on: (v: string
           {thin && r.thicknessMin !== undefined && r.thicknessMax !== undefined ? <div>{mm(r.thicknessMin) === mm(r.thicknessMax) ? t('subd.rep.thickOne', { v: mm(r.thicknessMin), t: mm(r.thickness ?? Number(p.thickness)) }) : t('subd.rep.thick', { min: mm(r.thicknessMin), max: mm(r.thicknessMax), t: mm(r.thickness ?? Number(p.thickness)) })}</div> : null}
           <div class="thread-hint">{t('subd.limit.measured')}</div>
           {r.fromSections ? <div class="thread-hint">{t('subd.limit.sections')}</div> : null}
+          {p.residual != null ? <div data-testid="subd-residual">{t('subd.rep.residual', { v: p.residual >= 0.01 ? String(+p.residual.toPrecision(2)) : p.residual < 1e-9 ? '0' : p.residual.toExponential(1) })}</div> : null}
+          {(p.sectionNotes ?? []).map((n, i) => <div key={i} class="thread-fit bad" role="status" data-testid="subd-section-note">{n}</div>)}
           {thin ? <div class="thread-hint">{t('subd.limit.thin')}</div> : null}
         </div>
       ) : null}

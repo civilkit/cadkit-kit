@@ -32,6 +32,10 @@ export const viewportInfo = signal<ViewportInfo>({ w: 1440, h: 900, coarse: fals
 export const layout = computed<Layout>(() => (layoutPref.value === 'auto' ? computeLayout(viewportInfo.value) : layoutPref.value));
 /** A tablet narrower than NARROW_TABLET_MAX: one docked panel instead of two. */
 export const narrowTablet = computed<boolean>(() => layout.value === 'tablet' && viewportInfo.value.w <= NARROW_TABLET_MAX);
+/** The window size on a phone, '' on any other layout. The app re-renders on this, not on `viewportInfo`: dragging a desktop window's edge
+ *  changes the size every frame and must not re-render the whole app (the canvas follows its own ResizeObserver). The phone's bottom bars
+ *  are measured after a render, so there the size still re-renders (a phone window is resized only by rotating it or the keyboard). */
+export const phoneViewport = computed<string>(() => (layout.value === 'phone' ? `${viewportInfo.value.w}x${viewportInfo.value.h}` : ''));
 
 /** The workspace the layout draws. The stored workspace is never changed by it (a phone must not rewrite the desktop's panels). */
 export function effectiveWorkspace(ws: Workspace, l: Layout, narrow = false, sketching = false): Workspace {
@@ -57,15 +61,18 @@ const readViewport = (win: Window): ViewportInfo => ({ w: win.innerWidth, h: win
  *  Returns the function that stops it. */
 export function watchViewport(win: Window = window): () => void {
   const doc = win.document, root = doc.documentElement;
+  const setVar = (name: string, v: string) => { if (root.style.getPropertyValue(name) !== v) root.style.setProperty(name, v); };
   const update = () => {
     const next = readViewport(win), cur = viewportInfo.value;
     if (next.w !== cur.w || next.h !== cur.h || next.coarse !== cur.coarse) viewportInfo.value = next;
     const vv = win.visualViewport;
     const inset = vv ? Math.max(0, Math.round(win.innerHeight - vv.height - vv.offsetTop)) : 0;
-    root.style.setProperty('--kb-inset', `${inset}px`);
-    root.style.setProperty('--vvh', vv ? `${Math.round(vv.height)}px` : '100dvh');
-    root.style.setProperty('--vv-top', vv ? `${Math.round(Math.max(0, vv.offsetTop))}px` : '0px');
-    if (inset > KEYBOARD_MIN) root.setAttribute('data-kb', ''); else root.removeAttribute('data-kb');
+    // written only when they change: a write to the root's style restyles the whole page, and a window drag sends a resize every frame
+    setVar('--kb-inset', `${inset}px`);
+    setVar('--vvh', vv ? `${Math.round(vv.height)}px` : '100dvh');
+    setVar('--vv-top', vv ? `${Math.round(Math.max(0, vv.offsetTop))}px` : '0px');
+    const kb = inset > KEYBOARD_MIN;
+    if (kb !== root.hasAttribute('data-kb')) { if (kb) root.setAttribute('data-kb', ''); else root.removeAttribute('data-kb'); }
   };
   const focus = (e: Event) => {
     const el = e.target as HTMLElement | null;

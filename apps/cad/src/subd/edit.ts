@@ -136,16 +136,16 @@ export function thicknessOps(f: SubdFeatureLike, t: number, side: 'back' | 'fron
 const sameCage = (a: SubdCage, b: SubdCage): boolean =>
   a.points.length === b.points.length && a.faces.length === b.faces.length && a.points.every((p, i) => p.every((v, k) => Math.abs(v - b.points[i][k]) < 1e-6));
 
-export interface Rebuilt { ops: EditOp[]; residual: number; /** the cage differs from the one the sections give: hand edits would be replaced */ edited: boolean }
+export interface Rebuilt { ops: EditOp[]; residual: number; /** ends that do not quite line up, a large miss of the section points */ warnings: string[]; /** the cage differs from the one the sections give: hand edits would be replaced */ edited: boolean }
 /**
  * The cage rebuilt from the section sketches (their world polylines, in the order of `source`): the cage, corners and creases of the feature are
  * replaced, so the hand edits of the cage are gone. Null when the feature has no sections source. Throws a sentence when the cage cannot be made.
  */
 export function rebuildOps(f: SubdFeatureLike, lines: Array<Array<[number, number, number]>>): Rebuilt | null {
   if (f.source?.kind !== 'sections') return null;
-  const { data, residual } = panelCage(lines, { pointsPerSection: f.source.pointsPerSection, spacing: f.source.spacing, symmetry: f.symmetry ? symmetryPlane(f.symmetry) : null });
+  const { data, residual, warnings } = panelCage(lines, { pointsPerSection: f.source.pointsPerSection, spacing: f.source.spacing, symmetry: f.symmetry ? symmetryPlane(f.symmetry) : null });
   const edited = !sameCage(dataOf(f).cage, data.cage);
-  return { ops: replaceOps(f, { cage: data.cage, corners: data.corners ?? [], creases: data.creases ?? [] }), residual, edited };
+  return { ops: replaceOps(f, { cage: data.cage, corners: data.corners ?? [], creases: data.creases ?? [] }), residual, warnings, edited };
 }
 
 /**

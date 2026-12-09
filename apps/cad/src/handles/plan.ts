@@ -136,7 +136,7 @@ function extrudeDepth(c: PlanCtx, f: Feat, name: string): HandleSession | null {
   const info = faceInfo(c.mesh, name);
   if (!info || !info.planar) return null;
   // Moving the cap along its outward normal lengthens an added extrude and shortens a cut (the floor of a pocket faces out of the part).
-  const sign = f.op === 'cut' ? -1 : 1;
+  const sign = f.op === 'cut' || f.op === 'intersect' ? -1 : 1;   // an intersect goes into the material like a cut
   const spec: HandleSpec = { id: 'depth', kind: 'arrow', origin: info.centroid, axis: info.normal, base: d0, scale: sign, sizePx: 80, unit: 'mm', label: t('handles.depth.label') };
   const max = c.tipLimit?.(f.id);
   // past the tip the depth stays at the tip however far the pointer goes

@@ -22,7 +22,7 @@ export const SLOTS: Record<string, string[]> = {
   draft: ['add-draft', 'add-rib', 'add-lip', 'add-dome'],
   pattern: ['add-lpattern', 'add-cpattern', 'add-pathpattern', 'add-cell-grid'],
   'loft-sweep': ['add-loft', 'add-sweep'],
-  gear: ['add-gear', 'add-gear-pair', 'add-propeller', 'add-impeller', 'add-knurl', 'add-screw', 'add-washer', 'fasten-hole', 'add-spring', 'add-nut', 'add-standoff', 'add-insert', 'add-case', 'add-tray', 'add-bearing'],
+  gear: ['add-gear', 'add-gear-pair', 'add-propeller', 'add-impeller', 'add-knurl', 'add-screw', 'add-washer', 'fasten-hole', 'add-spring', 'add-nut', 'add-standoff', 'add-insert', 'add-case', 'add-tray', 'add-bearing', 'add-bike-gears', 'add-bike-frame'],
   curves: ['add-project-curve', 'add-edit-curve', 'add-offset-curve', 'add-composite-curve'],
   plugins: ['add-plugin', 'community-hub'],
   reference: ['add-plane', 'add-axis', 'add-connector', 'add-helix', 'add-project-curve', 'add-edit-curve', 'add-offset-curve', 'add-composite-curve'],
@@ -32,16 +32,18 @@ export const SLOTS: Record<string, string[]> = {
   'surface-edit': ['add-trim-surface', 'add-knit', 'add-thicken', 'add-freeform'],
   history: ['rebuild', 'rename', 'suppress-selected', 'delete-feature', 'roll-forward'],
   export: ['export', 'export-step', 'export-stl', 'export-stl-ascii', 'export-stl-bodies', 'export-obj', 'export-3mf', 'print-plate', 'export-glb', 'export-usdz', 'export-html', 'export-urdf', 'export-dxf-sketch', 'export-script', 'export-dxf-views'],
-  views: ['view-iso', 'view-top', 'view-front', 'view-right', 'view-back', 'view-left', 'view-bottom'],
+  views: ['view-iso', 'view-top', 'view-front', 'view-right', 'view-back', 'view-left', 'view-bottom', 'view-turntable', 'view-code-split', 'view-code-full'],
+  shader: ['shader-standard', 'shader-metallic', 'shader-edges', 'shader-piano', 'shader-zebra'],
+  sky: ['sky-dawn', 'sky-noon', 'sky-dusk', 'sky-night'],
   style: ['style-shaded', 'style-shadedEdges', 'style-wireframe', 'style-hiddenLines', 'style-ghost'],
   light: ['light-studio', 'light-flat', 'light-contrast', 'light-technical'],
-  background: ['bg-theme', 'bg-light', 'bg-dark', 'bg-gradient'],
+  background: ['bg-theme', 'bg-light', 'bg-dark', 'bg-gradient', 'studio-render', 'studio-edges-light', 'studio-edges-none', 'studio-edges-normal'],
   layers: ['layer-edges', 'layer-sketches', 'layer-curves', 'layer-planes', 'layer-axes', 'layer-grid', 'layer-relations', 'layer-dimensions', 'layer-threads', 'layer-tangent'],
   'pick-mode': ['sel-face', 'sel-edge', 'sel-vertex', 'sel-body'],
   'pick-grow': ['select-tangent', 'select-parallel', 'select-similar', 'select-loop', 'select-connected', 'select-same-size', 'select-junction'],
-  'pick-set': ['select-all', 'select-invert', 'select-none', 'select-box', 'select-body', 'show-in-tree'],
+  'pick-set': ['select-all', 'select-invert', 'select-none', 'select-box', 'select-body', 'show-in-tree', 'face-history'],
   measure: ['measure', 'mass-props', 'interference', 'check-intersection', 'section-view'],
-  'surface-check': ['analysis-zebra', 'analysis-gaussian', 'analysis-mean', 'analysis-draft', 'analysis-comb'],
+  'surface-check': ['analysis-zebra', 'analysis-gaussian', 'analysis-mean', 'analysis-draft', 'analysis-comb', 'analysis-continuity'],
   'asm-parts': ['insert-part', 'mate'],
   'asm-review': ['bom', 'explode', 'asm-interference'],
 };
@@ -81,9 +83,10 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
     { id: 'Edit', entries: ['add-offset-surface', 'add-extend', 'add-trim-surface', 'add-knit', 'add-thicken', 'add-freeform'] },
   ],
   View: [
-    { id: 'Views', entries: [slot('views'), 'fit', 'toggle-projection', 'toggle-up-axis'] },
-    { id: 'Style', entries: [slot('style', { radio: true }), 'hide-selection', 'show-all'] },
-    { id: 'Appearance', entries: [slot('light', { radio: true }), slot('background', { radio: true }), slot('layers', { menu: true, keepOpen: true, icon: 'display', title: 'group.Show' })] },
+    { id: 'Views', entries: [slot('views'), 'view-previous', 'fit', 'toggle-projection', 'toggle-up-axis'] },
+    { id: 'Show', entries: ['hide-selection', 'show-all', 'view-face-history'] },
+    // style, lighting, background, shader, sky, layers and appearance all live in the Display panel; the commands keep their ids, keys and the command search
+    { id: 'Display', entries: ['display-panel'] },
     { id: 'Workspace', entries: ['palette', 'toggle-left-panel', 'drawer', 'reset-layout', 'settings', 'keyboard-shortcuts'] },
   ],
   Select: [
@@ -128,14 +131,14 @@ export const RAIL_SECTIONS: { id: string; entries: RibbonEntry[] }[] = [
 /** Commands that have no cell on the palette on purpose: files (the sketch DXF/SVG imports live in the sketch ribbon), export, camera and display settings live in the ribbon
  *  and the command search only. Everything else (every modelling, surface, inspect, assembly and selection command) must be on it. */
 export const notOnRail = (id: string): boolean =>
-  /^(layer-|export|view-|style-|light-|bg-|motion-|sheet-(dxf|bends))/.test(id) ||
-  ['new-part', 'open', 'save', 'save-as', 'embed-geometry', 'recover-versions', 'samples', 'import-step', 'mesh-to-solid', 'print-plate', 'sketch-import-dxf', 'sketch-import-svg', 'import-skp-hidden', 'rotate-skp', 'recognise-features', 'palette', 'keyboard-shortcuts', 'drawer', 'settings', 'toggle-left-panel', 'reset-layout', 'toggle-projection', 'toggle-up-axis', 'fit', 'hide-selection', 'show-all', 'group-selected'].includes(id);
+  /^(layer-|export|view-|style-|light-|bg-|studio-|shader-|sky-|motion-|pie-|sheet-(dxf|bends))/.test(id) ||
+  ['new-part', 'open', 'save', 'save-as', 'embed-geometry', 'recover-versions', 'samples', 'import-step', 'mesh-to-solid', 'print-plate', 'sketch-import-dxf', 'sketch-import-svg', 'import-skp-hidden', 'rotate-skp', 'recognise-features', 'palette', 'keyboard-shortcuts', 'drawer', 'settings', 'toggle-left-panel', 'reset-layout', 'toggle-projection', 'toggle-up-axis', 'display-panel', 'fit', 'hide-selection', 'show-all', 'group-selected'].includes(id);
 
 // ---- contextual ribbon: which tab shows, which commands are idle -----------------------------------------------------------
 
 /** File commands live in the top bar (New, Open, Save, Export, Samples and its file menu), never on a ribbon tab. The ribbon leaves them out. */
 export const isFileCommand = (id: string): boolean =>
-  /^export/.test(id) || ['new-part', 'open', 'save', 'save-as', 'embed-geometry', 'recover-versions', 'samples', 'import-step', 'mesh-to-solid', 'print-plate', 'sketch-import-dxf', 'sketch-import-svg', 'import-skp-hidden', 'rotate-skp', 'recognise-features'].includes(id);
+  /^(export|pie-|view-saved-|view-save-current|style-|light-|bg-|studio-|shader-|sky-|layer-)/.test(id) || ['new-part', 'open', 'save', 'save-as', 'embed-geometry', 'recover-versions', 'samples', 'import-step', 'mesh-to-solid', 'print-plate', 'sketch-import-dxf', 'sketch-import-svg', 'import-skp-hidden', 'rotate-skp', 'recognise-features'].includes(id);
 
 /** The contextual tab that replaces the others while a sketch is open. */
 export const SKETCH_TAB = 'Sketch';

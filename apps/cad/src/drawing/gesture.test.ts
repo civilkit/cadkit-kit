@@ -49,7 +49,7 @@ describe('hitTolMm', () => {
   const PX = 3.7795, A3: [number, number] = [420, 297];
   it('a finger reaches further than a mouse on a sheet that fills the screen', () => {
     expect(hitTolMm('touch', A3, 1, PX) * PX).toBeCloseTo(10);
-    expect(hitTolMm('mouse', A3, 1, PX) * PX).toBeCloseTo(5);
+    expect(hitTolMm('mouse', A3, 1, PX) * PX).toBeCloseTo(8);
   });
   it('on a thumbnail sheet the reach shrinks with it: a tap never covers most of the sheet', () => {
     const k = 90 / (297 * PX);   // the shorter side is 90 px on screen

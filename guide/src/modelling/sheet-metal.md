@@ -208,6 +208,27 @@ When a slot cut through a folded sheet cannot be applied as a Sheet cut, the rea
 
 The part is then an ordinary sheet-metal part: the tab, the flat pattern, the bend table and the DXF work on it. See [Importing](../files/import.md).
 
+## Printed hinges
+
+A plate that is 3D printed flat and folded by hand along thin hinges (a living hinge in PLA or PETG) is built the same way as a metal sheet: panels joined by bends, kept flat. To make one, set the **Process** of the rule to **Printed hinge**. The rule then asks for the plate thickness, the layer height, the hinge web (the thin skin left under the groove) and the hinge shape, and the metal settings (K-factor, bend table, reliefs) are not used. There is no bend allowance: the middle of the web keeps its length.
+
+**Hinge line** puts one hinge across the plate.
+
+1. Pick the line the plate folds along: two points on the plate, or a line from a sketch. The hinge runs across the panel the line crosses and is extended to the outline.
+2. Set the angle the far side turns through (up to 180 degrees) and the direction: **valley** turns the far side towards the back face, **mountain** towards the face on the print bed.
+3. Pick a point on the side that stays still.
+4. Choose where the web lies against the line: at the start, on the centre line or at the end.
+
+The hinge shape is either a **V groove**, whose two faces meet flush at the target angle so the fold stops there, or a **round** groove, where the web simply bends round a radius. A V groove of 180 degrees would be infinitely wide, so use round for a full fold.
+
+The Fold fraction control folds the plate part way: 0 is the printed flat plate, 1 is the target angles. The volume is the same at every fraction. A hole or cut-out that crosses a hinge is refused.
+
+The flat pattern exports as DXF with the hinge lines on their own valley and mountain layers, as SVG, and as a crease pattern in the FOLD format.
+
+### Check the fold
+
+**Check the fold** folds the plate from flat to its target angles and reports every problem it finds: panels that run into each other (and at what fraction of the fold), a plate or hinge web too thin to print reliably, a web that is not a whole number of layers, mountain hinges whose groove ends up on the bed, and holes that reach into a groove. With Strict on, the first error stops the build.
+
 ## Known limits
 
 - There are no commands for a **jog**, a **mitre flange** or a **sketched bend**, and the SolidWorks reader stops at one.

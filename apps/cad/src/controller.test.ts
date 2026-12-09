@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { Controller, type ViewSink, type KernelFactory, type SketchEditView } from './controller';
 import { createStore } from '@kit/store';
+import { previewChecking } from './previewState';
 import { Session, type EditOp } from '@ck/session';
 import { emptyPart, type PartDoc } from '@ck/part-model';
 import { fromFeature, movePoint, type SketchDraft } from '@kit/sketch';
@@ -397,6 +398,20 @@ describe('controller preview/commit', () => {
     expect(b.ok).toBe(true);
     expect(JSON.stringify(c.document())).toBe(docBefore);   // document untouched
     expect(bodies.length).toBe(bodiesBefore + 1);           // exactly one preview body shown
+  }, 15000);
+
+  it('three previews in the same tick all settle and "checking" clears (a lost wake left the middle one waiting for ever)', async () => {
+    const { store, view, kernel } = mk();
+    const c = new Controller({ store, view, kernel });
+    await c.load(plateDoc());
+    const op = (v: number): EditOp[] => [{ op: 'set', id: 'F2', path: 'depth', value: v }];
+    const r1 = c.preview(op(6), 40); await Promise.resolve();
+    const r2 = c.preview(op(7), 40); await Promise.resolve();
+    const r3 = c.preview(op(8), 40);
+    const out = await Promise.race([Promise.all([r1, r2, r3]), new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
+    expect(out).not.toBeNull();
+    expect(out![2].stale).toBeFalsy();
+    expect(previewChecking.peek()).toBe(false);
   }, 15000);
 
   it('a run of previews posts one to the kernel at a time: the one running, then only the newest', async () => {

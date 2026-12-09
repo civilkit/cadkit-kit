@@ -23,6 +23,12 @@ describe('TabStrip', () => {
     fireEvent.click(r.container.querySelector('[data-action="new-tab"]')!);
     expect(calls).toEqual(['switch1', 'close2', 'new']);
   });
+  it('a tab with an import running shows a spinner on its chip, the others do not', () => {
+    const r = render(<TabStrip tabs={[{ id: 1, name: 'A', dirty: false, active: false, busy: true }, { id: 2, name: 'B', dirty: false, active: true }]} onSwitch={() => {}} onClose={() => {}} onNew={() => {}} />);
+    const chips = r.container.querySelectorAll('[role=tab]');
+    expect(chips[0].querySelector('[data-testid=tab-spin]')).not.toBeNull();
+    expect(chips[1].querySelector('[data-testid=tab-spin]')).toBeNull();
+  });
   it('a middle click closes a tab', () => {
     const calls: string[] = [];
     const r = render(<TabStrip tabs={tabs} onSwitch={() => {}} onClose={(id) => calls.push('close' + id)} onNew={() => {}} />);

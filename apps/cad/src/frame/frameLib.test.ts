@@ -164,4 +164,16 @@ describe('picking a joint', () => {
     expect(jointFaces('e2/e3', report, faces)).toEqual(['F2.M2.C0', 'F2.M3.C0']);
     expect(jointFaces('nope', report, faces)).toEqual([]);
   });
+
+  it('members with their own section and joints with their own corner travel in the feature and read back', () => {
+    const p: FrameParams = { ...DEFAULT_FRAME, sketch: 'F1', profile: 'shs-40x40x2', corner: 'mitre', hardware: { joint: null, corner3: null, cap: null, foot: null },
+      members: [{ segment: 'e2', profile: 'shs-25x25x2', rotate: 90 }, { segment: 'e3', rotate: 45 }],
+      joints: [{ segments: ['e1', 'e2'], connector: 'default', corner: 'butt', through: 'e2' }] };
+    const f = frameFeature('F2', p)!;
+    expect(f.members).toEqual([{ segment: 'e2', profile: expect.objectContaining({ id: 'shs-25x25x2' }), rotate: 90 }, { segment: 'e3', rotate: 45 }]);
+    expect(f.joints).toEqual([{ segments: ['e1', 'e2'], corner: 'butt', through: 'e2' }]);
+    expect(paramsFromFeature(f)).toEqual(p);
+    // a member with the frame's own section and no turn adds nothing
+    expect(frameFeature('F2', { ...p, members: [{ segment: 'e2', profile: 'shs-40x40x2' }], joints: [] })!.members).toBeUndefined();
+  });
 });

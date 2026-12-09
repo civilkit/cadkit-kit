@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultExtrudeOp, nextBodyName, opChoiceOf, opChoices, opPatch, planeTouchesBox, cutBodySide, cutFromPatch, targetBodiesOf, targetBodyOf, targetPatch, KERNEL_SUPPORTS_NEW_BODY } from './extrudeOp';
+import { defaultExtrudeOp, nextBodyName, opChoiceOf, opChoices, opPatch, planeTouchesBox, cutBodySide, cutFromPatch, targetBodiesOf, targetBodyOf, targetPatch, KERNEL_SUPPORTS_NEW_BODY, isCutLike } from './extrudeOp';
 
 const box = { min: [0, 0, 0], max: [10, 10, 10] };
 const frame = (z: number) => ({ o: [0, 0, z], z: [0, 0, 1] });
@@ -25,10 +25,18 @@ describe('default extrude operation', () => {
     expect(defaultExtrudeOp({ touchesBody: false, supportsNew: true })).toBe('new');
     expect(defaultExtrudeOp({ touchesBody: true, supportsNew: true })).toBe('add');
   });
-  it('the kernel has a new-body extrude (ADR 0004), so the card offers New body, Add and Cut', () => {
+  it('the kernel has a new-body extrude (ADR 0004) and an intersect, so the card offers New body, Add, Cut and Intersect', () => {
     expect(KERNEL_SUPPORTS_NEW_BODY).toBe(true);
-    expect(opChoices()).toEqual(['new', 'add', 'cut']);
-    expect(opChoices(false)).toEqual(['add', 'cut']);
+    expect(opChoices()).toEqual(['new', 'add', 'cut', 'intersect']);
+    expect(opChoices(false)).toEqual(['add', 'cut', 'intersect']);
+    expect(opChoices(true, false)).toEqual(['new', 'add', 'cut']);
+    expect(opChoices(false, false)).toEqual(['add', 'cut']);
+  });
+  it('intersect: the control reads it (and the alias common), writes op intersect with no body name, and it goes into the material like a cut', () => {
+    expect(['intersect', 'common'].map(opChoiceOf)).toEqual(['intersect', 'intersect']);
+    expect(opPatch('intersect', { body: 'Case' }, new Set())).toEqual({ op: 'intersect', body: null });
+    expect(['cut', 'intersect', 'common'].map(isCutLike)).toEqual([true, true, true]);
+    expect(['add', 'newBody', undefined].map(isCutLike)).toEqual([false, false, false]);
   });
   it('the control shows newBody (and the aliases the kernel reads) as New body, and everything else but cut as Add', () => {
     expect(['newBody', 'new', 'separate', 'cut', 'add', undefined].map(opChoiceOf)).toEqual(['new', 'new', 'new', 'cut', 'add', 'add']);

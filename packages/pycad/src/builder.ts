@@ -30,6 +30,14 @@ export interface Solid {
   point?: boolean;
   /** a wire: its path is the straight pieces between the points (not a spline through them) */
   straight?: boolean;
+  /** a knurled grip (knurl()): the cylinder this extrude makes gets a `knurlBand` of this many diamond grooves, this deep (mm), turning this many degrees from the axis */
+  knurl?: { count: number; depth: number; helix: number };
+  /** a threaded rod (thread()): the cylinder this extrude makes gets a modeled `thread` of this standard size, this long (mm), this hand */
+  thread?: { standard: string; size: string; length: number; hand: 'right' | 'left' };
+  /** a wire along straight pieces whose corners are rounded with a tangent arc of this radius (wire(points, d, fillet=R)) */
+  filletR?: number;
+  /** a wire made by sweep(): its section is `profile` (any outline, carried along the path square to it) instead of a round of diameter `d` */
+  sweep?: boolean;
   /** the placed outlines a loft passes through (placed relative to the loft's own frame) */
   sections?: Solid[];
   name: string;
@@ -53,12 +61,14 @@ export interface Solid {
   color?: string; finish?: string;
   /** what material() set besides the colour: PBR values, a clear coat, an opacity below 1 */
   look?: { roughness?: number; metallic?: number; clearcoat?: number; opacity?: number };
+  /** the line of the program (from 1) of the call that made this shape; a copy keeps the line of the shape it was copied from */
+  line?: number;
   /** shapes joined or cut into this one (placed relative to it) and holes / pockets / bevels made on it, kept until the part is built */
   attached?: Att[];
 }
 /** `with`: for a shape that is itself an intersection (the first shape and the ones it was intersected with), joined or cut as one body */
 export type Att = { s: Solid; kind: 'add' | 'cut' | 'intersect'; rel: Frame; with?: Array<{ s: Solid; rel: Frame }> } | { verb: string; a: unknown[]; kw: Record<string, unknown>; line: number; f0?: Frame };
-export interface Group { kind: 'group'; name: string; members: Array<Solid | Group>; tr: [N, N, N]; rot: [number, number, number]; base: Frame; home?: Frame }
+export interface Group { kind: 'group'; name: string; members: Array<Solid | Group>; tr: [N, N, N]; rot: [number, number, number]; base: Frame; home?: Frame; /** the line of the program (from 1) of the call that made the group */ line?: number }
 export const isGroup = (x: unknown): x is Group => !!x && typeof x === 'object' && (x as { kind?: string }).kind === 'group';
 export const newSolid = (kind: Solid['kind'], name: string, profile: Profile, h = C(0)): Solid =>
   ({ kind, name, profile, h, both: false, taper: null, angle: C(360), d: C(0), tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() });
@@ -95,6 +105,8 @@ export class Builder {
   names: Record<string, string> = {};
   /** the look of the body a feature starts, by feature id (the document's `appearance`) */
   looks: Record<string, LookJson> = {};
+  /** the line of the program (from 1) that made each body, by the id of its feature */
+  lines: Record<string, number> = {};
   private planes = new Map<string, Json>();
   private org: N[] | null = null;
   constructor(private idBase = 0) {}
@@ -149,6 +161,14 @@ export class Builder {
     const K = (type: string, refs: string[], value: number, expr: string): void => { kc += 1; cons.push({ id: `k${kc}`, type, refs, value: r9(Math.abs(value)), expr: '=' + expr }); };
     const posCons = (pid: string, u: N, v: N): void => { K('hdist', ['O', pid], u.v, `abs(${u.t})`); K('vdist', ['O', pid], v.v, `abs(${v.t})`); };
     for (const loop of loops) {
+      if (loop.kind === 'text' && loop.text) {
+        // lettering: one text entity at the origin of the outline, centred on its ink; the kernel draws the letters (its fonts, cap height h)
+        const [u, v] = this.toPlane(frame, C(0), C(0), xP, yP);
+        ec += 1; const eid = `e${ec}`;
+        const det = dot(xP, frame.x) * dot(yP, frame.y) - dot(xP, frame.y) * dot(yP, frame.x);
+        ents.push({ type: 'text', id: eid, string: loop.text.s, font: loop.text.font, height: r9(loop.text.h.v), at: [r9(u.v), r9(v.v)], anchor: ['center', 'middle'], ...(det < 0 ? { mirror: true } : {}) });
+        continue;
+      }
       if (loop.kind === 'circle') {
         const e = loop.ents[0] as Extract<Ent, { t: 'circle' }>;
         const [u, v] = this.toPlane(frame, e.c[0], e.c[1], xP, yP);
@@ -243,6 +263,9 @@ export class Builder {
   private aabb(s: Solid, f: Frame): [number[], number[]] {
     const zlo = s.both ? -s.h.v / 2 : 0, zhi = s.both ? s.h.v / 2 : s.h.v;
     const pts: Array<[number, number]> = [];
+    const tx = s.profile.loops[0]?.text;
+    // lettering is laid out by the kernel: its box is estimated from the letter count (about 0.7 cap heights a letter)
+    if (tx) { const w = (Math.max(1, tx.s.length) * 0.7 * tx.h.v) / 2, hh = tx.h.v / 2; pts.push([-w, -hh], [w, hh]); }
     for (const e of s.profile.loops[0]?.ents ?? []) {
       if (e.t === 'circle') { const r = e.r.v; for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) pts.push([e.c[0].v + dx, e.c[1].v + dy]); }
       else if (e.t === 'ellipse') { for (const [dx, dy] of [[e.a.v, 0], [-e.a.v, 0], [0, e.b.v], [0, -e.b.v]]) pts.push([e.c[0].v + dx, e.c[1].v + dy]); }
@@ -282,6 +305,20 @@ export class Builder {
     if (s.taper && s.taper.v) { if (s.taper.v < 0) { ex.draft = `=-(${s.taper.t})`; ex.draftOut = true; } else ex.draft = '=' + s.taper.t; }
     if (op === 'cut') ex.flip = true;
     this.feats.push(ex);
+    if (s.knurl) {
+      if (op !== 'add' && op !== 'newBody') throw new Skip('a knurled grip that is cut from a body');
+      if (s.both || Math.abs(f.z[0]) > 1e-9 || Math.abs(f.z[1]) > 1e-9 || f.z[2] < 1 - 1e-9) throw new Skip('a knurled grip that does not stand along +z (the kernel\'s knurl band is cut on the axis x, y or z of the world: turn it by hand)');
+      const loop = s.profile.loops[0].ents[0] as { t: string; c: P2; r: N };
+      const kid = this.fid(); this.names[kid] = (s.name || 'Knurl') + ' knurl';
+      this.feats.push({ type: 'knurlBand', id: kid, name: this.names[kid], axis: 'z', center: [r9(f.o[0].v + loop.c[0].v), r9(f.o[1].v + loop.c[1].v)], radius: r9(loop.r.v), from: r9(f.o[2].v), to: r9(f.o[2].v + s.h.v), pattern: 'diamond', count: s.knurl.count, depth: r9(s.knurl.depth), angle: 90, helixAngle: s.knurl.helix });
+    }
+    if (s.thread) {
+      if (op !== 'add' && op !== 'newBody') throw new Skip('a threaded rod that is cut from a body');
+      const wall = sk.info.find((i) => i.kind === 'circle');
+      if (!wall) throw new Skip('a threaded rod without a round wall');
+      const tid = this.fid(); this.names[tid] = (s.name || 'Thread') + ' thread';
+      this.feats.push({ type: 'thread', id: tid, name: this.names[tid], face: `${s.fid}.S.${wall.eid}`, standard: s.thread.standard, size: s.thread.size, length: r9(s.thread.length), hand: s.thread.hand, start: 'bottom', modeled: true });
+    }
     s.info = sk.info;
     s.bb = this.aabb(s, f);
   }
@@ -318,7 +355,7 @@ export class Builder {
   /** a round wire along a path of points: a circle swept along a 3D spline (a line for two points); the spline leaves its first point along the chord to the second */
   private emitWire(s: Solid, op: 'add' | 'cut' | 'newBody', f: Frame, nm: Json = {}): void {
     const P = s.path ?? [];
-    if (P.length < 2 || !(s.d.v > 0)) throw new Skip('a wire with fewer than two points or no thickness');
+    if (P.length < 2 || (!s.sweep && !(s.d.v > 0))) throw new Skip('a wire with fewer than two points or no thickness');
     const W = P.map(([x, y, z]) => f.point(C(x), C(y), C(z)).map((c) => c.v));
     const dir = [W[1][0] - W[0][0], W[1][1] - W[0][1], W[1][2] - W[0][2]];
     const len = Math.hypot(dir[0], dir[1], dir[2]);
@@ -330,15 +367,65 @@ export class Builder {
       const xn = x.map((c) => c / xl);
       return [xn, cross(u as [number, number, number], xn as [number, number, number])];
     })();
-    const pid = this.fid(), sid = this.fid(), tid = this.fid(), wid = this.fid();
+    const tid = this.fid(), wid = this.fid();
     const R = (v: number): number => Math.round(v * 1e6) / 1e6;
-    this.feats.push(
-      { type: 'plane', id: pid, mode: 'frame', origin: W[0].map(R), xDir: xd.map(r9), yDir: yd.map(r9), visible: false },
-      { type: 'sketch', id: sid, plane: { kind: 'feature', id: pid }, points: [{ id: 'O', x: 0, y: 0, fixed: true }, { id: 'c', x: 0, y: 0, fixed: true }], entities: [{ type: 'circle', id: 'e1', c: 'c', r: r9(s.d.v / 2) }], constraints: [{ id: 'k1', type: 'diameter', refs: ['e1'], value: r9(s.d.v), expr: '=' + s.d.t }] },
-    );
+    let sid: string;
+    let reach = s.d.v / 2;
+    if (s.sweep) {
+      // the section sits at the path start with its x along the shortest turn of +x to the path direction (what Sand3D does), its y = direction x x
+      const zc = u, c = zc[2], k = cross([0, 0, 1], zc as [number, number, number]), sn = Math.hypot(k[0], k[1], k[2]);
+      let xa: number[] = [1, 0, 0];
+      if (sn > 1e-9) { const kk = k.map((v) => v / sn); const kx = cross(kk as [number, number, number], [1, 0, 0]); xa = [0, 1, 2].map((i) => (i === 0 ? c : 0) + kx[i] * sn + kk[i] * kk[0] * (1 - c)); }
+      const ya = cross(zc as [number, number, number], xa as [number, number, number]);
+      sid = this.sketch(new Frame(W[0], zc, ya), s.profile.loops).id;
+      reach = 0;
+      for (const lp of s.profile.loops) for (const en of lp.ents) {
+        if (en.t === 'circle') reach = Math.max(reach, Math.hypot(en.c[0].v, en.c[1].v) + en.r.v);
+        else if (en.t === 'ellipse') reach = Math.max(reach, Math.hypot(en.c[0].v, en.c[1].v) + Math.max(en.a.v, en.b.v));
+        else if (en.t === 'line') reach = Math.max(reach, Math.hypot(en.a[0].v, en.a[1].v), Math.hypot(en.b[0].v, en.b[1].v));
+        else if (en.t === 'spline') for (const q of en.pts) reach = Math.max(reach, Math.hypot(q[0].v, q[1].v));
+        else reach = Math.max(reach, 1e6);
+      }
+    } else {
+      const pid = this.fid(); sid = this.fid();
+      this.feats.push(
+        { type: 'plane', id: pid, mode: 'frame', origin: W[0].map(R), xDir: xd.map(r9), yDir: yd.map(r9), visible: false },
+        { type: 'sketch', id: sid, plane: { kind: 'feature', id: pid }, points: [{ id: 'O', x: 0, y: 0, fixed: true }, { id: 'c', x: 0, y: 0, fixed: true }], entities: [{ type: 'circle', id: 'e1', c: 'c', r: r9(s.d.v / 2) }], constraints: [{ id: 'k1', type: 'diameter', refs: ['e1'], value: r9(s.d.v), expr: '=' + s.d.t }] },
+      );
+    }
     const pts: Json[] = W.map((p, i) => ({ id: `q${i}`, x: R(p[0]), y: R(p[1]), z: R(p[2]) }));
     const ents: Json[] = [], cons: Json[] = [];
     if (W.length === 2) ents.push({ type: 'line', id: 'e1', p1: 'q0', p2: 'q1' });
+    else if (s.straight && s.filletR) {
+      // lines cut back at each corner by r tan(turn / 2), a tangent arc between the two cut points about the centre r from them (towards the inside of the corner)
+      const r = s.filletR, n = W.length, pts2: Json[] = [], ents2: Json[] = [];
+      const dirs = W.slice(1).map((p, i) => { const d = p.map((c, k) => c - W[i][k]); const l = Math.hypot(d[0], d[1], d[2]); return d.map((c) => c / l); });
+      const cut: number[] = W.map(() => 0);
+      for (let i = 1; i + 1 < n; i++) {
+        const u = dirs[i - 1], v = dirs[i], dt = Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])), ang = Math.acos(dt);
+        if (ang > Math.PI - 1e-6) throw new Skip('a wire whose path turns back on itself');
+        cut[i] = ang < 1e-6 ? 0 : r * Math.tan(ang / 2);
+      }
+      for (let i = 0; i + 1 < n; i++) {
+        const len = Math.hypot(W[i + 1][0] - W[i][0], W[i + 1][1] - W[i][1], W[i + 1][2] - W[i][2]);
+        if (cut[i] + cut[i + 1] > len * (1 - 1e-9)) throw new Skip(`wire(fillet=${R(r)}): the corners at points ${i + 1} and ${i + 2} need more of the ${R(len)} long piece between them than it has (a smaller radius fits)`);
+      }
+      const pid = (k: number): string => `q${k}`;
+      let np = 0; const addPt = (p: number[]): string => { const id = pid(np++); pts2.push({ id, x: R(p[0]), y: R(p[1]), z: R(p[2]) }); return id; };
+      let prev = addPt(W[0]), ne = 0;
+      for (let i = 1; i + 1 < n; i++) {
+        const u = dirs[i - 1], v = dirs[i];
+        if (cut[i] === 0) continue;
+        const a0 = [0, 1, 2].map((k) => W[i][k] - u[k] * cut[i]), a1 = [0, 1, 2].map((k) => W[i][k] + v[k] * cut[i]);
+        const dv = u[0] * v[0] + u[1] * v[1] + u[2] * v[2], w2 = v.map((c, k) => c - dv * u[k]), lw = Math.hypot(w2[0], w2[1], w2[2]), cen = [0, 1, 2].map((k) => a0[k] + (w2[k] / lw) * r);   // the centre is r from the cut point, square to the incoming line, towards the outgoing one
+        const p0 = addPt(a0); ents2.push({ type: 'line', id: `e${++ne}`, p1: prev, p2: p0 });
+        const c = addPt(cen), p1 = addPt(a1);
+        ents2.push({ type: 'arc', id: `e${++ne}`, c, p1: p0, p2: p1 });
+        prev = p1;
+      }
+      const last = addPt(W[n - 1]); ents2.push({ type: 'line', id: `e${++ne}`, p1: prev, p2: last });
+      pts.length = 0; pts.push(...pts2); ents.push(...ents2);
+    }
     else if (s.straight) for (let i = 1; i < W.length; i++) ents.push({ type: 'line', id: `e${i}`, p1: `q${i - 1}`, p2: `q${i}` });
     else {
       ents.push({ type: 'spline', id: 'e1', pts: W.map((_, i) => `q${i}`) });
@@ -348,8 +435,8 @@ export class Builder {
     }
     this.feats.push({ type: 'sketch3d', id: tid, points: pts, entities: ents, constraints: cons });
     s.fid = wid; this.names[wid] = s.name || 'Wire';
-    this.feats.push({ type: 'sweep', id: wid, name: s.name || 'Wire', op, ...nm, sketch: sid, path: { kind: 'sketch', id: tid } });
-    const r = s.d.v / 2;
+    this.feats.push({ type: 'sweep', id: wid, name: s.name || (s.sweep ? 'Sweep' : 'Wire'), op, ...nm, sketch: sid, path: { kind: 'sketch', id: tid } });
+    const r = reach;
     s.bb = [[0, 1, 2].map((i) => Math.min(...W.map((p) => p[i])) - r), [0, 1, 2].map((i) => Math.max(...W.map((p) => p[i])) + r)];
     s.info = [];
   }

@@ -1,9 +1,136 @@
 {
+  "0.8.39": [
+    {
+      "id": "twisted-loft",
+      "title": "Loft between two faces, with a twist",
+      "blurb": "Pick two flat faces that face each other and the Loft joins them. Set Twist to Degrees for a turn between the two, or Auto for the smallest turn that matches the corners.",
+      "guide": "/docs/cad/modelling/solids.html#loft",
+      "guideText": "Loft"
+    },
+    {
+      "id": "turntable",
+      "title": "Turntable: turn the model once round",
+      "blurb": "The Turntable command (command search or the View tab) turns the camera steadily about the up axis, so you can look at a part from every side hands-free, or record it. A drag or the wheel on the view stops it. From the command line, snapshot.mjs --turntable N writes the frames of a full turn.",
+      "guide": "/docs/cad/getting-started/navigation.html#turntable",
+      "guideText": "Turntable"
+    },
+    {
+      "id": "python-editor",
+      "title": "A code editor beside the model, with live Python CAD",
+      "blurb": "The code editor opens Split beside the model (or Full over it), like OpenSCAD. It finds the language from the import: Sand3D Python runs here, and a rerun after an edit applies only what changed, so the kernel rebuilds from the first changed feature on, not the whole part. build123d is named and refused for now. The Examples menu has six short Python samples to load and change, and a link opens the Sand3D guide.",
+      "guide": "/docs/cad/files/python-cad.html#the-code-editor",
+      "guideText": "The code editor"
+    },
+    {
+      "id": "view-rail",
+      "title": "A slim view rail and named views",
+      "blurb": "The view menu, Home, Fit, a Layers flyout and Display sit in a slim rail beside the view cube. Save the current view with a name, turn the model, save another, and pick one to have the camera glide back to it; the view a part was left in comes back when you reopen it.",
+      "guide": "/docs/cad/getting-started/navigation.html#saved-views",
+      "guideText": "Saved views"
+    },
+    {
+      "id": "pie-menus",
+      "title": "Pie menus on by default",
+      "blurb": "Hold A, D or W over the model to open a pie of commands at the pointer: Curves, Surfaces or Edit. Flick towards a slice and release the key to run it, with no trip to the ribbon. They are on by default; the switch is in Settings, Navigation.",
+      "guide": "/docs/cad/getting-started/navigation.html#pie-menus",
+      "guideText": "Pie menus"
+    },
+    {
+      "id": "continuity-bar",
+      "title": "Continuity bar and live zebra stripes",
+      "blurb": "Pick two faces that meet (or tick Whole body) and the continuity bar reports the gap, the tangent angle and the curvature difference along the shared edge, with the highest level reached (G0, G1 or G2). Switch the zebra stripes on in the Display panel, Analysis tab, to see the same join as stripes.",
+      "guide": "/docs/cad/modelling/surfaces.html#continuity-between-faces-g1-g2",
+      "guideText": "Continuity between faces (G1, G2)"
+    },
+    {
+      "id": "helix-spring",
+      "title": "A solid spring from the Helix editor",
+      "blurb": "The Helix editor has Add a wire along the helix. Choose a round or polygon profile, the wire diameter, which end it starts at and whether you want a solid spring or only the profile sketch, then confirm: the helix and the spring are made in one step, and one Undo takes both back. A round spring follows later edits of the helix.",
+      "guide": "/docs/cad/modelling/reference-geometry.html#add-a-wire-along-the-helix-a-spring-in-one-step",
+      "guideText": "Add a wire along the helix"
+    }
+  ],
+  "0.8.38": [
+    {
+      "id": "frame-guides",
+      "title": "The bicycle frame wizard shows what a field sets",
+      "blurb": "Click into a field of the bicycle frame wizard and the lengths and angles it controls are drawn on the frame in the 3D view: the seat angle with the seat tube length, stack and reach, or a seat stay tube with its length and the angles it makes. Type a new value and the marks follow it before you leave the field.",
+      "guide": "/docs/cad/library/wizards.html#bicycle-frame",
+      "guideText": "Wizards"
+    },
+    {
+      "id": "fillet-corner-style",
+      "title": "The Fillet greys out Sharp corners when it changes nothing",
+      "blurb": "The Fillet panel asks the kernel what the picked edges take. On a plain box the Sharp corners choice (crease or smooth) would change nothing, so it is greyed out and the panel says why. A fillet that is already set to smooth stays switchable back to crease.",
+      "guide": "/docs/cad/modelling/edges.html#fillet",
+      "guideText": "Fillet"
+    }
+  ],
+  "0.8.36": [
+    {
+      "id": "drawing-sheet",
+      "title": "The Drawing sheet is easier to lay out",
+      "blurb": "Dimension, callout and note text is picked from a little outside the text, so a click lands on it and not on the view behind it. Whatever a click would grab is highlighted under the pointer, and the status line says what a drag will do. Views snap to the edges and centres of other views and stay inside the border; a projected view slides along its alignment line, and holding Shift while dragging unties it (Align to parent ties it again). A Tidy button re-aligns the views, pushes overlapping ones apart and places the callouts again; it does not yet clear every crowded callout.",
+      "guide": "/docs/cad/files/drawings.html",
+      "guideText": "Drawings"
+    },
+    {
+      "id": "intersect",
+      "title": "Intersect as an operation",
+      "blurb": "Extrude, Revolve, Loft, Sweep and Sphere get an Intersect operation next to Join and Cut: the new shape is kept only where it overlaps the body you pick. When the shape and the body do not overlap, you get a plain message instead of an empty result.",
+      "guide": "/docs/cad/modelling/solids.html",
+      "guideText": "Solids"
+    },
+    {
+      "id": "pattern-skip",
+      "title": "Leave copies out of a pattern",
+      "blurb": "A linear, circular or path pattern has a Leave out copies section with a numbered button per copy. Click a number to leave that copy out; the other copies keep their numbers. Lower the count and numbers past the last copy are dropped.",
+      "guide": "/docs/cad/modelling/patterns.html",
+      "guideText": "Patterns"
+    },
+    {
+      "id": "extrude-direction2",
+      "title": "Extrude has a second direction",
+      "blurb": "A blind extrude shows Direction 1 and Direction 2 distances: the profile runs the first distance ahead of the sketch plane and the second behind it, so one sketch can make a block that grows both ways. Set Direction 2 back to 0 for the plain one-way extrude.",
+      "guide": "/docs/cad/modelling/solids.html",
+      "guideText": "Solids"
+    }
+  ],
+  "0.8.35": [
+    {
+      "id": "bike-gears",
+      "title": "Bicycle gears and chain",
+      "blurb": "A new wizard adds a chainring, a cassette of rear sprockets and, if you want it, the chain round them. Sprockets follow ISO 606 for the chain pitch and roller, with a bore and a bolt circle; pick a cassette range or type the tooth counts. The chain has a whole, even number of links: the centre distance is set to fit, and the link count and chain length are reported. Simple draws plates only; Full links adds rollers and pins. There are no shifting ramps or chamfers on the teeth.",
+      "guide": "/docs/cad/library/wizards.html#bicycle-gears-and-chain",
+      "guideText": "Bicycle gears and chain"
+    },
+    {
+      "id": "studio-render",
+      "title": "An optional Studio render look for the 3D view",
+      "blurb": "In View, the Background menu has Studio render: a light neutral backdrop, a soft contact shadow under the part, ambient occlusion once the view has been still for a moment, smoothed shading on curved faces, and no edge lines unless you ask for them. It is a display setting kept on this device: the part, drawings and exports are unchanged. It applies to the Shaded styles, is off while you edit a sketch, and drops back to the normal look if frames get slow.",
+      "guide": "/docs/cad/assemblies/appearance.html",
+      "guideText": "Appearance"
+    },
+    {
+      "id": "bike-frame",
+      "title": "A Bicycle frame wizard",
+      "blurb": "Type the seat and head angle, tube lengths, stack, reach (or the wheelbase, with the fork's length and offset), bottom bracket drop, chain stay length and dropout spacing. The wizard places the head tube, top, down and seat tubes, the bottom bracket shell, chain stays, seat stays and dropouts as a 3D sketch with a Frame on it. The readout gives the wheelbase and the effective top tube and stay lengths, and the sketch stays editable.",
+      "guide": "/docs/cad/library/wizards.html#bicycle-frame",
+      "guideText": "Bicycle frame"
+    },
+    {
+      "id": "spline-offset",
+      "title": "Offset works on a spline",
+      "blurb": "Choose Offset, click a spline, press Enter, move to the side you want and type a distance: a parallel spline is added at that distance. Before, only lines, arcs and circles could be picked.",
+      "guide": "/docs/cad/sketching/offset-reference.html#offset",
+      "guideText": "Offset"
+    }
+  ],
   "0.8.34": [
     {
-      "id": "subd-panel",
-      "title": "SubD body panels from section sketches",
-      "blurb": "Pick section sketches across a panel and SubD panel makes an open sheet through their points. Mirror it about the centre line, give it a thickness, and read what the kernel measured: faces, exact faces, shape error and the thickness range. The surface is a measured approximation, matched to the sections at their points.",
+      "id": "subd-wheel-guard",
+      "title": "SubD body panels from section sketches: a wheel guard",
+      "blurb": "Pick section sketches across a panel and SubD panel makes an open sheet through their points. Mirror it about the centre line, give it a thickness, and read what the kernel measured: faces, exact faces, shape error and the thickness range. Push a few cage points and the panel follows, then cut a wheel arch out of its lower edge. The surface is a measured approximation, matched to the sections at their points.",
       "guide": "/docs/cad/modelling/subd.html#body-panels-from-sections",
       "guideText": "Body panels from sections"
     },

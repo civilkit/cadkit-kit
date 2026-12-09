@@ -10,11 +10,13 @@ import { backToFront, finishParams, hiddenSets, lookMaterial, looksTinted, lookO
 import { groupByFace, edgeSegments, visibleEdges, facesGeometry, namesBox, nameOwner, withoutOwned, positionsBox, type BodyMesh, type Grouped } from './meshgeom';
 import { pickFace, nearestEdge } from './pick';
 import { sketchPolylines, selectedSketchPolylines, curvePolylines, planeOutlines, axisLines, type Polyline } from './layers';
+import { smoothNormals } from './smoothNormals';
+import { StudioRender, syncGpu, STUDIO_BG, STUDIO_ENV_BOOST, DEFAULT_BUDGET_MS } from './studioRender';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { ViewCube } from './viewcube';
-import { offPolePose, poseOfQuaternion, poseQuaternion, rollPose, snapPose, turnPose, type ViewPose, type ViewRoll, type ViewTurn } from './viewnav';
+import { DEFAULT_STEP, offPolePose, poseAngle, poseOfQuaternion, poseQuaternion, rollPose, snapPose, turnPose, type ViewPose, type ViewRoll, type ViewTurn } from './viewnav';
 import { vertexName, pointOfName, BODY } from '@kit/store';
 import { boxPick, type Project, type ScreenRect } from './boxselect';
 import { buildBoxDimensions, label as textLabel } from './dimensions';
@@ -29,7 +31,7 @@ import type { CageMode, CageShape } from './cage';
 import { TriBallLayer, type TriSink, type TriView } from './triballLayer';
 import type { HandleDragSink, HandleSpec } from './handles';
 export type { RefPlaneId } from './refplanes';
-import { applyBodyLook, makeBodyMaterial, styleSpec, edgeColor, edgePixels, HIDDEN_EDGE_OPACITY, effectiveLight, backgroundColors, materialParams, DEFAULT_APPEARANCE, type BodyLook, type LightPreset, type BackgroundMode, type EdgeWidth, type Appearance } from './styles';
+import { applyBodyLook, makeBodyMaterial, styleSpec, edgeColor, edgePixels, HIDDEN_EDGE_OPACITY, effectiveLight, backgroundColors, frostFor, materialParams, DEFAULT_APPEARANCE, type BodyLook, type LightPreset, type BackgroundMode, type EdgeWidth, type Appearance } from './styles';
 import { installLook, type LookUniforms } from './lookshader';
 import { onTexturesChanged } from './textures';
 import { buildStudioEnv } from './studioEnv';
@@ -38,6 +40,7 @@ const TECHNICAL_FACE = '#f2f4f7';
 import { makeHullMaterial } from './hull';
 import { mergeBodies, mergedBox, SURFACE_TINT, type ViewSurface } from './surfaces';
 import { AnalysisLayer } from './analysisLayer';
+import { ContinuityLayer, type ContinuityPolyline } from './continuityLines';
 import { KnurlLayer } from './knurlview';
 import { MeshLayer, type MeshView } from './meshlayer';
 import { DEFAULT_ANALYSIS, sanitizeAnalysis, type AnalysisOptions, type Legend } from './analysis';
@@ -201,10 +204,12 @@ export type StdView = 'iso' | 'front' | 'top' | 'right' | 'back' | 'left' | 'bot
 
 
 import { SectionView } from './sectionView';
+import { skyColors, sanitizeHour } from './sky';
 import type { SectionSpec } from './section';
 import { buildMeasureMarks, disposeMarks, type MeasureMark } from './measureMarks';
 import { underlayPlacement, type UnderlayShape } from './underlay';
 
+export type StudioEdges = 'normal' | 'light' | 'none';
 export class Viewport {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly camera: THREE.PerspectiveCamera;
@@ -220,6 +225,7 @@ export class Viewport {
   private mesh: THREE.Mesh | null = null;
   private readonly knurls = new KnurlLayer();
   private readonly refMeshes = new MeshLayer();
+  private readonly continuity = new ContinuityLayer(this.scene);
   private readonly analysis = new AnalysisLayer(this.scene, (l) => this.opts.onAnalysisLegend?.(l));
   private analysisOpts: AnalysisOptions = DEFAULT_ANALYSIS;
   /** The colour attribute of the mesh without analysis (surface tints), and the polylines a comb is drawn over. */
@@ -331,6 +337,21 @@ export class Viewport {
   private readonly sun = new THREE.DirectionalLight(0xffffff, 0.9);
   private look: BodyLook = { style: 'shadedEdges', ghostOpacity: 0.35, appearance: { ...DEFAULT_APPEARANCE } };
   private bgMode: BackgroundMode = 'theme';
+  // ---- Studio render (opt-in, see studioRender.ts): contact shadow + AO, only on a still view ----
+  private studioOn = false;
+  private studio: StudioRender | null = null;
+  /** time of the last camera change; AO waits STUDIO_IDLE_MS after it (and while a pointer is down or a view animation runs) */
+  private lastCam = 0;
+  private camActive = false;
+  private studioTimer = 0;
+  private studioEpoch = 0;
+  private studioOff = false;
+  private readonly studioBudget = { budgetMs: DEFAULT_BUDGET_MS };
+  /** Studio edge lines: 'none' (no lines or outline, the default), 'light' (faint, thin), 'normal' */
+  private studioEdges: StudioEdges = 'none';
+  private rawNormals: Float32Array | null = null;
+  /** milliseconds of the most recent frames by path (only filled by benchStudio) */
+  readonly frameStats: { fast: number[]; quality: number[] } = { fast: [], quality: [] };
   private bgTexture: THREE.Texture | null = null;
   /** faint edges seen through the body (wireframe) */
   private hiddenEdgeLines: LineSegments2 | null = null;
@@ -360,9 +381,10 @@ export class Viewport {
       selectionCentre: () => { const b = namesBox(this.grouped, this.edges, [...this.selectedNames]); return b ? new THREE.Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2) : null; },
     });
     this.offHdri = onHdriProviderChanged(() => { for (const [k, v] of [...this.hdris]) if (v === null) this.hdris.delete(k); this.setLighting(this.lightPreset); this.requestRender(); });
-    this.controls.addEventListener('start', () => { this.anim = null; });   // a drag or a wheel turn takes the camera over from a running view animation
+    this.controls.addEventListener('start', () => { this.anim = null; this.camActive = true; this.lastCam = performance.now(); });
+    this.controls.addEventListener('end', () => { this.camActive = false; this.lastCam = performance.now(); this.requestRender(); });   // a drag or a wheel turn takes the camera over from a running view animation
     this.offTextures = onTexturesChanged(() => { this.applyMeshLook(); this.requestRender(); });   // an image texture finished loading
-    this.controls.addEventListener('change', () => { if (this.ortho) this.updateClip(); this.requestRender(); this.scheduleSketchRefresh(); this.scheduleGroundRefresh(); this.reportSketchZoom(); });
+    this.controls.addEventListener('change', () => { this.lastCam = performance.now(); if (this.ortho) this.updateClip(); this.requestRender(); this.scheduleSketchRefresh(); this.scheduleGroundRefresh(); this.reportSketchZoom(); });
 
     this.scene.add(this.hemi);
     this.sun.position.set(1, 2, 1.5);
@@ -694,6 +716,34 @@ export class Viewport {
     this.controls.update();
     this.requestRender();
   }
+  private flyRaf = 0;
+  /** Move the camera to a saved state with a short ease (the direction turns about the target, the distance, target and zoom blend), unless the user prefers reduced motion. */
+  flyToCamera(s: { pos: [number, number, number]; target: [number, number, number]; zoom: number; ortho?: boolean }, ms = 220): void {
+    cancelAnimationFrame(this.flyRaf); this.flyRaf = 0;
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || ms <= 0 || typeof requestAnimationFrame !== 'function' || (s.ortho !== undefined && s.ortho !== this.ortho) || this.sketchEdit) { this.setCameraState(s); return; }
+    this.anim = null;
+    const t0v = this.controls.target.clone(), p0 = this.camera.position.clone(), z0 = this.camera.zoom;
+    const t1v = new THREE.Vector3(...s.target), p1 = new THREE.Vector3(...s.pos);
+    const d0 = p0.clone().sub(t0v), d1 = p1.clone().sub(t1v);
+    const l0 = d0.length() || 1, l1 = d1.length() || 1;
+    const q = new THREE.Quaternion().setFromUnitVectors(d0.clone().normalize(), d1.clone().normalize());
+    const start = performance.now(), id = new THREE.Quaternion();
+    const step = (now: number): void => {
+      const k = Math.min(1, (now - start) / ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const dir = d0.clone().normalize().applyQuaternion(id.clone().slerp(q, e));
+      const t = t0v.clone().lerp(t1v, e);
+      this.controls.target.copy(t);
+      this.camera.position.copy(t).add(dir.multiplyScalar(l0 + (l1 - l0) * e));
+      this.camera.zoom = z0 * Math.pow(s.zoom / z0, e);
+      this.camera.updateProjectionMatrix(); this.updateClip(); this.controls.update(); this.requestRender();
+      this.flyRaf = k < 1 && !this.disposed ? requestAnimationFrame(step) : 0;
+      if (k >= 1) this.setCameraState(s);
+    };
+    this.flyRaf = requestAnimationFrame(step);
+  }
+  /** A camera was restored (a remembered view): do not frame the part when its body arrives. */
+  holdFit(): void { this.needFit = false; }
   triBallScreen() { return this.triball.screen(); }
   triBallDragging(): boolean { return this.triball.dragging; }
   /** While set (the Measure tool), a click whose ray meets a reference mesh in front of the body picks the point there: `fn` answers with
@@ -719,7 +769,7 @@ export class Viewport {
     if (this.cagePreview) { this.scene.remove(this.cagePreview); this.cagePreview.geometry.dispose(); }
     this.cagePreview = null;
     const hideable = [this.mesh, this.hull, this.edgeLines, this.hiddenEdgeLines].filter(Boolean) as THREE.Object3D[];
-    if (!m) { for (const o of hideable) o.visible = o.userData.cageHidden === true ? true : o.visible; for (const o of hideable) delete o.userData.cageHidden; this.requestRender(); return; }
+    if (!m) { for (const o of hideable) o.visible = o.userData.cageHidden === true ? true : o.visible; for (const o of hideable) delete o.userData.cageHidden; this.analysis.endPreview(); this.applyAnalysis(); this.requestRender(); return; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from(m.positions), 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from(m.normals), 3));
@@ -730,6 +780,7 @@ export class Viewport {
     (mat as THREE.MeshStandardMaterial).vertexColors = false;
     this.cagePreview = new THREE.Mesh(g, mat);
     this.cagePreview.frustumCulled = false;
+    this.analysis.applyPreview(this.cagePreview, this.analysisOpts, ['shaded', 'translucent'].includes(styleSpec(this.look.style).faces));
     this.scene.add(this.cagePreview);
     for (const o of hideable) if (o.visible) { o.userData.cageHidden = true; o.visible = false; }
     this.requestRender();
@@ -1355,7 +1406,20 @@ export class Viewport {
     this.requestRender();
   }
 
-  private layerOn(layer: string): boolean { return this.layers[layer] !== false; }
+  /** Studio render hides the construction clutter (sketch outlines, curves, planes, axes) unless a sketch is being edited. */
+  private studioClutter(layer: string): boolean {
+    return this.studioOn && !this.studioOff && !this.sketchEdit && (layer === 'sketches' || layer === 'curves' || layer === 'planes' || layer === 'axes');
+  }
+  private layerOn(layer: string): boolean { return this.layers[layer] !== false && !this.studioClutter(layer); }
+  /** Re-apply the visibility of every layer (after Studio render is switched). */
+  private applyLayerVisibility(): void {
+    if (this.sketchLines) this.sketchLines.visible = this.layerOn('sketches');
+    if (this.sketchQuiet) this.sketchQuiet.visible = this.layerOn('sketches');
+    if (this.curveLines) this.curveLines.visible = this.layerOn('curves');
+    if (this.planeLines) this.planeLines.visible = this.layerOn('planes');
+    if (this.axisLines) this.axisLines.visible = this.layerOn('axes');
+    if (this.groundGrid) (this.groundGrid.material as THREE.LineBasicMaterial).opacity = this.studioOn && !this.studioOff ? 0.07 : 0.35;
+  }
 
   /** The visible edge lines leave out the tangent edges when that layer is off; the faint hidden lines of a wireframe keep every edge. */
   private applyTangentEdges(): void {
@@ -1420,7 +1484,7 @@ export class Viewport {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
-    const grid = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.35 }));
+    const grid = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: this.studioOn && !this.studioOff ? 0.07 : 0.35 }));
     grid.userData.pickable = false;
     grid.visible = this.layerOn('grid');
     this.scene.add(grid);
@@ -1631,6 +1695,8 @@ export class Viewport {
     }
     this.analysis.reset();
     this.mesh = new THREE.Mesh(geo, bodyMat);
+    this.rawNormals = null;
+    this.applyStudioNormals();
     this.scene.add(this.mesh);
     const hullGeo = this.buildGlass(geo, g, tb);
     this.hull = new THREE.Mesh(hullGeo, makeHullMaterial());
@@ -1836,6 +1902,7 @@ export class Viewport {
   }
 
   private applyMeshLook(): void {
+    this.studioEpoch++;
     const spec = styleSpec(this.look.style);
     if (this.mesh) {
       if (this.tintsFresh !== this.mesh.geometry) this.faceLooks(this.mesh.geometry);
@@ -1845,16 +1912,18 @@ export class Viewport {
       if (this.baseTints && spec.faces === 'shaded') mat.color.setHex(0xffffff);   // the colour is in the vertices
       else if (this.baseTints && spec.faces === 'translucent') mat.color.setHex(0xffffff);
     }
-    const ecol = edgeColor(this.look.style, this.lightPreset, this.darkBg);
-    const px = edgePixels(this.edgeWidth);
+    const studio = this.studioOn && !this.studioOff && this.studioEdges !== 'normal';
+    let ecol = edgeColor(this.look.style, this.lightPreset, this.darkBg);
+    let px = edgePixels(this.edgeWidth);
+    if (studio) { ecol = new THREE.Color(ecol).lerp(new THREE.Color(STUDIO_BG.bottom), 0.72).getHex(); px = Math.min(px, 1); }
     for (const m of this.edgeMats) { m.color.setHex(ecol); m.linewidth = px; }
     if (this.hull) {
       const hm = this.hull.material as THREE.ShaderMaterial;
       hm.uniforms.uColor.value.setHex(ecol); hm.uniforms.uWidth.value = px * 0.9;
       const faces = styleSpec(this.look.style).faces;
-      this.hull.visible = this.silhouette && (faces === 'shaded' || faces === 'white') && !this.sectionView.active && this.bodyFade() >= 1;
+      this.hull.visible = this.silhouette && !studio && (faces === 'shaded' || faces === 'white') && !this.sectionView.active && this.bodyFade() >= 1;
     }
-    const edgesOn = (spec.edges === 'always' || (spec.edges === 'layer' && this.layerOn('edges')));
+    const edgesOn = (spec.edges === 'always' || (spec.edges === 'layer' && this.layerOn('edges'))) && !(studio && this.studioEdges === 'none');
     if (this.edgeLines) {
       this.edgeLines.visible = edgesOn;
     }
@@ -1877,7 +1946,7 @@ export class Viewport {
     const b = this.box;
     const size = b ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 1;
     const faces = ['shaded', 'translucent'].includes(styleSpec(this.look.style).faces);
-    this.analysis.apply({ mesh: this.mesh, grouped: this.grouped, faces, tints: this.baseTints, o: this.analysisOpts, lines: this.combLines, size, combVisible: true });
+    this.analysis.apply({ mesh: this.mesh, grouped: this.grouped, faces, tints: this.baseTints, o: this.analysisOpts, lines: this.combLines, size, combVisible: true, dragging: this.handleLayer.dragging });
   }
 
   /** The environment of the reflections: the HDRI when one is chosen and loaded (loading starts here), else the built-in studio light. */
@@ -1911,7 +1980,7 @@ export class Viewport {
     this.sun.intensity = l.sun;
     const env = this.activeEnv();
     this.scene.environment = env && l.env > 0 ? env : null;
-    this.scene.environmentIntensity = l.env;
+    this.scene.environmentIntensity = l.env * (this.studioOn && !this.studioOff ? STUDIO_ENV_BOOST : 1);
     this.metalScale = Math.min(1, l.env);
     this.renderer.toneMappingExposure = l.exposure;
     this.sunOffset.set(-0.42, 0.62, 0.66).multiplyScalar(100);
@@ -1988,10 +2057,15 @@ export class Viewport {
 
   setBackground(mode: BackgroundMode): void { this.bgMode = mode; this.applyBackground(); }
 
+  private skyHour: number | null = null;
+  /** A sky gradient for the hour (0 to 24) instead of the chosen background; null goes back to the background. Viewer-only. */
+  setSky(hour: number | null): void { const h = hour === null ? null : sanitizeHour(hour); if (h === this.skyHour) return; this.skyHour = h; this.applyBackground(); }
   private applyBackground(): void {
     const css = getComputedStyle(this.host);
     const theme = { top: css.getPropertyValue('--vp-top').trim() || '#cfd8e4', bottom: css.getPropertyValue('--vp-bottom').trim() || '#e6eaf0' };
-    const c = backgroundColors(this.bgMode, theme);
+    const c = this.studioOn && !this.studioOff ? { top: STUDIO_BG.top, bottom: STUDIO_BG.bottom } : this.skyHour !== null ? skyColors(this.skyHour) : backgroundColors(this.bgMode, theme);
+    this.host.setAttribute('data-frost', frostFor(c, 'top')); this.host.setAttribute('data-frost-bottom', frostFor(c, 'bottom'));
+    document.documentElement.setAttribute('data-frost', frostFor(c, 'top'));
     this.darkBg = new THREE.Color(c.bottom).getHSL({ h: 0, s: 0, l: 0 }).l < 0.4;
     this.bgTexture?.dispose(); this.bgTexture = null;
     if (c.top === c.bottom) this.scene.background = new THREE.Color(c.bottom);
@@ -2489,17 +2563,51 @@ export class Viewport {
   }
 
   /** The arrow ring: turn the view up, down, left or right by `stepDeg` (a drag in that direction moves the model the same way). */
-  turnView(turn: ViewTurn, stepDeg = 90): void {
+  turnView(turn: ViewTurn, stepDeg = DEFAULT_STEP): void {
     this.animateTo(turnPose(this.currentPose(), turn, stepDeg, this.upAxis));
   }
 
   /** The roll arrows: turn the view about the direction of view, clockwise or counter-clockwise on screen. */
-  rollView(roll: ViewRoll, stepDeg = 90): void {
+  rollView(roll: ViewRoll, stepDeg = DEFAULT_STEP): void {
     this.animateTo(rollPose(this.currentPose(), roll, stepDeg));
   }
 
+  private turntableRaf = 0;
+  private turntableStopFns: Array<() => void> = [];
+  get turntableRunning(): boolean { return this.turntableRaf !== 0; }
+  /** A turntable: the camera orbits the target about the up axis at a steady rate (one turn in `secondsPerRev`, default 12), counter-clockwise seen from above unless `clockwise`. `loop` false stops after one turn.
+   *  It uses the current elevation and distance. Any drag, wheel or touch on the view stops it; so does `stopTurntable()`. `onDone` runs when it ends for any reason. */
+  turntable(o: { secondsPerRev?: number; clockwise?: boolean; loop?: boolean; onDone?: () => void } = {}): void {
+    this.stopTurntable();
+    const spr = o.secondsPerRev && o.secondsPerRev > 0 ? o.secondsPerRev : 12;
+    const sign = o.clockwise ? -1 : 1, loop = o.loop !== false;
+    const pxPerRad = 1 / 0.012;   // rig.orbitBy turns dx pixels into dx * 0.012 radians
+    let last = performance.now(), turned = 0;
+    const end = (): void => { cancelAnimationFrame(this.turntableRaf); this.turntableRaf = 0; for (const f of this.turntableStopFns) f(); this.turntableStopFns = []; o.onDone?.(); };
+    const user = (): void => end();
+    for (const ev of ['pointerdown', 'wheel', 'touchstart'] as const) { this.dom.addEventListener(ev, user, { passive: true }); this.turntableStopFns.push(() => this.dom.removeEventListener(ev, user)); }
+    const step = (now: number): void => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const rad = (2 * Math.PI * dt) / spr;
+      turned += rad;
+      this.orbitBy(-sign * rad * pxPerRad, 0);
+      if (!loop && turned >= 2 * Math.PI) { end(); return; }
+      this.turntableRaf = requestAnimationFrame(step);
+    };
+    this.turntableRaf = requestAnimationFrame(step);
+  }
+  stopTurntable(): void { if (!this.turntableRaf) return; cancelAnimationFrame(this.turntableRaf); this.turntableRaf = 0; for (const f of this.turntableStopFns) f(); this.turntableStopFns = []; }
+
   /** The home button: the isometric view of the whole model (animated). */
   homeView(): void { this.setView('iso', true); }
+  /** The standard view the camera is on now (within half a degree, with the up axis up), or null when it is somewhere else. */
+  standardViewNow(): StdView | null {
+    const cur = this.currentPose();
+    for (const v of ['front', 'back', 'right', 'left', 'top', 'bottom', 'iso'] as StdView[]) {
+      if (poseAngle(cur, snapPose(viewDirection(v, this.upAxis), this.upAxis)) < 0.5) return v;
+    }
+    return null;
+  }
 
   /** Orbit about the target by a drag of dx, dy pixels, in the current orbit mode (turntable about the up axis, or trackball). */
   orbitBy(dx: number, dy: number): void {
@@ -2627,7 +2735,7 @@ export class Viewport {
    *  (the parallel view) would blow them up. Scale them by the field of view relative to the 45 degrees they are designed for. */
   private fixSpriteScale(): void {
     const k = Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((45 * Math.PI) / 360);
-    for (const g of [this.refPlanes.group, this.dimGroup, this.threadGroup, this.measureGroup]) {
+    for (const g of [this.refPlanes.group, this.dimGroup, this.threadGroup, this.measureGroup, this.guideGroup]) {
       g?.traverse((o) => {
         const base = o.userData.base as [number, number] | undefined;
         if (base && (o as THREE.Sprite).isSprite) o.scale.set(base[0] * k, base[1] * k, 1);
@@ -2663,6 +2771,28 @@ export class Viewport {
     const diag = fb ? Math.hypot(fb.max[0] - fb.min[0], fb.max[1] - fb.min[1], fb.max[2] - fb.min[2]) : 100;
     this.measureGroup = marks ? buildMeasureMarks(marks, diag) : null;
     if (this.measureGroup) this.scene.add(this.measureGroup);
+    this.requestRender();
+  }
+
+  /** Colour edges by how well the faces on either side of them meet (green to red; see continuityLines.ts); null or none removes them. */
+  setContinuity(lines: ContinuityPolyline[] | null): void {
+    this.continuity.setResolution(Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight));
+    this.continuity.set(lines);
+    this.requestRender();
+  }
+
+  private guideGroup: THREE.Group | null = null;
+  /** Draw guide leaders and angle arcs in blue for the field a wizard has focus in (null or empty removes them); separate from the measure leaders. */
+  setGuides(marks: MeasureMark[] | null): void {
+    if (this.guideGroup) {
+      this.scene.remove(this.guideGroup);
+      disposeMarks(this.guideGroup);
+      this.guideGroup = null;
+    }
+    const fb = this.framing();
+    const diag = fb ? Math.hypot(fb.max[0] - fb.min[0], fb.max[1] - fb.min[1], fb.max[2] - fb.min[2]) : 100;
+    this.guideGroup = marks && marks.length ? buildMeasureMarks(marks, diag, 0x0969da) : null;
+    if (this.guideGroup) this.scene.add(this.guideGroup);
     this.requestRender();
   }
 
@@ -2743,20 +2873,24 @@ export class Viewport {
     this.applyViewOffset();
     for (const m of this.fatMaterials) m.resolution.set(w, h);
     for (const m of this.edgeMats) m.resolution.set(w, h);
+    this.continuity.setResolution(w, h);
     this.hullSize();
     this.requestRender();
     this.scheduleSketchRefresh();   // pills, glyphs and the grid are placed from the screen size: re-place them after a resize
   }
 
   dispose(): void {
+    this.stopTurntable();
     this.offTextures?.(); this.offTextures = null;
     this.offHdri?.(); this.offHdri = null;
     for (const t of this.hdris.values()) t?.dispose();
     this.hdris.clear();
     this.disposed = true;
+    clearTimeout(this.studioTimer); this.studio?.dispose(); this.studio = null;
     this.freeRetired();
     this.refMeshes.dispose();
-    cancelAnimationFrame(this.raf); this.raf = 0;
+    this.continuity?.dispose();
+    cancelAnimationFrame(this.raf); this.raf = 0; cancelAnimationFrame(this.flyRaf);
     if (this.tween !== null) { cancelAnimationFrame(this.tween); this.tween = null; }
     cancelAnimationFrame(this.sketchRefreshRaf); this.sketchRefreshRaf = 0; this.sketchRefreshPending = false;
     for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) window.removeEventListener(t, this.onPenGuard, true);
@@ -3240,6 +3374,36 @@ export class Viewport {
     this.wake();
   };
 
+  private frameHooks = new Set<() => void>();
+  /** Call `fn` after every frame that is drawn (the camera moved, the body changed): for DOM overlays that follow a point of the model. Returns the unsubscribe function. */
+  onFrame(fn: () => void): () => void { this.frameHooks.add(fn); return () => { this.frameHooks.delete(fn); }; }
+  /** Where a point of the model is on screen (client pixels), and whether the point faces the camera when `normal` is given; null behind the camera or outside the depth range. */
+  projectToClient(p: readonly number[], normal?: readonly number[]): { x: number; y: number; facing: boolean } | null {
+    const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
+    if (!Number.isFinite(v.x) || v.z > 1 || v.z < -1) return null;
+    const r = this.dom.getBoundingClientRect();
+    const eye = this.camera.position;
+    const facing = !normal || ((eye.x - p[0]) * normal[0] + (eye.y - p[1]) * normal[1] + (eye.z - p[2]) * normal[2] > 0);
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, facing };
+  }
+
+  /** Cost of what one drag step does on the main thread, for the measurement in docs/view-tools.md: rebuilds the shown body `n` times (what every handle preview does)
+   *  and draws `n` frames waiting for the GPU after each. Mean milliseconds; null without a body. */
+  timeRebuild(n = 20): { rebuildMs: number; frameMs: number; triangles: number } | null {
+    if (!this.lastBody) return null;
+    const gl = this.renderer.getContext();
+    let rb = 0, fr = 0;
+    this.keepView = true;
+    try {
+      for (let i = 0; i < n; i++) {
+        const a = performance.now(); this.setBody(this.lastBody); rb += performance.now() - a;
+        this.renderer.render(this.scene, this.camera); gl.finish();
+        const b = performance.now(); this.renderer.render(this.scene, this.camera); gl.finish(); fr += performance.now() - b;
+      }
+    } finally { this.keepView = false; }
+    return { rebuildMs: rb / n, frameMs: fr / n, triangles: this.lastBody.mesh.triFace.length };
+  }
+
   /** The one entry point for "something changed, draw it": marks the frame dirty and (re)starts the loop, which stops itself when idle. */
   private requestRender(): void {
     this.dirty = true;
@@ -3272,17 +3436,133 @@ export class Viewport {
       this.sun.position.copy(this.sunOffset).applyQuaternion(this.camera.quaternion);   // the key light travels with the camera
       this.scene.environmentRotation.setFromQuaternion(this.camera.quaternion);   // the studio stays fixed to the screen, like a lit turntable
       this.sortGlass();
+      const studioQ = this.studioFrameKind();
+      this.applyStudioPixelRatio(studioQ === 'quality');
+      const tFrame = performance.now();
       this.renderer.render(this.scene, this.camera);
+      if (studioQ === 'quality' && this.mesh && this.studio) { const ms = this.studio.drawAo(this.mesh, this.camera, this.studioEpoch + this.mesh.id * 1e-6 + this.mesh.geometry.drawRange.count, tFrame); if (ms !== null) this.frameStats.quality.push(ms); if (this.studio.overBudget) this.disableStudio(); }
       if (this.mesh) this.freeRetired();
       this.cageLayer.render(this.renderer, this.camera);
       this.handleLayer.render(this.renderer);
       this.triball.render();
       this.viewCube?.render(this.camera, this.controls.target);
+      this.frameHooks?.forEach((h) => h());
       // a capture asked for is read in this very task, while the drawing buffer still holds the frame
       if (this.captures.length) { const q = this.captures.splice(0); this.dom.toBlob((b) => { for (const r of q) r(b); }, 'image/png'); }
     }
     // idle: stop scheduling frames; everything that changes the picture goes through requestRender()
     if (this.dirty || this.anim || (this.hoverPending && !this.sketchEdit)) this.wake();
+  }
+
+  // ---- Studio render ----
+  private static readonly STUDIO_IDLE_MS = 200;
+  /** Opt in or out of the Studio look: a light neutral backdrop, more environment light on glossy parts, a contact shadow and (on a still view) AO. */
+  setStudioRender(on: boolean): void {
+    if (on === this.studioOn) return;
+    this.studioOn = on;
+    if (on && !this.studioOff) this.studio ??= new StudioRender(this.renderer, this.scene, this.studioBudget);
+    if (!on) this.studio?.setShadowVisible(false);
+    this.setLighting(this.lightPreset);
+    this.applyStudioLook();
+  }
+  /** Edge lines of the Studio look. */
+  setStudioEdges(m: StudioEdges): void { if (m === this.studioEdges) return; this.studioEdges = m; this.applyMeshLook(); }
+  private applyStudioLook(): void {
+    this.applyBackground();
+    this.applyLayerVisibility();
+    this.applyStudioNormals();
+    this.applyMeshLook();
+  }
+  /** Smooth the flat-shaded strips of curved surfaces while Studio render is on (the kernel's own normals come back when it is off). */
+  private applyStudioNormals(): void {
+    const geo = this.mesh?.geometry;
+    if (!geo) return;
+    const attr = geo.getAttribute('normal') as THREE.BufferAttribute;
+    const on = this.studioOn && !this.studioOff;
+    if (on) {
+      if (!this.rawNormals) this.rawNormals = attr.array as Float32Array;
+      if (attr.array !== this.rawNormals) return;   // already smoothed
+      geo.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(geo.getAttribute('position').array as Float32Array, this.rawNormals), 3));
+    } else if (this.rawNormals) {
+      geo.setAttribute('normal', new THREE.BufferAttribute(this.rawNormals, 3));
+      this.rawNormals = null;
+    }
+    this.requestRender();
+  }
+  isStudioRender(): boolean { return this.studioOn; }
+  /** false after the frame budget turned the effect off for this session */
+  studioAvailable(): boolean { return !this.studioOff; }
+  private disableStudio(): void {
+    this.studioOff = true; this.studio?.setShadowVisible(false);
+    this.studio?.dispose(); this.studio = null;
+    this.setLighting(this.lightPreset); this.applyStudioLook();
+  }
+  /** Where Studio render applies: a shaded, non-sectioned part in model view. */
+  private studioApplies(): boolean {
+    return this.studioOn && !this.studioOff && !!this.studio && !!this.mesh && !this.bodyHidden && !this.sketchEdit && !this.sectionView.active
+      && (this.look.style === 'shaded' || this.look.style === 'shadedEdges') && this.analysisOpts.mode === 'off';
+  }
+  private camMoving(): boolean {
+    return this.camActive || !!this.down || !!this.anim || performance.now() - this.lastCam < Viewport.STUDIO_IDLE_MS;
+  }
+  /** 'quality' on a still view, 'fast' (plain path, the contact shadow quad only) while moving, 'off' when Studio render does not apply. Arms the idle refinement. */
+  private studioFrameKind(): 'off' | 'fast' | 'quality' {
+    if (!this.studioApplies() || !this.studio || !this.mesh) { this.studio?.setShadowVisible(false); return 'off'; }
+    const m = this.mesh;
+    this.studio.bakeShadow(m, this.box, this.upAxis, m.id + '|' + m.geometry.drawRange.count);
+    if (this.camMoving()) {
+      clearTimeout(this.studioTimer);
+      this.studioTimer = globalThis.setTimeout(() => { this.studioTimer = 0; this.requestRender(); }, Viewport.STUDIO_IDLE_MS + 20) as unknown as number;
+      return 'fast';
+    }
+    return 'quality';
+  }
+  /** Pixel ratio: capped at 2 always; Studio render lets a still, refined frame go up to 3 on a hi-dpi screen (a phone) and drops back at once when the
+   *  camera moves, a pointer goes down, or the frame budget has been exceeded. Only the canvas buffer changes (no render targets are rebuilt here; the
+   *  AO targets keep their still-frame size), and only at those two moments. */
+  private applyStudioPixelRatio(still: boolean): void {
+    if (!this.studioHiRes && !this.hiResActive) return;   // the cap stays at the constructor's 2
+    const dpr = window.devicePixelRatio || 1;
+    const want = this.studioHiRes && still && dpr > 2 && !this.studio?.degraded ? Math.min(dpr, 3) : Math.min(dpr, 2);
+    if (this.renderer.getPixelRatio() === want) return;
+    if (want > 2 && !this.firstHiRes) { this.firstHiRes = true; this.studio?.skipJudge(); }   // the first frame at the larger buffer allocates it once
+    this.hiResActive = want > 2;
+    this.renderer.setPixelRatio(want);
+    this.renderer.setSize(Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight), false);
+  }
+  private hiResActive = false;
+  private firstHiRes = false;
+  /** Experimental, off: on the machine measured, every canvas resize between ratio 2 and 3 stalled 45 to 280 ms (buffer reallocation), at motion start as well, which breaks the fast path. */
+  private studioHiRes = false;
+  setStudioHiRes(on: boolean): void { this.studioHiRes = on; this.requestRender(); }
+  /** Debug aid: mean frame time in ms of `n` forced frames on the plain path and on the quality path (each waited on with finish()). */
+  benchStudio(n = 20, pixelRatio?: number): { fastMs: number; qualityMs: number; fastRuns: number[]; qualityRuns: number[] } {
+    const gl = this.renderer.getContext();
+    const time = (quality: boolean, i: number): number => {
+      this.camera.position.x += i % 2 ? 1e-3 : -1e-3;   // a hair of camera change each run: the AO cache must not hide the cost
+      this.camera.updateMatrixWorld();
+      this.studioEpoch++;
+      const t0 = performance.now();
+      this.renderer.render(this.scene, this.camera);
+      if (quality && this.mesh && this.studio) { this.studio.drawAo(this.mesh, this.camera, this.studioEpoch); }
+      syncGpu(gl);
+      return performance.now() - t0;
+    };
+    const was = this.studioOn;
+    const prevBudget = this.studioBudget.budgetMs; this.studioBudget.budgetMs = 1e9;   // a benchmark must not trip the budget
+    const prevPr = this.renderer.getPixelRatio();
+    if (pixelRatio) { this.renderer.setPixelRatio(pixelRatio); this.renderer.setSize(Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight), false); }
+    if (!this.studio && !this.studioOff) { this.studioOn = true; this.studio = new StudioRender(this.renderer, this.scene, { budgetMs: 1e9 }); }
+    const fastRuns: number[] = [], qualityRuns: number[] = [];
+    this.studio?.bakeShadow(this.mesh, this.box, this.upAxis, 'bench');
+    time(true, 0); time(false, 0);   // warm-up (shader compile)
+    for (let i = 0; i < n; i++) fastRuns.push(time(false, i));
+    for (let i = 0; i < n; i++) qualityRuns.push(time(true, i));
+    this.studioOn = was; this.studioBudget.budgetMs = prevBudget;
+    if (pixelRatio) { this.renderer.setPixelRatio(prevPr); this.renderer.setSize(Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight), false); }
+    this.requestRender();
+    const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+    return { fastMs: mean(fastRuns), qualityMs: mean(qualityRuns), fastRuns, qualityRuns };
   }
 
   private captures: Array<(b: Blob | null) => void> = [];

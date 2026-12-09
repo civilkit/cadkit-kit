@@ -101,6 +101,12 @@ export const ENUMS: Record<string, string[]> = {
   'surfaceExtrude.end': ['blind', 'mid'],   // through, both ways and up to next silently build the Blind result for a surface
   'surfaceRevolve.end': ['blind', 'mid'],
   'deleteBody.mode': ['delete', 'keep'],
+  'matchSurface.continuity': ['G0', 'G1', 'G2', 'G3'],
+  'matchSurface.tangentMode': ['keepParam', 'project'],
+  'hingeLine.direction': ['valley', 'mountain'],
+  'hingeLine.position': ['start', 'centerline', 'end'],
+  'sheetRules.kind': ['metal', 'printedHinge'],
+  'sheetRules.hingeShape': ['vShape', 'round'],
   'deleteFace.mode': ['delete', 'heal'],   // Delete leaves the gap open; Heal closes it from the neighbouring faces ('fill' still answers notImplemented)
   'moveFace.mode': ['offset'],   // a translate needs a vector the form cannot enter (the triball writes it); the value a file holds stays listed
   definedBy: ['pitchRevs', 'heightRevs', 'heightPitch'],

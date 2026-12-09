@@ -104,13 +104,21 @@ export function startProgress(total: number, phase: string, delayMs = 800, now: 
   let cur: ProgressState = { phase, done: 0, total, startedAt, elapsedMs: 0, ...(typicalMs ? { typicalMs } : {}) };
   let shown = false;
   let movedAt = startedAt;   // when the count last moved
-  const push = () => { if (shown) progress.value = { ...cur, elapsedMs: now() - startedAt, quietMs: now() - movedAt }; };
+  let pushedAt = -Infinity;
+  let counted = false;   // a count has been drawn since the line appeared
+  let trail: ReturnType<typeof setTimeout> | undefined;
+  const push = () => { if (shown) { pushedAt = now(); if (trail) { clearTimeout(trail); trail = undefined; } progress.value = { ...cur, elapsedMs: now() - startedAt, quietMs: now() - movedAt }; } };
   const wait = setTimeout(() => { shown = true; push(); timer = setInterval(push, 500); }, delayMs);
   let timer: ReturnType<typeof setInterval> | undefined;
   const h: Handle = {
     phase(p) { cur = { ...cur, phase: p }; push(); },
-    count(done, tot, name) { if (done !== cur.done) movedAt = now(); cur = { ...cur, done, total: tot ?? cur.total, ...(name ? { name } : {}) }; push(); },
-    end() { clearTimeout(wait); if (timer) clearInterval(timer); if (shown) progress.value = null; shown = false; if (active === h) active = null; },
+    count(done, tot, name) { if (done !== cur.done) movedAt = now(); cur = { ...cur, done, total: tot ?? cur.total, ...(name ? { name } : {}) };
+      // a count per feature would redraw the whole app that often: the line moves four times a second at most. The first count and the last one (done reaches the total) are always drawn at once; one between is drawn by a trailing flush, so the latest count is never lost
+      if (!shown) return;
+      if (!counted || (cur.total > 0 && cur.done >= cur.total) || now() - pushedAt >= 250) { counted = true; push(); }
+      else if (!trail) trail = setTimeout(() => { trail = undefined; push(); }, 250);
+    },
+    end() { clearTimeout(wait); if (trail) clearTimeout(trail); if (timer) clearInterval(timer); if (shown) progress.value = null; shown = false; if (active === h) active = null; },
   };
   if (feedKernel) active = h;   // only the rebuilding line is moved by the kernel's events: an import's reading line, or a regen that no job owns, is not
   return h;

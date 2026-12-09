@@ -8,6 +8,8 @@ export interface AnalysisActions {
   toggleMode(m: Exclude<AnalysisMode, 'off'>): void;
   comb(): boolean;
   toggleComb(): void;
+  /** The continuity check (G1/G2 between faces): shown or not, and switch it. */
+  continuity?: { on(): boolean; toggle(): void };
   /** Whether there is anything to analyse (a body on screen). */
   hasBody(): boolean;
 }
@@ -25,5 +27,6 @@ export function analysisCommands(a: AnalysisActions): Command[] {
     enabled: a.hasBody, pressed: () => a.mode() === c.mode, run: () => a.toggleMode(c.mode),
   }));
   cmds.push({ id: 'analysis-comb', label: t('cmd.analysis-comb'), tab: 'Evaluate', group: 'Surface analysis', keys: 'Alt+C', tip: t('tip.analysis-comb'), enabled: a.hasBody, pressed: a.comb, run: a.toggleComb });
+  if (a.continuity) { const c = a.continuity; cmds.push({ id: 'analysis-continuity', label: t('cmd.analysis-continuity'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.analysis-continuity'), enabled: a.hasBody, pressed: c.on, run: c.toggle }); }
   return cmds;
 }

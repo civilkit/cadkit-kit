@@ -3,6 +3,7 @@
 import type { Command } from '@kit/ui';
 import { selectCommands, type SelectActions } from './select/selectCommands';
 import { t } from './i18n';
+import { PIES, PIE_IDS, PIE_KEYS } from './pieMenu';
 import { matchCombo } from './keymap';
 import { applyKeymap, registerDefaults } from './keymapStore';
 import type { DisplayLayer, SelectionMode } from '@kit/store';
@@ -102,6 +103,10 @@ export interface Actions {
   /** Open the Frame panel (frame/FramePanel.tsx) and the drawing of the part's frames with the cut list and bill of materials (frame/frameDrawing.ts). */
   frame?(): void;
   cutList?(): void;
+  /** Open the Bicycle gears and chain wizard (see BikeWizard.tsx). */
+  bikeGears?(): void;
+  /** Open the Bicycle frame wizard (see BikeFrameWizard.tsx). */
+  bikeFrame?(): void;
   /** Open the Bearing wizard (see BearingWizard.tsx). */
   bearing?(): void;
   /** Display styles, lighting, background, hide / show all (see lookCommands.ts). */
@@ -148,6 +153,10 @@ export interface Actions {
   toggleUpAxis?(): void;
   toggleLeftPanel(): void;
   settings(): void;
+  /** Start or stop the turntable (the camera turns once round the model every few seconds). */
+  toggleTurntable?(): void;
+  /** The code editor: in the left tab, half and half beside the model, or over the whole model view. */
+  codeEditor?(m: 'tab' | 'split' | 'full'): void;
   setView(v: 'iso' | 'front' | 'top' | 'right' | 'back' | 'left' | 'bottom'): void;
   fit(): void;
   setMode(m: SelectionMode): void;
@@ -155,6 +164,8 @@ export interface Actions {
   selectBody?(): void;
   /** The move / rotate ball for the current selection (F10). */
   triball?: { toggle(): void; isOn(): boolean; canToggle(): boolean };
+  /** Pie (marking) menus: whether they are on (the setting) and how to open one by its command id. Absent where pies are not offered. */
+  pie?: { isOn(): boolean; open(id: string): void };
   mode(): SelectionMode;
   toggleLayer(l: DisplayLayer): void;
   layer(l: DisplayLayer): boolean;
@@ -178,7 +189,7 @@ export function matchShortcut(cmds: Command[], e: { key: string; shiftKey: boole
 let lastCommandId: string | null = null;
 /** Forget the remembered command (tests). */
 export function resetLastCommand(): void { lastCommandId = null; }
-const NOT_REPEATABLE = new Set(['palette', 'repeat-last', 'community-hub']);
+const NOT_REPEATABLE = new Set(['palette', 'repeat-last', 'community-hub', ...PIE_IDS]);
 
 const LAYERS: DisplayLayer[] = ['edges', 'sketches', 'curves', 'planes', 'axes', 'grid', 'relations', 'dimensions', 'threads', 'tangent'];
 
@@ -215,6 +226,8 @@ export function buildCommands(a: Actions): Command[] {
     { id: 'view-back', label: t('cmd.view-back'), tab: 'View', group: 'Views', keys: '4', run: () => a.setView('back') },
     { id: 'view-left', label: t('cmd.view-left'), tab: 'View', group: 'Views', keys: '5', run: () => a.setView('left') },
     { id: 'view-bottom', label: t('cmd.view-bottom'), tab: 'View', group: 'Views', keys: '6', run: () => a.setView('bottom') },
+    ...(a.toggleTurntable ? [{ id: 'view-turntable', label: t('cmd.view-turntable'), tab: 'View', group: 'Views', run: a.toggleTurntable }] : []),
+    ...(a.codeEditor ? [{ id: 'view-code-split', label: t('cmd.view-code-split'), tab: 'View', group: 'Views', run: () => a.codeEditor!('split') }, { id: 'view-code-full', label: t('cmd.view-code-full'), tab: 'View', group: 'Views', run: () => a.codeEditor!('full') }] : []),
     { id: 'view-iso', label: t('cmd.view-iso'), tab: 'View', group: 'Views', keys: '7', run: () => a.setView('iso') },
     { id: 'fit', label: t('cmd.fit'), tab: 'View', group: 'Views', keys: 'Z', run: a.fit },
     { id: 'sel-face', label: t('cmd.sel-face'), tab: 'Select', group: 'Pick', keys: 'Q', pressed: () => a.mode() === 'face', run: () => a.setMode('face') },
@@ -243,11 +256,14 @@ export function buildCommands(a: Actions): Command[] {
   if (a.communityHub) cmds.push({ id: 'community-hub', label: t('cmd.community-hub'), tip: t('tip.community-hub'), tab: 'Features', group: 'Create', keywords: 'community hub packages plugins libraries catalog registry', run: a.communityHub });
   for (const g of Array.isArray(a.pluginGenerators) ? a.pluginGenerators : []) cmds.push({ id: g.id, label: g.label, ...(g.tip ? { tip: g.tip } : {}), icon: 'add-plugin', tab: 'Features', group: g.group ?? 'Create', enabled: a.hasDocument, run: g.run });
   if (a.caseBox) cmds.push({ id: 'add-case', label: t('cmd.add-case'), tab: 'Features', group: 'Create', enabled: a.hasDocument, run: a.caseBox });
+  if (a.bikeFrame) cmds.push({ id: 'add-bike-frame', label: t('cmd.add-bike-frame'), tab: 'Features', group: 'Create', enabled: a.hasDocument, run: a.bikeFrame });
+  if (a.bikeGears) cmds.push({ id: 'add-bike-gears', label: t('cmd.add-bike-gears'), tab: 'Features', group: 'Create', enabled: a.hasDocument, run: a.bikeGears });
   if (a.bearing) cmds.push({ id: 'add-bearing', label: t('cmd.add-bearing'), tab: 'Features', group: 'Create', enabled: a.hasDocument, run: a.bearing });
   if (a.impeller) cmds.push({ id: 'add-impeller', label: t('cmd.add-impeller'), tab: 'Features', group: 'Create', enabled: a.hasDocument, run: a.impeller });
   if (a.script) cmds.push({ id: 'open-script', label: t('cmd.open-script'), tab: 'Home', group: 'Features', run: a.script });
   if (a.variables) cmds.push({ id: 'open-variables', label: t('cmd.open-variables'), tab: 'Home', group: 'Features', enabled: a.hasDocument, run: a.variables });
   if (a.triball) { const tb = a.triball; cmds.push({ id: 'triball', label: t('cmd.triball'), tab: 'Select', group: 'Position', keys: 'F10', enabled: tb.canToggle, pressed: tb.isOn, run: tb.toggle }); }
+  if (a.pie) { const pie = a.pie; for (const d of PIES) cmds.push({ id: d.id, label: t('cmd.' + d.id), tip: t('tip.pie'), tab: 'Home', group: 'Workspace', keys: PIE_KEYS[d.id], keywords: 'pie radial marking menu flick', enabled: pie.isOn, why: () => (pie.isOn() ? undefined : t('pie.off')), run: () => pie.open(d.id) }); }
   if (a.features) cmds.push(...featureCommands(a.features), ...creatorCommands(a.features));
   if (a.sheet) cmds.push(...sheetCommands(a.sheet));
   if (a.look) cmds.push(...lookCommands(a.look));

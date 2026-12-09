@@ -29,7 +29,38 @@ The prompt goes on stdin. There are no built-in tools (no Bash, no file access),
 
 ## Starting it
 
-`node <checkout>/packages/mcp/bin/ck-mcp.mjs --pair [--allow-origin <page origin>]` starts the daemon if needed and prints a pairing code; the user pastes it in the Chat panel (or Settings, Agent link). `CK_CLAUDE_BIN` names a different `claude` executable.
+`node <checkout>/packages/mcp/bin/ck-mcp.mjs --pair [--allow-origin <page origin>]` starts the daemon if needed and prints a pairing code; the user enters it in the Chat panel (or Settings, Agent link). Once an agent has the MCP entry (setup step 2) it starts the service itself and gets the code with `bridge_pair`, so the everyday line is just "Pair with CivilKit CAD.". `CK_CLAUDE_BIN` names a different `claude` executable.
+
+## The Chat tab while no agent is linked
+
+The tab is driven by the state of the link (`apps/cad/src/chat/connectModel.ts` maps the link state and the error the service sent to one view; the bodies are in `Connect.tsx`, the texts to paste in `connectCopy.ts`, strings in `locales/chat.ts`). A status header is always on top: a dot (grey ring, amber, green, red; the same dot sits on the tab while another tab is open), a title and one small line, a Test button when connected, and a menu (Test connection, Disconnect, Setup (install again), How this works).
+
+| State | Header | Body |
+| --- | --- | --- |
+| Never paired in this browser | Not set up | The one-time setup, three steps, one on screen at a time: install the service (a prompt for the chosen agent, or one terminal command), tell the agent where it is (the MCP entry), connect. A link says "I already have it running". |
+| Paired before, not linked | Waiting for the pairing code | Tabs Claude Code, Codex, Other MCP client, Terminal; at the top a code block with the line to say to the agent ("Pair with CivilKit CAD.") or the terminal command, each with Copy; then the code entry. The setup is a small "Setup" link at the bottom. |
+| Connecting | Connecting... | The entry, disabled. |
+| Connected | Connected, and whether it can read only or edit | The conversation. Test connection is one round trip with the session (a request for a file that is not staged: `no_asset` means the session is good, 401 means it ended, no answer means the service is gone) and reports "Connection OK · n ms" or the matching problem. Disconnect ends the link (`bye`). |
+| Wrong code, too many tries, expired, no code open | Not connected | One line saying what is wrong and what to do, the entry outlined in red for a wrong code. |
+| The service refused the page (`origin_not_allowed`) | Not connected | The two lines that stop the service and start it again with `--allow-origin <this page's address>`. The flag only counts when the command starts the service, so a running one has to be stopped first. |
+| Cannot reach the service | Not connected | The start command (from a page that is not on this computer also the restart lines, because a refused origin looks the same to the page as a service that is down), the Safari note, Try again. |
+| Link lost | Connection lost, after 35 s Not running | The service stopped answering: start it, enter a new code. |
+
+The pairing code is five boxes (port, then four groups of four); a paste into any box fills all five, dashes and spaces are ignored. A prompt to paste keeps every address on a line of its own and wraps at spaces only; a command does not wrap (it scrolls sideways); blocks over four lines are clipped with "Show all of it" and Copy always copies the whole text. The agent tab last used and the fact that a service has been paired are kept in this browser (`cad.chat.agent`, `cad.chat.seen`); no code, token or port is stored.
+
+The MCP registration lines shown in setup step 2 (the `claude mcp add` line, the Codex `config.toml` block and the generic JSON block) follow `docs/mcp.md` and `packages/mcp/examples/`. **Unverified:** they have not been run through Claude Code or Codex for this panel, and the panel says so under them. When the page is not on this computer they carry `--allow-origin <page origin>`.
+
+## Needs service changes
+
+Not built, because each needs a change in `packages/mcp` (or `desktop/`) and the panel must not invent it:
+
+* **Remember this browser.** A long-lived browser token bound to the page origin, issued at pairing and kept on the service (a hash, the origin, an expiry), so an everyday connect needs no code at all. Today every connect needs a fresh code by design (`docs/agent-bridge.md`). The panel has no "Remember this browser" box and no "Forget this browser" action until this exists; the decision (trade-offs: anything that can read the page's storage could drive the link) is the owner's.
+* **Auto-detect.** A fixed default port and a credential-free `GET /bridge/ping` that answers allowed origins only with `{service, version, pairingOpen}`. Until then the panel cannot know that the service is running, so it never says "Service found" or "Looking for it every few seconds"; it learns about the service only when Connect is pressed. Test connection uses an existing route and needs a session.
+* **A tries-left count** in the wrong-code error (`bad_code`), so the panel can say "4 tries left". It says "Check it and try again" and, once the service cancels the code, the five-tries message.
+* **A one-command installer.** The install today is clone two repositories, install, build, download the wasm. A published launcher (for example a package that bundles the built service and the wasm) would make it one command; none exists.
+* **Auto-start.** Starting the service at login, or from the desktop app with a native hand-over of the session (no code), is listed under "Not built" below and in `docs/desktop.md`.
+* **Update available.** The service's version in the ping and a way to know the latest.
+* **Connected in another tab / a second agent's code.** Needs more than one link on the service; the panel keeps today's behaviour (a new code ends the current link).
 
 ## Privacy
 

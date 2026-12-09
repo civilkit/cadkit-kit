@@ -252,12 +252,55 @@ export function nudgeClear(doc: DrawingDoc, data: Record<string, ViewData | unde
 export function moveView(doc: DrawingDoc, data: Record<string, ViewData | undefined>, id: string, to: V2): DrawingDoc {
   const v = doc.views.find((x) => x.id === id);
   if (!v) return doc;
-  const pos = v.parent && v.side && v.kind !== 'detail' ? alignedPos(doc, data, v, to) : to;
+  const pos = v.parent && v.side && v.kind !== 'detail' && !v.free ? alignedPos(doc, data, v, to) : to;
   const dx = pos[0] - v.pos[0], dy = pos[1] - v.pos[1];
   const kids = new Set<string>();
   const walk = (p: string) => { for (const k of doc.views) if (k.parent === p && !kids.has(k.id) && k.kind !== 'detail') { kids.add(k.id); walk(k.id); } };
   walk(id);
   return { ...doc, views: doc.views.map((x) => (x.id === id ? { ...x, pos } : kids.has(x.id) ? { ...x, pos: [x.pos[0] + dx, x.pos[1] + dy] as V2 } : x)) };
+}
+
+/** A guide line shown while a view is dragged: `axis` x is a vertical line at `at` mm, y a horizontal one. */
+export interface Guide { axis: 'x' | 'y'; at: number }
+
+/** Snap a view being dragged to the edges and centres of the other views and to the drawing border (within `tol` mm), and say which lines it snapped to. */
+export function snapView(doc: DrawingDoc, data: Record<string, ViewData | undefined>, id: string, to: V2, tol: number): { pos: V2; guides: Guide[] } {
+  const v = doc.views.find((x) => x.id === id);
+  const g = v && (v.kind === 'detail' ? data[v.parent ?? ''] : data[id]);
+  if (!v || !g) return { pos: to, guides: [] };
+  const skip = new Set([id]);
+  const walk = (p: string) => { for (const k of doc.views) if (k.parent === p && !skip.has(k.id) && k.kind !== 'detail') { skip.add(k.id); walk(k.id); } };
+  walk(id);
+  const own = viewBox(doc, { ...v, pos: to }, g);
+  const [sw, sh] = sheetSize(doc.sheet), m = doc.sheet.margin;
+  const xs: number[] = [m, sw - m], ys: number[] = [m, sh - m];
+  for (const o of doc.views) {
+    if (skip.has(o.id)) continue;
+    const og = o.kind === 'detail' ? data[o.parent ?? ''] : data[o.id];
+    if (!og) continue;
+    const b = viewBox(doc, o, og);
+    xs.push(b.x0, (b.x0 + b.x1) / 2, b.x1); ys.push(b.y0, (b.y0 + b.y1) / 2, b.y1);
+  }
+  const best = (mine: number[], theirs: number[]): { d: number; at: number } | null => {
+    let r: { d: number; at: number } | null = null;
+    for (const a of mine) for (const t of theirs) { const d = t - a; if (Math.abs(d) <= tol && (!r || Math.abs(d) < Math.abs(r.d))) r = { d, at: t }; }
+    return r;
+  };
+  const bx = best([own.x0, (own.x0 + own.x1) / 2, own.x1], xs), by = best([own.y0, (own.y0 + own.y1) / 2, own.y1], ys);
+  return { pos: [to[0] + (bx?.d ?? 0), to[1] + (by?.d ?? 0)], guides: [...(bx ? [{ axis: 'x' as const, at: bx.at }] : []), ...(by ? [{ axis: 'y' as const, at: by.at }] : [])] };
+}
+
+/** Keep a view's box inside the drawing border. */
+export function clampView(doc: DrawingDoc, data: Record<string, ViewData | undefined>, id: string, to: V2): V2 {
+  const v = doc.views.find((x) => x.id === id);
+  const g = v && (v.kind === 'detail' ? data[v.parent ?? ''] : data[id]);
+  if (!v || !g) return to;
+  const b = viewBox(doc, { ...v, pos: to }, g);
+  const [sw, sh] = sheetSize(doc.sheet), m = doc.sheet.margin;
+  let dx = 0, dy = 0;
+  if (b.x1 - b.x0 <= sw - 2 * m) { if (b.x0 < m) dx = m - b.x0; else if (b.x1 > sw - m) dx = sw - m - b.x1; }
+  if (b.y1 - b.y0 <= sh - 2 * m) { if (b.y0 < m) dy = m - b.y0; else if (b.y1 > sh - m) dy = sh - m - b.y1; }
+  return [to[0] + dx, to[1] + dy];
 }
 
 /** Which side of a view's box a point is on (the projected view tool). */

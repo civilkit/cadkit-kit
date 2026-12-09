@@ -41,6 +41,7 @@ describe('progress line', () => {
     expect(progress.value).toBeNull();
     now = 900; vi.advanceTimersByTime(900);
     expect(progress.value).toMatchObject({ phase: 'kernel', total: 480, done: 0 });
+    now = 1200;   // counts are shown at most four times a second
     h.count(120);
     expect(progress.value?.done).toBe(120);
     now = 14200; vi.advanceTimersByTime(600);
@@ -80,11 +81,37 @@ describe('the longer progress line', () => {
     expect(progressText(real, st({ elapsedMs: 31000 }))).toBe('Still building (0:31)');
     expect(progressText(real, st({ done: 2, elapsedMs: 99000 }))).toBe('kernel: 2 / 9 features (1:39)');
   });
+  it('counts that come faster than four a second are not all drawn (the half-second tick catches up)', () => {
+    vi.useFakeTimers();
+    let now = 0;
+    const h = startProgress(100, 'kernel', 0, () => now);
+    vi.advanceTimersByTime(10);
+    now = 300; h.count(10);
+    now = 350; h.count(11);
+    expect(progress.value?.done).toBe(10);
+    now = 700; vi.advanceTimersByTime(500);
+    expect(progress.value?.done).toBe(11);
+    h.end();
+  });
+  it('the first count and the one that reaches the total are drawn at once; a count between is flushed by the trailing timer', () => {
+    vi.useFakeTimers();
+    let now = 0;
+    const h = startProgress(100, 'kernel', 0, () => now);
+    vi.advanceTimersByTime(10);
+    h.count(1);
+    expect(progress.value?.done).toBe(1);
+    now = 50; h.count(40);
+    expect(progress.value?.done).toBe(1);
+    now = 100; h.count(100);
+    expect(progress.value?.done).toBe(100);
+    h.end();
+  });
   it('a kernel counter moves the running line, with the feature name', () => {
     vi.useFakeTimers();
     let now = 0;
     const h = startProgress(100, 'kernel', 0, () => now, 60000, true);
     vi.advanceTimersByTime(10);
+    now = 300;
     noteKernelProgress(40, 100, 'Bearing housing L');
     expect(progress.value).toMatchObject({ done: 40, total: 100, name: 'Bearing housing L', typicalMs: 60000 });
     h.end();

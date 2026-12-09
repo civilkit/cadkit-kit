@@ -18,9 +18,11 @@ type Rng = { rng: PyRandom };
 type Arc = { arc: true; c: P2; r: N; start: N; end: N };
 /** a 2D spline inside a poly() outline: through `pts`, with a tangent at each end when given */
 type Spl2 = { spline2: P2[]; tangents?: [[number, number], [number, number]] };
+/** a tangent_arc(to) run inside a poly outline */
+type Tan = { tangentTo: P2 };
 /** a shape (or frames) that could not be made: it passes through placements and materials, groups and joins leave it out; `gone` is why */
 type Gone = { gone: string };
-export type V = N | string | boolean | null | V[] | Frame | Profile | Solid | Group | Fn | Verb | Mod | Arc | Spl2 | Rng | Gone | { dict: Map<string, V> } | { ellipsis: true };
+export type V = N | string | boolean | null | V[] | Frame | Profile | Solid | Group | Fn | Verb | Mod | Arc | Spl2 | Tan | Rng | Gone | { dict: Map<string, V> } | { ellipsis: true };
 
 class Env {
   vars = new Map<string, V>();
@@ -33,7 +35,8 @@ class Break {}
 class Continue {}
 
 export interface Report { built: string[]; skipped: string[]; notes: string[]; /** about how many triangles the view will draw (worked out from the features, on the high side) */ triangles?: number; /** set when the program was built lighter to fit the view: the step, 1 to 3 (the note in `notes` says how) */ lighter?: number }
-export interface Result { part: Record<string, unknown>; report: Report }
+/** `lines`: the line of the program (from 1) that made each body (by the id of its feature) and, for an assembly, each part (by the id of its component) */
+export interface Result { part: Record<string, unknown>; report: Report; lines: Record<string, number> }
 
 /** Most numbers one range() may make, and most loop steps a script may take in all: a script that asks for more stops with a plain error instead of freezing the app. */
 const MAX_RANGE = 100_000;
@@ -53,6 +56,8 @@ const isSolid = (v: V): v is Solid => !!v && typeof v === 'object' && !Array.isA
 const isGrp = (v: V): v is Group => isGroup(v);
 const isProfile = (v: V): v is Profile => !!v && typeof v === 'object' && !Array.isArray(v) && 'loops' in v;
 const isArc = (v: V): v is Arc => !!v && typeof v === 'object' && !Array.isArray(v) && 'arc' in v;
+/** a tangent_arc(to) run inside a poly outline: an arc leaving the previous point along the outline, ending at `to` */
+const isTan = (v: V): v is Tan => !!v && typeof v === 'object' && !Array.isArray(v) && 'tangentTo' in v;
 const isSpl2 = (v: V): v is Spl2 => !!v && typeof v === 'object' && !Array.isArray(v) && 'spline2' in v;
 const isGone = (v: V | undefined): v is Gone => !!v && typeof v === 'object' && !Array.isArray(v) && 'gone' in v;
 const isRng = (v: V): v is Rng => !!v && typeof v === 'object' && !Array.isArray(v) && 'rng' in v;
@@ -62,17 +67,22 @@ const ND = Symbol('ndarray');
 const nd = (xs: V[]): V[] => { Object.defineProperty(xs, ND, { value: true }); return xs; };
 const isNd = (v: V): boolean => Array.isArray(v) && !!(v as unknown as Record<symbol, boolean>)[ND];
 
-const KNOWN_VERBS = new Set(['hull', 'offset', 'shell', 'bbox', 'lay', 'tufts', 'branches', 'smooth', 'station', 'bend', 'vary', 'Frames', 'along', 'snap', 'scatter', 'displace', 'noise', 'scale', 'box', 'cylinder', 'tube', 'cone', 'sphere', 'torus', 'ellipse', 'intersect', 'loft', 'wire', 'frame', 'spline', 'rect', 'circle', 'slot', 'polygon', 'poly', 'arc', 'extrude', 'revolve', 'Frame', 'grid', 'ring', 'at', 'transform', 'join', 'cut', 'hole', 'pocket', 'chamfer', 'fillet', 'soften', 'copy', 'delete', 'material', 'split', 'facets', 'units', 'group', 'assembly', 'local', 'joint', 'pose', 'seat', 'Handle', 'attach']);
+const KNOWN_VERBS = new Set(['hull', 'offset', 'shell', 'bbox', 'lay', 'tufts', 'branches', 'smooth', 'station', 'bend', 'vary', 'Frames', 'along', 'snap', 'scatter', 'displace', 'noise', 'scale', 'box', 'cylinder', 'tube', 'cone', 'sphere', 'torus', 'ellipse', 'intersect', 'loft', 'wire', 'sweep', 'tangent_arc', 'helix', 'spiral', 'wedge', 'dome', 'superellipse', 'knurl', 'thread', 'text', 'frame', 'spline', 'rect', 'circle', 'slot', 'polygon', 'poly', 'arc', 'extrude', 'revolve', 'Frame', 'grid', 'ring', 'at', 'transform', 'join', 'cut', 'hole', 'pocket', 'chamfer', 'fillet', 'soften', 'copy', 'delete', 'material', 'split', 'facets', 'units', 'group', 'assembly', 'local', 'joint', 'pose', 'seat', 'Handle', 'attach']);
 const MATH_CONST = new Set(['pi']);
 /** the verbs that give back a shape they were given that could not be made */
 const PASS_GONE = new Set(['lay', 'shell', 'split', 'at', 'material', 'transform', 'copy', 'smooth', 'bend', 'displace', 'scale', 'fillet', 'chamfer', 'soften', 'hole', 'pocket', 'join', 'cut', 'intersect', 'delete', 'local', 'extrude', 'revolve']);
 /** the verbs whose failure leaves their shape out (a gone value) instead of stopping the program */
-const SOFT_VERBS = new Set(['wire', 'loft', 'station', 'along', 'scatter', 'hull', 'tufts']);
+/** the metric sizes of the kernel's thread tables: [major diameter, pitch] */
+const METRIC_COARSE: Array<[number, number]> = [[1, 0.25], [1.1, 0.25], [1.2, 0.25], [1.4, 0.3], [1.6, 0.35], [1.8, 0.35], [2, 0.4], [2.2, 0.45], [2.5, 0.45], [3, 0.5], [3.5, 0.6], [4, 0.7], [4.5, 0.75], [5, 0.8], [6, 1], [7, 1], [8, 1.25], [9, 1.25], [10, 1.5], [11, 1.5], [12, 1.75], [14, 2], [16, 2], [18, 2.5], [20, 2.5], [22, 2.5], [24, 3], [27, 3], [30, 3.5], [33, 3.5], [36, 4], [39, 4], [42, 4.5], [45, 4.5], [48, 5], [52, 5], [56, 5.5]];
+const METRIC_FINE: Array<[number, number]> = [[1, 0.2], [2, 0.25], [2.5, 0.35], [6, 0.5], [8, 0.75], [8, 1], [10, 0.75], [10, 1], [10, 1.25], [12, 1], [12, 1.25], [12, 1.5], [14, 1], [14, 1.5], [16, 1], [16, 1.5], [18, 1.5], [18, 2], [20, 1], [20, 1.5], [20, 2], [22, 1.5], [22, 2], [24, 1.5], [24, 2], [25, 1.5], [27, 1.5], [27, 2], [30, 1], [30, 1.5], [30, 2], [32, 1.5], [33, 1.5], [33, 2], [36, 1.5], [36, 2], [36, 3], [39, 1.5], [39, 3], [40, 1.5], [42, 1.5], [44, 1], [44, 1.5], [45, 1.5], [48, 0.75], [48, 1.5], [48, 2], [50, 1.5], [52, 1.5], [56, 1.5], [60, 1.5], [64, 2]];
+const SOFT_VERBS = new Set(['wire', 'sweep', 'loft', 'station', 'along', 'scatter', 'hull', 'tufts']);
 /** on a list snap() gave back with points left out: where those points were given (an index past the end reads one, as a placeholder) */
 const SNAP_MISS = Symbol('snapMiss');
 
 /** `off`: verbs to treat as not built (the importer's fallback when the kernel cannot build a part with them) */
-export interface InterpretOptions { /** how light the shapes are made (0: as the program asks; each step up draws round and smooth shapes with fewer flat sides) */ light?: number; off?: readonly string[]; /** verbs to leave out of one part of an assembly, by part label */ partOff?: Record<string, readonly string[]> }
+export interface InterpretOptions { /** how light the shapes are made (0: as the program asks; each step up draws round and smooth shapes with fewer flat sides) */ light?: number; off?: readonly string[]; /** verbs to leave out of one part of an assembly, by part label */ partOff?: Record<string, readonly string[]>;
+  /** told of every shape that became a body, as it is built: placed in its part (`label`: the part of an assembly, '' for a single part), with its feature id, colour and line (the preview mesh is made from these, see preview.ts) */
+  shape?: (s: Solid, label: string) => void }
 export function interpret(program: Program, name: string, opts: InterpretOptions = {}): Result {
   const off = new Set(opts.off ?? []);
   const report: Report = { built: [], skipped: [], notes: [] };
@@ -250,9 +260,12 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     return [add(a.c[0], mul(a.r, cs('cos'))), add(a.c[1], mul(a.r, cs('sin')))];
   };
   const polyProfile = (items: V[], fillet: N | N[], chamfer: N | N[]): Profile => {
-    if (items.some((x) => isArc(x) || isSpl2(x))) {
+    if (items.some((x) => isArc(x) || isSpl2(x) || isTan(x))) {
       const ents: Loop['ents'] = [];
       let cur: P2 | null = null, first: P2 | null = null;
+      // the direction the outline leaves `cur` in (for a tangent_arc): of the last line or arc; unknown after a spline
+      let dir: [number, number] | null = null;
+      const unit = (x: number, y: number): [number, number] | null => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, y / l] : null; };
       const same = (p: P2, q: P2): boolean => Math.abs(p[0].v - q[0].v) < 1e-9 && Math.abs(p[1].v - q[1].v) < 1e-9;
       for (const it of items) {
         if (isArc(it)) {
@@ -260,6 +273,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           if (cur && !same(cur, pa)) ents.push({ t: 'line', a: cur, b: pa });
           first ??= pa;
           ents.push(ccw ? { t: 'arc', c: it.c, a: pa, b: pb } : { t: 'arc', c: it.c, a: pb, b: pa });
+          { const rx = pb[0].v - it.c[0].v, ry = pb[1].v - it.c[1].v; dir = ccw ? unit(-ry, rx) : unit(ry, -rx); }
           cur = pb;
         } else if (isSpl2(it)) {
           // the outline goes through the spline from its first point to its last; a gap to the point before it is closed by a line
@@ -267,10 +281,25 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           if (cur && !same(cur, p0)) ents.push({ t: 'line', a: cur, b: p0 });
           first ??= p0;
           ents.push(it.tangents ? { t: 'spline', pts: ps, ...splineWithTangents(ps, it.tangents[0], it.tangents[1]) } : { t: 'spline', pts: ps });
+          dir = null;
           cur = pn;
+        } else if (isTan(it)) {
+          if (!cur) throw new Skip('a tangent_arc at the start of an outline (it leaves the previous point)');
+          if (!dir) throw new Skip('a tangent_arc after a spline (the direction it leaves in is not known)');
+          const e = it.tangentTo, ex = e[0].v - cur[0].v, ey = e[1].v - cur[1].v, len2 = ex * ex + ey * ey;
+          const side = dir[0] * ey - dir[1] * ex;   // > 0: the end lies to the left, the arc turns anticlockwise
+          if (len2 < 1e-18) throw new Skip('a tangent_arc to the point it starts from');
+          if (Math.abs(side) < 1e-9 * Math.sqrt(len2)) { ents.push({ t: 'line', a: cur, b: e }); dir = unit(ex, ey); cur = e; continue; }
+          const nx = -dir[1], ny = dir[0], r = len2 / (2 * (ex * nx + ey * ny));   // signed: the centre is at cur + n * r
+          const c: P2 = [C(cur[0].v + nx * r), C(cur[1].v + ny * r)];
+          const ccw = r > 0;
+          ents.push(ccw ? { t: 'arc', c, a: cur, b: e } : { t: 'arc', c, a: e, b: cur });
+          const rx = e[0].v - c[0].v, ry = e[1].v - c[1].v;
+          dir = ccw ? unit(-ry, rx) : unit(ry, -rx);
+          cur = e;
         } else {
           const p = vec(it), q: P2 = [num(p[0]), num(p[1])];
-          if (cur && !same(cur, q)) ents.push({ t: 'line', a: cur, b: q });
+          if (cur && !same(cur, q)) { ents.push({ t: 'line', a: cur, b: q }); dir = unit(q[0].v - cur[0].v, q[1].v - cur[1].v); }
           first ??= q; cur = q;
         }
       }
@@ -888,6 +917,54 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         pts.push([C(0), h]);
         return track(newSolid('revolve', nameOf(a[0]), { loops: [polyLoop(pts)] }));
       }
+      case 'wedge': {
+        // a box narrowed on top: the trapezoid (w wide at the bottom, `top` wide at height h) drawn in x and z, d deep and centred in y
+        const w = num(a[1]), d = num(a[2]), h = num(a[3]), top = num(arg(4, 'top') ?? C(0));
+        const hw = div(w, C(2)), ht = div(top, C(2));
+        const pts: P2[] = [[neg(hw), C(0)], [hw, C(0)], [ht, h]];
+        if (top.v !== 0) pts.push([neg(ht), h]);
+        const sol = newSolid('extrude', nameOf(a[0]), { loops: [polyLoop(pts)] }, d);
+        sol.both = true;
+        sol.base = new Frame([C(0), C(0), C(0)], [0, -1, 0], [0, 0, 1]);
+        return track(sol);
+      }
+      case 'dome': {
+        // a spherical cap d across its base and h high, the base on z = 0: a quarter-turned profile with an arc, turned about z
+        const d = num(a[1]).v, h = num(a[2]).v;
+        if (!(d > 0) || !(h > 0)) throw new Skip('a dome with a diameter or height that is not more than 0');
+        const r = (d * d / 4 + h * h) / (2 * h), base = (Math.atan2(r - h, d / 2) * 180) / Math.PI;
+        const prof = polyProfile([[C(0), C(0)] as unknown as V, [C(d / 2), C(0)] as unknown as V, { arc: true, c: [C(0), C(h - r)], r: C(r), start: C(base), end: C(90) } as unknown as V], C(0), C(0));
+        const sol = newSolid('revolve', nameOf(a[0]), prof);
+        sol.angle = C(360);
+        return track(sol);
+      }
+      case 'knurl': {
+        // a knurled grip: a cylinder d over the teeth and h long from z = 0, with the kernel's diamond knurl band cut into it (teeth about a pitch apart,
+        // two 30 degree helices crossing). Sand3D's teeth are 0.5 pitch deep; the kernel needs a land between the grooves, so they are 0.4 pitch deep
+        const d = num(a[1]), h = num(a[2]), pv = arg(3, 'pitch'), st = arg(4, 'straight');
+        if (st !== undefined && st !== null && truthy(st)) throw new Skip('a knurl with straight ridges (straight=True): the kernel\'s knurl band is diamond or pyramid');
+        const pitch = pv !== undefined && pv !== null ? num(pv).v : 1;
+        if (!(d.v > 0) || !(h.v > 0) || !(pitch > 0) || pitch >= d.v) throw new Skip('a knurl whose pitch is not smaller than its diameter');
+        const count = Math.max(6, Math.round((Math.PI * d.v) / pitch));
+        if (count > 2000) throw new Skip('a knurl with more than 2000 teeth round it');
+        const sol = newSolid('extrude', nameOf(a[0]), { loops: [circleLoop(d)] }, h);
+        sol.knurl = { count, depth: 0.4 * pitch, helix: 30 };
+        note('knurl', 'knurl() is the kernel\'s diamond knurl band: teeth 0.4 pitch deep (Sand3D\'s are 0.5, which leaves no land between the grooves)');
+        return track(sol);
+      }
+      case 'thread': {
+        // a threaded rod: a cylinder over the crests with the kernel's modeled thread on it; only the sizes in the kernel's metric tables (coarse or fine)
+        const d = num(a[1]), len = num(a[2]), pitch = num(a[3]), left = truthy(arg(4, 'left') ?? false);
+        const same = (x: number, y: number): boolean => Math.abs(x - y) < 1e-6;
+        const coarse = METRIC_COARSE.find(([dd, pp]) => same(dd, d.v) && same(pp, pitch.v));
+        const fine = METRIC_FINE.find(([dd, pp]) => same(dd, d.v) && same(pp, pitch.v));
+        if (!coarse && !fine) throw new Skip(`a thread of diameter ${fmt(d)} and pitch ${fmt(pitch)}: the kernel's thread has the metric sizes (coarse and fine) only`);
+        if (!(len.v > 0)) throw new Skip('a thread with no length');
+        const sol = newSolid('extrude', nameOf(a[0]), { loops: [circleLoop(d)] }, len);
+        sol.thread = coarse ? { standard: 'metric', size: `M${fmt(d)}`, length: len.v, hand: left ? 'left' : 'right' } : { standard: 'metric-fine', size: `M${fmt(d)}x${fmt(pitch)}`, length: len.v, hand: left ? 'left' : 'right' };
+        note('thread', 'thread() is the kernel\'s modeled metric thread on a cylinder: a trapezoidal groove with flat crests and roots (Sand3D draws a V thread)');
+        return track(sol);
+      }
       case 'torus': {
         const D = num(a[1]), d = num(a[2]);
         if (d.v <= 0 || D.v <= d.v) throw new Skip('a torus whose tube is not thinner than the ring');
@@ -920,6 +997,24 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         if (pts.length < 2 || !pts.every((p) => p.length === 3)) throw new Skip('a spline that is not a path of 3D points');
         return { path3: pts, ...(kw.loop !== undefined && truthy(kw.loop) ? { loop: true } : {}) } as unknown as V;
       }
+      case 'helix': {
+        // a coil path up z from +x: sampled every 15 degrees (the wire or sweep along it is a smooth spline through the samples)
+        const d = num(arg(0, 'd') ?? C(1)).v, pitch = num(arg(1, 'pitch') ?? C(1)).v, h = num(arg(2, 'h') ?? C(1)).v, sgn = truthy(kw.left ?? a[3] ?? false) ? -1 : 1;
+        if (!(d > 0) || !(pitch > 0) || !(h > 0)) throw new Skip('a helix with a diameter, pitch or height that is not more than 0');
+        const turns = h / pitch, n = Math.max(8, Math.ceil(turns * 24));
+        if (n > 1500) throw new Skip('a helix of more than about 60 turns');
+        const pts = Array.from({ length: n + 1 }, (_, i) => { const t = (sgn * 2 * Math.PI * turns * i) / n; return [C(Math.round((d / 2) * Math.cos(t) * 1e9) / 1e9), C(Math.round((d / 2) * Math.sin(t) * 1e9) / 1e9), C(Math.round(((h * i) / n) * 1e9) / 1e9)]; });
+        return { path3: pts } as unknown as V;
+      }
+      case 'spiral': {
+        // a spiral path from diameter d to d2 over `turns` turns, rising h: geometric in the radius like Sand3D's
+        const d = num(arg(0, 'd') ?? C(1)).v, d2 = num(arg(1, 'd2') ?? C(1)).v, turns = num(arg(2, 'turns') ?? C(1)).v, h = num(arg(3, 'h') ?? C(0)).v, sgn = truthy(kw.left ?? a[4] ?? false) ? -1 : 1;
+        if (!(d > 0) || !(d2 > 0) || !(turns > 0)) throw new Skip('a spiral with a diameter or number of turns that is not more than 0');
+        const n = Math.max(8, Math.ceil(turns * 24)), q = d2 / d;
+        if (n > 1500) throw new Skip('a spiral of more than about 60 turns');
+        const pts = Array.from({ length: n + 1 }, (_, i) => { const u = i / n, r = ((i === 0 ? d : i === n ? d2 : d * Math.pow(q, u)) / 2), t = sgn * 2 * Math.PI * turns * u; return [C(Math.round(r * Math.cos(t) * 1e9) / 1e9), C(Math.round(r * Math.sin(t) * 1e9) / 1e9), C(Math.round(h * u * 1e9) / 1e9)]; });
+        return { path3: pts } as unknown as V;
+      }
       case 'wire': {
         const p = a[1] as unknown as { path3?: N[][]; loop?: boolean } | V[] | undefined;
         let path: number[][], straight = false, loop = false;
@@ -933,8 +1028,18 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         }
         else throw new Skip('a wire along something that is not a spline, an arc or a list of 3D points');
         if (kw.closed !== undefined && kw.closed !== null && truthy(kw.closed)) loop = true;
-        if (kw.fillet !== undefined && kw.fillet !== null && num(kw.fillet).v !== 0 && path.length > 2) skipKeep(line, 'wire(fillet=): the corners of the wire were not rounded to the radius asked for (each corner has a ball of the wire\'s own diameter)', { v: num(kw.fillet).v, unit: 'radius' });
         const dv = a[2] ?? kw.d;
+        // wire(points, d, fillet=R): the path is lines with a tangent arc of radius R at each corner (the kernel's spatial line + arc sweep)
+        const filletR = kw.fillet !== undefined && kw.fillet !== null && isN(kw.fillet) ? kw.fillet.v : 0;
+        if (kw.fillet !== undefined && kw.fillet !== null && !isN(kw.fillet)) throw new Skip('wire(fillet=) with a radius for each corner (a list)');
+        if (filletR !== 0 && path.length > 2) {
+          if (!straight || loop) throw new Skip('wire(fillet=) on a path that is not a list of points (a spline, an arc, a loop)');
+          if (Array.isArray(dv)) throw new Skip('wire(fillet=) with a changing diameter');
+          if (!(filletR > 0)) throw new Skip('wire(fillet=) with a radius that is not more than 0');
+          const w = newSolid('wire', nameOf(a[0]), { loops: [] });
+          w.path = path as Array<[number, number, number]>; w.straight = true; w.d = num(dv); w.filletR = filletR; w.verbs = ['wire'];
+          return track(w);
+        }
         if (straight && path.length > 2 && !loop) {
           // straight pieces with corners: the kernel's sweep along them often fails to join its pieces. Gentle corners (30 degrees or less) are
           // followed by a smooth curve through the same points; sharper ones are built piece by piece with a ball in each corner
@@ -992,6 +1097,28 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         s.straight = straight && path.length > 2;
         s.d = num(dv);
         s.verbs = ['wire'];
+        return track(s);
+      }
+      case 'sweep': {
+        for (const k of Object.keys(kw)) if (!['scale', 'twist', 'frenet', 'tip', 'rings'].includes(k)) throw new Skip(`a sweep with the option ${k}=`);
+        const sc = kw.scale ?? a[3], tw = kw.twist ?? a[4];
+        if (sc !== undefined && sc !== null && !(isN(sc) && sc.v === 1)) throw new Skip('a sweep whose section changes size along the path (scale=)');
+        if (tw !== undefined && tw !== null && !(isN(tw) && tw.v === 0)) throw new Skip('a sweep whose section turns along the path (twist=)');
+        if (kw.frenet !== undefined && kw.frenet !== null && truthy(kw.frenet)) throw new Skip('a sweep that follows the path\'s curvature (frenet=True)');
+        const prof = a[1] as unknown as { loops?: Loop[] } | undefined;
+        if (!prof || !Array.isArray(prof.loops) || !prof.loops.length) throw new Skip('a sweep of something that is not a flat outline');
+        const p = a[2] as unknown as { path3?: N[][]; loop?: boolean } | V[] | undefined;
+        let path: number[][], straight = false;
+        if (p && !Array.isArray(p) && p.path3) { if (p.loop) throw new Skip('a sweep along a closed loop (the kernel sweeps open paths only)'); path = p.path3.map((q) => q.map((c) => c.v)); straight = !!(p as { straight?: boolean }).straight; }
+        else if (Array.isArray(p) && p.length >= 2 && p.every((q) => Array.isArray(q) && q.length === 3)) { path = (p as V[][]).map((q) => q.map((c) => num(c).v)); straight = true; }
+        else throw new Skip('a sweep along something that is not a spline or a list of 3D points');
+        for (let i = 1; i < path.length; i++) if (Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]) < 1e-9) throw new Skip('a sweep along a path with the same point twice in a row');
+        const s = newSolid('wire', nameOf(a[0]), { loops: prof.loops });
+        s.path = path as Array<[number, number, number]>;
+        s.straight = straight && path.length > 2;
+        s.sweep = true;
+        s.d = C(0);
+        s.verbs = ['sweep'];
         return track(s);
       }
       case 'frame': {
@@ -1056,6 +1183,22 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         s.frameSpec = { lines, profile, ...(corner ? { corner } : {}), ...(members?.length ? { members } : {}), ...(joints?.length ? { joints } : {}), ...(hardware ? { hardware } : {}) };
         s.verbs = ['frame'];
         return track(s);
+      }
+      case 'superellipse': {
+        const w = num(a[0]), d = num(a[1]), n = num(arg(2, 'n') ?? C(2)).v, tp = arg(3, 'taper');
+        if (tp !== undefined && tp !== null && num(tp).v !== 0) throw new Skip('a superellipse with taper= (an egg shape)');
+        if (!(w.v > 0) || !(d.v > 0)) throw new Skip('a superellipse with no width or no depth');
+        note('superellipse', 'superellipse() outlines (n other than 2) are smooth outlines through 24 points on the curve (a rectangle from n = 20 up)');
+        return { loops: [superellipseLoop(w, d, n)] };
+      }
+      case 'text': {
+        // the outline of lettering `size` high (the em), centred on its ink: the kernel's text entity (cap height about 0.7 em), in its sans font
+        const str = a[0], size = num(a[1]), font = arg(2, 'font');
+        if (typeof str !== 'string' || !str.length) throw new Skip('a text that is not a string');
+        if (font !== undefined && font !== null) throw new Skip('a text with a font file (font=): the kernel has its own fonts');
+        if (!(size.v > 0)) throw new Skip('a text with no size');
+        note('text', 'text() is lettering in the kernel\'s own sans font with a cap height of 0.7 of the size (Sand3D\'s size is the em): the letters differ from Blender\'s');
+        return { loops: [{ kind: 'text', ents: [], text: { s: str, h: mul(size, C(0.7)), font: 'sans' } }] };
       }
       case 'station': {
         // a loft section: an ellipse w wide (along x) and d deep (along y) at height z, moved by x and y
@@ -1172,6 +1315,11 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         if (kw.through !== undefined || kw.to !== undefined) throw new Skip('an arc given by through and to points');
         const c = vec(kw.center ?? a[0] ?? [C(0), C(0)]);
         return { arc: true, c: [num(c[0]), num(c[1])], r: num(kw.r ?? a[1] ?? C(1)), start: num(kw.start ?? a[2] ?? C(0)), end: num(kw.end ?? a[3] ?? C(360)) };
+      }
+      case 'tangent_arc': {
+        const e = vec(a[0]);
+        if (e.length !== 2) throw new Skip('a tangent_arc end point that is not (x, y)');
+        return { tangentTo: [num(e[0]), num(e[1])] } as unknown as V;
       }
       case 'poly': {
         const f = kw.fillet ?? a[1] ?? C(0), c = kw.chamfer ?? C(0);
@@ -1639,6 +1787,13 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     if (isVerb(f)) return callVerb(f, a, kw, e.line);
     throw new Skip('something that is not a function was called', e.line);
   }
+  /** the line of the call that made a shape, kept on it (a shape that has one keeps it) */
+  function stampLine(v: V, line: number): V {
+    if (Array.isArray(v)) { for (const x of v) if (x && typeof x === 'object') stampLine(x, line); }
+    else if (isGrp(v)) { if (v.line === undefined) { v.line = line; for (const m of v.members) stampLine(m as V, line); } }
+    else if (isSolid(v) && v.line === undefined) v.line = line;
+    return v;
+  }
   function callVerb(f: Verb, a: V[], kw: Record<string, V>, line: number): V {
     if (f.mod === 'math') return mathCall(f.verb, a);
     if (f.mod === 'builtin') return builtin(f.verb, a, kw, line);
@@ -1661,7 +1816,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       if (f.verb === 'loft' && a.slice(1).flat(3).some((x) => isGone(x as V))) { const g = a.slice(1).flat(3).find((x) => isGone(x as V)) as Gone; skipKeep(line, `the loft was not made: one of its sections could not be (${g.gone})`); return { gone: 'a section of the loft could not be made' }; }
       a = a.map((x, i) => (i === 0 && f.verb !== 'group' && f.verb !== 'assembly' ? x : drop(x))).filter((x, i) => i === 0 || !isGone(x));
     }
-    try { return s3d(f.verb, a, kw, line); } catch (err) {
+    try { return stampLine(s3d(f.verb, a, kw, line), line); } catch (err) {
       if (err instanceof Skip && !err.line) err.line = line;
       // a shape or a set of frames that cannot be made does not stop the program: it is left out where it is used
       if (err instanceof Skip && SOFT_VERBS.has(f.verb)) { skipKeep(err.line || line, `${f.verb}(): ${err.message}`); return { gone: err.message }; }
@@ -1779,7 +1934,37 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     return { verb: name, mod: 's3d' };
   }
 
+  /** outline minus outline (a washer, a pipe section): the second one's loops become holes of the first, when each lies clearly inside it */
+  function profileDifference(l: Profile, r: Profile): Profile {
+    const bbox = (lp: Loop): [number, number, number, number] => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      const see = (x: number, y: number): void => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+      for (const e of lp.ents) {
+        if (e.t === 'circle') { see(e.c[0].v - e.r.v, e.c[1].v - e.r.v); see(e.c[0].v + e.r.v, e.c[1].v + e.r.v); }
+        else if (e.t === 'ellipse') { see(e.c[0].v - e.a.v, e.c[1].v - e.b.v); see(e.c[0].v + e.a.v, e.c[1].v + e.b.v); }
+        else if (e.t === 'line') { see(e.a[0].v, e.a[1].v); see(e.b[0].v, e.b[1].v); }
+        else if (e.t === 'spline') for (const q of e.pts) see(q[0].v, q[1].v);
+        else throw new Skip('a difference of outlines with an arc outline (only whole circles, ellipses and straight-sided outlines)');
+      }
+      return [x0, y0, x1, y1];
+    };
+    if (l.loops.length !== 1) throw new Skip('a difference of outlines where the first already has holes');
+    const outer = l.loops[0], [ox0, oy0, ox1, oy1] = bbox(outer);
+    for (const h of r.loops) {
+      const [x0, y0, x1, y1] = bbox(h);
+      const corners: Array<[number, number]> = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      const e = outer.ents[0];
+      const hc = h.ents.length === 1 ? h.ents[0] : null;
+      const inside = outer.ents.length === 1 && e.t === 'circle' && hc && hc.t === 'circle' ? Math.hypot(hc.c[0].v - e.c[0].v, hc.c[1].v - e.c[1].v) + hc.r.v < e.r.v - 1e-9
+        : outer.ents.length === 1 && e.t === 'circle' ? corners.every(([x, y]) => Math.hypot(x - e.c[0].v, y - e.c[1].v) < e.r.v - 1e-9)
+        : outer.ents.length === 1 && e.t === 'ellipse' ? corners.every(([x, y]) => ((x - e.c[0].v) / e.a.v) ** 2 + ((y - e.c[1].v) / e.b.v) ** 2 < 1 - 1e-9)
+        : outer.kind === 'rect' ? x0 > ox0 + 1e-9 && x1 < ox1 - 1e-9 && y0 > oy0 + 1e-9 && y1 < oy1 - 1e-9 : false;
+      if (!inside) throw new Skip('a difference of outlines where the second is not clearly inside the first (a circle or ellipse holding its cut-out, or a rectangle)');
+    }
+    return { loops: [outer, ...r.loops] };
+  }
   function binop(op: string, l: V, r: V): V {
+    if (op === '-' && isProfile(l) && isProfile(r)) return profileDifference(l, r);
     if (op === '|' || op === '&' || op === '^' || op === '<<' || op === '>>' || op === '@') {
       if (typeof l === 'boolean' && typeof r === 'boolean' && op !== '<<' && op !== '>>' && op !== '@') return op === '|' ? l || r : op === '&' ? l && r : l !== r;
       const iv = (v: V): number | null => (typeof v === 'boolean' ? (v ? 1 : 0) : isN(v) && Number.isInteger(v.v) ? v.v : null);
@@ -1955,7 +2140,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       const chunks = (g: Group, F: Frame): Group[] => {
         const out: Group[] = [];
         let cur: Array<Solid | Group> = [], n = 0;
-        const flush = (): void => { if (cur.length) out.push({ kind: 'group', name: g.name, members: cur, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: F }); cur = []; n = 0; };
+        const flush = (): void => { if (cur.length) out.push({ kind: 'group', name: g.name, members: cur, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: F, line: g.line }); cur = []; n = 0; };
         for (const m of g.members) {
           const c = count(m);
           if (isGrp(m) && c > PART_SHAPES) { flush(); out.push(...chunks(m, compose(F, solidFrame(m))).map((x) => ({ ...x, name: g.name }))); continue; }
@@ -1970,7 +2155,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       if (split) report.notes.push(`${split} group(s) of more than ${PART_SHAPES} shapes were made into several parts each (name, name_2, ...): the kernel builds a part of very many bodies slowly`);
     }
     const res = buildAssembly({ name, asm: A, joints, vars: varList, report, emitPart: (bld, members, label) => emitItems(bld, leaves(members), report, new Set(opts.partOff?.[label] ?? []), label) });
-    return { part: res, report };
+    return { part: res.part, report, lines: res.lines };
   }
   // a single part: the shapes that others were joined or cut into (or the last shape made)
   const roots = created.filter((x) => !absorbed.has(x) && x.attached?.length);
@@ -1991,7 +2176,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   if (Object.keys(face).length) part.faceAppearance = face;
   if (Object.keys(bld.looks).length) part.appearance = { ...bld.looks };
   void steps;
-  return { part, report };
+  return { part, report, lines: { ...bld.lines } };
 
   // ---- part building: expansion of shapes into placed members, and running the deferred holes, pockets and bevels --------------------------
   function mentionsAssembly(body: Stmt[]): boolean {
@@ -2152,6 +2337,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       if (op === 'add' && s.bb && it.root?.bb) it.root.bb = [it.root.bb[0].map((v, i) => Math.min(v, s.bb![0][i])), it.root.bb[1].map((v, i) => Math.max(v, s.bb![1][i]))];
       if (op === 'add' && s.bb) acc = acc ? [acc[0].map((v, i) => Math.min(v, s.bb![0][i])), acc[1].map((v, i) => Math.max(v, s.bb![1][i]))] : s.bb;
       if (op === 'add') rep.built.push(`${s.kind === 'extrude' ? 'extrusion' : s.kind === 'poly' ? 'faceted shape' : s.kind} ${s.name}`);
+      if (op === 'add' && s.fid) { if (s.line) bld.lines[s.fid] = s.line; opts.shape?.(s, label); }
       if (op === 'add' && s.fid && s.color) {
         // the faces of this shape carry its colour (a shape joined into another keeps its own); the body it starts carries the whole look (clear coat and
         // opacity are a body's, and the faces later cuts make take the body's look too). Keyed by the feature: the app reads a body's look from the feature that made it

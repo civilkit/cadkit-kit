@@ -22,6 +22,10 @@ export interface Look {
   edgeWidth: EdgeWidth;
   /** dark outline around the silhouette */
   silhouette: boolean;
+  /** opt-in Studio render: light backdrop, contact shadow, AO on a still view (off by default) */
+  studio?: boolean;
+  /** edge lines while Studio render is on: none (the default), faint, or the normal ones */
+  studioEdges?: 'normal' | 'light' | 'none';
   /** by part name (or `part#component` for one component of an assembly); a key not listed has the default look */
   appearances: Record<string, Appearance>;
   /** storage version (see LOOK_VERSION) */
@@ -55,6 +59,8 @@ export function sanitizeLook(raw: unknown): Look {
     reflections: typeof r.reflections === 'boolean' ? r.reflections : DEFAULT_LOOK.reflections,
     edgeWidth: oneOf(r.edgeWidth, EDGE_WIDTHS, DEFAULT_LOOK.edgeWidth),
     silhouette: typeof r.silhouette === 'boolean' ? r.silhouette : DEFAULT_LOOK.silhouette,
+    ...(r.studio === true ? { studio: true } : {}),
+    ...(r.studioEdges === 'normal' || r.studioEdges === 'light' ? { studioEdges: r.studioEdges } : {}),
     ...(environment ? { environment } : {}),
     v: LOOK_VERSION,
     appearances,

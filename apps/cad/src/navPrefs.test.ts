@@ -30,3 +30,18 @@ describe('docUpAxis', () => {
     for (const d of [{}, { upAxis: 'x' }, { upAxis: 1 }, null, undefined, 'z']) expect(docUpAxis(d)).toBeNull();
   });
 });
+
+describe('upAxisToShow', () => {
+  it('a tab keeps the up axis it was left with, whatever its document or the saved setting says', async () => {
+    const { upAxisToShow } = await import('./navPrefs');
+    expect(upAxisToShow('z', { upAxis: 'y' }, 'y')).toBe('z');
+    expect(upAxisToShow('y', { upAxis: 'z' }, 'z')).toBe('y');
+  });
+  it('a tab not left yet shows its document\'s own, else Y for an older one with content, else the saved setting', async () => {
+    const { upAxisToShow } = await import('./navPrefs');
+    expect(upAxisToShow(null, { upAxis: 'z' }, 'y')).toBe('z');
+    expect(upAxisToShow(null, { features: [{}] }, 'z')).toBe('y');
+    expect(upAxisToShow(null, { features: [] }, 'z')).toBe('z');
+  });
+});
+

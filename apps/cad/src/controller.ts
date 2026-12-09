@@ -12,12 +12,14 @@ import type { CheckPolicy } from './checkSettings';
 import { importStepView, importSldprtView, importF3dView, type StepImportResult } from './files/stepImport';
 import { previewStep, type StepPreviewResult } from './files/stepPreview';
 import type { PreviewNode } from './files/stepPreviewMesh';
+import { withDetail } from './refusalDetail';
 import { sldprtAsPart, type SldprtPartResult } from './files/sldprtImport';
 import { importSkpView, type SkpImportResult, type SkpLook, type SkpOrient } from './files/skpImport';
 import { applyOpsLocal, saveThreadPrefs, warningsById, type ThreadRow, type ThreadStd } from './threadData';
 import { buildFolder, frozenPart, FOLDER_TAG, type FolderFormat } from './folderExport';
 import { bakedDoc, recordsInFaces, type FaceFact } from './exportKnurl';
 import type { BakeCache } from './bakeCache';
+import { queryContinuity, type ContReport, type Level } from './continuity';
 import { queryInterference, queryIntersection, queryMass, queryMeasure, sessionQuery, type FaceRunItem, type Interference, type IntersectionCheck } from './inspect/kernel';
 import { keyOf, type LumpInfo } from './bodies';
 import { namesBodies } from './bodyOps';
@@ -227,7 +229,8 @@ export class Controller {
    * change waits for the build (`whenReal`), and `store.cached` is true until it is done. Without it, this returns when the
    * part is built.
    */
-  async load(doc: PartDoc, opts: { cached?: ViewData } = {}): Promise<void> {
+  async load(doc: PartDoc, opts: { cached?: ViewData; /** no "Opened N features in s" timing notice: the caller gives its own (an import) */ quiet?: boolean;
+    /** `cached` is a picture made without the kernel (a Python CAD import's preview), not a stored view of this part: when the real build fails it stays on screen and the caller says it is only a picture */ picture?: boolean } = {}): Promise<void> {
     this.store.busy.value = true;
     try {
       normalizePartFormat(doc);
@@ -240,14 +243,15 @@ export class Controller {
         // viewer-state fields kept in the file: the exploded view and the drawing sheet
         this.documentId = `d${++docIdSeq}-${Math.random().toString(36).slice(2, 8)}`;
         this.docExtra = {}; this.extraRev++;
-        for (const k of ['explode', 'drawing', 'script', 'scriptSig', 'appearance', 'faceAppearance', 'bodyNames', 'view', 'sources', 'cosmeticKnurls', 'meshes', 'underlays', 'pluginRuns']) { const v = (doc as unknown as Record<string, unknown>)[k]; if (v) this.docExtra[k] = structuredClone(v); }
+        for (const k of ['explode', 'drawing', 'script', 'scriptLang', 'scriptSig', 'appearance', 'faceAppearance', 'bodyNames', 'view', 'sources', 'cosmeticKnurls', 'meshes', 'underlays', 'pluginRuns']) { const v = (doc as unknown as Record<string, unknown>)[k]; if (v) this.docExtra[k] = structuredClone(v); }
         this.rollbackAnchor = null; this.rejected = null; this.lastIds = []; this.docName = null; this.material = null; this.materialSteps = []; this.redoStack = []; this.docSteps.clear();
         this.tipNoteV = null; this.limits = new Map();
         this.dropSketchSession();   // a sketch open on the old part has nothing to stand on in the new one
       };
+      this.realFailure = null;
       if (opts.cached && this.showCached(doc, opts.cached, reset)) {
         const mine = ++this.loadSeq;
-        const job = this.openReal(doc, forKernel as PartDoc, docFonts, mine).finally(() => { if (this.realLoad === job) this.realLoad = null; });
+        const job = this.openReal(doc, forKernel as PartDoc, docFonts, mine, !!opts.quiet, !!opts.picture).finally(() => { if (this.realLoad === job) this.realLoad = null; });
         this.realLoad = job;
         return;   // the caller gets the part on screen; `settled()` is the real one
       }
@@ -265,7 +269,7 @@ export class Controller {
         reset();
         await this.hideReplacedOriginal(doc);
         await this.refresh();
-      } finally { this.endJob(own); }
+      } finally { this.endJob(own, !!opts.quiet, true); }
     } finally {
       this.store.busy.value = false;
     }
@@ -282,6 +286,9 @@ export class Controller {
   isCached(): boolean { return this.store.cached.value; }
   /** Resolves when the real state is there (immediately when it already is). Never rejects: a failed build is reported by `load`'s notice. */
   settled(): Promise<void> { return this.realLoad ? this.whenReal() : Promise.resolve(); }
+  /** Why the build behind the last cached open failed (the stored or preview view is then still on screen, with no model behind it); null when it did not. */
+  private realFailure: string | null = null;
+  realBuildFailure(): string | null { return this.session ? null : this.realFailure; }
   private whenReal(): Promise<void> { return (this.realLoad ?? Promise.resolve()).then(() => {}, () => {}); }
 
   /** Put the snapshot on screen. False (nothing shown) when it does not fit the document. */
@@ -324,11 +331,11 @@ export class Controller {
     try {
       const m = await queryMass(this.session);
       const ids = originalsToHide(doc, (m?.bodies ?? []) as LumpVolume[]);
-      if (ids.length) { this.docExtra.view = { hiddenBodies: ids }; this.extraRev++; }
+      if (ids.length) { this.docExtra.view = { ...((this.docExtra.view as object | undefined) ?? {}), hiddenBodies: ids }; this.extraRev++; }
     } catch { /* the original simply stays visible */ }
   }
 
-  private async openReal(doc: PartDoc, forKernel: PartDoc, docFonts: unknown, mine: number): Promise<void> {
+  private async openReal(doc: PartDoc, forKernel: PartDoc, docFonts: unknown, mine: number, quiet = false, picture = false): Promise<void> {
     const own = this.beginJob('load', doc.features.length, doc);
     let failed = false;   // a failed load's time is not remembered as the typical build
     try {
@@ -348,11 +355,12 @@ export class Controller {
     } catch (e) {
       failed = true;
       // the stored view (possibly one from another kernel build) is not this build's state: with the real build failed it goes, with its statuses, errors and counts
-      if (this.store.cached.value && mine === this.loadSeq) this.dropCachedView();
+      // (a preview picture stays: the caller marks it as a picture, not a model, with the reason)
+      if (this.store.cached.value && mine === this.loadSeq && !picture) this.dropCachedView();
       this.store.cached.value = false;
-      { const f = this.openFailure(e); this.store.notify(f.text, f.level); }
+      { const f = this.openFailure(e); this.realFailure = f.text; this.store.notify(f.text, f.level); }
       throw e;
-    } finally { this.endJob(own, failed); }
+    } finally { this.endJob(own, failed || quiet, !failed); }
   }
 
   /** The stored view comes off the screen with everything it brought (statuses, errors, diagnosis, limits, warnings), after the real build failed. */
@@ -376,11 +384,11 @@ export class Controller {
     this.job = { prof: new Profiler(kind, features), prog: startProgress(features, 'kernel', 800, undefined, typical, true), ...(stamp ? { stamp, name } : {}) };
     return true;
   }
-  /** `quiet`: the job ended in a refusal whose notice is on screen; a slow rebuild's "Rebuilt N features" line must not replace it. */
-  private endJob(own: boolean, quiet = false): void {
+  /** `quiet`: the job ended in a refusal whose notice is on screen, or an import gives its own notice; a slow rebuild's "Rebuilt N features" line must not replace it. */
+  private endJob(own: boolean, quiet = false, /** keep the time as the typical build of this recipe (not after a refusal or a failed load) */ remember = !quiet): void {
     if (!own || !this.job) return;
     const p = this.job.prof.finish();
-    if (this.job.stamp && !quiet) rememberBuild(this.job.stamp, this.job.name ?? '', p.totalMs);
+    if (this.job.stamp && remember) rememberBuild(this.job.stamp, this.job.name ?? '', p.totalMs);
     this.job.prog.end(); this.job = null;
     lastProfile.value = p;
     // an empty part has nothing to report: the first blank part of a session carries the kernel's start-up time, and "Opened 0 features in 5.9 s" next to a restored 4-feature part is noise
@@ -776,7 +784,7 @@ export class Controller {
           const dropping = ops.length > 0 && ops.every((o) => o.op === 'remove' || (o.op === 'set' && o.path === 'suppressed' && o.value === true));
           const m = dropping ? composeMessage(diagnosis, 'rejected') : null;
           const summary = m ? [m.lead, m.cause, t('diag.advice.dependents')].filter(Boolean).join(' ') : summaryLine(diagnosis);
-          if (summary) { text = summary; this.rejected = { diagnosis, summary, at: Date.now() }; }
+          if (summary) { text = dropping ? summary : withDetail(summary, diagnosis.roots[0]); this.rejected = { diagnosis, summary, at: Date.now() }; }
           // the open editor already shows this very refusal (red title, card): a toast saying it again is a triple-up
           if (this.refusalToastQuiet) return result;   // only an open editor shows the refusal itself (a ball or drag move has no editor: its toast is the message)
         }
@@ -853,11 +861,14 @@ export class Controller {
     this.previewWake?.();
     // after a slow preview (over a second) wait longer for the next pick before posting it
     const wait = this.lastPreviewMs > 1000 ? Math.max(delayMs, 400) : delayMs;
+    let myWake: (() => void) | null = null;
     await new Promise<void>((resolve) => {
+      myWake = resolve;
       this.previewWake = resolve;
       this.previewTimer = setTimeout(() => { this.previewTimer = null; resolve(); }, wait);
     });
-    this.previewWake = null;
+    // only clear our own wake: a newer preview may have installed its own while this one resumed (clearing that one left the newer wait with nothing able to wake it, "Checking" for ever)
+    if (this.previewWake === myWake) this.previewWake = null;
     if (seq !== this.previewSeq) {
       return { ok: true, errors: [], hints: [], body: null, stale: true };
     }
@@ -1108,6 +1119,26 @@ export class Controller {
     const r = await this.commit([add], reason);
     if (!r.ok) {
       const refusal = this.rejected;   // the refusal's diagnosis is what the open panel shows: keep it across the put-back
+      const back = await this.commit([addPlain]);
+      this.rejected = refusal;
+      if (!back.ok) return back;
+    }
+    return r;
+  }
+
+  /** Like commitFoldedIntoAdd, and then `extra` ops (made from the feature, e.g. a wire along a helix) in the same batch: ONE Undo takes back the feature and everything made with it.
+   *  A refusal puts the plain add back and returns it. Falls back to one plain commit when the add is not the newest step. */
+  async commitFoldedWithExtra(id: string, ops: EditOp[], extra: EditOp[], reason?: string): Promise<EditResult> {
+    if (!this.canFoldIntoAdd(id)) return this.commit([...ops, ...extra], reason);
+    const plain = structuredClone(this.sdoc().features.at(-1)) as unknown as Record<string, unknown>;
+    const edited = ops.length ? applyOpsLocal([plain], ops)?.[0] : plain;
+    if (!edited) return this.commit([...ops, ...extra], reason);
+    const addPlain = { op: 'add', feature: plain } as unknown as EditOp;
+    await this.cancelPreview();
+    await this.undoAndForget();
+    const r = await this.commit([{ op: 'add', feature: edited } as unknown as EditOp, ...extra], reason);
+    if (!r.ok) {
+      const refusal = this.rejected;
       const back = await this.commit([addPlain]);
       this.rejected = refusal;
       if (!back.ok) return back;
@@ -2104,6 +2135,26 @@ export class Controller {
     if (!s) return null;
     try { return await go(s); } catch (e) { this.store.notify((e as Error).message, 'error'); return null; }
   }
+  /** The outward normal of the shown face `face` at the mesh vertex nearest `at` (a plane touching a freeform face there), or null. */
+  faceNormalAt(face: string, at: [number, number, number]): [number, number, number] | null {
+    const m = this.lastView?.mesh;
+    if (!m || !m.normals || !m.triFace || !m.faceIds) return null;
+    const fi = m.faceIds.indexOf(face);
+    if (fi < 0) return null;
+    let best = -1, bd = Infinity;
+    for (let t = 0; t < m.triFace.length; t++) {
+      if (m.triFace[t] !== fi) continue;
+      for (let k = 0; k < 3; k++) {
+        const i = (t * 3 + k) * 3;
+        const d = (m.positions[i] - at[0]) ** 2 + (m.positions[i + 1] - at[1]) ** 2 + (m.positions[i + 2] - at[2]) ** 2;
+        if (d < bd) { bd = d; best = i; }
+      }
+    }
+    if (best < 0) return null;
+    const n: [number, number, number] = [m.normals[best], m.normals[best + 1], m.normals[best + 2]];
+    const l = Math.hypot(n[0], n[1], n[2]);
+    return l > 1e-12 ? [n[0] / l, n[1] / l, n[2] / l] : null;
+  }
   /** The limit surface of a SubD cage as plain triangles (the kernel's stateless `subdMesh`, no B-rep): the live preview while a cage point is dragged. Null on any failure (a half-way cage is not worth a message). */
   async subdMesh(data: { cage: unknown; creases?: unknown; corners?: unknown; symmetry?: unknown }, steps: number): Promise<{ positions: number[]; normals: number[]; indices: number[] } | null> {
     const s = this.session;
@@ -2156,6 +2207,8 @@ export class Controller {
 
   /** Volume, area, centre of mass and principal moments (unit density) of the body. */
   massProps(): Promise<MassRaw | null> { return this.inspect((s) => queryMass(s)); }
+  /** The kernel's continuity check (G0 gap, G1 angle, G2 curvature difference) along the edges of `faces`, or of the whole body. Null without a kernel session or when the request fails. */
+  continuity(faces: string[], q: { required: Level; whole: boolean }): Promise<ContReport | null> { return this.inspect((s) => queryContinuity(s, faces, q)); }
   /** The kernel's measurement of one or two faces / edges. */
   measure(refs: Array<Record<string, unknown>>): Promise<KernelMeasure | null> { return this.inspect((s) => queryMeasure(s, refs)); }
   /**

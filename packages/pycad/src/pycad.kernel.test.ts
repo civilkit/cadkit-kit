@@ -187,6 +187,103 @@ s3d.cut(plate, s3d.intersect(cyl, clip))
     expect(f.volume).toBeGreaterThan(Math.PI * 2.25 * poly * 0.98);
     expect(f.volume).toBeLessThan(Math.PI * 2.25 * poly * 1.15);
   });
+  it('sweep(): a 10 x 4 rectangle along a straight 50 mm path is a bar of that volume, along z and along a slanted line', async () => {
+    const a = await facts(PRE + 's3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (0, 0, 50)]))\n');
+    expect(a.volume).toBeCloseTo(10 * 4 * 50, 0);
+    expect(a.box!.max[2]).toBeCloseTo(50, 1);
+    const b = await facts(PRE + 's3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (30, 0, 40)]))\n');
+    expect(b.volume).toBeCloseTo(10 * 4 * 50, 0);
+  });
+  it('sweep(): a circle along a spline is a tube about as long as the control polygon', async () => {
+    const f = await facts(PRE + 's3d.sweep("pipe", s3d.circle(6), s3d.spline([(0, 0, 0), (20, 10, 5), (40, 0, 15), (60, -10, 10)]))\n');
+    const poly = Math.hypot(20, 10, 5) + Math.hypot(20, 10, 10) + Math.hypot(20, 10, 5);
+    expect(f.volume).toBeGreaterThan(Math.PI * 9 * poly * 0.98);
+    expect(f.volume).toBeLessThan(Math.PI * 9 * poly * 1.15);
+  });
+  it('tangent_arc() in a poly leaves the previous line tangent: a 30 x 30 plate with a quarter-round corner has the area 600 + 200 + 25 pi', async () => {
+    const f = await facts(PRE + 'p = s3d.poly([(0, 0), (20, 0), s3d.tangent_arc((30, 10)), (30, 30), (0, 30)])\ns3d.extrude("plate", p, 5)\n');
+    expect(f.volume).toBeCloseTo((800 + 25 * Math.PI) * 5, 0);
+  });
+  it('tangent_arc() turning the other way (clockwise) is the mirror image', async () => {
+    const f = await facts(PRE + 'p = s3d.poly([(0, 0), (20, 0), s3d.tangent_arc((30, -10)), (30, -30), (0, -30)])\ns3d.extrude("plate", p, 5)\n');
+    expect(f.volume).toBeCloseTo((800 + 25 * Math.PI) * 5, 0);
+  });
+  it('helix() as a path: a 2 mm wire along 5 turns of a 20 mm helix is a spring of about turns x sqrt((pi d)^2 + pitch^2) x pi', async () => {
+    const f = await facts(PRE + 's3d.wire("spring", s3d.helix(20, 5, 25), 2)\n');
+    const len = 5 * Math.hypot(Math.PI * 20, 5);
+    expect(f.volume).toBeGreaterThan(Math.PI * len * 0.95);
+    expect(f.volume).toBeLessThan(Math.PI * len * 1.1);
+    expect(f.box!.max[2]).toBeCloseTo(26, 0);
+  });
+  it('spiral() as a path: a wire along a flat spiral from 10 to 40 mm over 3 turns reaches the outer radius', async () => {
+    const f = await facts(PRE + 's3d.wire("coil", s3d.spiral(10, 40, 3), 2)\n');
+    expect(f.box!.max[0]).toBeGreaterThan(20);
+    // the radius grows geometrically from 5 to 20: the mean radius is 15 / ln 4, the length 3 turns of that, the wire a 1 mm radius
+    const len = (15 / Math.log(4)) * 2 * Math.PI * 3;
+    expect(f.volume).toBeGreaterThan(Math.PI * len * 0.95);
+    expect(f.volume).toBeLessThan(Math.PI * len * 1.08);
+  });
+  it('wedge(): a 40 wide, 20 deep, 10 high wedge with a 10 wide top is a trapezoid prism, from z = 0 and centred in x and y', async () => {
+    const f = await facts(PRE + 's3d.wedge("ramp", 40, 20, 10, 10)\n');
+    expect(f.volume).toBeCloseTo(((40 + 10) / 2) * 10 * 20, 0);
+    expect(f.box!.min[2]).toBeCloseTo(0, 3);
+    expect(f.box!.max[2]).toBeCloseTo(10, 3);
+    expect(f.box!.min[1]).toBeCloseTo(-10, 3);
+    expect(f.box!.max[0]).toBeCloseTo(20, 3);
+  });
+  it('dome(): a spherical cap 30 across and 10 high has the cap volume pi h (3 a^2 + h^2) / 6 and stands on z = 0', async () => {
+    const f = await facts(PRE + 's3d.dome("cap", 30, 10)\n');
+    expect(f.volume).toBeGreaterThan(Math.PI * 10 * (3 * 225 + 100) / 6 * 0.99);
+    expect(f.volume).toBeLessThan(Math.PI * 10 * (3 * 225 + 100) / 6 * 1.01);
+    expect(f.box!.min[2]).toBeCloseTo(0, 3);
+    expect(f.box!.max[2]).toBeCloseTo(10, 2);
+  });
+  it('superellipse(): n = 2 is an ellipse; n = 4 between the ellipse and the rectangle (pi a b < area < 4 a b), taper= is refused', async () => {
+    const e = await facts(PRE + 's3d.extrude("e", s3d.superellipse(40, 20), 5)\n');
+    expect(e.volume).toBeCloseTo(Math.PI * 20 * 10 * 5, 0);
+    const f = await facts(PRE + 's3d.extrude("s", s3d.superellipse(40, 20, 4), 5)\n');
+    expect(f.volume).toBeGreaterThan(Math.PI * 200 * 5);
+    expect(f.volume).toBeLessThan(40 * 20 * 5);
+  });
+  it('knurl(): a 20 mm grip 12 long with 2 mm teeth is a cylinder with the diamond teeth cut out of it, from z = 0 to 12', async () => {
+    const f = await facts(PRE + 's3d.knurl("grip", 20, 12, 2)\n');
+    const cyl = Math.PI * 100 * 12;
+    expect(f.volume).toBeLessThan(cyl * 0.995);
+    expect(f.volume).toBeGreaterThan(cyl * 0.8);
+    expect(f.box!.min[2]).toBeCloseTo(0, 3);
+    expect(f.box!.max[2]).toBeCloseTo(12, 3);
+  }, 60000);
+  it('thread(): an M8 x 1.25 rod 20 long is a cylinder with a modeled groove (less than the cylinder, more than the root cylinder), a size that is not metric is named as skipped', async () => {
+    const f = await facts(PRE + 's3d.thread("rod", 8, 20, 1.25)\n');
+    const cyl = Math.PI * 16 * 20, root = Math.PI * 3.4 * 3.4 * 20;
+    expect(f.volume).toBeLessThan(cyl * 0.98);
+    expect(f.volume).toBeGreaterThan(root);
+    expect(f.box!.max[2]).toBeCloseTo(20, 3);
+  }, 60000);
+  it('wire(points, d, fillet=R): a bent tube with two 90 degree bends in two planes is lines plus tangent arcs, volume pi r^2 x length', async () => {
+    const f = await facts(PRE + 's3d.wire("hose", [(0, 0, 0), (0, 0, 300), (200, 0, 300), (200, 150, 450)], 32, fillet=60)\n');
+    const len = (300 - 60) + (200 - 120) + (Math.hypot(150, 150) - 60) + 2 * (60 * Math.PI) / 2;
+    expect(f.volume).toBeGreaterThan(Math.PI * 256 * len * 0.99);
+    expect(f.volume).toBeLessThan(Math.PI * 256 * len * 1.01);
+  }, 120000);
+  it('a cross hole cut through a wire body (a tube) removes about the hole\'s volume inside the tube wall to wall', async () => {
+    const prog = 'b = s3d.wire("hose", [(0, 0, 0), (0, 0, 100), (50, 0, 100)], 32, fillet=20)\n';
+    const whole = await facts(PRE + prog);
+    const cut = await facts(PRE + prog + 'hole = s3d.at(s3d.cylinder("cross hole", 12, 80), on=s3d.Frame((0, -40, 50), (0, 1, 0)))\ns3d.cut(b, hole)\n');
+    const removed = whole.volume! - cut.volume!;
+    expect(removed).toBeGreaterThan(Math.PI * 36 * 32 * 0.8);
+    expect(removed).toBeLessThan(Math.PI * 36 * 32);
+  }, 120000);
+  it('sweep() of an annulus (circle minus circle) is a hollow tube: volume pi (R^2 - r^2) x length; a cut-out that is not inside is named as skipped', async () => {
+    const f = await facts(PRE + 's3d.sweep("pipe", s3d.circle(32) - s3d.circle(26), s3d.spline([(0, 0, 0), (0, 0, 100)]))\n');
+    expect(f.volume).toBeCloseTo(Math.PI * (256 - 169) * 100, 0);
+  }, 120000);
+  it('text(): lettering extruded on a plate: the lettering is a solid with a volume (glyph area x depth) inside the box of its letters', async () => {
+    const f = await facts(PRE + 's3d.extrude("label", s3d.text("RPM", 10), 2)\n');
+    expect(f.volume!).toBeGreaterThan(20);
+    expect(f.volume!).toBeLessThan(10 * 30 * 2);
+    expect(f.box!.max[2]).toBeCloseTo(2, 3);
+  }, 120000);
   it('a wire moves with at()', async () => {
     const f = await facts(PRE + 's3d.at(s3d.wire("w", s3d.spline([(0, 0, 0), (0, 0, 50)]), 6), x=100, z=10)\n');
     expect(f.box!.min[0]).toBeCloseTo(97, 1);

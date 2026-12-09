@@ -371,7 +371,7 @@ describe('FeatureTree rollback marker', () => {
     const { container } = render(<FeatureTree {...base} rows={four} rollback={null} onRollback={() => {}} />);
     const kids = [...container.querySelector('.tree')!.children];
     const bar = container.querySelector('.rb-bar')!;
-    expect(kids.indexOf(bar)).toBe(four.length);
+    expect(kids.indexOf(bar)).toBe(four.length + 1);   // + the Features group header
     expect(container.querySelectorAll('.row.rolled').length).toBe(0);
     expect(container.querySelector('.rb-fwd')).toBeNull();
   });
@@ -379,7 +379,7 @@ describe('FeatureTree rollback marker', () => {
     const calls: Array<number | null> = [];
     const { container } = render(<FeatureTree {...base} rows={four} rollback={2} onRollback={(c) => calls.push(c)} />);
     const kids = [...container.querySelector('.tree')!.children];
-    expect(kids.indexOf(container.querySelector('.rb-bar')!)).toBe(2);
+    expect(kids.indexOf(container.querySelector('.rb-bar')!)).toBe(3);   // + the Features group header
     expect([...container.querySelectorAll('.row')].map((r) => r.className.includes('rolled'))).toEqual([false, false, true, true]);
     fireEvent.click(container.querySelector('.rb-fwd')!);
     expect(calls).toEqual([null]);
@@ -482,7 +482,7 @@ describe('FeatureTree: hover and hide', () => {
     expect(f2.querySelector('.row-hide svg')!.getAttribute('data-icon')).toBe('eye-off');
     expect(container.querySelector('.row[data-id="F1"] .row-hide svg')!.getAttribute('data-icon')).toBe('eye');
     expect(f2.querySelector('.row-sup svg')!.getAttribute('data-icon')).toBe('pause');
-    expect(f2.querySelector('.row-sup')!.getAttribute('title')).toContain('rebuilds');
+    expect(f2.querySelector('.row-sup')!.getAttribute('aria-label')).toContain('rebuilds');
     fireEvent.click(f2.querySelector('.row-hide')!);
     fireEvent.click(f2.querySelector('.row-sup')!);
     expect(hid).toEqual(['F2']); expect(sup).toEqual(['F2']);
@@ -521,8 +521,8 @@ describe('FeatureTree with a long list', () => {
     expect(n).toBeLessThan(120);
     const pad = container.querySelector('.tree-pad') as HTMLElement | null;
     expect(pad).not.toBeNull();
-    // everything below the window is a spacer of 34 px per hidden row (the marker counts as an entry)
-    expect(parseInt(pad!.style.height, 10) % 34).toBe(0);
+    // everything below the window is a spacer of 30 px per hidden row (the marker counts as an entry)
+    expect(parseInt(pad!.style.height, 10) % 30).toBe(0);
     expect(container.querySelector('.rb-bar')).toBeNull();   // the marker sits after row 600, outside the window
   });
 });

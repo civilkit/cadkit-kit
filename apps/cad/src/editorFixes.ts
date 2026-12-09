@@ -80,8 +80,8 @@ export function editorFixes(root: { id?: string; code: string; params?: Record<s
     if (v !== null && v !== eff.thickness) return { fixes: [{ key: 'thickness', label: t('diag.fix.shellThickness', { value: String(v) }), path: 'thickness', value: v }] };
     return { fixes: [] };
   }
-  if ((feature.type === 'extrude' || feature.type === 'revolve') && eff.op === 'cut' && (root.code === 'cutNoEffect' || root.code === 'nothingToCut')) {
-    return { message: t('diag.cutFlip'), fixes: [{ key: 'flip', label: t('opt.flip'), path: 'flip', value: eff.flip !== true }] };
+  if ((feature.type === 'extrude' || feature.type === 'revolve') && (eff.op === 'cut' || eff.op === 'intersect') && (root.code === 'cutNoEffect' || root.code === 'nothingToCut' || root.code === 'intersectNoOverlap')) {
+    return { message: t(eff.op === 'intersect' ? 'diag.intersectFlip' : 'diag.cutFlip'), fixes: [{ key: 'flip', label: t('opt.flip'), path: 'flip', value: eff.flip !== true }] };
   }
   return { fixes: [] };
 }
@@ -90,7 +90,7 @@ export function editorFixes(root: { id?: string; code: string; params?: Record<s
 export async function autoCutFlip(first: boolean, probe: (flip: boolean) => Promise<{ ok: boolean; codes: string[] }>): Promise<{ flip: boolean; ok: boolean }> {
   const a = await probe(first);
   if (a.ok) return { flip: first, ok: true };
-  if (!a.codes.some((c) => c === 'cutNoEffect' || c === 'nothingToCut')) return { flip: first, ok: false };
+  if (!a.codes.some((c) => c === 'cutNoEffect' || c === 'nothingToCut' || c === 'intersectNoOverlap')) return { flip: first, ok: false };
   const b = await probe(!first);
   return b.ok ? { flip: !first, ok: true } : { flip: first, ok: false };
 }

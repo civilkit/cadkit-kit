@@ -268,3 +268,50 @@ describe('circular pattern: axis position, direction and picked edge', () => {
     expect(drafts.at(-1)).toMatchObject({ axis: { kind: 'face', id: 'F5.S.e1' } });
   });
 });
+
+describe('pattern: leave copies out (skip)', () => {
+  const lp = { type: 'lpattern', id: 'F7', seeds: ['F4'], dir: { kind: 'axis', axis: 'x' }, spacing: 10, count: 5 };
+  const btn = (m: ReturnType<typeof mount>, k: number) => m.container.querySelector(`[data-testid="pattern-skip"] [data-copy="${k}"]`) as HTMLButtonElement;
+  it('one button per copy (1 .. count - 1, never the seed); a click leaves that copy out, another click puts it back; the skip field is not drawn twice', () => {
+    const m = mount(lp);
+    expect(m.container.querySelectorAll('[data-testid="pattern-skip"] [data-copy]').length).toBe(4);
+    expect(btn(m, 0)).toBeNull();
+    expect(m.container.querySelectorAll('[data-path="skip"]').length).toBe(0);   // managed here, not by the generic field
+    fireEvent.click(btn(m, 2));
+    expect(m.drafts.at(-1)).toMatchObject({ skip: [2] });
+    fireEvent.click(btn(m, 4));
+    expect(m.drafts.at(-1)).toMatchObject({ skip: [2, 4] });
+  });
+  it('a pattern that has skip shows those copies pressed, says how many are left out, and Put all copies back removes the field', () => {
+    const m = mount({ ...lp, skip: [2, 3] });
+    expect(btn(m, 2).getAttribute('aria-pressed')).toBe('true');
+    expect(btn(m, 1).getAttribute('aria-pressed')).toBe('false');
+    expect(m.container.textContent).toContain('2 of 4 copies left out');
+    fireEvent.click(m.container.querySelector('[data-act="skip-clear"]') as HTMLButtonElement);
+    expect(m.drafts.at(-1)).toMatchObject({ skip: null });
+  });
+  it('a circular pattern and a path pattern have it too; a grid counts count x count2', () => {
+    const c = mount({ type: 'cpattern', id: 'F8', seeds: ['F4'], count: 6, angle: 360, equal: true });
+    expect(c.container.querySelectorAll('[data-testid="pattern-skip"] [data-copy]').length).toBe(5);
+    c.unmount();
+    const g = mount({ ...lp, dir2: { kind: 'axis', axis: 'y' }, count2: 3, spacing2: 10 });
+    expect(g.container.querySelectorAll('[data-testid="pattern-skip"] [data-copy]').length).toBe(14);
+    g.unmount();
+    const p = mount({ type: 'curvepattern', id: 'F9', seeds: ['F4'], path: { kind: 'sketch', id: 'F3' }, count: 4, spacing: 20 });
+    expect(p.container.querySelectorAll('[data-testid="pattern-skip"] [data-copy]').length).toBe(3);
+  });
+  it('a long pattern (more than 48 copies) is typed: "2, 5-7" gives skip [2, 5, 6, 7], and what is out of range is reported', () => {
+    const m = mount({ ...lp, count: 60 });
+    expect(m.container.querySelector('[data-testid="pattern-skip"]')).toBeNull();
+    const box = m.container.querySelector('[data-path="skip"] input') as HTMLInputElement;
+    fireEvent.input(box, { target: { value: '2, 5-7' } });
+    expect(m.drafts.at(-1)).toMatchObject({ skip: [2, 5, 6, 7] });
+    fireEvent.input(box, { target: { value: '2, 70' } });
+    expect(m.container.querySelector('[data-testid="pattern-skip-bad"]')!.textContent).toContain('70');
+    expect(m.drafts.at(-1)).toMatchObject({ skip: [2] });
+  });
+  it('a mirror has none, and a pattern with a count it cannot read has none', () => {
+    expect(mount({ type: 'mirror', id: 'F6', seeds: ['F4'] }).container.querySelector('[data-testid="pattern-skip"]')).toBeNull();
+    expect(mount({ ...lp, count: 'N' }).container.querySelector('[data-testid="pattern-skip"]')).toBeNull();
+  });
+});

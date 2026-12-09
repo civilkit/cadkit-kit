@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/preact';
 import { signal } from '@preact/signals-core';
 import type { LinkState } from '@kit/agent-link';
@@ -9,6 +9,7 @@ import { claudeCodeProvider } from './claudeCode';
 import { turnCard } from './turnCard';
 import { ChatError, type ChatEvent, type ChatProvider, type ChatTurn } from './types';
 
+beforeEach(() => { localStorage.clear(); });
 afterEach(cleanup);
 
 /** A fake provider: plays the events a test gives it. No service, no network. */
@@ -111,13 +112,18 @@ describe('chat session', () => {
 });
 
 describe('ChatPanel', () => {
-  it('not linked: shows the set-up card with the command and pairing, not an error', async () => {
+  it('never paired: the one-time setup, one step at a time, ending at the code; a pasted code connects', async () => {
     const l = link(false);
-    const { getByTestId, queryByTestId } = render(<ChatPanel session={session(fake(() => {}))} link={l} origin="http://localhost:5173" />);
+    const { getByTestId, queryByTestId, container } = render(<ChatPanel session={session(fake(() => {}))} link={l} origin="http://localhost:5173" />);
     expect(getByTestId('chat-setup')).toBeTruthy();
-    expect(getByTestId('chat-cmd').textContent).toContain('ck-mcp.mjs --pair');
+    expect(getByTestId('chat-status-title').textContent).toBe('Not set up');
+    expect(container.querySelectorAll('[data-step]').length).toBe(1);   // one step visible
+    expect(getByTestId('chat-prompt').textContent).toContain('ck-mcp.mjs --pair');
+    fireEvent.click(getByTestId('chat-next'));
+    expect(getByTestId('chat-mcp').textContent).toContain('claude mcp add ck-cad');
+    fireEvent.click(getByTestId('chat-next'));
     expect(queryByTestId('chat-input')).toBeNull();
-    fireEvent.input(getByTestId('chat-code'), { target: { value: '52311-ABCD-EFGH-JKMN-PQRS' } });
+    fireEvent.paste(getByTestId('chat-code-2'), { clipboardData: { getData: () => '52311-ABCD-EFGH-JKMN-PQRS' } });
     fireEvent.click(getByTestId('chat-link'));
     await waitFor(() => expect(getByTestId('chat-panel')).toBeTruthy());
     expect(l.calls).toEqual(['52311-ABCD-EFGH-JKMN-PQRS']);

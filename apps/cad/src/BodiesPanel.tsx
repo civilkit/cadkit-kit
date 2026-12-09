@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Component, type JSX } from 'preact';
-import { Icon, textAttrs, createSlowClick } from '@kit/ui';
+import { Icon, Tip, GroupHead, useGroup, textAttrs, createSlowClick } from '@kit/ui';
 import { DEFAULT_APPEARANCE, FINISHES, PICK_OPACITY, finishParams } from '@kit/viewport';
 import { t } from './i18n';
 import { locale } from '@kit/i18n';
@@ -34,6 +34,32 @@ export interface BodiesPanelProps {
   kindLine?: boolean;
 }
 
+/** A list this long draws only the rows in and near view (946 rows of a bike assembly took 0.2-0.3 s to build on every tab switch). */
+export const VIRTUAL_MIN = 150;
+/** Rows drawn before the list has been measured, and the height (px) a row not yet measured is taken to have; GAP is the list's row gap (app.css). */
+const FIRST_ROWS = 60, ROW_GUESS = 27, GAP = 1;
+/** How far (px) above and below the visible part rows are still drawn, so a scroll or an arrow key finds them there. */
+const OVERSCAN = 500;
+
+/** The window of rows to draw: `tops[i]` is where row i starts (px from the top of the list, tops[n] the end), `view` the visible span of the list. */
+export function rowWindow(tops: ArrayLike<number>, n: number, view: { top: number; bottom: number }, overscan = OVERSCAN): { from: number; to: number } {
+  const lo = view.top - overscan, hi = view.bottom + overscan;
+  let from = 0;
+  while (from < n - 1 && tops[from + 1] <= lo) from++;   // scrolled past the end (rows removed): still the last row
+  let to = from;
+  while (to < n && tops[to] < hi) to++;
+  return { from: Math.min(from, n), to: Math.max(to, Math.min(n, from + 1)) };
+}
+
+/** The element that scrolls the list (the panel body), or null when nothing does. */
+const scrollerOf = (el: HTMLElement | null): HTMLElement | null => {
+  for (let e = el?.parentElement ?? null; e; e = e.parentElement) {
+    const o = getComputedStyle(e).overflowY;
+    if (o === 'auto' || o === 'scroll') return e;
+  }
+  return null;
+};
+
 const fmtVol = (v: number | null): string => (v === null ? '' : v >= 1000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} cm³` : `${v.toFixed(v >= 100 ? 0 : 1)} mm³`);
 
 /** The Bodies list: one row per lump of the result. The eye and the solo button are view state (no feature, no undo step); the detail below the
@@ -48,9 +74,95 @@ export function BodiesPanel(p: BodiesPanelProps): JSX.Element {
   const slow = (slowRef.current ??= createSlowClick((key) => { const r = rowsRef.current.find((x) => x.key === key); if (r) { setRenaming(key); setDraft(r.name); } }));
   useEffect(() => () => slow.cancel(), []);
   const hiddenN = p.rows.filter((r) => r.hidden).length;
+  const [solidsShut, toggleSolids] = useGroup('bodies.solids');
+  const [surfShut, toggleSurf] = useGroup('bodies.surfaces');
+  const surfN = p.rows.filter((r) => r.surface).length;
+  const grouped = surfN > 0 && surfN < p.rows.length && p.rows.length < VIRTUAL_MIN;   // two kinds in one list: each gets a collapsible group
   const cur = p.rows.find((r) => r.key === p.selected[p.selected.length - 1]) ?? null;
   useEffect(() => { if (renaming && !p.rows.some((r) => r.key === renaming)) setRenaming(null); }, [p.rows, renaming]);
-  const focusRow = (i: number): void => { (listRef.current?.querySelectorAll<HTMLElement>('li.body-row')[i])?.focus(); };
+  // ---- the window of drawn rows (long lists only): rows are measured as they are drawn, the rest is taken at the median measured height
+  const n = p.rows.length, virtual = n >= VIRTUAL_MIN;
+  const [win, setWin] = useState<{ from: number; to: number }>({ from: 0, to: FIRST_ROWS });
+  const heights = useRef(new Map<string, number>());
+  const pendingFocus = useRef<number | null>(null);
+  const tops = (() => {
+    const t = new Float64Array(n + 1);
+    if (!virtual) return t;
+    const known = [...heights.current.values()].sort((a, b) => a - b), guess = known.length ? known[known.length >> 1] : ROW_GUESS;
+    for (let i = 0; i < n; i++) t[i + 1] = t[i] + (heights.current.get(p.rows[i].key) ?? guess) + GAP;
+    return t;
+  })();
+  const shown = virtual ? { from: Math.min(win.from, n), to: Math.min(win.to, n) } : { from: 0, to: n };
+  const winRef = useRef(shown); winRef.current = shown;
+  const topsRef = useRef(tops); topsRef.current = tops;
+  /** The visible span of the list in its own coordinates, or null when it is not laid out (a hidden tab, a test page): then every row is drawn. */
+  const viewSpan = (): { top: number; bottom: number; scroller: HTMLElement; listTop: number } | null => {
+    const ul = listRef.current, sc = ul && scrollerOf(ul);
+    if (!ul || !sc || sc.clientHeight === 0) return null;
+    const listTop = ul.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+    return { top: sc.scrollTop - listTop, bottom: sc.scrollTop - listTop + sc.clientHeight, scroller: sc, listTop };
+  };
+  const rewindow = (): void => {
+    if (!virtual) return;
+    const v = viewSpan();
+    const want = v ? rowWindow(topsRef.current, rowsRef.current.length, v) : { from: 0, to: rowsRef.current.length };
+    const pf = pendingFocus.current;
+    if (pf !== null) { want.from = Math.min(want.from, pf); want.to = Math.max(want.to, pf + 1); }
+    const cur = winRef.current;
+    if (want.from !== cur.from || want.to !== cur.to) setWin(want);
+  };
+  // after each draw: measure the drawn rows, move the window if the view or the heights moved it, and focus a row an arrow key asked for
+  useLayoutEffect(() => {
+    if (!virtual) return;
+    for (const li of listRef.current?.querySelectorAll<HTMLElement>('li.body-row') ?? []) {
+      const k = li.dataset.key, h = li.offsetHeight;
+      if (k && h > 0) heights.current.set(k, h);
+    }
+    rewindow();
+    const pf = pendingFocus.current;
+    if (pf !== null && pf >= winRef.current.from && pf < winRef.current.to) { pendingFocus.current = null; rowEl(pf)?.focus(); }
+  });
+  useEffect(() => {
+    if (!virtual) return;
+    const sc = scrollerOf(listRef.current);
+    if (!sc) return;
+    let raf = 0;
+    const on = (): void => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; rewindow(); }); };
+    sc.addEventListener('scroll', on, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(on);
+    ro?.observe(sc);
+    return () => { sc.removeEventListener('scroll', on); ro?.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, [virtual]);
+  const rowEl = (i: number): HTMLElement | null => {
+    const k = rowsRef.current[i]?.key;
+    for (const li of listRef.current?.querySelectorAll<HTMLElement>('li.body-row') ?? []) if (li.dataset.key === k) return li;
+    return null;
+  };
+  /** Bring row i into the drawn window and into view (it may not be drawn yet: it is focused or shown after the next draw). */
+  const reveal = (i: number, block: 'nearest' | 'center'): void => {
+    const v = viewSpan();
+    if (!v) return;
+    const t = topsRef.current, top = t[i], bottom = t[i + 1] - GAP, h = v.bottom - v.top;
+    // 'nearest' scrolls until the row is wholly in view; 'center' (a selection made elsewhere) only when none of it shows, so a click on a row at the edge does not move the list
+    if (block === 'nearest' ? top >= v.top && bottom <= v.bottom : bottom > v.top && top < v.bottom) return;
+    const want = block === 'center' ? top - (h - (bottom - top)) / 2 : top < v.top ? top : bottom - h;
+    v.scroller.scrollTop = Math.max(0, v.listTop + want);
+  };
+  const focusRow = (i: number): void => {
+    const el = rowEl(i);
+    if (el) { el.focus(); return; }
+    if (!virtual || i < 0 || i >= n) return;
+    pendingFocus.current = i;
+    reveal(i, 'nearest');
+    rewindow();
+  };
+  // a body selected elsewhere (the viewport) is scrolled into view when its row is out of sight, as the feature tree does
+  const lastSel = p.selected[p.selected.length - 1] ?? null;
+  useEffect(() => {
+    if (!virtual || !lastSel) return;
+    const i = rowsRef.current.findIndex((r) => r.key === lastSel);
+    if (i >= 0) { reveal(i, 'center'); rewindow(); }
+  }, [lastSel, virtual]);
   const commit = (): void => { if (renaming) p.onRename(renaming, draft); setRenaming(null); };
   // the rows read the handlers through this (always the latest), so a row whose own values did not change is not drawn again: a big
   // assembly's list (950 rows) was diffed whole on every render of the app (each body hidden, each tab switch)
@@ -85,11 +197,19 @@ export function BodiesPanel(p: BodiesPanelProps): JSX.Element {
       ) : null}
       {p.rows.length === 0 ? <div class="empty">{t('bodies.empty')}</div> : (
         <ul class="body-list" role="listbox" aria-multiselectable="true" aria-label={t('bodies.list')} ref={listRef}>
-          {p.rows.map((r, i) => {
+          {shown.from > 0 ? <li class="body-spacer" role="presentation" aria-hidden="true" style={{ height: `${tops[shown.from] - GAP}px` }} /> : null}
+          {p.rows.slice(shown.from, shown.to).map((r, j) => {
+            const i = shown.from + j;
             const origin = r.origin ? (madeByOf.has(r.origin) ? madeByOf.get(r.origin)! : madeByOf.set(r.origin, p.madeBy?.(r.origin) ?? null).get(r.origin)!) : null;
-            return <BodyRowItem key={r.key} r={r} i={i} sel={p.selected.includes(r.key)} madeBy={origin} kindLine={!!p.kindLine}
+            const head = grouped && (i === 0 || !!p.rows[i - 1].surface !== !!r.surface)
+              ? <li key={'g' + i} class="body-group" role="presentation"><GroupHead id={r.surface ? 'bodies.surfaces' : 'bodies.solids'} title={t(r.surface ? 'bodies.group.surfaces' : 'bodies.group.solids')} count={r.surface ? surfN : p.rows.length - surfN}
+                closed={r.surface ? surfShut : solidsShut} onToggle={r.surface ? toggleSurf : toggleSolids} /></li> : null;
+            if (grouped && (r.surface ? surfShut : solidsShut)) return head;
+            const row = <BodyRowItem key={r.key} r={r} i={i} n={n} sel={p.selected.includes(r.key)} madeBy={origin} kindLine={!!p.kindLine}
               renaming={renaming === r.key} draft={renaming === r.key ? draft : ''} ctx={ctx} lang={lang} />;
+            return head ? [head, row] : row;
           })}
+          {shown.to < n ? <li class="body-spacer" role="presentation" aria-hidden="true" style={{ height: `${tops[n] - GAP - tops[shown.to]}px` }} /> : null}
         </ul>
       )}
       {detail}
@@ -101,21 +221,21 @@ interface RowCtx {
   p: BodiesPanelProps; slow: ReturnType<typeof createSlowClick>; setRenaming(k: string | null): void; setDraft(v: string): void;
   focusRow(i: number): void; commit(): void; count: number;
 }
-interface RowProps { r: BodyRow; i: number; sel: boolean; madeBy: string | null; kindLine: boolean; renaming: boolean; draft: string; ctx: { current: RowCtx }; lang: string }
+interface RowProps { r: BodyRow; i: number; n: number; sel: boolean; madeBy: string | null; kindLine: boolean; renaming: boolean; draft: string; ctx: { current: RowCtx }; lang: string }
 /** What a row shows: when none of it changed, the row is left as it is. */
 const sameRow = (a: RowProps, b: RowProps): boolean => a.r.key === b.r.key && a.r.name === b.r.name && a.r.hidden === b.r.hidden && !!a.r.surface === !!b.r.surface
   && a.r.faces.length === b.r.faces.length && a.r.volume === b.r.volume && a.r.origin === b.r.origin && a.r.look.color === b.r.look.color && a.r.look.opacity === b.r.look.opacity
-  && a.i === b.i && a.sel === b.sel && a.madeBy === b.madeBy && a.kindLine === b.kindLine && a.renaming === b.renaming && a.draft === b.draft && a.ctx === b.ctx && a.lang === b.lang;
+  && a.i === b.i && a.n === b.n && a.sel === b.sel && a.madeBy === b.madeBy && a.kindLine === b.kindLine && a.renaming === b.renaming && a.draft === b.draft && a.ctx === b.ctx && a.lang === b.lang;
 /** A row drawn again only when what it shows changed (preact core, not compat: compat changes how events behave across the app's tests). */
 class BodyRowItem extends Component<RowProps> {
   shouldComponentUpdate(next: RowProps): boolean { return !sameRow(this.props, next); }
   render(): JSX.Element { return bodyRow(this.props); }
 }
-function bodyRow({ r, i, sel, madeBy, kindLine, renaming, draft, ctx }: RowProps): JSX.Element {
+function bodyRow({ r, i, n, sel, madeBy, kindLine, renaming, draft, ctx }: RowProps): JSX.Element {
   const sw = r.look.color ?? SWATCH_DEFAULT;
   const c = () => ctx.current;
   return (
-    <li class={'body-row' + (sel ? ' sel' : '') + (r.hidden ? ' off' : '')} role="option" aria-selected={sel} tabIndex={0} data-key={r.key}
+    <li class={'body-row' + (sel ? ' sel' : '') + (r.hidden ? ' off' : '')} role="option" aria-selected={sel} aria-setsize={n} aria-posinset={i + 1} tabIndex={0} data-key={r.key}
       aria-label={r.name + (r.hidden ? ', ' + t('bodies.hidden') : '')}
       onClick={(e) => { const { p, slow } = c(); slow.click(r.key, p.selected.length === 1 && p.selected[0] === r.key, !(e.shiftKey || e.ctrlKey || e.metaKey)); p.onSelect(r.key, e.shiftKey || e.ctrlKey || e.metaKey); }}
       onDblClick={() => { const x = c(); x.slow.cancel(); x.setRenaming(r.key); x.setDraft(r.name); }}
@@ -128,8 +248,8 @@ function bodyRow({ r, i, sel, madeBy, kindLine, renaming, draft, ctx }: RowProps
         else if (e.key === 'ArrowDown') { e.preventDefault(); x.focusRow(Math.min(x.count - 1, i + 1)); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); x.focusRow(Math.max(0, i - 1)); }
       }}>
-      <button type="button" class="body-eye" aria-pressed={!r.hidden} aria-label={(r.hidden ? t('bodies.show') : t('bodies.hide')) + ': ' + r.name} title={r.hidden ? t('bodies.show') : t('bodies.hide')}
-        onClick={(e) => { e.stopPropagation(); c().p.onToggleHidden(r.key); }}><Icon name={r.hidden ? 'eye-off' : 'eye'} size={15} /></button>
+      <Tip label={r.hidden ? t('bodies.show') : t('bodies.hide')} keys="Space" side="top"><button type="button" class="body-eye" aria-pressed={!r.hidden} aria-label={(r.hidden ? t('bodies.show') : t('bodies.hide')) + ': ' + r.name}
+        onClick={(e) => { e.stopPropagation(); c().p.onToggleHidden(r.key); }}><Icon name={r.hidden ? 'eye-off' : 'eye'} size={15} /></button></Tip>
       <span class="body-swatch" style={{ background: sw, opacity: Math.max(0.25, r.look.opacity ?? 1) }} aria-hidden="true" />
       {renaming ? (
         <input {...textAttrs} class="body-name-edit" value={draft} aria-label={t('bodies.rename')} autoFocus
@@ -143,8 +263,8 @@ function bodyRow({ r, i, sel, madeBy, kindLine, renaming, draft, ctx }: RowProps
         </span>
       )}
       <span class="body-vol">{fmtVol(r.volume)}</span>
-      <button type="button" class="body-solo" aria-label={t('bodies.solo') + ': ' + r.name} title={t('bodies.solo')}
-        onClick={(e) => { e.stopPropagation(); c().p.onSolo(r.key); }}><Icon name="isolate" size={15} /></button>
+      <Tip label={t('bodies.solo')} side="top"><button type="button" class="body-solo" aria-label={t('bodies.solo') + ': ' + r.name}
+        onClick={(e) => { e.stopPropagation(); c().p.onSolo(r.key); }}><Icon name="isolate" size={15} /></button></Tip>
     </li>
   );
 }

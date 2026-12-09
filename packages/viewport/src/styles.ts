@@ -222,6 +222,18 @@ export function displayColor(hex: string, metalness: number): string {
   return '#' + c.getHexString();
 }
 
+/** WCAG relative luminance (0 black to 1 white) of a CSS colour. */
+export function relativeLuminance(css: string): number {
+  const c = new THREE.Color(css).getRGB({ r: 0, g: 0, b: 0 } as never, THREE.LinearSRGBColorSpace) as unknown as { r: number; g: number; b: number };
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+}
+/** Which frost variant the controls over a background use: light frost (dark glyphs on white glass) when the colour behind the anchor
+ *  has a luminance of 0.18 or more (where black and white text have equal contrast), dark frost below. The top colour serves anything hung from the top. */
+export const FROST_SWITCH = 0.18;
+export function frostFor(bg: { top: string; bottom: string }, anchor: 'top' | 'bottom' = 'top'): 'light' | 'dark' {
+  return relativeLuminance(anchor === 'top' ? bg.top : bg.bottom) >= FROST_SWITCH ? 'light' : 'dark';
+}
+
 /** The two colours of the background (top, bottom) for a mode, given the theme's tokens (--vp-top, --vp-bottom). */
 export function backgroundColors(mode: BackgroundMode, theme: { top: string; bottom: string }): { top: string; bottom: string } {
   switch (mode) {

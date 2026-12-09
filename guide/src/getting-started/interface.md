@@ -86,7 +86,7 @@ The ribbon is a row of tabs; each tab holds groups of buttons. On the **Home** t
 | **Frame** | **Frame** (**Frame** and **Cut list**) |
 | **Sheet metal** | **Rules**, **Create**, **Flatten**, **Export** |
 | **Surfaces** | **Create**, **Edit** (one plain button per command) |
-| **View** | **Views**, **Display style**, **Appearance** (lighting, background and **Show**), **Workspace** |
+| **View** | **Views**, **Show**, **Display** (one button that opens the Display panel), **Workspace** |
 | **Select** | **Pick**, **Expand**, **Position** |
 | **Evaluate** | **Measure**, **Surface analysis** |
 | **Assembly** | **Components**, **Review** |
@@ -237,14 +237,14 @@ Command search is the one place that lists everything. If you cannot find a butt
 
 ## The Display menu
 
-The **Display** button in the viewport opens a panel with these sections:
+The **Display** button in the viewport (or on the View tab) opens one glass panel with these sections:
 
-- **Style**: **Shaded**, **Shaded with edges** (the default), **Wireframe**, **Hidden lines removed** and **Ghost**, with an opacity slider for Ghost.
-- **Appearance**: a colour and a material finish for the part, or for the selected component of an assembly.
-- **Scene**: lighting presets **Studio**, **Flat**, **High contrast** and **Technical**, **Light strength**, and **Reflections**.
-- **Edge width** and **Silhouette outline**, and the **Background**.
+- **Saved views**: chips for your named views. See [Moving around the model](navigation.md#saved-views).
+- **Style**: five buttons, **Shaded**, **Shaded with edges** (the default), **Wireframe**, **Hidden lines removed** and **Ghost** (with an opacity slider), plus **Edge width** and **Silhouette outline**.
+- **Scene**: the **Background**, lighting presets **Studio**, **Flat**, **High contrast** and **Technical**, **Light strength**, the **Sky**, the body **Shader** and **Reflections**.
+- **Appearance**: starts with a line that says what it applies to (the whole part, or the N selected bodies). Colour and finish for the part, for the selected bodies or for the selected component of an assembly.
 - **Surface analysis** options. See [Surfaces](../modelling/surfaces.md).
-- **Show**: switches for **Edges**, **Sketches**, **Curves**, **Planes**, **Axes**, **Grid**, **Relations**, **Overall size**, **Threads**, **Tangent edges** and **Design issues**. Switch **Tangent edges** off to hide the lines inside smooth surfaces (the diagonals across knurl facets, fillet blends) while creases and outlines stay; wireframe keeps every edge.
+- **Show**: switches for **Edges**, **Sketches**, **Curves**, **Planes**, **Axes**, **Grid**, **Relations**, **Overall size**, **Threads**, **Tangent edges** and **Design issues**. Switch **Tangent edges** off to hide the lines inside smooth surfaces (the diagonals across knurl facets, fillet blends).
 - While a sketch is open, a **Sketch** section with **Dimensions**, **Relation glyphs**, **Reference dimensions**, **Colour by definition** and **Constraints panel**.
 
 These settings change only how the part looks. They are never written into the part's geometry.

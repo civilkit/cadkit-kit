@@ -30,17 +30,29 @@ Use the same routes as any other file:
 
 If a line of the program is not valid in the Python subset the app reads, the import stops with "Could not import FILE" and the line number. If nothing at all can be built, you get that message too.
 
+## The code editor
+
+You can also write or change a program inside the app. Open the **Script** tab (the `</>` icon in the left panel), or choose **Code editor beside the model (split)** or **Code editor over the model (full)** from the command search or the **View** tab.
+
+- **Split** keeps the editor in the left panel and makes that panel half the window wide, with the model beside it. **Full** puts the editor over the whole model view. **Back to tab** returns the panel to its usual width.
+- **Language.** The editor reads the language from what the program imports. A program that starts with `import sand3d as s3d` is Python (Sand3D) and builds a part here. Anything else is the built-in script language. A build123d program is recognised and named, but is not supported yet. The language shows in the chip above the box.
+- **Run** (or Ctrl/Cmd+Enter) builds a new part the first time. After that it **rebuilds that same part and applies only what changed**: shapes before your edit are kept as they are, and the kernel rebuilds from the first changed shape on, not the whole part. Edit a size near the end and Run again to see how quick it is. A mistake in the program appears in the list with its line number.
+- **Examples.** The **Examples** menu has a **Python samples** group with short commented programs: a plate with a hole, a turned vase, a row of posts made by a loop, a loft, a twisted tower and a text label. Pick one, press Run, then change a number.
+- **Open** and **Save** use `.py` for a Sand3D program. The **Sand3D guide** link in the editor opens this page.
+
+Edits you make by hand in the tree (dragging a face, changing a dimension) are not merged back into the program: the next Run applies the program's own changes only.
+
 ## What you get
 
 - **A single part** when the program describes one body: the program's variables become variables of the part (so a dimension written with a variable stays an expression), and each shape becomes a feature in the tree. Names given to bodies in the program are kept as body names.
 - **An articulated assembly** when the program groups its shapes and joins them with joints: one part per group, placed where the program puts them at rest, each part with its own feature tree.
 - **Materials.** `material(shape, kind, color=, roughness=, metallic=, opacity=)` sets the look of the body: its colour, how rough or shiny it is, whether it is metal, and how see-through. Each of Sand3D's 22 kinds (oak, steel, chrome, glossy_plastic, rubber, glass and so on) has its own colour and finish; `glossy_plastic` has a clear coat. The colours are also written into a STEP file when you export one.
-- **Hinges.** Each revolute (turning) joint becomes a hinge mate between the two parts, with the joint's range as the limits. Each of the two parts gets a tiny marker pin that carries the hinge; it shows up in the Bodies list as "joint pin", and the import notice says so. The pins are 1 mm bodies and are counted in the mass.
+- **Hinges.** Each revolute (turning) joint becomes a hinge mate between the two parts, with the joint's range as the limits. Each of the two parts gets a tiny marker pin that carries the hinge; it shows up in the Bodies list as "joint pin", and the import notes say so. The pins are 1 mm bodies and are counted in the mass.
 - **Slides.** Each prismatic (sliding) joint becomes a rail: two coincident mates that leave one freedom, along the joint's axis, and a distance mate that is its Motion driver, with the joint's range in mm as its limits. Each of the two parts gets a 1 mm "slider rail" body.
 - **Joints that follow another.** A joint written with `follows=` (the other joint's name, or the part it moves) and `ratio=` keeps its own hinge or slide and is coupled to the joint it follows: two hinges by a gear mate (a negative ratio turns the other way), a hinge and a slide by a rack and pinion mate. You drive the joint at the head of the chain and the others move with it. When a slide leads and hinges follow it, the app drives the first of those hinges (over the slide's range times the ratio) and the slide moves with it: the motion is the same, and the rack and pinion mate carries the slide's name. A slide that follows another slide has no such mate: it keeps its own driver, with the leader's range times the ratio, and the Motion studies move the two together. The relation is also kept on the joint's mate (`follows`, `followRatio`).
 - **Motion studies.** The program's joints are stored as Motion studies, so you can press Play in the Motion tab at once: "Move all joints" runs every driven joint over its whole range, and when joints hang off or follow each other there is also one study for each joint that leads. `pose(part, value)` sets the value of that joint's driver and adds a "Posed" study that moves the mechanism there; the parts themselves are built at rest. See [Motion studies](../assemblies/motion.md).
 
-A notice says what happened: "Imported FILE from a Sand3D program: N steps built", with ", M skipped" when something was left out.
+One short notice says what was built, for example "bridge.py: 11 parts, 272 bodies built.", with "A few details are not drawn (see Details)." when some calls were left out. Its **Details** link opens the Python import notes: every call that is not drawn, grouped by kind (for example "bend() is not supported by the kernel: shown straight"), how many times, and the program lines. The notice is amber only when something real is missing: a part that could not be built, or more than 5% of the steps left out. For a big program the rough preview shows first (the Preview chip and the banner say so) and the notice comes when the exact solids are built.
 
 ## What is skipped
 
@@ -53,9 +65,9 @@ Anything the app does not understand is left out and counted, and the rest is st
 - a joint that is not placed on a frame made with `local()`, `bbox()` or `face()`, and the coupling of a joint that follows one the program does not have: the parts are all still built, the joint or the coupling is left out and the report says which;
 - `seat()` does not cut its cavity;
 - a `range()` of more than 100,000 numbers, a `range()` with a step of 0, and loops that run more than 1,000,000 steps in all: that statement is skipped with a plain message instead of freezing the app, and the rest is still built;
-- a function that calls itself without end (more than 200 calls deep): the part that calls it is skipped, and the rest of the program still imports. The notice names the first skipped item with its line; the rest are in the import report.
+- a function that calls itself without end (more than 200 calls deep): the part that calls it is skipped, and the rest of the program still imports. The Python import notes (Details in the notice) list it with its line.
 
-The notice gives the number skipped and the first skipped item, not the whole list (that is in the import report), so open the program beside the result to find what is missing.
+The notice only says that something was left out; the Python import notes list every left-out call with its lines, so open the program beside the result to find what is missing.
 
 ## Loft, wire and spline
 
@@ -155,11 +167,11 @@ Opened, it becomes an assembly of three parts, with two hinge mates and the limi
 |---|---|
 | "is a Python file but not a Sand3D program" | The file does not use the program format this app reads. Only programs written with the Sand3D-style calls open. |
 | "Could not import ... line N" | The Python at that line uses something outside the supported subset. Simplify that line, or remove it. |
-| "a function calls itself without end (more than 200 calls deep): add a condition that stops it" | A function in the program calls itself with no stopping condition. That part is skipped and the rest of the program still imports. The notice after the import gives the number skipped and the first skipped item (for example "First one: line 3: a function calls itself without end ..."); the full list is in the import report. Add a condition that stops the recursion. |
+| "a function calls itself without end (more than 200 calls deep): add a condition that stops it" | A function in the program calls itself with no stopping condition. That part is skipped and the rest of the program still imports. The Python import notes (Details in the notice) list it with its line (for example "line 3: a function calls itself without end ..."). Add a condition that stops the recursion. |
 | "a function calls itself without end, or the program nests too deeply" | The program nests deeper than the reader can follow. Flatten the nesting. |
-| Some parts or holes are missing | Read the skipped count in the notice and compare with the program: the unsupported calls above are the usual cause. |
+| Some parts or holes are missing | Open Details in the notice and compare the listed lines with the program: the unsupported calls above are the usual cause. |
 | A joint has no slider in the Motion tab | It follows another joint. Drive that one. |
-| Only some of the parts are there | The program's function stopped at a call the app cannot read before it reached `assembly()`. The groups made up to there are shown; the notice gives the line. |
+| Only some of the parts are there | The program's function stopped at a call the app cannot read before it reached `assembly()`. The groups made up to there are shown; the Python import notes (Details in the notice) give the line. |
 | A size is a little off | Check the key sizes against the program, as above. |
 
 ## Next

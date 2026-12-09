@@ -112,11 +112,15 @@ export function sessionParts(a: Autosave): Array<{ name: string; doc: unknown; a
   return isTabs(a.doc) ? a.doc.tabs.filter((x) => x && typeof x === 'object' && x.doc && typeof x.doc === 'object') : [{ name: a.name, doc: a.doc, active: true }];
 }
 
-/** Whether a stored session is worth offering: it has something in it, or is not just the blank part it would open as. */
+/** Whether a stored session is worth offering: it has something in it, or is not just the blank part it would open as. Saved views count: a blank part that
+ *  holds a view the user named is not blank (a refresh used to drop it). */
 export function worthRestoring(a: Autosave | null): a is Autosave {
   if (!a) return false;
   // a reference mesh alone is something to come back to (a scan to sketch on)
-  return sessionParts(a).some((x) => { const d = x.doc as { features?: unknown[]; meshes?: unknown[] }; return (Array.isArray(d.features) && d.features.length > 0) || (Array.isArray(d.meshes) && d.meshes.length > 0); });
+  return sessionParts(a).some((x) => {
+    const d = x.doc as { features?: unknown[]; meshes?: unknown[]; view?: { saved?: unknown } };
+    return (Array.isArray(d.features) && d.features.length > 0) || (Array.isArray(d.meshes) && d.meshes.length > 0) || (Array.isArray(d.view?.saved) && d.view.saved.length > 0);
+  });
 }
 
 /**

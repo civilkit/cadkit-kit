@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { effectiveLight, clampIntensity, displayColor, edgePixels, EDGE_WIDTHS, LIGHT_PRESETS, MATERIAL_PRESETS, styleSpec, DISPLAY_STYLES, materialParams, sanitizeAppearance, clampOpacity, makeBodyMaterial, applyBodyLook, backgroundColors, lightSpec, edgeColor, DEFAULT_APPEARANCE, type BodyLook } from './styles';
+import { effectiveLight, clampIntensity, displayColor, edgePixels, EDGE_WIDTHS, LIGHT_PRESETS, MATERIAL_PRESETS, styleSpec, DISPLAY_STYLES, materialParams, sanitizeAppearance, clampOpacity, makeBodyMaterial, applyBodyLook, backgroundColors, frostFor, relativeLuminance, FROST_SWITCH, lightSpec, edgeColor, DEFAULT_APPEARANCE, type BodyLook } from './styles';
 
 const look = (over: Partial<BodyLook> = {}): BodyLook => ({ style: 'shadedEdges', ghostOpacity: 0.4, appearance: DEFAULT_APPEARANCE, ...over });
 
@@ -182,5 +182,20 @@ describe('procedural looks', () => {
     m.userData.longAxis = 'y';
     applyBodyLook(m, look({ appearance: { color: '#b98b52', material: 'matte', look: { kind: 'wood' } } }));
     expect((m.userData.lookU as { uLookAxis: { value: { y: number } } }).uLookAxis.value.y).toBe(1);
+  });
+});
+
+describe('frost variant', () => {
+  const bg = (c: string) => ({ top: c, bottom: c });
+  it('chooses light or dark frost from the luminance of the colour behind the controls', () => {
+    for (const c of ['#ffffff', '#f4f6f9', '#cfd8e4', '#9aa3ad']) expect(frostFor(bg(c))).toBe('light');
+    for (const c of ['#1b2430', '#12171d', '#000000']) expect(frostFor(bg(c))).toBe('dark');
+  });
+  it('the switch is at luminance 0.18, and a gradient gives each anchor its own variant', () => {
+    expect(relativeLuminance('#ffffff')).toBeCloseTo(1, 6);
+    expect(relativeLuminance('#000000')).toBeCloseTo(0, 6);
+    expect(FROST_SWITCH).toBe(0.18);
+    const g = { top: '#1b2430', bottom: '#f4f6f9' };
+    expect(frostFor(g, 'top')).toBe('dark'); expect(frostFor(g, 'bottom')).toBe('light');
   });
 });

@@ -69,6 +69,8 @@ describe('selection to references', () => {
     expect(edgeRefs(['A|C#1', 'nope', 'A'], edges)).toEqual([{ faces: ['A', 'C'], at: [4, 5, 6] }]);
     expect(pickValue('edges', ['A|B#0'], edges)).toEqual([{ faces: ['A', 'B'], at: [1, 2, 3] }]);
     expect(pickValue('edges', ['A'], edges)).toBeNull();
+    expect(pickValue('sections', ['F2.C1'], [])).toBeNull();
+    expect(pickValue('sections', ['F2.C1', 'F2.C0', 'F2.S.e1'], [])).toEqual([{ kind: 'face', id: 'F2.C1' }, { kind: 'face', id: 'F2.C0' }]);
     expect(pickValue('faces', ['A', 'A|B#0', 'C'], edges)).toEqual(['A', 'C']);
     expect(pickValue('sketch', ['F1'], edges)).toBe('F1');
     expect(pickValue('sketch', [], edges)).toBeNull();

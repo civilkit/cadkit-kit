@@ -16,7 +16,7 @@ export { isOpenSketch, isClosedSketch, isPointSketch, hasCurves, isSurfaceFeatur
 import { combineBodyOps, refOf as bodyRefOf, type BodyTarget } from './bodyOps';
 import { cylinderOfFace } from './threadData';
 import { newCellGrid } from './cellGrid';
-import { subdBoxOps, subdBallOps, subdCylinderOps, subdPanelOps, canSubdPanel } from './subdCreators';
+import { subdBoxOps, subdBallOps, subdCylinderOps, subdPanelOps, canSubdPanel, panelPlan } from './subdCreators';
 import { axisLine, edgeRefs, faceNames, niceSize, patternSeed, type Box, type Ctx, type FeatureActions, type ViewEdge } from './featureCommands';
 
 
@@ -674,6 +674,10 @@ interface Creator {
   tip?: boolean;
   enabled(c: Ctx): boolean;
   ops(c: Ctx): EditOp[] | null;
+  /** Why `ops` gives nothing (a sentence saying what to change); the generic line when absent or null. */
+  refusal?(c: Ctx): string | null;
+  /** Warnings to show after the feature was made. */
+  notes?(c: Ctx): string[];
 }
 const doc = (c: Ctx): boolean => !!c.doc;
 const ok = (f: (c: Ctx) => unknown) => (c: Ctx): boolean => !!c.doc && f(c) !== null && f(c) !== false;
@@ -695,7 +699,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-subd-box', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdBoxOps },
   { id: 'add-subd-ball', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdBallOps },
   { id: 'add-subd-cylinder', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdCylinderOps },
-  { id: 'add-subd-panel', tab: 'Features', group: 'Create', tip: true, enabled: canSubdPanel, ops: subdPanelOps },
+  { id: 'add-subd-panel', tab: 'Features', group: 'Create', tip: true, enabled: canSubdPanel, ops: subdPanelOps, refusal: (c) => panelPlan(c).problem, notes: (c) => panelPlan(c).warnings },
   { id: 'add-bounding-solid', tab: 'Features', group: 'Create', tip: true, enabled: (c) => hasSolid(c), ops: boundingSolidOps },
   { id: 'add-dome', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => domeOps(c) !== null, ops: domeOps },
   { id: 'add-cell-grid', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => hasSolid(c) && cellGridOps(c) !== null, ops: cellGridOps },
@@ -737,7 +741,7 @@ export function creatorCommands(a: FeatureActions): Command[] {
     id: k.id, label: t('cmd.' + k.id), tab: k.tab, group: k.group, ...(k.keys ? { keys: k.keys } : {}), ...(k.tip ? { tip: t('tip.' + k.id) } : {}),
     enabled: () => k.enabled(a.context()),
     // the command whose own panel is open reads as open, not as unavailable (the selection it needed is gone while the panel is up)
-    why: () => (a.context().editing && a.context().editing === k.id.replace(/^add-/, '').replace(/-(\w)/g, (_, ch: string) => ch.toUpperCase()) ? t('ctx.creator.open', { name: t('cmd.' + k.id) }) : undefined),
-    run: () => { const ops = k.ops(a.context()); if (ops) a.create(ops); else a.notify(t('app.creator.nothing'), 'warn'); },
+    why: () => (a.context().editing && a.context().editing === k.id.replace(/^add-/, '').replace(/-(\w)/g, (_, ch: string) => ch.toUpperCase()) ? t('ctx.creator.open', { name: t('cmd.' + k.id) }) : !k.enabled(a.context()) ? k.refusal?.(a.context()) ?? undefined : undefined),
+    run: () => { const ops = k.ops(a.context()); if (ops) { a.create(ops); for (const w of k.notes?.(a.context()) ?? []) a.notify(w, 'warn'); } else a.notify(k.refusal?.(a.context()) ?? t('app.creator.nothing'), 'warn'); },
   }));
 }

@@ -36,6 +36,18 @@ describe('BusyOverlay', () => {
     act(() => { vi.advanceTimersByTime(3200); });
     expect(screen.getByText('Building part 3 s')).toBeTruthy();
   });
+  it('keeps the clock in its own element, apart from a long line, and shows the note only after 10 s', () => {
+    vi.useFakeTimers();
+    const since = Date.now();
+    render(<BusyOverlay busy={true} onCancel={() => {}} delayMs={0} showElapsed since={since} label="Rebuilding a very long name of a feature that would be cut: 120 / 480" hint="A big part takes minutes." />);
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(screen.getByTestId('busy-clock').textContent).toBe('0:03');
+    expect(screen.getByText(/Rebuilding a very long name/).textContent).not.toMatch(/0:0\d/);
+    expect(screen.queryByText('A big part takes minutes.')).toBeNull();
+    act(() => { vi.advanceTimersByTime(8000); });
+    expect(screen.getByText('A big part takes minutes.')).toBeTruthy();
+    expect(screen.getByTestId('busy-clock').textContent).toBe('0:11');
+  });
   it('leaves the Cancel button out of work that cannot be stopped', () => {
     vi.useFakeTimers();
     render(<BusyOverlay busy={true} onCancel={() => {}} delayMs={0} label="Building part" cancelable={false} />);
@@ -59,7 +71,8 @@ describe('BusyOverlay', () => {
     vi.setSystemTime(1_000_000);
     const { container } = render(<BusyOverlay busy={true} onCancel={() => {}} delayMs={0} label="Importing a" showElapsed since={1_000_000 - 94_000} hint="A large file can take several minutes." />);
     act(() => { vi.advanceTimersByTime(10); });
-    expect(screen.getByText(/Importing a \(1:34\)/)).toBeTruthy();
+    expect(screen.getByText('Importing a')).toBeTruthy();
+    expect(screen.getByTestId('busy-clock').textContent).toBe('1:34');
     expect(container.querySelector('.busy-hint')!.textContent).toContain('several minutes');
   });
 });

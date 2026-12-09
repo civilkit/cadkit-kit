@@ -9,9 +9,9 @@ import {
   type DDim, type DrawingDoc, type DView, type V2, type ViewData,
 } from './model';
 import { autoBalloons, autoDims, centerFeatures, dimFromPicks, pickPolys, pickShape, pickTarget, samePick, type DimPick, type HoleInfo } from './geom';
-import { cacheViews, addAux, addDetail, addProjected, addSection, fetchViews, moveView, nudgeClear, sideOfPoint, standardViews, type DrawingQuery } from './layout';
+import { cacheViews, addAux, addDetail, addProjected, addSection, fetchViews, moveView, nudgeClear, sideOfPoint, standardViews, snapView, clampView, type DrawingQuery, type Guide } from './layout';
 import { dataOf, dimMeasure, placer, refreshDims, renderSheet, toSvg, viewBox, type BomRow, type Prim } from './render';
-import { hitAnnotation } from './hit';
+import { hitAnnotation, textBox } from './hit';
 import { drawingHistory } from './history';
 import { hitTolMm, isDoubleTap, pinchCam, zoomAbout, type Cam, type Pt } from './gesture';
 import { holeInfos } from './kernel';
@@ -70,6 +70,9 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   const [bom, setBom] = useState<BomRow[]>([]);
   const [hover, setHover] = useState<{ view: string; pick: DimPick } | null>(null);
   const [hoverCenter, setHoverCenter] = useState<string | null>(null);
+  /** what a click would pick in Select mode (an annotation, else the view under the pointer) */
+  const [hoverSel, setHoverSel] = useState<{ kind: string; id: string; view?: string } | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
   const [pend, setPend] = useState<{ view: string; picks: DimPick[]; radial: boolean } | null>(null);
   const [ghost, setGhost] = useState<{ kind: string; pts: number[]; r?: number; c?: V2 } | null>(null);
   const [cam, setCam] = useState<{ x: number; y: number; k: number }>({ x: 20, y: 20, k: 1 });
@@ -243,6 +246,22 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     const ids = new Set(targets.map((v) => v.id));
     const fresh = targets.flatMap((v) => (dataRef.current[v.id] ? autoDims(dataRef.current[v.id]!, v, holesNow()) : []));
     commit(settleCallouts({ ...d, dims: [...d.dims.filter((x) => !ids.has(x.view)), ...fresh] }, dataRef.current, calloutText));
+  };
+  /** Tidy: untied views go back to their alignment, views that sit on each other are pushed apart, callouts are placed again. */
+  const doTidy = () => {
+    const d0 = docRef.current;
+    if (!d0.views.length) { note('drawing.msg.noViews', 'warn'); return; }
+    let d: DrawingDoc = { ...d0, views: d0.views.map((v) => (v.free ? { ...v, free: undefined } : v)) };
+    for (const v of d.views) if (v.parent && v.side && v.kind !== 'detail') d = moveView(d, dataRef.current, v.id, d.views.find((x) => x.id === v.id)!.pos);
+    for (const v of d.views) {
+      if (v.parent) continue;
+      const cur = d.views.find((x) => x.id === v.id)!;
+      const [sw, sh] = sheetSize(d.sheet);
+      const dir: V2 = [cur.pos[0] - sw / 2 || 1, cur.pos[1] - sh / 2];
+      const to = clampView(d, dataRef.current, v.id, nudgeClear(d, dataRef.current, cur, dir));
+      d = moveView(d, dataRef.current, v.id, to);
+    }
+    commit(settleCallouts(d, dataRef.current, calloutText));
   };
   const doAutoBalloons = () => {
     const d = docRef.current;
@@ -460,8 +479,16 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
       const dx = pt[0] - dr.start[0], dy = pt[1] - dr.start[1];
       const b = dr.base, s = dr.sel;
       if (s.kind === 'view') {
-        const v = b.views.find((x) => x.id === s.id)!;
-        const next = moveView(b, dataRef.current, s.id, [v.pos[0] + dx, v.pos[1] + dy]);
+        let v = b.views.find((x) => x.id === s.id)!;
+        let base = b;
+        // Shift on a view that is tied to its parent unties it: it moves freely and stays where it is put (Align to parent ties it again)
+        if (e.shiftKey && v.parent && v.side && !v.free) { base = { ...b, views: b.views.map((x) => (x.id === s.id ? { ...x, free: true } : x)) }; v = base.views.find((x) => x.id === s.id)!; }
+        let want: V2 = [v.pos[0] + dx, v.pos[1] + dy];
+        const free = !v.parent || !v.side || v.free || v.kind === 'detail';
+        const sn = e.altKey ? { pos: want, guides: [] as Guide[] } : snapView(base, dataRef.current, s.id, want, 8 / (PX * camRef.current.k));
+        if (free) want = clampView(base, dataRef.current, s.id, sn.pos);
+        const next = moveView(base, dataRef.current, s.id, want);
+        setGuides(free ? sn.guides : []);
         docRef.current = next; setDoc(next);
       } else if (s.kind === 'note') { const next = { ...b, notes: b.notes.map((n) => (n.id === s.id ? { ...n, pos: [n.pos[0] + dx, n.pos[1] + dy] as V2 } : n)) }; docRef.current = next; setDoc(next); }
       else if (s.kind === 'balloon') { const next = { ...b, balloons: b.balloons.map((n) => (n.id === s.id ? { ...n, pos: [n.pos[0] + dx, n.pos[1] + dy] as V2 } : n)) }; docRef.current = next; setDoc(next); }
@@ -486,6 +513,9 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
       const h = hitAnnotation(prims, pt, tol());
       const id = h?.kind === 'center' ? h.id : null;
       setHoverCenter((o) => (o === id ? o : id));
+      const hv = h ? null : viewAt(pt);
+      const nh = h ? { kind: h.kind, id: h.id, ...(h.view ? { view: h.view } : {}) } : hv ? { kind: 'view', id: hv.id } : null;
+      setHoverSel((o) => (o?.id === nh?.id && o?.kind === nh?.kind ? o : nh));
       return;
     }
     if (tool === 'section') {
@@ -512,7 +542,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     if (dr?.kind === 'pinch') { if (ptrs.current.size < 2) drag.current = null; return; }
     drag.current = null;
     if (!dr) return;
-    if (dr.kind === 'item') { if (dr.moved) { remember(dr.base); host.onChange(docRef.current); } return; }
+    if (dr.kind === 'item') { setGuides([]); if (dr.moved) { remember(dr.base); host.onChange(docRef.current); } return; }
     if (dr.kind === 'detail') {
       const pt = mm(e);
       const v = docRef.current.views.find((x) => x.id === dr.view)!;
@@ -530,6 +560,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     if (tap.current?.id === e.pointerId) tap.current = null;
     const dr = drag.current;
     if (dr?.kind === 'item' && dr.moved) { docRef.current = dr.base; setDoc(dr.base); }
+    setGuides([]);
     if (dr && (dr.kind !== 'pinch' || ptrs.current.size < 2)) drag.current = null;
     setGhost(null);
   };
@@ -585,8 +616,12 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   const tb = (id: Tool, label: string, tip: string, onPick?: () => void) => (
     <button class={'dwg-btn' + (tool === id ? ' on' : '')} aria-pressed={tool === id} title={tip} onClick={() => { projParent.current = null; setPend(null); setGhost(null); setTool(id); onPick?.(); }}>{label}</button>
   );
+  const hv = hoverSel && tool === 'select' ? doc.views.find((v) => v.id === hoverSel.id) : undefined;
+  const selectHint = !doc.views.length || tool !== 'select' ? '' : !hoverSel ? t('drawing.status.hint.select')
+    : hoverSel.kind === 'view' ? (hv?.parent && hv.side && !hv.free && hv.kind !== 'detail' ? t('drawing.status.hint.viewAligned', { parent: doc.views.find((v) => v.id === hv.parent)?.label ?? '' }) : t('drawing.status.hint.view'))
+    : hoverSel.kind === 'title' || hoverSel.kind === 'bom' ? t('drawing.status.hint.block') : t('drawing.status.hint.item');
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const hint = tool === 'dim' ? t(coarse ? 'drawing.status.hint.pickDimTouch' : 'drawing.status.hint.pickDim') : tool === 'proj' ? t('drawing.status.hint.projected') : tool === 'section' ? t('drawing.status.hint.section') : tool === 'detail' ? t('drawing.status.hint.detail') : tool === 'aux' ? t('drawing.status.hint.aux') : tool === 'note' ? t('drawing.status.hint.note') : tool === 'balloon' ? t('drawing.status.hint.balloon') : tool === 'finish' ? t('drawing.finish.tip') : tool === 'fcf' ? t('drawing.fcf.tip') : '';
+  const hint = tool === 'dim' ? (pend?.picks.length ? t('drawing.status.hint.pickDimNext') : t(coarse ? 'drawing.status.hint.pickDimTouch' : 'drawing.status.hint.pickDim')) : tool === 'proj' ? t('drawing.status.hint.projected') : tool === 'section' ? t('drawing.status.hint.section') : tool === 'detail' ? t('drawing.status.hint.detail') : tool === 'aux' ? t('drawing.status.hint.aux') : tool === 'note' ? t('drawing.status.hint.note') : tool === 'balloon' ? t('drawing.status.hint.balloon') : tool === 'finish' ? t('drawing.finish.tip') : tool === 'fcf' ? t('drawing.fcf.tip') : selectHint;
   const [addName, setAddName] = useState('left');
   useEffect(() => { setAlt(false); }, [tool]);
   const cancelTool = () => { setPend(null); projParent.current = null; setGhost(null); setAlt(false); setTool('select'); };
@@ -601,6 +636,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
         <button class="dwg-btn" title={t('drawing.standard.tip')} onClick={() => { if (docRef.current.views.length) setAskStd(true); else void doStandard(); }} disabled={!host.hasBody}>{t('drawing.standard')}</button>
         <select class="dwg-sel" aria-label={t('drawing.addView')} value={addName} onChange={(e) => setAddName((e.target as HTMLSelectElement).value)}>{STD_NAMES.map((n) => <option value={n} key={n}>{STD_FRAMES[n].label}</option>)}</select>
         <button class="dwg-btn" onClick={() => addStdView(addName)} disabled={!host.hasBody}>{t('drawing.addView')}</button>
+        <button class="dwg-btn" title={t('drawing.tidy.tip')} onClick={doTidy} disabled={!doc.views.length}>{t('drawing.tidy')}</button>
         {tb('proj', t('drawing.projected'), t('drawing.projected.tip'))}
         {tb('section', t('drawing.section'), t('drawing.section.tip'))}
         {tb('detail', t('drawing.detail'), t('drawing.detail.tip'))}
@@ -625,7 +661,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
         <button class="dwg-btn" title="Ctrl+Z" onClick={undo}>{t('drawing.undo')}</button>
         <button class="dwg-btn" title="Ctrl+Y" onClick={redo}>{t('drawing.redo')}</button>
       </div>
-      <div class="dwg-stage" ref={stage} onPointerDown={onDown as never} onPointerMove={onMove as never} onPointerUp={onUp as never} onPointerCancel={onCancel as never} onDblClick={onDbl} onContextMenu={(e) => e.preventDefault()} data-tool={tool}>
+      <div class="dwg-stage" ref={stage} onPointerDown={onDown as never} onPointerMove={onMove as never} onPointerUp={onUp as never} onPointerCancel={onCancel as never} onDblClick={onDbl} onPointerLeave={() => setHoverSel(null)} onContextMenu={(e) => e.preventDefault()} data-tool={tool} data-hover={tool === 'select' && hoverSel ? (hoverSel.kind === 'view' ? 'view' : 'item') : ''}>
         <div class="dwg-sheet" ref={sheetEl} style={{ width: size[0] * PX + 'px', height: size[1] * PX + 'px', transform: `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` }} dangerouslySetInnerHTML={{ __html: svg }} />
         <svg class="dwg-over" style={{ width: size[0] * PX + 'px', height: size[1] * PX + 'px', transform: `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` }} viewBox={`0 0 ${size[0]} ${size[1]}`}>
           {ghost && ghost.kind === 'line' ? <polyline points={ghost.pts.join(' ')} fill="none" stroke="#0b74dc" stroke-width="0.5" stroke-dasharray="3 1.5" /> : null}
@@ -636,6 +672,20 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
             const P = placer(doc, v, g);
             return <g key={i}>{pickPolys(g, v, h.pick, viewScale(doc, v)).map((l, j) => <polyline key={j} points={l.map((q) => P(q[0], q[1]).join(',')).join(' ')} fill="none" stroke="#0b74dc" stroke-width={h.w} />)}</g>;
           })}
+          {tool === 'select' && hoverSel && hoverSel.id !== sel?.id && hoverSel.kind !== 'center' ? (() => {
+            if (hoverSel.kind === 'view') {
+              const v = doc.views.find((x) => x.id === hoverSel.id); const g = v && dataOf({ doc, data }, v);
+              if (!v || !g) return null;
+              const b = viewBox(doc, v, g);
+              return <rect x={b.x0 - 2} y={b.y0 - 2} width={b.x1 - b.x0 + 4} height={b.y1 - b.y0 + 4} fill="#0b74dc10" stroke="#0b74dc" stroke-width="0.35" stroke-dasharray="2 1.2" />;
+            }
+            return <g>{prims.filter((q) => q.tag?.id === hoverSel.id && q.tag.kind === hoverSel.kind).map((q, i) => {
+              if (q.t === 'poly') return <polyline key={'hs' + i} points={q.pts.join(' ')} fill="none" stroke="#0b74dc" stroke-width="0.7" />;
+              if (q.t === 'text') { const b = textBox(q); return <rect key={'hs' + i} x={b.x0} y={b.y0} width={b.x1 - b.x0} height={b.y1 - b.y0} rx="0.8" fill="#0b74dc18" stroke="#0b74dc" stroke-width="0.35" />; }
+              return null;
+            })}</g>;
+          })() : null}
+          {guides.map((gd, i) => (gd.axis === 'x' ? <line key={'g' + i} x1={gd.at} x2={gd.at} y1={0} y2={size[1]} stroke="#e0338a" stroke-width="0.25" stroke-dasharray="3 1.5" /> : <line key={'g' + i} y1={gd.at} y2={gd.at} x1={0} x2={size[0]} stroke="#e0338a" stroke-width="0.25" stroke-dasharray="3 1.5" />))}
           {tool === 'select' && hoverCenter ? prims.filter((q) => q.tag?.id === hoverCenter && q.t === 'poly').map((q, i) => <polyline key={'hc' + i} points={(q as Extract<Prim, { t: 'poly' }>).pts.join(' ')} fill="none" stroke="#0b74dc" stroke-width="0.6" />) : null}
         </svg>
         {!doc.views.length && !busy ? <div class="dwg-empty">{host.hasBody ? t('drawing.empty') : t('drawing.noPart')}</div> : null}
@@ -671,7 +721,12 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
             <label class="chk"><input type="checkbox" checked={selView.tangent} onChange={(e) => setView(selView.id, { tangent: (e.target as HTMLInputElement).checked })} />{t('drawing.view.tangent')}</label>
             <label class="chk"><input type="checkbox" checked={selView.centerlines} onChange={(e) => setView(selView.id, { centerlines: (e.target as HTMLInputElement).checked })} />{t('drawing.view.centerlines')}</label>
             <label class="chk"><input type="checkbox" checked={selView.showLabel} onChange={(e) => setView(selView.id, { showLabel: (e.target as HTMLInputElement).checked })} />{t('drawing.view.label')}</label>
-            {selView.parent && selView.side ? <button class="dwg-btn" onClick={() => update((d) => moveView(d, dataRef.current, selView.id, selView.pos))}>{t('drawing.view.align')}</button> : null}
+            {selView.parent && selView.side && selView.kind !== 'detail' ? <>
+              <div class="dwg-hint">{selView.free ? t('drawing.view.freeInfo') : t('drawing.view.tiedInfo', { parent: doc.views.find((v) => v.id === selView.parent)?.label ?? '' })}</div>
+              {selView.free
+                ? <button class="dwg-btn" onClick={() => update((d) => moveView({ ...d, views: d.views.map((v) => (v.id === selView.id ? { ...v, free: undefined } : v)) }, dataRef.current, selView.id, selView.pos))}>{t('drawing.view.align')}</button>
+                : <button class="dwg-btn" onClick={() => setView(selView.id, { free: true })}>{t('drawing.view.untie')}</button>}
+            </> : null}
           </>
         ) : null}
         {selDim ? (

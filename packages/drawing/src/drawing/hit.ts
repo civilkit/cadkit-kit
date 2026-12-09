@@ -3,10 +3,12 @@ import type { Prim, Tag } from './render';
 import type { V2 } from './model';
 import { distToSeg } from './geom';
 
-const textBox = (p: Extract<Prim, { t: 'text' }>): { x0: number; y0: number; x1: number; y1: number } => {
+/** Text is picked a little outside its glyphs: small dimension and callout text is hard to hit exactly. */
+const PAD = 1.2;
+export const textBox = (p: Extract<Prim, { t: 'text' }>): { x0: number; y0: number; x1: number; y1: number } => {
   const w = p.s.length * p.size * 0.55;
   const x0 = p.anchor === 'start' ? p.x : p.anchor === 'middle' ? p.x - w / 2 : p.x - w;
-  return { x0, y0: p.y - p.size, x1: x0 + w, y1: p.y + p.size * 0.3 };
+  return { x0: x0 - PAD, y0: p.y - p.size - PAD, x1: x0 + w + PAD, y1: p.y + p.size * 0.3 + PAD };
 };
 
 /** Distance from a point to a primitive (0 inside a text box). Rotated text is boxed unrotated, close enough for picking short labels. */

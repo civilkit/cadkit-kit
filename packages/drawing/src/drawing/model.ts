@@ -34,6 +34,8 @@ export interface DView {
   circle?: { c: V2; r: number; letter: string };
   /** aux: angle (rad, parent view coordinates) of the picked edge the view looks square at */
   auxAngle?: number;
+  /** proj / section: moved off its alignment axis on purpose, so dragging it is free (the Align button puts it back) */
+  free?: boolean;
 }
 export type DimKind = 'linear' | 'radial' | 'diameter' | 'angular' | 'callout';
 export interface DDim {

@@ -128,9 +128,27 @@ The third size is calculated from the two you choose with Defined by. With the d
 
 Known gap: the kernel reads the Defined by choices as "pitch and revolutions", "height and revolutions" and "height and pitch". The app's list names Pitch and height and Revolutions and height with different internal names, so for now those two choices behave like Pitch and revolutions. Use Pitch and revolutions, and set Pitch and Revolutions to get the height you want (height is pitch times revolutions).
 
+### Add a wire along the helix (a spring in one step)
+
+While you place a new helix, the editor has a checkbox **Add a wire along the helix** (off by default, so a helix alone behaves as before). Tick it and set:
+
+| Control | What it does | Default |
+|---|---|---|
+| Wire profile | **Circle**, or **Polygon** (a hexagon you can reshape later) | Circle |
+| Wire diameter | Diameter of the wire (across corners for the hexagon) | About 40 percent of the pitch, never more than the helix radius |
+| At | Which end of the helix the profile sketch sits at (not shown for a round solid spring, which runs the whole helix) | End |
+| Result | **Solid spring**, or **Profile sketch only** (leaves the sketch for you to edit or reshape; nothing is swept) | Solid spring |
+| Body | **New body** or **Join** (solid spring only) | New body |
+
+The editor warns when the diameter is at least the pitch (the wire would touch the next coil) or larger than the helix radius. Press the check mark: the helix and the wire are made in one step, so one **Undo** takes both back.
+
+- A **round solid spring** is one **Pipe** along the helix, a round tube of exactly the wire's size. It follows every later change of the helix (pitch, turns, height, hand), so you can still tune the spring afterwards.
+- A **polygon** or **profile sketch** is drawn on a plane square to the helix at the chosen end, through the end point, centred on it. The plane is placed from the helix as it is when you press the check mark. It does not follow later changes of pitch: the kernel only sweeps a profile that is square to the helix to a very tight tolerance, so after a pitch change the sweep reports that the profile is no longer square to its path. Changing the turns, height or hand still works. To change the pitch of such a spring, delete the plane, profile and sweep and add the wire again.
+- The helix may be wound on any sketch plane, including a tilted face.
+
 ### Using a helix
 
-A helix is a curve, drawn while the **Curves** layer is on. The kernel can sweep a profile along a helix to make a spring or coil. The Sweep editor in the app, however, lists open sketches only as paths, so you cannot pick a helix there. For threads, use the Thread feature instead. See [Holes and threads](holes.md). To sweep along a helix today, use scripting. See [Scripting](../automation/scripting.md).
+A helix is a curve, drawn while the **Curves** layer is on. It is also a path: the **Sweep** editor lists it in its path drop-down (as "Helix"), and the Sweep command takes a helix selected in the tree. The profile must lie in a plane through the helix axis, or be square to the helix at one end. For threads, use the Thread feature instead. See [Holes and threads](holes.md).
 
 For the exact definition, see [helix](/docs/cad/kernel/format/features-solids.html#helix) in the kernel book.
 

@@ -26,11 +26,18 @@ import { fastenerStrings } from './fasteners';
 import { springStrings } from './spring';
 import { helpStrings } from './help';
 import { shortcutStrings } from './shortcuts';
+import { pieStrings } from './pieMenu';
+import { continuityStrings } from './continuity';
+import { faceHistoryStrings } from './faceHistory';
+import { viewStrings } from './views';
+import { viewRailStrings } from './viewRail';
+import { helixWireStrings } from './helixWire';
 import { caseStrings } from './case';
 import { pluginStrings } from './plugins';
 import { trayStrings } from './tray';
 import { chatStrings } from './chat';
 import { bearingStrings } from './bearing';
+import { bikeStrings } from './bike';
 import { impellerStrings } from './impeller';
 import { hubStrings } from './communityHub';
 
@@ -88,9 +95,13 @@ export const en: Catalog = {
   'bodies.finish.default': 'Part material', 'bodies.finish.matte': 'Matte', 'bodies.finish.plastic': 'Plastic', 'bodies.finish.chrome': 'Chrome',
   'bodies.finish.glass': 'Glass', 'bodies.finish.brushed': 'Brushed metal',
   'bodies.preset.glass': 'Glass', 'bodies.preset.chrome': 'Chrome', 'bodies.reset': 'Reset',
+  'bodies.group.solids': 'Solids', 'bodies.group.surfaces': 'Surfaces',
   'bodies.default': 'Body {n}', 'bodies.kind.solid': 'solid, {faces} faces', 'bodies.kind.surface': 'surface, {faces} faces',
   'bodies.viewOnly': 'Imported bodies: view only. They are not saved with the part and have no feature history.',
   'script.title': 'Script',
+  'script.lang.tip': 'The language of the program in the box, from what it imports', 'script.example.pySand3d': 'Python (Sand3D): plate and tube',
+  'script.split': 'Split', 'script.split.tip': 'Make the code panel half the window wide, with the model beside it', 'script.full': 'Full', 'script.full.tip': 'Show the code over the whole model view', 'script.back': 'Back to tab', 'script.back.tip': 'Put the code editor back in the left tab',
+  'script.moved': 'The code editor is open over the model view.', 'script.build123d': 'build123d programs are not supported yet. Sand3D programs (import sand3d) run here.',
   'script.rebuilt': 'Rebuilt from the script with your variable values',
   'script.varsStale': 'The model was changed after the script ran, so the script was not rerun. Press Run in the Script tab to rebuild from the script (this replaces those changes).',
   'script.varsKnurl': 'The part has a cosmetic (display only) knurl, which a rebuild from the script would drop, so the script was not rerun. Convert the knurl to real cuts (Knurl row, or the notice after an export) or delete it, then change the variable.',
@@ -104,6 +115,8 @@ export const en: Catalog = {
   'script.loading': 'Opening the part...',
   'script.progress': 'Building {done} / {total}',
   'script.examples': 'Examples',
+  'script.samples': 'Python samples', 'script.docs': 'Sand3D guide', 'script.docs.tip': 'Open the guide to Sand3D programs: what is built, what is skipped, and examples',
+  'script.sample.plate-hole': 'Plate with a hole', 'script.sample.vase-turned': 'Vase (turned)', 'script.sample.row-of-posts': 'Row of posts', 'script.sample.loft-vase': 'Loft (square to round to oval)', 'script.sample.twisted-loft': 'Twisted tower', 'script.sample.text-label': 'Text label',
   'script.example.pickleball': 'Pickleball (hollow, 40 holes)',
   'script.example.bracket': 'Bracket with holes and fillet',
   'script.example.flange': 'Flanged cylinder',
@@ -374,7 +387,7 @@ export const en: Catalog = {
   'viewnav.group': 'View navigation', 'viewnav.up': 'Turn view up', 'viewnav.down': 'Turn view down', 'viewnav.left': 'Turn view left', 'viewnav.right': 'Turn view right',
   'viewnav.rollCw': 'Roll view clockwise', 'viewnav.rollCcw': 'Roll view counter-clockwise', 'viewnav.home': 'Home view', 'viewnav.options': 'View navigation options',
   'viewnav.gYaw': 'Turn left/right', 'viewnav.gPitch': 'Turn up/down', 'viewnav.gRoll': 'Roll', 'viewnav.gHome': 'Home', 'viewnav.step': 'Step', 'viewnav.size': 'Cube size', 'viewnav.percent': '{n}%', 'viewnav.degrees': '{n}°',
-  'cmd.view-iso': 'Iso', 'cmd.view-back': 'Back', 'cmd.view-left': 'Left', 'cmd.view-bottom': 'Bottom', 'cmd.view-front': 'Front', 'cmd.view-top': 'Top', 'cmd.view-right': 'Right', 'cmd.fit': 'Fit',
+  'cmd.view-code-split': 'Code editor beside the model (split)', 'cmd.view-code-full': 'Code editor over the model (full)', 'cmd.view-turntable': 'Turntable (turn the model)', 'cmd.view-iso': 'Iso', 'cmd.view-back': 'Back', 'cmd.view-left': 'Left', 'cmd.view-bottom': 'Bottom', 'cmd.view-front': 'Front', 'cmd.view-top': 'Top', 'cmd.view-right': 'Right', 'cmd.fit': 'Fit',
   'cmd.group-selected': 'Group into folder',
   'cmd.rename': 'Rename', 'cmd.delete-feature': 'Delete feature', 'cmd.suppress-selected': 'Suppress / unsuppress', 'cmd.rebuild': 'Rebuild', 'cmd.roll-forward': 'Roll forward', 'cmd.select-all': 'Select all',
   'app.folder.default': 'Folder',
@@ -405,14 +418,14 @@ export const en: Catalog = {
   'settings.mass.title': 'Mass display', 'settings.mass.unit': 'Mass unit', 'settings.mass.unit.auto': 'Automatic (g or kg)', 'settings.mass.unit.g': 'Grams (g)', 'settings.mass.unit.kg': 'Kilograms (kg)', 'settings.mass.unit.lb': 'Pounds (lb)', 'settings.mass.unit.oz': 'Ounces (oz)', 'settings.mass.digits': 'Significant digits', 'settings.mass.note': 'How a mass is shown in the Inspect panel, the material editor, the bill of materials and drawings. The numbers are the same: only the unit and the digits shown change.',
   'settings.online.title': 'Online libraries', 'settings.online.use': 'Use online libraries', 'settings.online.note': 'Lets the app download textures from the Poly Haven library (api.polyhaven.com, dl.polyhaven.org and cdn.polyhaven.com). It is off until you turn it on, and nothing about your parts is sent: only the names of the textures you look at. Downloaded textures are kept in this browser so they work offline.', 'settings.online.cache': 'Downloaded: {size}', 'settings.online.clear': 'Clear downloaded textures',
   'display.style': 'Style', 'display.opacity': 'Opacity', 'display.appearance': 'Appearance', 'display.color': 'Colour', 'display.material': 'Material',
-  'display.scene': 'Scene', 'display.lighting': 'Lighting', 'display.background': 'Background', 'display.layers': 'Show', 'display.gridSpacing': 'Grid spacing (mm)', 'display.gridAuto': 'Auto',
+  'display.scene': 'Scene', 'display.lighting': 'Lighting', 'display.background': 'Background', 'display.layers': 'Show', 'display.gridSpacing': 'Grid spacing', 'display.gridAuto': 'Auto',
   'style.shaded': 'Shaded', 'style.shadedEdges': 'Shaded with edges', 'style.wireframe': 'Wireframe', 'style.hiddenLines': 'Hidden lines removed', 'style.ghost': 'Ghost',
   'material.default': 'Default', 'material.plastic': 'Plastic', 'material.brushed': 'Brushed metal', 'material.glass': 'Glass', 'material.matte': 'Matte',
   'light.studio': 'Studio', 'light.flat': 'Flat', 'light.contrast': 'High contrast', 'light.technical': 'Technical',
   'display.intensity': 'Light strength', 'display.reflections': 'Reflections', 'display.edgeWidth': 'Edge width', 'display.silhouette': 'Silhouette outline',
   'display.appearanceOf': 'Appearance of {name}', 'edge.thin': 'Thin', 'edge.medium': 'Medium', 'edge.bold': 'Bold',
   'bg.theme': 'Theme', 'bg.light': 'Light', 'bg.dark': 'Dark', 'bg.gradient': 'Gradient',
-  'cmd.hide-selection': 'Hide body or object', 'cmd.show-all': 'Show all',
+  'cmd.studio-edges-light': 'Studio: faint edges', 'cmd.studio-edges-none': 'Studio: no edges', 'cmd.studio-edges-normal': 'Studio: normal edges', 'cmd.studio-render': 'Studio render (shadow and AO when still)', 'cmd.hide-selection': 'Hide body or object', 'cmd.show-all': 'Show all',
   'app.look.hidden': 'Hidden in the view only; the part is unchanged. Alt+H shows everything.',
   'display.title': 'Show or hide parts of the scene',
   'libraryPicker.label': 'Library',
@@ -638,6 +651,7 @@ export const en: Catalog = {
   'app.sketch.newName': 'New sketch',
   'cmd.sketch-here': 'Sketch on selected face or plane', 'app.sketch.pickFirst': 'Select a plane or a face first, then press S.', 'app.sketch.onNamed': 'Sketch on {name}', 'app.sketch.pickTip': 'Pick a plane or a face to sketch on',
   'app.sketch.tangentPlane': 'Tangent plane',
+  'app.sketch.fixedPlane': 'The sketch plane touches the curved face at the point you clicked. It is fixed in space: it does not follow later changes to the shape.',
   'app.sketch.failedImported': 'This body was imported (STEP, SolidWorks or SketchUp) and is view-only for now, so a sketch cannot be started on its faces. Sketch on a reference plane instead.',
   'app.sketch.failedCurved': 'Could not open a sketch on that face. Flat faces, cylinders and spheres work; for other curved faces make a plane first.',
   'app.shape.circle': 'Shape {n}: circle, diameter {d}', 'app.shape.ellipse': 'Shape {n}: ellipse', 'app.shape.insideOffset': 'Inside the offset (pocket)', 'app.shape.wall': 'Wall between outline and offset', 'app.shape.insideShape': 'Inside shape {m}', 'app.shape.withHole': 'Shape {n}: wall around shape {m}', 'app.shape.loop': 'Shape {n}: outline of {count} segments',
@@ -790,7 +804,7 @@ export const en: Catalog = {
   'app.sketch.hint.splineAdded': 'Point added. The spline is fitted through all its points again, so it may differ slightly from before',
   'app.sketch.hint.splitDropped': 'Split. These constraints could not carry over and were dropped: {kinds}',
   'app.sketch.hint.splitSpline': 'Split. Each half is fitted through the same points, so it may differ slightly from the original curve', 'app.sketch.hint.splitSplineDropped': 'Split. Each half is fitted through the same points and may differ slightly from the original curve. Dropped constraints: {kinds}',
-  'app.sketch.hint.offsetReady': 'Press Enter, then move to a side, type a distance and click. Shift-click adds another line or arc.', 'app.sketch.hint.offsetBranch': 'Pick lines and arcs that form one chain (no branches)', 'app.sketch.hint.offsetCollapsed': 'The offset collapses the whole chain: use a smaller distance', 'app.sketch.hint.offsetNoJoin': 'The offset curves no longer meet: use a smaller distance', 'app.sketch.hint.offsetDropped': 'Some parts collapsed at this distance and were left out', 'app.sketch.hint.nothingToOffset': 'Pick a line, arc or circle to offset first',
+  'app.sketch.hint.offsetReady': 'Press Enter, then move to a side, type a distance and click. Shift-click adds another line or arc.', 'app.sketch.hint.offsetBranch': 'Pick lines and arcs that form one chain (no branches)', 'app.sketch.hint.offsetCollapsed': 'The offset collapses the whole chain: use a smaller distance', 'app.sketch.hint.offsetNoJoin': 'The offset curves no longer meet: use a smaller distance', 'app.sketch.hint.offsetDropped': 'Some parts collapsed at this distance and were left out', 'app.sketch.hint.nothingToOffset': 'Pick a line, arc, circle or spline to offset first',
   'app.sketch.hint.offsetSplineCollapsed': 'The offset of this spline folds over itself at this distance: use a smaller distance or the other side', 'app.sketch.hint.offsetSplineMixed': 'A spline is offset on its own: pick just the spline (a chain mixing splines with lines or arcs is not supported)', 'app.sketch.hint.offsetReference': 'Click to offset this outline of the body (it is projected into the sketch first)', 'app.sketch.hint.pickCurveOrEdge': 'Pick a sketch curve or an edge of the body to offset', 'app.sketch.hint.noFaceOutline': 'The sketch is not on a face with an outline here: pick a curve or an edge to offset', 'app.sketch.hint.offsetFaceOutline': 'Face outline offset inward: type a distance, press F to flip the side, Enter to apply',
   'app.sketch.hint.convertEdges': 'Click a face to convert its outline, or click an edge to convert its whole chain (Shift: just that edge). Enter converts the highlighted edges.', 'app.sketch.hint.converted': 'Converted {n} edges to sketch outline', 'app.sketch.hint.alreadyConverted': 'Those edges are already in the sketch as outline, nothing added', 'app.sketch.hint.nothingToConvert': 'Nothing there to convert: click inside the part\'s outline, or on one of its edges', 'app.sketch.hint.noBody': 'There is no body to project from', 'app.sketch.hint.pickBodyEdge': 'Click near an edge of the body', 'app.sketch.hint.alreadyProjected': 'That edge is already projected', 'app.sketch.hint.nothingProjected': 'That projects to nothing on this plane (it is square-on to it)', 'app.sketch.hint.nothingSelected': 'Select edges or faces before the sketch, or click an edge', 'app.sketch.hint.projectSelection': 'Press Enter to project the selected edges and faces',
   'app.sketch.hint.nothingToPattern': 'Select something to repeat first',
@@ -822,7 +836,7 @@ export const en: Catalog = {
   'app.sketch.hint.status.fullyDefined': 'Fully defined', 'app.sketch.hint.status.overConstrained': 'Over-constrained', 'app.sketch.hint.status.redundant': 'Redundant constraint', 'app.sketch.hint.status.unsolved': 'The sketch did not solve',
   'app.sketch.newFront': 'New sketch on the front plane', 'app.sketch.newTop': 'New sketch on the top plane', 'app.sketch.newRight': 'New sketch on the right plane',
   'cmd.add-thin-extrude': 'Thin extrude', 'cmd.add-thin-cut': 'Thin cut', 'cmd.add-thin-revolve': 'Thin revolve',
-  'cmd.sketch-new-front': 'New sketch: front plane', 'cmd.sketch-new-top': 'New sketch: top plane', 'cmd.sketch-new-right': 'New sketch: right plane', 'cmd.new-part': 'New part', 'app.view.parallel': 'Parallel view (click for perspective)', 'app.view.perspective': 'Perspective view (click for parallel)', 'cmd.toggle-projection': 'Switch between perspective and parallel view', 'cmd.toggle-left-panel': 'Show or hide the side panel', 'cmd.sketch-on-face': 'Sketch on selected face', 'app.sketch.onFace': 'Sketch on this face', 'app.sketch.atOffset': 'At an offset...', 'app.sketch.offsetLabel': 'Distance from the face', 'app.sketch.offsetHint': 'Positive goes away from the part, negative into it.', 'app.sketch.offsetGo': 'Sketch', 'app.sketch.offsetFailed': 'The offset plane could not be made from this face, so no sketch was started.', 'app.sketch.onPlane': 'Sketch on this plane', 'app.plane.defaultName': 'Plane {offset} from {base}', 'diag.fix.shellThickness': 'Use suggested thickness ({value} mm)', 'diag.fix.maxSize': 'Use the largest size ({size})', 'diag.cutFlip': 'The cut does not touch the body in this direction. Flip?', 'app.loft.moved': 'Loft moved after {name}', 'app.plane.midName': 'Plane between {a} and {b}', 'app.plane.angleName': 'Plane {angle} deg from {base}', 'app.plane.angleOffsetName': 'Plane {angle} deg, {offset} away, from {base}', 'app.sketch.defaultName': 'Sketch on {plane}', 'opt.plane.base': 'Base plane', 'opt.plane.face': 'Face {id}', 'opt.plane.makeIndependent': 'Make independent (fixed frame)', 'opt.plane.detachedNote': 'Holding last known position — pick a new base plane to reattach, or make this plane independent.', 'opt.sketch.plane': 'Sketch plane', 'opt.sketch.detachedNote': 'Holding last known position — choose a new plane to reattach.', 'cmd.add-extrude': 'Extrude', 'cmd.add-cut': 'Extruded cut', 'app.noSketch': 'Draw a sketch first',
+  'cmd.sketch-new-front': 'New sketch: front plane', 'cmd.sketch-new-top': 'New sketch: top plane', 'cmd.sketch-new-right': 'New sketch: right plane', 'cmd.new-part': 'New part', 'display.projection.parallel': 'Parallel', 'display.seeThrough': 'See-through', 'display.seeThroughN': '{n} bodies', 'display.makeOpaque': 'Make opaque', 'display.resetOpacity': 'Reset', 'display.projection.perspective': 'Perspective', 'app.view.parallel': 'Parallel view (click for perspective)', 'app.view.perspective': 'Perspective view (click for parallel)', 'cmd.toggle-projection': 'Switch between perspective and parallel view', 'cmd.toggle-left-panel': 'Show or hide the side panel', 'cmd.sketch-on-face': 'Sketch on selected face', 'app.sketch.onFace': 'Sketch on this face', 'app.sketch.atOffset': 'At an offset...', 'app.sketch.offsetLabel': 'Distance from the face', 'app.sketch.offsetHint': 'Positive goes away from the part, negative into it.', 'app.sketch.offsetGo': 'Sketch', 'app.sketch.offsetFailed': 'The offset plane could not be made from this face, so no sketch was started.', 'app.sketch.onPlane': 'Sketch on this plane', 'app.plane.defaultName': 'Plane {offset} from {base}', 'diag.fix.shellThickness': 'Use suggested thickness ({value} mm)', 'diag.fix.maxSize': 'Use the largest size ({size})', 'diag.cutFlip': 'The cut does not touch the body in this direction. Flip?', 'app.loft.moved': 'Loft moved after {name}', 'app.plane.midName': 'Plane between {a} and {b}', 'app.plane.angleName': 'Plane {angle} deg from {base}', 'app.plane.angleOffsetName': 'Plane {angle} deg, {offset} away, from {base}', 'app.sketch.defaultName': 'Sketch on {plane}', 'opt.plane.base': 'Base plane', 'opt.plane.face': 'Face {id}', 'opt.plane.makeIndependent': 'Make independent (fixed frame)', 'opt.plane.detachedNote': 'Holding last known position — pick a new base plane to reattach, or make this plane independent.', 'opt.sketch.plane': 'Sketch plane', 'opt.sketch.detachedNote': 'Holding last known position — choose a new plane to reattach.', 'cmd.add-extrude': 'Extrude', 'cmd.add-cut': 'Extruded cut', 'app.noSketch': 'Draw a sketch first', 'diag.intersectFlip': 'The intersect does not reach the body in this direction. Flip?',
   'app.sketch.tip.length': 'Length {value} · click to edit', 'app.sketch.tip.radius': 'Radius {value} · click to edit', 'app.sketch.tip.point': '({x}, {y}) · double-click to edit',
   'app.sketch.constraints': 'Constraints', 'app.sketch.constraints.none': 'No constraints yet', 'app.sketch.deleteConstraint': 'Delete constraint',
   'app.sketch.status.empty': 'Empty', 'app.sketch.status.emptyTip': 'Nothing is drawn in this sketch yet', 'app.sketch.status.full': 'Fully defined', 'app.sketch.status.under': { one: '{count} degree of freedom', other: '{count} degrees of freedom' }, 'app.sketch.status.over': 'Over-constrained', 'app.sketch.status.unsolved': 'Does not solve',
@@ -1010,7 +1024,7 @@ export const en: Catalog = {
   'opt.section.end': 'End condition', 'opt.section.options': 'Options', 'opt.section.chamfer': 'Chamfer', 'opt.section.fillet': 'Fillet', 'opt.section.shell': 'Shell',
   'opt.end': 'End condition', 'opt.end.blind': 'Blind', 'opt.end.mid': 'Mid plane', 'opt.end.through': 'Through all', 'opt.end.throughBoth': 'Through all, both ways', 'opt.end.upToNext': 'Up to next',
   'opt.end.upToFace': 'Up to face', 'opt.end.offsetFromFace': 'Offset from face', 'opt.end.upToPoint': 'Up to point', 'opt.end.toObject': 'To object',
-  'opt.endRef': 'Up to', 'opt.start': 'Start', 'opt.start.sketch': 'Sketch plane', 'opt.start.fromObject': 'From object', 'opt.startRef': 'Start at', 'opt.startOffset': 'Start offset',
+  'opt.endRef': 'Up to', 'opt.start': 'Start', 'opt.start.sketch': 'Sketch plane', 'opt.start.fromObject': 'From object', 'opt.startRef': 'Start at', 'opt.startOffset': 'Start offset', 'opt.dir1': 'Direction 1', 'opt.dir2': 'Direction 2',
   'opt.toObject.none': 'Pick a face, corner or body, or choose', 'opt.fromObject.none': 'Pick a face or corner, or choose', 'opt.toObject.plane': 'Plane {id}', 'opt.toObject.body': 'Body {name}',
   'opt.toObject.corner': 'Corner at ({at})', 'opt.toObject.point': 'Point at ({at})', 'opt.toObject.sketchPoint': 'Point {point} of {sketch}',
   'opt.depth': 'Depth', 'opt.depth.total': 'Total depth', 'opt.angle': 'Angle', 'opt.axis': 'Axis', 'opt.axis.sketchY': 'Sketch vertical axis', 'opt.axis.sketchX': 'Sketch horizontal axis', 'opt.axis.profileEdge': '(profile edge)', 'opt.axis.line': 'Line ({x1}, {y1}) to ({x2}, {y2})', 'opt.axis.none': 'Pick a straight line of the sketch', 'opt.angle.total': 'Total angle', 'opt.endOffset': 'Offset along the extrusion',
@@ -1156,7 +1170,10 @@ export const en: Catalog = {
   'tip.add-surface-planar': 'A flat surface inside a closed sketch.',
   'tip.add-surface-extrude': 'Extrudes a sketch, open or closed, into a surface.',
   'tip.add-surface-revolve': 'Revolves a sketch about its construction line into a surface.',
-  'opt.order.up': 'Move up', 'opt.order.down': 'Move down', 'opt.order.remove': 'Remove', 'opt.none': '(none)', 'opt.op': 'Operation', 'opt.cutFrom': 'Cut from', 'opt.cutFrom.all': 'All bodies the shape reaches', 'opt.target': 'Target body', 'opt.target.auto': 'Automatic (every body the shape reaches)', 'opt.op.add': 'Add', 'opt.op.cut': 'Cut',
+  'opt.order.up': 'Move up', 'opt.order.down': 'Move down', 'opt.order.remove': 'Remove', 'opt.none': '(none)', 'opt.op': 'Operation', 'opt.cutFrom': 'Cut from', 'opt.intersectWith': 'Intersect with', 'opt.intersectWith.all': 'All bodies the shape reaches', 'opt.cutFrom.all': 'All bodies the shape reaches', 'opt.target': 'Target body', 'opt.target.auto': 'Automatic (every body the shape reaches)', 'opt.op.add': 'Add', 'opt.op.cut': 'Cut',
+  'opt.loft.twist': 'Twist', 'opt.loft.twist.none': 'None', 'opt.loft.twist.auto': 'Auto (smallest turn)', 'opt.loft.twist.deg': 'Degrees', 'opt.loft.twistDeg': 'Total turn',
+  'opt.loft.pickFaces': 'Loft between two faces', 'opt.loft.pickFacesNote': 'Click the two flat faces to join, in the view. Faces must be parallel and face each other.',
+  'opt.loft.faceSections': '{n} sections, picked as body faces. They are kept as they are.',
   'opt.loft.profiles': 'Profiles', 'opt.loft.profilesNote': 'In order, first to last', 'opt.loft.addProfile': 'Add profile',
   'opt.loft.pointTag': 'Point', 'opt.loft.pointHint': 'The first or last profile may be a single point (a sketch with one point): the loft comes to a tip there.',
   'opt.loft.loftOrder': 'The profiles are not in order along the loft: it would fold back on itself. ', 'opt.loft.autoOrder': 'Auto-order',
@@ -1202,6 +1219,9 @@ export const en: Catalog = {
   'opt.pattern.start': 'Start', 'opt.pattern.startFraction': 'Start (0 to 1)', 'opt.pattern.flip': 'Run from the other end',
   'opt.pattern.orientation': 'Orientation', 'opt.pattern.orientation.fixed': 'Fixed (moved, not turned)', 'opt.pattern.orientation.tangent': 'Follow the path',
   'opt.pattern.pathNote': 'The path runs from its end nearest the repeated feature. The start point is where that feature sits along the path; the copies follow on from it.',
+  'opt.pattern.skip': 'Leave out copies', 'opt.pattern.skip.typed': 'Copies to leave out', 'opt.pattern.skip.leaveOut': 'Leave copy {k} out', 'opt.pattern.skip.putBack': 'Put copy {k} back',
+  'opt.pattern.skip.none': 'Every copy is made. Click a number to leave that copy out (the original, copy 0, always stays; the other copies keep their numbers).', 'opt.pattern.skip.some': '{n} of {last} copies left out. The others keep their numbers.',
+  'opt.pattern.skip.bad': 'Not used: {list}. Copy numbers run from 1 to {last}.', 'opt.pattern.skip.clear': 'Put all copies back',
   'opt.pattern.threads': 'Threads', 'opt.pattern.carry': 'Carry threads', 'opt.pattern.carryOn': 'The threads of the repeated features are copied onto every instance. Edit the source thread and the copies follow.', 'opt.pattern.carryOff': 'The copies are plain holes and shafts; list a thread feature under the features to repeat to copy just that one.',
   'opt.section.fill': 'Fill', 'opt.fill.continuity': 'Continuity', 'opt.fill.fairing': 'Fairing', 'opt.fill.merge': 'Merge with the surface',
   'opt.fill.patch': 'Patch', 'opt.fill.patch.single': 'Single face', 'opt.fill.patch.nSided': 'N-sided', 'opt.fill.patchTolerance': 'Tolerance',
@@ -1399,11 +1419,18 @@ export const en: Catalog = {
   ...springStrings,
   ...helpStrings,
   ...shortcutStrings,
+  ...pieStrings,
+  ...continuityStrings,
+  ...faceHistoryStrings,
+  ...viewStrings,
+  ...viewRailStrings,
+  ...helixWireStrings,
   ...caseStrings,
   ...pluginStrings,
   ...trayStrings,
   ...chatStrings,
   ...bearingStrings,
+  ...bikeStrings,
   ...impellerStrings,
   ...hubStrings,
 };

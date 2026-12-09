@@ -2,10 +2,18 @@
 import { interpret, type InterpretOptions, type Report } from './interpret';
 import { parse, looksLikePyCad } from './parser';
 import { PyError } from './ast';
+import { previewOf, bodyCount, PREVIEW_BUDGET, type Emitted, type PyCadPreview } from './preview';
 
 export { looksLikePyCad, parse, PyError };
+export { diffFeatures } from './diff';
+export type { Feat, FeatureDiff, PartEdit } from './diff';
+export { runPyCadLive } from './live';
+export type { LiveRun, LiveError } from './live';
+export { PY_SAMPLES } from './samples';
+export type { PySample } from './samples';
 export type { Report };
-export interface PyCadResult { part: Record<string, unknown>; report: Report }
+/** `lines`: the line of the program (from 1) that made each body and each part of an assembly, by feature id */
+export interface PyCadResult { part: Record<string, unknown>; report: Report; lines: Record<string, number> }
 
 /** The most triangles an import may be expected to draw: the app's view fails (a kernel trap, with only a general error) on one mesh of about 2 million and more. */
 export const VIEW_TRIANGLES = 1_500_000;
@@ -51,14 +59,15 @@ const millions = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} mil
  * A program that would draw more triangles than the view holds is built lighter, a step at a time (round and smooth shapes with fewer flat
  * sides, very many blades of grass thinned out), and the report says so. `opts.light` set by the caller turns that off.
  */
-export function importPyCad(text: string, fileName = 'sand3d program', opts: InterpretOptions = {}): PyCadResult {
+export function importPyCad(text: string, fileName = 'sand3d program', opts: InterpretOptions = {}, /** called before each build of the program (a lighter one replaces the one before) */ onPass?: () => void): PyCadResult {
   const name = fileName.replace(/\.py$/i, '').replace(/[\\/]/g, '').trim() || 'sand3d program';
   const program = parse(text);
+  onPass?.();
   let res = interpret(program, name, opts);
   if (opts.light !== undefined) return res;
   const first = estimateTriangles(res.part);
   let est = first, level = 0;
-  while (est > VIEW_TRIANGLES && level < 3) { level += 1; res = interpret(program, name, { ...opts, light: level }); est = estimateTriangles(res.part); }
+  while (est > VIEW_TRIANGLES && level < 3) { level += 1; onPass?.(); res = interpret(program, name, { ...opts, light: level }); est = estimateTriangles(res.part); }
   res.report.triangles = est;
   if (level) res.report.lighter = level;
   if (level) res.report.notes.unshift(`made lighter (step ${level} of 3): as written the program would draw about ${millions(first)} triangles, and the view fails on about 2 million. Round and smooth shapes are drawn with fewer flat sides and very many blades of grass are thinned out: now about ${millions(est)} triangles`);
@@ -144,3 +153,17 @@ async function checkedAssembly(text: string, fileName: string, full: PyCadResult
   if (nRes <= nBar) return res;
   return checkedWhole(text, fileName, full, used, errorsOf);
 }
+
+/**
+ * Read a Python CAD program once and give back both the part for the kernel (as importPyCad does, made lighter the same way) and the preview
+ * picture of it. Throws PyError as importPyCad does.
+ */
+export function importPyCadWithPreview(text: string, fileName = 'sand3d program', opts: InterpretOptions & { budget?: number; tolerance?: number } = {}): PyCadResult & { preview: PyCadPreview } {
+  let shapes: Emitted[] = [];
+  const { budget, tolerance, ...rest } = opts;
+  const r = importPyCad(text, fileName, { ...rest, shape: (s, label) => { shapes.push({ s, label }); rest.shape?.(s, label); } }, () => { shapes = []; });
+  return { ...r, preview: previewOf(r.part, shapes, r.lines, budget, tolerance) };
+}
+
+export { previewOf, bodyCount, PREVIEW_BUDGET };
+export type { PyCadPreview, PreviewPart, PreviewBody, PreviewPlace } from './preview';

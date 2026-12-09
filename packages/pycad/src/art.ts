@@ -86,12 +86,13 @@ function addSliderRail(part: Json, start: number[], xDir: number[], yDir: number
   return eid;
 }
 
-export function buildAssembly(ctx: AssemblyCtx): Record<string, unknown> {
+export function buildAssembly(ctx: AssemblyCtx): { part: Record<string, unknown>; /** the line of the program (from 1) that made each body and each part, by feature id */ lines: Record<string, number> } {
   const { report } = ctx;
-  const tops: Group[] = ctx.asm.items.map((it) => (isGroup(it) ? it : { kind: 'group', name: it.name || 'part', members: [it], tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: new Frame([0, 0, 0]) }));
+  const tops: Group[] = ctx.asm.items.map((it) => (isGroup(it) ? it : { kind: 'group', name: it.name || 'part', members: [it], tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: new Frame([0, 0, 0]), line: it.line }));
   const compOf = new Map<unknown, string>();
   const comps: Json[] = [];
   const bodyNames: Record<string, string> = {};
+  const lines: Record<string, number> = {};
   const faceApp: Record<string, Json> = {};
   const bodyApp: Record<string, Json> = {};
   const used = new Map<string, number>();
@@ -114,6 +115,8 @@ export function buildAssembly(ctx: AssemblyCtx): Record<string, unknown> {
     Object.assign(faceApp, colors);
     // a body of a component is keyed by its feature and the insert: 'F1015@F1'
     for (const [k, l] of Object.entries(bld.looks)) bodyApp[`${k}@${fid}`] = l;
+    Object.assign(lines, bld.lines);
+    if (g.line) lines[fid] = g.line;
     labels.set(fid, label);
     comps.push({ type: 'insertPart', id: fid, name: label, part, place: placeOf(solidFrame(g)), fixed: !childObjs.has(g) && !ctx.joints.some((j) => compOf.get(j.child) === fid) });
     report.built.push(`part ${label}`);
@@ -297,9 +300,9 @@ export function buildAssembly(ctx: AssemblyCtx): Record<string, unknown> {
   }
   if (live.length) report.notes.push('each joint adds a 1 mm "joint pin" (or slider rail) body to the two parts it joins: the mate is anchored on those markers');
   if (couplings.some((c) => c.by)) report.notes.push('a joint that follows another through a gear or a rack and pinion mate has no Motion driver of its own: drive the joint it follows and it moves with it');
-  return {
+  return { lines, part: {
     format: 'ck-part', version: 1, kind: 'assembly', name: ctx.name, upAxis: 'z', rollback: null, counters: {}, variables: ctx.vars,
     features: [...comps, ...mates], seq: comps.length + mates.length + 1, bodyNames, faceAppearance: faceApp, ...(Object.keys(bodyApp).length ? { appearance: bodyApp } : {}),
     motion: { version: 1, drivers, studies, ...(couplings.length ? { couplings } : {}) },
-  };
+  } };
 }

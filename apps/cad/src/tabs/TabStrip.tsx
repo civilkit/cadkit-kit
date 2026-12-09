@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { ContextMenu } from '../ContextMenu';
 
-export interface TabInfo { id: number; name: string; dirty: boolean; active: boolean }
+export interface TabInfo { id: number; name: string; dirty: boolean; active: boolean; /** a long import started in this tab is still running */ busy?: boolean }
 
 /** Where a tab dragged over `over` would land: before it or after it, by which half of it the pointer is in. Returns the index in the list as it is after the tab is lifted out. */
 export function dropIndex(order: readonly number[], dragged: number, over: number, after: boolean): number {
@@ -77,6 +77,7 @@ export function TabStrip(p: { tabs: readonly TabInfo[]; onSwitch(id: number): vo
             }}
             onDragEnd={end}
           >
+            {x.busy ? <span class="busy-spin tab-spin" aria-hidden="true" data-testid="tab-spin" /> : null}
             <span class="tab-name">{x.name}</span>
             {x.dirty ? <span class="tab-dirty" aria-label={t('tabs.dirty')} /> : null}
             <button class="tab-x" aria-label={t('tabs.close', { name: x.name })} onClick={(e) => { e.stopPropagation(); p.onClose(x.id); }}>×</button>

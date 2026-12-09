@@ -85,6 +85,19 @@ export class BridgeClient {
     return new Uint8Array(await r.arrayBuffer());
   }
 
+  /** Is the service there and does it still know this session? One authenticated round trip to an existing route (asking for a file that is not staged): the service answers `no_asset`
+   *  when the session is good, 401 when it is not, and nothing at all when it is gone. No new route is needed; nothing about the document is read. */
+  async ping(): Promise<{ ok: true; ms: number } | { ok: false; code: string }> {
+    if (!this.session) return { ok: false, code: 'app_not_connected' };
+    const t0 = (this.o.now ?? Date.now)();
+    try {
+      const r = await this.f()(`${base(this.port)}/bridge/asset/ping`, { headers: { authorization: `Bearer ${this.session}` }, cache: 'no-store' });
+      if (r.status === 401) return { ok: false, code: 'session_ended' };
+      if (r.status >= 500) return { ok: false, code: `http_${r.status}` };
+      return { ok: true, ms: Math.max(0, (this.o.now ?? Date.now)() - t0) };
+    } catch { return { ok: false, code: 'unreachable' }; }
+  }
+
   /** The user ticked or cleared the edit box: tell the daemon now instead of at the end of the current long poll. */
   permissionChanged(): void { this.pollCtl?.abort(); }
 

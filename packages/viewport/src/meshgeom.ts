@@ -5,21 +5,34 @@ export interface Grouped { positions: Float32Array; normals: Float32Array; range
 /** Triangles grouped by face. `rank` (face name -> number, default 0) is the major sort key: the transparent bodies get a rank each so
  *  every one of them is one contiguous range of the vertex buffer (drawn by its own mesh, back to front). */
 export function groupByFace(m: BodyMesh, rank?: (face: string) => number): Grouped {
-  const nTri = m.triFace.length;
-  const rk = rank ? m.faceIds.map((n) => rank(n)) : null;
-  const order = Array.from({ length: nTri }, (_, i) => i).sort((a, b) => (rk ? rk[m.triFace[a]] - rk[m.triFace[b]] : 0) || m.triFace[a] - m.triFace[b] || a - b);
+  // a counting sort by (rank, face index), stable in the triangle index: the order a comparison sort by those three keys gives, without sorting
+  // 186k triangles (that sort and a subarray per triangle were ~90 ms of every rebuild of a 7500-face part)
+  const nTri = m.triFace.length, tf = m.triFace;
+  let nFace = m.faceIds.length;
+  for (let t = 0; t < nTri; t++) if (tf[t] >= nFace) nFace = tf[t] + 1;   // a triangle whose face has no name is still drawn (as face#N)
+  const rk = rank ? Array.from({ length: nFace }, (_, f) => rank(m.faceIds[f] ?? `face#${f}`)) : null;
+  const faceOrder = Array.from({ length: nFace }, (_, i) => i);
+  if (rk) faceOrder.sort((a, b) => rk[a] - rk[b] || a - b);
+  const slot = new Int32Array(nFace);
+  faceOrder.forEach((f, i) => { slot[f] = i; });
+  const start = new Int32Array(nFace + 1);
+  for (let t = 0; t < nTri; t++) start[slot[tf[t]] + 1]++;
+  for (let i = 0; i < nFace; i++) start[i + 1] += start[i];
+  const order = new Int32Array(nTri), next = start.slice(0, nFace);
+  for (let t = 0; t < nTri; t++) order[next[slot[tf[t]]]++] = t;
   const positions = new Float32Array(nTri * 9);
   const normals = new Float32Array(nTri * 9);
+  const sp = m.positions, sn = m.normals;
   const ranges: FaceRange[] = [];
-  order.forEach((t, k) => {
-    positions.set(m.positions.subarray(t * 9, t * 9 + 9), k * 9);
-    normals.set(m.normals.subarray(t * 9, t * 9 + 9), k * 9);
-    const f = m.triFace[t];
-    const last = ranges.at(-1);
-    if (last && last.name === m.faceIds[f]) last.count += 3;
-    else ranges.push({ name: m.faceIds[f] ?? `face#${f}`, start: k * 3, count: 3 });
-  });
-  return { positions, normals, ranges, triOrder: Int32Array.from(order) };
+  let last: FaceRange | undefined;
+  for (let k = 0; k < nTri; k++) {
+    const t = order[k], a = t * 9, b = k * 9;
+    for (let j = 0; j < 9; j++) { positions[b + j] = sp[a + j]; normals[b + j] = sn[a + j]; }
+    const f = tf[t], name = m.faceIds[f];
+    if (last && last.name === name) last.count += 3;
+    else { last = { name: name ?? `face#${f}`, start: k * 3, count: 3 }; ranges.push(last); }
+  }
+  return { positions, normals, ranges, triOrder: order };
 }
 
 /** The edges the visible lines draw: all of them, or (Tangent edges off) without those whose faces meet without a crease (`gentle`: within 10 degrees, `smooth` implies it). */
@@ -28,9 +41,15 @@ export function visibleEdges<E extends { smooth?: boolean; gentle?: boolean }>(e
 }
 
 export function edgeSegments(edges: Array<{ pts: number[][] }>): Float32Array {
-  const out: number[] = [];
-  for (const e of edges) for (let i = 0; i + 1 < e.pts.length; i++) out.push(...e.pts[i], ...e.pts[i + 1]);
-  return Float32Array.from(out);
+  let n = 0;
+  for (const e of edges) if (e.pts.length > 1) n += (e.pts.length - 1) * 6;
+  const out = new Float32Array(n);
+  let k = 0;
+  for (const e of edges) for (let i = 0; i + 1 < e.pts.length; i++) {
+    const a = e.pts[i], b = e.pts[i + 1];
+    out[k++] = a[0]; out[k++] = a[1]; out[k++] = a[2]; out[k++] = b[0]; out[k++] = b[1]; out[k++] = b[2];
+  }
+  return out;
 }
 
 export function faceOfVertexIndex(g: Grouped, vertexIndex: number): string | null {

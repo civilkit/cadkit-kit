@@ -19,9 +19,9 @@ export interface ViewPose { dir: V3; up: V3 }
 export type TargetKind = 'face' | 'edge' | 'corner';
 export interface ViewTarget { dir: V3; kind: TargetKind }
 
-/** The step sizes the arrows offer, in degrees; 90 is the default. */
+/** The step sizes the arrows offer, in degrees; 45 is the default (the same step for all six arrows). */
 export const STEP_SIZES = [15, 30, 45, 90] as const;
-export const DEFAULT_STEP = 90;
+export const DEFAULT_STEP = 45;
 export const sanitizeStep = (n: unknown): number => (STEP_SIZES as readonly number[]).includes(n as number) ? (n as number) : DEFAULT_STEP;
 
 /** A face has one non-zero component, an edge two, a corner three. */

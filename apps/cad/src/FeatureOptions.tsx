@@ -18,9 +18,9 @@ import {
   objectRefChoices, objectRefPatch, objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchRadii, patchRadiusLaw, radiusLawOf, RADIUS_LAWS, patchStart,
   planeAxisChoices, planeAxisPatch, planeAxisValue, planeBaseChoices, planeBasePatch, planeBaseValue, planeNeeds, radiiOf, startAllowed, startOf,
   CONNECTOR_ROTATE_PRESETS, connectorAnchorChoices, connectorAnchorPatch, connectorAnchorValue, connectorOffsetOf, connectorRotateZOf, patchConnectorOffset, patchConnectorRotateZ,
-  bothWaysOf, cutMissOffers, endHasBothWays, patchBothWays,
+  bothWaysOf, cutMissOffers, endHasBothWays, patchBothWays, dir1Of, dir2Of, dir2Offered, patchDirs,
   type ChamferType, type CutBodySide, type EndCondition, type FilletProfile, type FullRoundFace, type StartCondition,
-  CORNER_STYLES, chamferRefusal, cornerStyleOf, cornerStylePatch, filletRefusal, profileRefusal, type BlendOptionsReply,
+  CORNER_STYLES, chamferRefusal, cornerStyleOf, cornerStyleRefusal, cornerStylePatch, filletRefusal, profileRefusal, type BlendOptionsReply,
 } from './optionRules';
 import {
   THIN_CORNERS, THIN_ENDS, THIN_SIDES, openProfile, patchThin, patchThinOn, thinOf, type OpenProfile, type ThinCorner, type ThinEnds, type ThinSide,
@@ -33,6 +33,7 @@ import { loftAutoOrder, loftPointIssue } from './featureCreators';
 import { newNames, targetChoices } from './splitRules';
 import { carriesThreads, carryPatch, seedInfos, seedLabel } from './patternThreads';
 import {
+  clearSkipPatch, lastCopyOf, parseSkip, skipOf, skipText, toggleSkipPatch,
   AXES, DISTANCE_TYPES, ORIENTATIONS, PATH_DISTANCE_TYPES, axisStateOf, dirChoiceOf, dirVectorOf, distanceTypeOf, orientationOf, patchAxisChoice, patchAxisPart, patchDir2, patchDirChoice, patchDirVector, refLabel, vectorIsZero, patchDistanceType, patchStartMode, startModeOf, toChoices, toPatch, toValue,
   type Axis, type DistanceType, type Sfx, type StartMode,
 } from './patternRules';
@@ -58,11 +59,11 @@ type Wire = Record<string, unknown>;
 type Change = (patch: Wire) => void;
 
 /** options are [value, label] or [value, label, reason]: a reason greys the option out and shows as its tooltip. */
-export function Select(p: { name: string; label: string; value: string; options: Array<[string, string] | [string, string, string]>; onChange(v: string): void }): JSX.Element {
+export function Select(p: { name: string; label: string; value: string; options: Array<[string, string] | [string, string, string]>; disabled?: boolean; why?: string; onChange(v: string): void }): JSX.Element {
   return (
-    <label class="fedit-fld" data-path={p.name}>
+    <label class="fedit-fld" data-path={p.name} title={p.why || undefined}>
       <span class="fedit-fld-label">{p.label}</span>
-      <select value={p.value} onChange={(e) => p.onChange((e.currentTarget as HTMLSelectElement).value)}>
+      <select value={p.value} disabled={p.disabled} onChange={(e) => p.onChange((e.currentTarget as HTMLSelectElement).value)}>
         {p.options.map(([v, l, why]) => <option key={v} value={v} disabled={!!why && v !== p.value} title={why || undefined}>{why ? `${l} (${t('opt.fillet.unavailable')})` : l}</option>)}
       </select>
     </label>
@@ -138,10 +139,10 @@ function CutFrom(p: { eff: Wire; change: Change; doc: PartDoc | null; label?: st
   );
 }
 
-/** The body control of an Add or Cut (not of a New body): Cut from for a cut, Target body for an add. */
+/** The body control of an Add, Cut or Intersect (not of a New body): Cut from for a cut, Intersect with for an intersect, Target body for an add. */
 function BodyTarget(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element | null {
   const op = opChoiceOf(p.eff.op);
-  return op === 'cut' ? <CutFrom {...p} /> : op === 'add' ? <TargetBody {...p} /> : null;
+  return op === 'cut' ? <CutFrom {...p} /> : op === 'intersect' ? <CutFrom {...p} label={t('opt.intersectWith')} allLabel={t('opt.intersectWith.all')} /> : op === 'add' ? <TargetBody {...p} /> : null;
 }
 
 /** A body reference of a feature in words: its name, or the face that tells which body. */
@@ -502,6 +503,9 @@ function ExtrudeOptions(p: { eff: Wire; change: Change; pickingPath?: string | n
   const draftAngle = typeof eff.draft === 'number' ? eff.draft : 0;
   const axisOf = p.revolve ? revolveAxisField(p.doc, eff) : null;
   const miss = cutMissOffers(eff, p.revolve ? null : p.actions?.cutSide ?? null);
+  const sketchFeat = !p.revolve && typeof eff.sketch === 'string' ? ((p.doc?.features ?? []) as unknown as Array<{ id?: string; points?: Array<{ id: string }> }>).find((f) => f.id === eff.sketch) : undefined;
+  const sketchPoint = sketchFeat?.points?.[0]?.id ?? null;   // direction 2 starts at a point of the sketch itself: its plane is the sketch plane
+  const twoDir = !p.revolve && dir2Of(eff) > 0;
   // the rarely used options fold away while they are all neutral (a through-all end keeps them open: its Both directions box is a common choice); what is set shows as a one-line summary, and a feature that uses one opens it
   const optionsSet = [
     eff.flip ? t('opt.flip') : '',
@@ -513,13 +517,16 @@ function ExtrudeOptions(p: { eff: Wire; change: Change; pickingPath?: string | n
     <>
       <Section id="end" title={t('opt.section.end')}>
         <Select name="end" label={t('opt.end')} value={end} options={options} onChange={(v) => change(patchEnd(eff, v as EndCondition))} />
-        {!p.revolve && endNeedsDepth(end) ? <Num name="depth" label={end === 'mid' ? t('opt.depth.total') : t('opt.depth')} value={eff.depth} unit="mm" onChange={(v) => change({ depth: v })} /> : null}
+        {!p.revolve && endNeedsDepth(end) ? (twoDir
+          ? <Num name="depth" plain label={t('opt.dir1')} value={dir1Of(eff) ?? 0} unit="mm" onChange={(v) => { if (typeof v === 'number') change(patchDirs(eff, v, dir2Of(eff), sketchPoint!)); }} />
+          : <Num name="depth" label={end === 'mid' ? t('opt.depth.total') : t('opt.depth')} value={eff.depth} unit="mm" onChange={(v) => change({ depth: v })} />) : null}
+        {!p.revolve && dir2Offered(eff, end, sketchPoint) ? <Num name="depth2" plain label={t('opt.dir2')} value={dir2Of(eff)} unit="mm" onChange={(v) => { if (typeof v === 'number') change(patchDirs(eff, dir1Of(eff) ?? 0, Math.max(v, 0), sketchPoint!)); }} /> : null}
         {p.revolve ? <Num name="angle" label={end === 'mid' ? t('opt.angle.total') : t('opt.angle')} value={eff.angle ?? 360} unit="°" onChange={(v) => change({ angle: v })} /> : null}
         {!p.revolve && endNeedsObject(end) ? <>
           <ObjectRefField name="endRef" label={t('opt.endRef')} value={eff.endRef} doc={p.doc} selfId={String(eff.id ?? '')} bodies picking={p.pickingPath === 'endRef'} onPick={p.onPick} onChange={(r) => change({ endRef: r })} />
           <Num name="endOffset" label={t('opt.endOffset')} value={eff.endOffset ?? 0} unit="mm" onChange={(v) => change({ endOffset: v })} />
         </> : null}
-        {!p.revolve && startAllowed(end) ? <>
+        {!p.revolve && startAllowed(end) && !twoDir ? <>
           <Select name="start" label={t('opt.start')} value={startOf(eff)} options={[['sketch', t('opt.start.sketch')], ['fromObject', t('opt.start.fromObject')]]} onChange={(v) => change(patchStart(v as StartCondition))} />
           {startOf(eff) === 'fromObject' ? <>
             <ObjectRefField name="startRef" label={t('opt.startRef')} value={eff.startRef} doc={p.doc} selfId={String(eff.id ?? '')} bodies={false} picking={p.pickingPath === 'startRef'} onPick={p.onPick} onChange={(r) => change({ startRef: r })} />
@@ -758,6 +765,7 @@ function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pi
   const profile = filletProfileOf(eff);
   const radii = radiiOf(eff);
   const chord = profile === 'chord';
+  const cornerWhy = cornerStyleRefusal(blend);
   return (
     <Section id="fillet" title={t('opt.section.fillet')}>
       <Check name="filletType" label={t('opt.fillet.variable')} value={variable} disabled={!!filletRefusal(blend, 'variableRadius') && !variable} why={filletRefusal(blend, 'variableRadius')} onChange={(v) => change(patchFilletVariable(eff, v))} />
@@ -777,8 +785,8 @@ function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pi
       <Select name="profile" label={t('opt.fillet.profile')} value={profile} options={FILLET_PROFILES.map((f): [string, string] | [string, string, string] => { const why = profileRefusal(blend, f); return why ? [f, t('opt.fillet.profile.' + f), why] : [f, t('opt.fillet.profile.' + f)]; })} onChange={(v) => change(patchFilletProfile(eff, v as FilletProfile))} />
       {profile === 'conic' ? <Num name="rho" label={t('opt.fillet.rho')} value={eff.rho ?? 0.5} unit="" onChange={(v) => change({ rho: v })} /> : null}
       {profile === 'curvature' ? <Num name="shape" label={t('opt.fillet.shape')} value={eff.shape ?? 0.5} unit="" onChange={(v) => change({ shape: v })} /> : null}
-      <Select name="cornerStyle" label={t('opt.fillet.cornerStyle')} value={cornerStyleOf(eff)} options={CORNER_STYLES.map((c): [string, string] => [c, t('opt.fillet.cornerStyle.' + c)])} onChange={(v) => change(cornerStylePatch(v))} />
-      {[profileRefusal(blend, profile), filletRefusal(blend, 'variableRadius')].filter(Boolean).slice(0, 1).map((why) => <div key={why} class="fedit-note" data-path="blendWhy">{why}</div>)}
+      <Select name="cornerStyle" label={t('opt.fillet.cornerStyle')} value={cornerStyleOf(eff)} disabled={!!cornerWhy && cornerStyleOf(eff) === 'mitre'} why={cornerWhy} options={CORNER_STYLES.map((c): [string, string] => [c, t('opt.fillet.cornerStyle.' + c)])} onChange={(v) => change(cornerStylePatch(v))} />
+      {[profileRefusal(blend, profile), filletRefusal(blend, 'variableRadius'), cornerWhy].filter(Boolean).slice(0, 1).map((why) => <div key={why} class="fedit-note" data-path="blendWhy">{why}</div>)}
       <TangentChain eff={eff} change={change} actions={p.actions} />
     </Section>
   );
@@ -889,11 +897,25 @@ function SketchList(p: { name: string; label: string; ids: string[]; list: Sketc
   );
 }
 
-function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element {
+/** Twist of a loft between two flat sections (kernel `twist`: degrees of total turn, or "auto" for the smallest turn that matches the corners; 0 or none = plain loft). */
+function LoftTwist(p: { eff: Wire; change: Change }): JSX.Element {
+  const tw = p.eff.twist;
+  const mode = tw === 'auto' ? 'auto' : typeof tw === 'number' && tw !== 0 ? 'deg' : 'none';
+  return (
+    <>
+      <Select name="twistMode" label={t('opt.loft.twist')} value={mode} options={[['none', t('opt.loft.twist.none')], ['auto', t('opt.loft.twist.auto')], ['deg', t('opt.loft.twist.deg')]] as Array<[string, string]>}
+        onChange={(v) => p.change({ twist: v === 'auto' ? 'auto' : v === 'deg' ? (typeof tw === 'number' && tw !== 0 ? tw : 90) : null })} />
+      {mode === 'deg' ? <Num name="twist" label={t('opt.loft.twistDeg')} value={tw as number} unit="°" plain onChange={(v) => { const a = Number(v); if (Number.isFinite(a) && a !== 0) p.change({ twist: a }); }} /> : null}
+    </>
+  );
+}
+
+function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; pickingPath?: string | null; onPick?(path: string): void }): JSX.Element {
   const { eff, change } = p;
   const all = sketchInfos(p.doc);
   const surface = eff.surface === true;
   const profiles = loftProfiles(eff);
+  const hasFaceSections = Array.isArray(eff.sketches) && (eff.sketches as unknown[]).some((x) => typeof x === 'object' && x !== null);   // sections picked as body faces (kernel twistloft): kept as they are
   const guides = loftGuides(eff);
   const profileChoices = all.filter((s) => !s.d3 && (surface ? s.closed || s.open : s.closed || s.point) || profiles.includes(s.id)).map((s) => (s.point ? { ...s, name: `${t('opt.loft.pointTag')}: ${s.name}` } : s));
   const isPoint = (id: string) => all.some((s) => s.id === id && s.point);
@@ -906,7 +928,9 @@ function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX
   return (
     <>
       <Section id="loftProfiles" title={t('opt.loft.profiles')} help={t('opt.loft.pointHint')}>
-        <SketchList name="sketches" label={t('opt.loft.profilesNote')} ids={profiles} list={profileChoices} min={2} addLabel={t('opt.loft.addProfile')} onChange={(ids) => change({ sketches: ids })} />
+        {hasFaceSections ? <div class="fedit-note" data-note="loftFaces">{t('opt.loft.faceSections', { n: String((eff.sketches as unknown[]).length) })}</div> : null}
+        {!surface && p.onPick ? <button type="button" class={'fedit-pick' + (p.pickingPath === 'sections' ? ' on' : '')} data-act="pick-faces" aria-pressed={p.pickingPath === 'sections'} title={t('opt.loft.pickFacesNote')} onClick={() => p.onPick!('sections')}>{p.pickingPath === 'sections' ? t('ui.editor.pickDone') : t('opt.loft.pickFaces')}</button> : null}
+        {!hasFaceSections ? <SketchList name="sketches" label={t('opt.loft.profilesNote')} ids={profiles} list={profileChoices} min={2} addLabel={t('opt.loft.addProfile')} onChange={(ids) => change({ sketches: ids })} /> : null}
         {!surface && autoOrder ? <div class="fedit-note fedit-warn" role="alert" data-note="loftOrder">{t('opt.loft.loftOrder')}<button type="button" data-act="auto-order" onClick={() => change({ sketches: autoOrder })}>{t('opt.loft.autoOrder')}</button></div> : null}
         {issue ? <div class="fedit-note fedit-warn" role="alert" data-note={issue}>{t('opt.loft.' + issue)}</div> : null}
       </Section>
@@ -964,6 +988,7 @@ function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX
         ) : null}
       </Section>
       <Section id="loftOptions" title={t('opt.section.options')}>
+        {!surface ? <LoftTwist eff={eff} change={change} /> : null}
         <Check name="surface" label={t('opt.loft.surface')} value={surface} onChange={(v) => change({ surface: v ? true : null })} />
         {!surface ? <Select name="op" label={t('opt.op')} value={opChoiceOf(eff.op)} options={opChoices().map((c) => [c, t('opt.op.' + c)] as [string, string])} onChange={(v) => change(opPatch(v as 'new' | 'add' | 'cut', eff, otherBodyNames(p.doc, eff)))} /> : null}
         {!surface && opChoiceOf(eff.op) === 'new' ? <BodyNameField eff={eff} change={change} /> : null}
@@ -1186,6 +1211,35 @@ function CircularAxis(p: { eff: Wire; change: Change } & PickArgs): JSX.Element 
   );
 }
 
+/** Leave copies out of a pattern: one button per copy number (a long list is typed instead). The seed is copy 0 and always stays; leaving a copy out renumbers nothing. */
+function SkipCopies(p: { eff: Wire; change: Change }): JSX.Element | null {
+  const { eff, change } = p;
+  const last = lastCopyOf(eff);
+  const [text, setText] = useState<string | null>(null);
+  if (last < 1) return null;
+  const cur = skipOf(eff);
+  const bad = text !== null ? parseSkip(text, last).bad : [];
+  return (
+    <Section id="patternSkip" title={t('opt.pattern.skip')}>
+      {last <= SKIP_BUTTONS ? (
+        <div class="fedit-skip" role="group" aria-label={t('opt.pattern.skip')} data-testid="pattern-skip">
+          {Array.from({ length: last }, (_, i) => i + 1).map((k) => (
+            <button key={k} type="button" class={'fedit-card-btn' + (cur.includes(k) ? ' on' : '')} aria-pressed={cur.includes(k)} data-copy={k} title={t(cur.includes(k) ? 'opt.pattern.skip.putBack' : 'opt.pattern.skip.leaveOut', { k })} onClick={() => change(toggleSkipPatch(eff, k))}>{k}</button>
+          ))}
+        </div>
+      ) : (
+        <label class="fedit-fld" data-path="skip"><span class="fedit-fld-label">{t('opt.pattern.skip.typed')}</span>
+          <input type="text" value={text ?? skipText(cur)} aria-label={t('opt.pattern.skip.typed')} onInput={(e) => { const v = e.currentTarget.value; setText(v); change({ skip: parseSkip(v, last).skip.length ? parseSkip(v, last).skip : null }); }} onBlur={() => setText(null)} />
+        </label>
+      )}
+      {bad.length ? <div class="fedit-hint-line warn" role="status" data-testid="pattern-skip-bad">{t('opt.pattern.skip.bad', { list: bad.join(', '), last })}</div> : null}
+      <div class="fedit-hint-line">{t(cur.length ? 'opt.pattern.skip.some' : 'opt.pattern.skip.none', { n: cur.length, last })}</div>
+      {cur.length ? <button type="button" class="fedit-card-btn" data-act="skip-clear" onClick={() => { setText(null); change(clearSkipPatch()); }}>{t('opt.pattern.skip.clear')}</button> : null}
+    </Section>
+  );
+}
+const SKIP_BUTTONS = 48;   // up to this many copies get a button each; more are typed
+
 /** Pattern and mirror: the linear pattern's directions or the path pattern's path, the seeds as the user thinks of them ("Hole F4 + Thread F5") and the Carry threads switch. */
 function PatternOptions(p: { eff: Wire; change: Change; doc: PartDoc | null } & PickArgs): JSX.Element | null {
   const features = (p.doc?.features ?? []) as unknown as Wire[];
@@ -1201,11 +1255,13 @@ function PatternOptions(p: { eff: Wire; change: Change; doc: PartDoc | null } & 
       <PatternDirection {...p} sfx="2" />
     </>
   ) : p.eff.type === 'curvepattern' ? <PathPatternFields {...p} /> : null;
-  if (!infos.length && !anyThread) return axisNode || placeNode ? <>{axisNode}{placeNode}</> : null;
+  const skipNode = p.eff.type === 'lpattern' || p.eff.type === 'cpattern' || p.eff.type === 'curvepattern' ? <SkipCopies eff={p.eff} change={p.change} /> : null;
+  if (!infos.length && !anyThread) return axisNode || placeNode || skipNode ? <>{axisNode}{placeNode}{skipNode}</> : null;
   return (
     <>
     {axisNode}
     {placeNode}
+    {skipNode}
     <Section id="patternThreads" title={t('opt.pattern.threads')}>
       <div class="fedit-seeds" data-testid="pattern-seeds">
         {infos.map((i) => <div key={i.id} class="fedit-seed" data-seed={i.id}>{seedLabel(i, name)}</div>)}
@@ -1796,7 +1852,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'fillet': return { hide: filletFullRound(a.eff) ? new Set([...hide, 'edges']) : hide, node: <FilletOptions {...common} actions={actions} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'shell': return { hide, node: <ShellOptions {...common} actions={actions} /> };
     case 'rib': return { hide, node: <RibOptions {...common} doc={doc} /> };
-    case 'loft': return { hide, node: <LoftOptions {...common} doc={doc} /> };
+    case 'loft': return { hide, node: <LoftOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'sweep': return { hide, node: <SweepOptions {...common} doc={doc} /> };
     case 'combine': return { hide, node: <CombineOptions {...common} /> };
     case 'sphere': return { hide, node: <SphereOptions {...common} doc={doc} /> };

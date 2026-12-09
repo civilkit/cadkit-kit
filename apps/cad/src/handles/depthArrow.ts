@@ -18,7 +18,7 @@ export interface DepthArrowCtx {
   /** The extrude being edited. */
   id: string;
   /** The feature with the card's draft applied (what the card shows now). */
-  op: 'add' | 'cut';
+  op: 'add' | 'cut' | 'intersect';
   end: string;
   depth: number | null;
   flip: boolean;
@@ -36,7 +36,7 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
 const fmt = (v: number): string => String(round2(v));
 
 /** +1 when the extrusion goes along the frame's z, -1 against it. */
-export const extrudeSign = (op: 'add' | 'cut', flip: boolean): 1 | -1 => ((op === 'cut' ? -1 : 1) * (flip ? -1 : 1)) as 1 | -1;
+export const extrudeSign = (op: 'add' | 'cut' | 'intersect', flip: boolean): 1 | -1 => ((op === 'cut' || op === 'intersect' ? -1 : 1) * (flip ? -1 : 1)) as 1 | -1;
 
 export function depthArrowSession(c: DepthArrowCtx): HandleSession | null {
   const mid = c.end === 'mid';

@@ -3,16 +3,27 @@
 import * as THREE from 'three';
 import { label } from './dimensions';
 
-export interface MeasureMark { a: number[]; b: number[]; text: string }
+/** A leader from a to b, or (with `path`) a polyline such as an angle's arc, with its value in a label at the middle. */
+export interface MeasureMark { a: number[]; b: number[]; text: string; path?: number[][] }
 
-export function buildMeasureMarks(marks: MeasureMark[], diag: number): THREE.Group | null {
+export function buildMeasureMarks(marks: MeasureMark[], diag: number, color = 0xd1242f): THREE.Group | null {
   if (!marks.length) return null;
   const group = new THREE.Group();
   group.userData.pickable = false;
-  const lineMat = new THREE.LineBasicMaterial({ color: 0xd1242f, depthTest: false, transparent: true });
+  const lineMat = new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true });
   const dotGeo = new THREE.SphereGeometry(Math.max(diag, 1) * 0.008, 10, 8);
-  const dotMat = new THREE.MeshBasicMaterial({ color: 0xd1242f, depthTest: false });
+  const dotMat = new THREE.MeshBasicMaterial({ color, depthTest: false });
   for (const m of marks) {
+    if (m.path && m.path.length > 1) {   // an arc: no end dots, the label at its middle
+      const pts = m.path.map((q) => new THREE.Vector3(...(q as [number, number, number])));
+      const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat);
+      arc.renderOrder = 13; arc.userData.pickable = false;
+      group.add(arc);
+      const s = label(m.text);
+      s.position.copy(pts[Math.floor(pts.length / 2)]);
+      group.add(s);
+      continue;
+    }
     const a = new THREE.Vector3(...(m.a as [number, number, number])), b = new THREE.Vector3(...(m.b as [number, number, number]));
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), lineMat);
     line.renderOrder = 13; line.userData.pickable = false;

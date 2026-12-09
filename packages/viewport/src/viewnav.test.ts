@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { holdRepeat, isRolled, poseAngle, rollPose, sanitizeStep, snapPose, targetKind, turnPose, viewTargets, type ViewPose, type ViewTurn } from './viewnav';
+import { DEFAULT_STEP, holdRepeat, isRolled, poseAngle, rollPose, sanitizeStep, snapPose, targetKind, turnPose, viewTargets, type ViewPose, type ViewTurn } from './viewnav';
 import { cubeFaceLabels, type V3 } from './camerarig';
 
 const axisAligned = (p: ViewPose) => [...p.dir, ...p.up].every((c) => c === 0 || c === 1 || c === -1);
@@ -87,7 +87,7 @@ describe('arrow steps', () => {
     let q = snapPose([0, 0, 1], 'y');
     for (let k = 0; k < 3; k++) q = turnPose(q, 'down', 30, 'y');
     expect(q.dir[1]).toBeCloseTo(1);
-    expect(sanitizeStep(30)).toBe(30); expect(sanitizeStep(7)).toBe(90); expect(sanitizeStep(undefined)).toBe(90);
+    expect(sanitizeStep(30)).toBe(30); expect(sanitizeStep(7)).toBe(45); expect(sanitizeStep(undefined)).toBe(45);
   });
 });
 
@@ -156,5 +156,37 @@ describe('hold to repeat', () => {
     vi.advanceTimersByTime(5000);
     expect(fire).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+});
+
+describe('one step for all six arrows', () => {
+  it('from the iso view every arrow turns the orientation by exactly the step, for the default and the smaller steps', () => {
+    for (const up of ['y', 'z'] as const) {
+      const iso = snapPose(up === 'y' ? [1, 1, 1] : [1, -1, 1], up);
+      for (const step of [15, 30, 45]) {
+        for (const turn of ['left', 'right', 'up', 'down'] as const) expect(poseAngle(iso, turnPose(iso, turn, step, up))).toBeCloseTo(step, 6);
+        for (const roll of ['cw', 'ccw'] as const) expect(poseAngle(iso, rollPose(iso, roll, step))).toBeCloseTo(step, 6);
+      }
+    }
+  });
+  it('the default step is 45, so eight presses come round', () => {
+    expect(DEFAULT_STEP).toBe(45);
+    let p = snapPose([1, 1, 1], 'y');
+    const start = p;
+    for (let k = 0; k < 8; k++) p = rollPose(p, 'cw', DEFAULT_STEP);
+    expect(poseAngle(p, start)).toBeCloseTo(0, 6);
+  });
+});
+
+describe('roll direction matches the arrow', () => {
+  // screen right = up x dir (dir points from the model to the camera). Rolling the view clockwise turns the scene clockwise on the screen: what was up leans to the right.
+  const leansRight = (before: ViewPose, after: ViewPose): number => {
+    const r = [after.up[1] * after.dir[2] - after.up[2] * after.dir[1], after.up[2] * after.dir[0] - after.up[0] * after.dir[2], after.up[0] * after.dir[1] - after.up[1] * after.dir[0]];
+    return before.up[0] * r[0] + before.up[1] * r[1] + before.up[2] * r[2];
+  };
+  it('clockwise tips the old up to the right, counter-clockwise to the left', () => {
+    const start = snapPose([0, -1, 0], 'z');
+    expect(leansRight(start, rollPose(start, 'cw', 30))).toBeGreaterThan(0.4);
+    expect(leansRight(start, rollPose(start, 'ccw', 30))).toBeLessThan(-0.4);
   });
 });

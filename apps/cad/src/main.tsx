@@ -27,7 +27,7 @@ import { tangentChainOn, chainSelection, chainRefs, edgeRuns, noRoundEdges, refE
 import { faceNames, pickValue, LIST_PATHS, hasPointEntities, holeOps, revolveOps, type FeatureActions } from './featureCommands';
 import { selectionInField } from './listPick';
 import { annotate, gridCapture, expandFocus, rectangleAxisLocks, layoutDimensions, placementsOf, placementFromPointer, setDimPlacement, resetDimPlacement, applySnapConstraints, boxSelect, conflictingGeometry, constraintTargets, definitionMap, deleteEntity, fullyDefine, makeDriven, makeDriving, replaceCandidates, withoutConstraint, refAnnotations, refDimsOf, shownValue, removeDimension, removeRefDim, toggleRadiusDiameter, markNewAsConstruction, setConstruction, entityDims, entityShape, pickEntity, withPickedEntity, pointDims, removeConstraintById, setConstraintValue, setEntityDim, setPointDim, snapAt, alignSourceAt, toolById, OFFSET_FACE_KEY, sketchReferenceEdges, buildModelSnaps, attachModelSnap, constrainTypedPoint, newPointAt, opensCoordBox, coordBoxText, EMPTY_MODEL_SNAPS, type TypedPoint, type ExtrusionSpan, type ModelSnaps, type FieldSpec, type PanelSpec, type SnapHit, type ToolEnv, type ToolEvent, type ToolOutput, describeFree, freeParts, suggestionsFor, applySuggestion, tooltipItems, effectiveMarkMode, freedomHighlight, withoutSuggestion, type FreeItem, type Suggestion } from '@kit/sketch';
-import type { SketchPreviewShape, ViewBody } from '@kit/viewport';
+import type { SketchPreviewShape, UpAxis, ViewBody } from '@kit/viewport';
 import {
   errorText, PanelBoundary, BusyOverlay, CommandPalette, type Command, Drawer, FeatureEditor, FeatureTree, HistoryLog, Icon, InlineName, Inspector, Ribbon, Slot, commandToItem, StatusBar, Tip, Toast, NotificationHistory, VarsContext, Sheet, BottomNav,
   type HistoryFilter, type SheetSnap, ToolTray, SPLIT_FRACTION, BROWSE_FRACTION,
@@ -42,6 +42,7 @@ import { StartCard } from './StartHereCard';
 import { safeArea, watchSafeInsets } from './safeInsets';
 import { showStartCard, isStartDismissed, dismissStart, resetStartDismissal, viewportContentRev, startDismissed } from './startContent';
 import { TabStrip, type TabInfo } from './tabs/TabStrip';
+import { importTarget, tabChangeBlocked } from './tabs/importTab';
 import { DocSwitcher } from './tabs/DocSwitcher';
 import { DiagnosticsCard, DiagnosticsWarnings } from './DiagnosticsCard';
 import { INFO_WARNING, warningEntries, warningTips } from './featureWarnings';
@@ -103,6 +104,8 @@ import { createAutosaver, clearAutosave, AUTOSAVE_ASSET_BUDGET, readAutosave, pi
 import { cleanSigAfterSave, mayClearAutosave } from './files/saveState';
 import { RestoreDialog, RecoverDialog, SaveAsDialog, DropOverlay } from './files/FileDialogs';
 import { ImportReportDialog } from './files/ImportReportDialog';
+import { PyImportNotesDialog, type PyImportNotes } from './files/PyImportNotesDialog';
+import { pyImportNotice } from './files/pycadNotice';
 import { allSolid, importSummary, needsRepair, parseParts, parseRepairReport, repairOp, repairSummary, type ImportPart } from './files/importReport';
 import { partOfStep, VOLUME_TOLERANCE } from './files/sldprtImport';
 import { stepExportColors, stepImportAppearance } from './files/stepAttrs';
@@ -111,6 +114,7 @@ import { createViewCache, createBuildId, findView, keepSnapshot, idbViewBackend,
 import { cachedChip } from './files/cachedChip';
 import { createAgentLink } from './agentLink/link';
 import { ChatPanel } from './chat/ChatPanel';
+import { chatDot } from './chat/connectModel';
 import { createChatSession } from './chat/chatSession';
 import { turnCard } from './chat/turnCard';
 import { hiddenByDocument, sketchesToHide } from './sketchAutoHide';
@@ -121,7 +125,9 @@ import { claudeCodeProvider } from './chat/claudeCode';
 import { dragHasFiles, planDrop } from './files/drop';
 import { dropKind, partNameOf, OPEN_ACCEPT, IMPORT_ACCEPT, type DropKind } from './files/names';
 import { importFcstd, resolveReferences, fcstdResolvers } from '@kit/fcstd';
-import { importPyCad, looksLikePyCad, reportText, PyError } from '@kit/pycad';
+import { importPyCadWithPreview, bodyCount, looksLikePyCad, reportText, PyError, runPyCadLive, type Feat } from '@kit/pycad';
+import { detectScriptLang } from './scriptLang';
+import { previewViewData, pyPreview, storedPyPreview, wantPyPreview } from './files/pycadPreview';
 import { importAec } from '@kit/aec';
 import { importIpt } from '@kit/ipt';
 import { importSolidcraft, kernelResolvers, kernelStepTools, type ScPart } from '@kit/solidcraft';
@@ -130,12 +136,28 @@ import type { RecentEntry } from './files/recent';
 import { DisplayMenu } from './DisplayMenu';
 import { createAnalysisStore } from './analysisState';
 import { AnalysisLegend } from './AnalysisControls';
+import { ContinuityBar } from './ContinuityBar';
+import { createContinuityStore } from './continuityState';
+import { useContinuity } from './useContinuity';
+import { FaceDots, FaceHistoryPopover } from './FaceHistoryUi';
+import { createFaceHistoryStore } from './faceHistoryState';
+import { createShaderStore } from './shaderPresets';
+import { ViewRail, type LayerSet, type RailLayer, RAIL_LAYERS } from './ViewRail';
+import type { StdViewId } from './ViewMenu';
+import { addView, LAYER_KEYS, mergeViewField, readSavedViews, removeView, renameView, sameCamera, updateView, type SavedView, type ViewLayers, type ViewSnapshot } from './savedViews';
+import { loadViewState, saveViewState } from './viewPersist';
+import { displayPanel, toggleDisplayPanel } from './displayPanelState';
+import { appearanceTarget } from './appearanceTarget';
+import { DEFAULT_WIRE, defaultWireDiameter, helixData, helixShape, nextIds, normalPlane, wireOps, type WireOptions } from './helixWire';
+import { HelixWirePanel } from './HelixWirePanel';
+let viewFlyUntil = 0; // saved-view camera flight in progress: do not clear the lit chip
+import { anchorsOf, buildFaceHistory, dotsFor } from './faceHistory';
 import { createLookStore, effectiveAppearance, componentAppearances, componentKey, anyHidden, LOOK_KEY } from './look';
 import { VariablesPanel } from './VariablesPanel';
 import { BodiesPanel } from './BodiesPanel';
 import { folderBodyRefs, moveGroupOps, combineBodyOps, copyBodyOps, freeBodyName, removeBodyOps, renameBodyOps, usedBodyNames, type BodyTarget, type CombineOp } from './bodyOps';
-import { bodyShapes, faceMoments, faceVolumes, hideOthers, soloAll, matchLumps, listBodies, readBodyFields, resolveFaceLooks, rowOfName, setHidden, showAll, splitBodies, viewSpec, withLook, withLooks, withName, type BodyLookSpec, type BodyRow, visibleMesh } from './bodies';
-import { ScriptPanel } from './ScriptPanel';
+import { bodyShapes, faceMoments, faceVolumes, hideOthers, soloAll, matchLumps, listBodies, readBodyFields, resolveFaceLooks, rowOfName, setHidden, showAll, splitBodies, viewSpec, withLook, withLooks, withName, seeThrough, withoutOpacity, type BodyLookSpec, type BodyRow, visibleMesh } from './bodies';
+import { ScriptPanel, type CodeMode } from './ScriptPanel';
 import { isTextEntry, scriptOwnsKey, viewKeysActive } from './keyGuard';
 import { runsInPlace } from './scriptTarget';
 import { shouldWarnOnUnload } from './urlFlags';
@@ -177,12 +199,16 @@ import './teardrop/strings';
 import { allHoles, HoleIndex, patternHoles, readFastenHole, type FastenHole } from './fastenHole';
 import { fastenOps, type FastenTarget } from './fasten';
 import { BearingWizard } from './BearingWizard';
+import { BikeWizard } from './BikeWizard';
+import { BikeFrameWizard } from './BikeFrameWizard';
+import { bikeFrameIssue, bikeFrameOps, DEFAULT_BIKE_FRAME, type BikeFrameParams } from './bikeFrame';
 import { HelpButton, HelpHost } from './HelpButton';
 import { ShortcutSheet } from './ShortcutSheet';
 import { matchCombo } from './keymap';
 import { applyKeymap, getBindings, keyOf, subscribeKeymap } from './keymapStore';
 import { currentTopic } from './helpMap';
 import { FramePanel } from './frame/FramePanel';
+import { rotatedEnd, skeletonJoints, skeletonSegments, toSketch2, type GeomJoint } from './frame/frameGeom';
 import { adoptFrameLibraries, loadStoredLibrary } from './frame/frameUserLib';
 import { Sketch3dPanel, type Sketch3dHost, type Sketch3dResult } from './sketch3d/Sketch3dPanel';
 import { draftOf as sk3dDraftOf, emptyDraft as sk3dEmpty, normalPlane as sk3dNormalPlane, sketch3dCurves, sketch3dOps, type Draft3, type P3 as P3d, type SnapCandidate } from './sketch3d/model';
@@ -207,7 +233,8 @@ import { meshSolidBody, meshSolidMeshes, useMeshSolid } from './meshes/useMeshSo
 import type { StlUnit } from '@kit/io';
 import { frameDrawing, refreshTables } from './frame/frameDrawing';
 import { sanitizeDrawing } from './drawing/model';
-import { DEFAULT_FRAME, ensureForDocument, ensureProfiles, partMaterialFor, type FrameReport, jointFaces, jointOfFace, frameFeature, frameOps, freeId, paramsFromFeature, readFrames, skeletons, type FrameParams } from './frame/frameLib';
+import { DEFAULT_FRAME, ensureForDocument, ensureProfiles, frameProfileIds, regionLoaded, regionOfId, partMaterialFor, type FrameReport, jointFaces, jointOfFace, frameFeature, frameOps, freeId, paramsFromFeature, readFrames, skeletons, type FrameParams } from './frame/frameLib';
+import { bikeIssue, bikeOps, DEFAULT_BIKE, type BikeParams } from './bikeGear';
 import { bearingIssue, bearingOps, DEFAULT_BEARING, seatOnFace, type BearingParams } from './bearing';
 import { knurlDependents, knurlOwner, knurlReplaceOps, paramsFromCosmetic, replaceCosmetic, type KnurlOwner } from './knurlEdit';
 import { DEFAULT_KNURL, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOps, knurlTarget, readCosmeticKnurls, startParams, type KnurlParams } from './knurl';
@@ -289,8 +316,10 @@ import { installDismissGuard } from './dismissGuard';
 import { useSignals } from './useSignals';
 import { useHandles } from './useHandles';
 import { useSubdEdit } from './useSubdEdit';
+import { problemDetails, withDetail } from './refusalDetail';
 import { planeDefaultName } from './featureLabels';
 import { offsetDistance, offsetPlaneFeature } from './sketchOffset';
+import { reconcileSkip } from './patternRules';
 import { opensInEditSubd } from './subd/edit';
 import type { DepthArrowCtx } from './handles/depthArrow';
 import { profileCentre } from './handles/sizeBox';
@@ -304,7 +333,10 @@ import { liveSources } from './library/insert';
 import { insertPart, openText, downloadName } from './library/actions';
 import { catalogActive, catalogPlane, setShapeSelector } from './catalog/state';
 import { useTriBall } from './triball/useTriBall';
-import { docUpAxis, loadNavPrefs, saveNavPrefs, type NavPrefs } from './navPrefs';
+import { PieHost } from './PieRing';
+import { loadPiePrefs, savePiePrefs, type PiePrefs } from './piePrefs';
+import { openPie, setPiesEnabled } from './pieState';
+import { docUpAxis, loadNavPrefs, saveNavPrefs, upAxisToShow, type NavPrefs } from './navPrefs';
 import { loadMassPrefs, saveMassPrefs, setMassPrefs, type MassPrefs } from './massPrefs';
 import { cacheSize, clearOnlineCache, library as onlineLibrary, online, setOnlineEnabled, startOnlineTextures } from './onlineRuntime';
 import { loadTriPrefs, saveTriPrefs, type TriPrefs } from './triball/triballPrefs';
@@ -317,7 +349,7 @@ import { DrawingWorkspace } from './drawing/DrawingWorkspace';
 import { drawingHistory } from './drawing/history';
 import { layoutHandles, layoutStyle, resetLayout } from './useLayout';
 import { resetPageZoom, watchPageZoom } from './pageZoom';
-import { asLayoutPref, effectiveWorkspace, LAYOUT_KEY, migrateEditorCard, layout, layoutPref, narrowTablet, viewportInfo, watchViewport } from './layoutMode';
+import { asLayoutPref, effectiveWorkspace, LAYOUT_KEY, migrateEditorCard, layout, layoutPref, narrowTablet, phoneViewport, watchViewport } from './layoutMode';
 import { makeDrawingHost } from './drawing/host';
 import { displayBody } from './assembly/display';
 import { componentOfName, insertIds, isExploded } from './assembly/model';
@@ -334,6 +366,10 @@ let scriptRunning = false;
 /** A SolidCraft import in progress (the file, how far it has read, and how to stop it); null when none runs. */
 /** The line the busy overlay shows instead of "Rebuilding model" while an export cuts knurl grooves. */
 const busyNote = signal<string | null>(null);
+/** The tab that started the running import: its chip shows the spinner and only it shows the Opening card. */
+let importTab = 0;
+/** How many load() calls are running (a part, an import's result, a script rebuilding): tabs cannot change in that window (see tabChangeBlocked). */
+let loadsRunning = 0;
 const importing = signal<{ name: string; /** epoch ms the import began: one clock for reading and rebuilding */ startedAt: number; done: number; total: number; abort: () => void; /** 'reading' while the importer works, 'building' while the finished part is loaded into the kernel (it cannot be stopped) */ phase?: 'reading' | 'building'; /** a SolidWorks import: the kernel's step (no Cancel, no count) */ sldprt?: SldprtStage | true } | null>(null);
 /** This tab's own autosave slot: tabs on one origin no longer overwrite each other's backup. */
 const tabId = newTabId();
@@ -407,6 +443,9 @@ const asmState = createAssemblyState();
 const motionState = createMotionStore();
 const pluginJointValues = signal<Record<string, number>>({});
 const analysisStore = createAnalysisStore();
+const continuityStore = createContinuityStore();
+const faceHistoryStore = createFaceHistoryStore();
+const shaderStore = createShaderStore();
 let lastBody: ViewBody | null = null;
 /** The colours and body names of the plugin run being previewed (its `extras`), drawn over the preview and dropped with it; never saved until Add. `ops` is the last previewed ops, to skip a rebuild when only a colour changed. */
 /** The open document's bodies and faces, taken when the Plugins form opens: a preview on screen replaces what the view shows, but picks and `selection.get` refer to the document. */
@@ -562,6 +601,8 @@ interface TabRec {
   cleanSig: string | null;
   hidden: { body: boolean; ids: string[] } | null;
   camera: ReturnType<Viewport['cameraState']> | null;
+  /** The up axis the view had when the tab was left (each open document keeps its own, whatever the others use), or null before it has been left. */
+  upAxis: UpAxis | null;
   /** A component opened from an assembly tab: where Done writes it back (the assembly's tab and the component's feature id). */
   parent?: { tabId: number; featureId: string; part: string; asm: string };
 }
@@ -627,7 +668,7 @@ const makeController = (tabId: number): Controller => {
   };
   return c;
 };
-const newTabRec = (): TabRec => { const id = tabSet.nextId(); return { id, controller: makeController(id), file: { fileName: null, handle: null, partName: null }, cleanSig: null, hidden: null, camera: null }; };
+const newTabRec = (): TabRec => { const id = tabSet.nextId(); return { id, controller: makeController(id), file: { fileName: null, handle: null, partName: null }, cleanSig: null, hidden: null, camera: null, upAxis: null }; };
 /** The app talks to `controller` as ever; it is the active tab's controller. */
 const controller: Controller = new Proxy({} as Controller, {
   get: (_t, k) => { const c = tabSet.active!.controller; const v = Reflect.get(c, k, c); return typeof v === 'function' ? v.bind(c) : v; },
@@ -674,6 +715,7 @@ if (import.meta.env.DEV) {
 /** While the view on screen is a stored one, nothing can be picked (the kernel has no state to answer for it yet): say so, once in a while. */
 let lastPickHint = 0;
 const pickBlocked = (): boolean => {
+  if (pyPreview.value?.failed) return true;   // a preview with no model behind it: a picture only
   if (!store.cached.value) return false;
   if (Date.now() - lastPickHint > 4000) { lastPickHint = Date.now(); store.notify(t('files.cache.pickWait'), 'info'); }
   return true;
@@ -684,6 +726,12 @@ const timed = async <T,>(f: () => Promise<T>): Promise<T> => {
 };
 
 /** Calls `children` with the hovered name and redraws only itself when that changes, so a pointer move does not redraw App. */
+/** The "Start here" card, re-rendered on its own when the free middle of the canvas moves (safeArea changes with every frame of a window drag; the app does not re-render for it). */
+function SafeStartCard(p: Omit<Parameters<typeof StartCard>[0], 'centerX'>) {
+  useSignals(() => { safeArea.value; });
+  return <StartCard {...p} centerX={safeArea.value.centerX} />;
+}
+
 function HoverScope({ children }: { children: (hover: string | null) => ComponentChildren }) {
   useSignals(() => { store.hover.value; });
   return <>{children(store.hover.value)}</>;
@@ -708,11 +756,15 @@ function App() {
   const [refSel, setRefSel] = useState<string | null>(null);
   const [refHover, setRefHover] = useState<string | null>(null);
   const [ortho, setOrthoState] = useState<boolean>(() => { try { return localStorage.getItem('cad.ortho') === '1'; } catch { return false; } });
+  const [codeMode, setCodeMode] = useState<CodeMode>('tab');   // the code editor in the left tab, beside the model (split) or over it (full)
   const [leftTab, setLeftTabState] = useState<'Outliner' | 'Features' | 'Editor' | 'Catalog' | 'Variables' | 'Script' | 'Bodies' | 'Chat'>('Features');
   const [asmSection, setAsmSection] = useState<AsmSection>('parts');
   const [drawerTab, setDrawerTab] = useState('history');
   /** Phone: which sheet is open (tree, properties or editor, diagnostics and the rest of the drawer) and how high it stands. */
   const [sheet, setSheet] = useState<'tree' | 'props' | 'diag' | 'motion' | null>(null);
+  // one sheet at a time on a narrow screen (SPEC 3.5): the Display panel is a bottom sheet under 600 px, so it and the left column's sheet close each other
+  useEffect(() => { if (sheet && displayPanel.peek()) displayPanel.value = false; }, [sheet]);
+  useEffect(() => displayPanel.subscribe((open) => { if (open && typeof matchMedia === 'function' && matchMedia('(max-width: 599.98px)').matches) setSheet(null); }), []);
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>('half');
   const [navH, setNavH] = useState(56);
   /** Phone: the tool strip (the ribbon's tools in one row above the bottom bar) is open, and the document list of the top bar. */
@@ -766,24 +818,25 @@ function App() {
   const [caseWiz, setCaseWiz] = useState<{ params: CaseParams } | null>(null);   // the Case wizard: a closed box with a lipped lid over the caseBox() helper
   const [fastenWiz, setFastenWiz] = useState<{ pick: string; all: FastenHole[]; selected: FastenHole[]; pattern: FastenHole[]; ix: HoleIndex } | null>(null);   // Fasten this hole: a bolt (washers, nut) for the picked hole(s), see FastenHoleWizard.tsx
   const [fastenerWiz, setFastenerWiz] = useState<FastenerWizardState | null>(null);   // the Nut, Standoff and Heat-set insert wizards over the nut() / standoff() / heatSetInsert() helpers (one open at a time)
+  const [bikeWiz, setBikeWiz] = useState<{ params: BikeParams } | { frame: BikeFrameParams } | null>(null);   // the Bicycle gears and chain wizard, or the Bicycle frame wizard (`frame`)
   const [bearingWiz, setBearingWiz] = useState<{ params: BearingParams } | null>(null);   // the Bearing wizard: a ball bearing over the bearing() helper
   const [frameWiz, setFrameWiz] = useState<{ params: FrameParams; editId: string | null } | null>(null);   // the Frame panel: a new frame, or the frame `editId` being edited
   const [frameJoint, setFrameJoint] = useState<string | null>(null);   // the joint picked in the viewport or the panel's list
   const [frameHover, setFrameHover] = useState<string | null>(null);
   const [frameReport, setFrameReport] = useState<FrameReport | null>(null);   // the kernel's report of the frame as drafted (joints, hardware placed)
-  useEffect(() => { if (frameWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || editingId)) setFrameWiz(null); }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, editingId]);   // another editor took the panel
+  useEffect(() => { if (frameWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || bikeWiz || editingId)) setFrameWiz(null); }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, bikeWiz, editingId]);   // another editor took the panel
   const [sk3dWiz, setSk3dWiz] = useState<{ editId: string | null; draft: Draft3 } | null>(null);   // the 3D Sketch panel: a new sketch, or the sketch3d `editId` being edited
-  useEffect(() => { if (sk3dWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || frameWiz || editingId)) setSk3dWiz(null); }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, frameWiz, editingId]);
-  useEffect(() => { if (springWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setSpringWiz(null); } }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
-  useEffect(() => { if (fastenerWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || bearingWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setFastenerWiz(null); } }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, bearingWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
-  useEffect(() => { if (fastenWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setFastenWiz(null); } }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, fastenerWiz, bearingWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
-  useEffect(() => { if (caseWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || fastenWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setCaseWiz(null); } }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, fastenWiz, fastenerWiz, bearingWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
-  useEffect(() => { if (pluginWiz && (caseWiz || trayWiz || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || fastenWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || editingId)) { pluginSeq.current++; pluginLook = null; pluginDocBase = null; setPluginPick(null); void controller.cancelPreview(); setPluginWiz(null); } }, [caseWiz, trayWiz, propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, fastenWiz, fastenerWiz, bearingWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
-  useEffect(() => { if (trayWiz && (caseWiz || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || fastenWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setTrayWiz(null); } }, [caseWiz, propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, fastenWiz, fastenerWiz, bearingWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
+  useEffect(() => { if (sk3dWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || bikeWiz || frameWiz || editingId)) setSk3dWiz(null); }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, bikeWiz, frameWiz, editingId]);
+  useEffect(() => { if (springWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setSpringWiz(null); } }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, bikeWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
+  useEffect(() => { if (fastenerWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setFastenerWiz(null); } }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, bearingWiz, bikeWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
+  useEffect(() => { if (fastenWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || fastenerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setFastenWiz(null); } }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, fastenerWiz, bearingWiz, bikeWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
+  useEffect(() => { if (caseWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || fastenWiz || fastenerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setCaseWiz(null); } }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, fastenWiz, fastenerWiz, bearingWiz, bikeWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
+  useEffect(() => { if (pluginWiz && (caseWiz || trayWiz || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || fastenWiz || fastenerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || editingId)) { pluginSeq.current++; pluginLook = null; pluginDocBase = null; setPluginPick(null); void controller.cancelPreview(); setPluginWiz(null); } }, [caseWiz, trayWiz, propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, fastenWiz, fastenerWiz, bearingWiz, bikeWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
+  useEffect(() => { if (trayWiz && (caseWiz || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || fastenWiz || fastenerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || editingId)) { void controller.cancelPreview(); setTrayWiz(null); } }, [caseWiz, propWiz, impWiz, knurlWiz, screwWiz, washerWiz, springWiz, fastenWiz, fastenerWiz, bearingWiz, bikeWiz, frameWiz, sk3dWiz, editingId]);   // another editor took the panel
   const [meshWiz, setMeshWiz] = useState<string | null>(null);   // the Mesh panel: the id of the reference mesh it is open on
   const [meshDlg, setMeshDlg] = useState<{ name: string; kind: MeshKind; bytes: Uint8Array; mtl?: string; buffers?: Record<string, Uint8Array>; probe: MeshProbe; unit: StlUnit } | null>(null);   // the reference mesh import dialog (STL, OBJ, GLB, 3MF)
   const [meshPick, setMeshPick] = useState<null | { stage: 'aim' } | { stage: 'plane'; pos: P3d; normal: P3d }>(null);   // starting a sketch by clicking the mesh surface
-  useEffect(() => { if (meshWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || frameWiz || sk3dWiz || editingId)) closeMeshPanel(); }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, frameWiz, sk3dWiz, editingId]);
+  useEffect(() => { if (meshWiz && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || editingId)) closeMeshPanel(); }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, bikeWiz, frameWiz, sk3dWiz, editingId]);
   useEffect(() => { if (sk3dWiz && meshWiz) closeMeshPanel(); }, [sk3dWiz]);
   // Convert mesh to solid: a preview on a kernel tag of its own, drawn beside the part (meshes/useMeshSolid.ts); closing it leaves the part as it was
   const meshSolid = useMeshSolid({
@@ -798,14 +851,14 @@ function App() {
     showEditor: () => {
       if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
       closeMeshPanel(); revealLeft();
-      setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setFrameWiz(null); setSk3dWiz(null);
+      setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setBikeWiz(null); setFrameWiz(null); setSk3dWiz(null);
       setLeftTab('Editor');
     },
     unit: () => readout.unit.value,
     apply: (patch, reason) => controller.applyDocPatch(patch, reason),
     hideMesh: (id) => saveMeshes(meshesOf(controller.document()).map((m) => (m.id === id ? { ...m, visible: false } : m))),
   });
-  useEffect(() => { if (meshSolid.open && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || frameWiz || sk3dWiz || meshWiz || editingId)) meshSolid.close(); }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, frameWiz, sk3dWiz, meshWiz, editingId]);
+  useEffect(() => { if (meshSolid.open && (propWiz || impWiz || knurlWiz || screwWiz || washerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || meshWiz || editingId)) meshSolid.close(); }, [propWiz, impWiz, knurlWiz, screwWiz, washerWiz, bearingWiz, bikeWiz, frameWiz, sk3dWiz, meshWiz, editingId]);
   const sk3dMounted = useRef(false);
   useEffect(() => {   // the sketch being edited is drawn by the panel: its committed curves leave the screen while the panel is open and come back after
     sk3dEditing = sk3dWiz?.editId ?? null;
@@ -900,6 +953,9 @@ function App() {
   const [sketchPrefs, setSketchPrefs] = useState<SketchPrefs>(loadSketchPrefs);
   const [triPrefs, setTriPrefs] = useState<TriPrefs>(loadTriPrefs);
   const [navPrefs, setNavPrefs] = useState<NavPrefs>(loadNavPrefs);
+  const [piePrefs, setPiePrefs] = useState<PiePrefs>(loadPiePrefs);
+  setPiesEnabled(piePrefs.enabled);   // the pie store is what the command and the host read
+  const changePie = (patch: Partial<PiePrefs>) => { const next = { ...piePrefs, ...patch }; setPiePrefs(next); savePiePrefs(next); };
   setPlaneUp(navPrefs.upAxis);   // plane names follow the view: Z-up calls the horizontal plane Top
   const [massPrefs, setMassPrefsState] = useState<MassPrefs>(() => { const v = loadMassPrefs(); setMassPrefs(v); return v; });
   const changeMass = (patch: Partial<MassPrefs>) => { const next = { ...massPrefs, ...patch }; setMassPrefs(next); setMassPrefsState(next); saveMassPrefs(next); };
@@ -917,10 +973,8 @@ function App() {
   const blankPart = (name: string): PartDoc => ({ ...emptyPart(name), upAxis: viewport?.getUpAxis() ?? navPrefs.upAxis } as unknown as PartDoc);
   /** What is written to a file: the document with the up axis the view has now, so a file saved after the view was turned (Y up to Z up, or back) opens the way it was saved. Camera only: the open document is left as it is. */
   const withViewUp = (d: PartDoc): PartDoc => { const up = viewport?.getUpAxis(); return up && docUpAxis(d) !== up ? ({ ...d, upAxis: up } as unknown as PartDoc) : d; };
-  const showDocUpAxis = (d: unknown): void => {
-    const features = (d as { features?: unknown[] } | null)?.features;
-    // a document with no up axis of its own and something in it was built before the setting could be Z: it stands up the Y way
-    const want = docUpAxis(d) ?? (Array.isArray(features) && features.length ? 'y' : loadNavPrefs().upAxis);
+  const showDocUpAxis = (d: unknown, tabUp: UpAxis | null = null): void => {
+    const want = upAxisToShow(tabUp, d, loadNavPrefs().upAxis);
     if (want === navPrefs.upAxis) return;
     const next = { ...navPrefs, upAxis: want };
     setNavPrefs(next); viewport?.setNavigation(next);
@@ -1004,6 +1058,8 @@ function App() {
   const [samples, setSamples] = useState<SampleEntry[] | null>(null);
   const [restore, setRestore] = useState<Autosave | null>(startupAutosave);
   const [recoverOpen, setRecoverOpen] = useState(false);
+  /** The notes of a Python CAD import on screen (opened from the Details link of its notice). */
+  const [pyNotes, setPyNotes] = useState<PyImportNotes | null>(null);
   /** The import report on screen (what became of each part of the imported file), with its Repair action. */
   const [importReport, setImportReport] = useState<{ name: string; parts: ImportPart[]; viewOnly: boolean; repair: () => void } | null>(null);
   const [saveAsOpen, setSaveAsOpen] = useState(false);
@@ -1013,7 +1069,7 @@ function App() {
   const [settings, setSettings] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
   const [, redraw] = useState(0);
-  useSignals(() => { progress.value; importing.value; kernelRouter.status.value; kernelRouter.prefs.value; store.busy.value; busyNote.value; store.cached.value; store.notices.value; store.alerts.history.value; store.alerts.unread.value; store.featureStatus.value; store.featureWarnings.value; store.mode.value; store.filters.value; store.display.value; store.workspace.value; store.facts.value; store.selection.value; lookStore.look.value; lookStore.hidden.value; analysisStore.opts.value; analysisStore.legend.value; asmState.hidden.value; asmState.explode.value; motionState.playing.value; motionState.drivers.value; motionState.motion.value; motionState.studyId.value; pluginJointValues.value; rejections.value; editSummaries.value; viewportContentRev.value; startDismissed.value; localeSignal.value; layout.value; layoutPref.value; viewportInfo.value; narrowTablet.value; safeArea.value; });
+  useSignals(() => { progress.value; importing.value; kernelRouter.status.value; kernelRouter.prefs.value; store.busy.value; busyNote.value; store.cached.value; pyPreview.value; store.notices.value; store.alerts.history.value; store.alerts.unread.value; store.featureStatus.value; store.featureWarnings.value; store.mode.value; store.filters.value; store.display.value; store.workspace.value; store.facts.value; store.selection.value; lookStore.look.value; lookStore.hidden.value; analysisStore.opts.value; analysisStore.legend.value; continuityStore.on.value; continuityStore.view.value; continuityStore.whole.value; continuityStore.required.value; faceHistoryStore.on.value; faceHistoryStore.open.value; shaderStore.body.value; shaderStore.sky.value; asmState.hidden.value; asmState.explode.value; motionState.playing.value; motionState.drivers.value; motionState.motion.value; motionState.studyId.value; pluginJointValues.value; rejections.value; editSummaries.value; viewportContentRev.value; startDismissed.value; localeSignal.value; layout.value; layoutPref.value; phoneViewport.value; narrowTablet.value; });   // not viewportInfo or safeArea: they change every frame of a window drag (see phoneViewport, SafeStartCard)
   const stored = store.workspace.value;   // what Settings edits and what is saved; the layout draws a variant of it
   const phone = layout.value === 'phone';
   // on a phone the Motion timeline lives in the bottom sheet (it would sit under the tool tray as an overlay): the Motion tab opens it, another tab closes it
@@ -1043,7 +1099,7 @@ function App() {
         // An open editor (editingId) keeps its feature, and a measuring click never deselects.
         if (!names.length && !additive && !measureRef.current && !editingIdRef.current) { setSelectedId(null); setRefSel(null); }
       },
-      onHover: (n) => { if (!store.cached.value) store.hover.value = n; },
+      onHover: (n) => { if (!store.cached.value && !pyPreview.value?.failed) store.hover.value = n; },
       onSketchMove: (pointId, u, v) => sketchMoveRef.current?.(pointId, u, v),
       onSketchDragEnd: () => sketchDragEndRef.current?.(),
       onSketchPointer: (ev) => sketchPointerRef.current?.(ev),
@@ -1077,6 +1133,8 @@ function App() {
       },
     });
     viewport = vp;
+    (window as unknown as { __ckTurntable?: unknown }).__ckTurntable = { start: (secondsPerRev = 12, clockwise = false, loop = false) => vp.turntable({ secondsPerRev, clockwise, loop }), stop: () => vp.stopTurntable(), running: () => vp.turntableRunning };   // the clip recorder (tools/clips/clipkit.mjs turntable) drives one full turn
+    (window as unknown as { __ckBench?: unknown }).__ckBench = { camera: () => vp.cameraState(), rebuild: (n?: number) => vp.timeRebuild(n), analysis: (o: Record<string, unknown>) => vp.setAnalysis(o as never) };   // frame-cost measurement (tools/ux/view_tools_bench.mjs)
     vp.setAutoPick(autoPickRef.current);
     // asked for every face of the view on each rebuild (several times: colours, section, hidden bodies): the answers are kept per name
     // until the document's components change (viewOwner runs regexes: 0.2 s per rebuild on a 7500-face assembly without this)
@@ -1205,9 +1263,12 @@ function App() {
     vp.setLighting(lk.light, lk.intensity, lk.reflections);
     vp.setEnvironment(lk.environment?.id ?? null);
     vp.setEdges(lk.edgeWidth, lk.silhouette);
+    vp.setStudioEdges(lk.studioEdges ?? 'none');
+    vp.setStudioRender(lk.studio === true);
     vp.setBackground(lk.background);
     write(LOOK_KEY, lk);
   }, [lk, partName, appearance.color, appearance.material, compKey]);
+  useEffect(() => { viewport?.setSky(shaderStore.sky.value); }, [shaderStore.sky.value, viewport]);
   useEffect(() => { viewport?.setHidden({ body: hid.body, ids: hid.ids }); }, [hid]);
   // hovering a tree row tints what that feature made (soft, apart from the hover and selection colours); the reverse: the row of the face under the pointer
   const [treeHover, setTreeHover] = useState<string | null>(null);
@@ -1320,7 +1381,7 @@ function App() {
     requestAnimationFrame(() => viewport?.resize());
   }, [stored]);
   useEffect(() => { requestAnimationFrame(() => viewport?.resize()); }, [layout.value]);
-  useEffect(() => { const n = document.querySelector<HTMLElement>('.bottom-nav'); if (n) setNavH(n.offsetHeight); }, [phone, viewportInfo.value.w, viewportInfo.value.h]);
+  useEffect(() => { const n = document.querySelector<HTMLElement>('.bottom-nav'); if (n) setNavH(n.offsetHeight); }, [phone, phoneViewport.value]);
   useEffect(() => { if (!phone) { setSheet(null); setTray(false); } }, [phone]);
   useEffect(() => { setSheetSnap('half'); }, [sheet]);   // each sheet opens at its own first snap, not wherever the last one was left
 
@@ -1346,10 +1407,11 @@ function App() {
   const parkActive = () => {
     const cur = tabSet.active;
     if (!cur) return;
-    cur.file = files.snapshot(); cur.cleanSig = cleanSig.current; cur.hidden = lookStore.hidden.value; cur.camera = viewport?.cameraState() ?? null;
+    cur.file = files.snapshot(); cur.cleanSig = cleanSig.current; cur.hidden = lookStore.hidden.value; cur.camera = viewport?.cameraState() ?? null; cur.upAxis = viewport?.getUpAxis() ?? null;
   };
   /** Nothing the user has opened or changed in the active tab yet: a new document may take its place instead of a new tab. */
   const activeIsBlank = (): boolean => {
+    if (loadsRunning > 0) return false;   // a tab that is being loaded is not blank, whatever its document says so far: opening into it would race the load
     const d = controller.document();
     return !d || (d.features.length === 0 && !files.fileName && !isDirty());
   };
@@ -1374,21 +1436,34 @@ function App() {
     files.restore(tb.file); cleanSig.current = tb.cleanSig;
     lookStore.hidden.value = tb.hidden ?? { body: false, ids: [] };
     const d = controller.document();
-    if (d) { asmState.reset(d); motionState.reset(); showDocUpAxis(d); }
+    if (d) { asmState.reset(d); motionState.reset(); showDocUpAxis(d, tb.upAxis); }
     store.busy.value = true;
     try { await controller.reshow(); } finally { store.busy.value = false; }
-    if (tb.camera) viewport?.setCameraState(tb.camera); else viewport?.requestFit();
+    if (tb.camera) viewport?.setCameraState(tb.camera); else if (!restoreRememberedView(d?.name)) viewport?.requestFit();
     redraw((n) => n + 1);
   };
+  const importBusyNotice = (): void => store.notify(t('tabs.importBusy'), 'warn');
   const switchTab = async (id: number) => {
+    if (tabChangeBlocked(loadsRunning > 0, 'switch', id, tabSet.activeId)) { importBusyNotice(); return; }
     if (id === tabSet.activeId || !tabSet.get(id) || !(await settleSketch())) return;
     await leaveEditing();
     parkActive();
     tabSet.activate(id);
     await showActive();
   };
+  /** Before a finished import is loaded: the part belongs to the tab that began the import, so go back to it (the load goes to the active tab). False when that tab was closed meanwhile. */
+  const backToImportTab = async (file: string): Promise<boolean> => {
+    const where = importTarget(importTab, tabSet.activeId, (id) => !!tabSet.get(id));
+    if (where === 'here') return true;
+    if (where === 'closed') return false;
+    await switchTab(importTab);
+    if (tabSet.activeId !== importTab) return false;
+    store.notify(t('files.import.backToTab', { name: file }));
+    return true;
+  };
   /** A new, empty tab becomes active (the caller loads something into it). False when it could not be made. */
   const addTab = async (): Promise<boolean> => {
+    if (tabChangeBlocked(loadsRunning > 0, 'add', -1, tabSet.activeId)) { importBusyNotice(); return false; }
     if (tabSet.full()) { store.notify(t('tabs.limit'), 'warn'); return false; }
     if (!(await settleSketch())) return false;
     await leaveEditing();
@@ -1400,6 +1475,7 @@ function App() {
     return true;
   };
   const forceCloseTab = async (id: number) => {
+    if (tabChangeBlocked(loadsRunning > 0, 'close', id, tabSet.activeId)) { importBusyNotice(); return; }
     const wasActive = id === tabSet.activeId;
     if (wasActive) await leaveEditing();
     const next = tabSet.remove(id);
@@ -1456,7 +1532,9 @@ function App() {
     return view;
   } } : {});
   const rememberView = () => { const d = controller.document(), v = controller.viewData(); if (d && v) void keepSnapshot(viewCache, kernelBuild, d, v); };
-  const load = async (text: string, o: { file?: string | null; keep?: boolean; restored?: boolean; keepView?: boolean; /** the caller says what was opened in its own notice: no generic "Opened" line */ quiet?: boolean } = {}): Promise<boolean> => {
+  /** Loads a document into the active tab. Tabs cannot change until it is loaded (a tab added or switched to mid-load parks a half-loaded document and the part lands in no tab). */
+  const load = async (text: string, o: Parameters<typeof loadNow>[1] = {}): Promise<boolean> => { loadsRunning++; try { return await loadNow(text, o); } finally { loadsRunning--; } };
+  const loadNow = async (text: string, o: { file?: string | null; keep?: boolean; restored?: boolean; keepView?: boolean; /** the caller says what was opened in its own notice: no generic "Opened" line */ quiet?: boolean; /** a picture to show at once in place of a stored view (a Python CAD import's preview); the kernel builds the part behind it */ preview?: ViewData } = {}): Promise<boolean> => {
     const prevSig = cleanSig.current;
     { const cur = controller.document(); if (cur) void snapshots.note(packDocCached(cur).doc, files.partName ?? cur.name, 'load'); }   // the part being left stays recoverable
     try {
@@ -1480,13 +1558,16 @@ function App() {
         const r = await checkEmbedded(kernelBuild, doc, embedded);
         if (r.ok) { if (!found || !r.provisional) found = { snapshot: r.snapshot, provisional: r.provisional }; } else rejected = r.reason;   // reason null: nothing to judge by, no notice
       }
-      const stored = found?.snapshot ?? null;
+      // a Python CAD import's rough preview is used only when no stored view of this part is at hand (the same program imported before)
+      const usePreview = !found && !!o.preview;
+      if (!usePreview) pyPreview.value = null;
+      const stored = found?.snapshot ?? (usePreview && o.preview ? { data: o.preview } : null);
       if (!o.keep) openedWithView.current = embedded !== undefined;
       // The part left behind must not stay on screen while this one builds (a big file takes tens of seconds): with no stored view to show at once the viewport is emptied first.
       if (!o.keepView && !stored) { lastBody = null; viewport?.setBody(null); viewport?.setBodies([]); }
       const t0 = performance.now();
-      await timed(() => controller.load(doc, stored ? { cached: stored.data } : undefined));
-      if (!o.keepView) showDocUpAxis(doc);   // a part built along Z opens Z-up
+      await timed(() => controller.load(doc, { ...(stored ? { cached: stored.data } : {}), quiet: !!o.quiet, picture: usePreview }));
+      if (!o.keepView) { showDocUpAxis(doc); restoreRememberedView(doc.name); }   // a part built along Z opens Z-up; the view it was left in comes back
       if (stored) void controller.settled().then(() => {
         lastBuildMs.current = Math.round(performance.now() - t0);
         store.facts.value = { ...store.facts.value, rebuildMs: lastBuildMs.current };
@@ -2108,6 +2189,7 @@ function App() {
     const name = partNameOf(file);
     // the one import line (as for a SolidCraft file) from the first moment: the kernel's steps are named, the clock runs over all of them
     const tStart = Date.now();
+    importTab = tabSet.activeId;
     importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => {}, phase: 'reading', sldprt: true };
     let made: Awaited<ReturnType<typeof controller.sldprtPart>>;
     try {
@@ -2117,7 +2199,7 @@ function App() {
     if (made.ok) {
       // the finished part is rebuilt for the document next; the kernel counts its features there
       importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => {}, phase: 'building', sldprt: true };
-      try { await load(JSON.stringify(made.part), { file: null, quiet: true }); } finally { importing.value = null; }
+      try { if (await backToImportTab(file)) await load(JSON.stringify(made.part), { file: null, quiet: true }); else { store.notify(t('files.import.tabClosed', { name: file }), 'warn'); return; } } finally { importing.value = null; }
       viewport?.fit(); store.notify(made.history && made.historyInfo ? t(made.historyInfo.complete ? 'files.sldprt.history' : 'files.sldprt.historyPartial', { name: file, features: made.historyInfo.rebuilt, faces: made.faces, folder: HISTORY_FOLDER }) + (made.historyInfo.remainder ? ' ' + (made.historyInfo.remainder.from ? t('files.sldprt.stoppedAt', { from: made.historyInfo.remainder.from, steps: made.historyInfo.remainder.steps, reason: userReason(made.historyInfo.remainder.reason) }) : t('files.sldprt.stoppedPlain', { reason: userReason(made.historyInfo.remainder.reason) })) + (made.historyInfo.steps ? ' ' + t('files.sldprt.stepsOf', made.historyInfo.steps) : '') : '') + (made.historyInfo.close ? ' ' + t('files.sldprt.close', { gap: made.historyInfo.close.gap, rebuilt: made.historyInfo.close.rebuilt, file: made.historyInfo.close.file }) : '') : made.historyNote ? t('files.sldprt.partWhy', { name: file, faces: made.faces, reason: userReason(made.historyNote) }) : made.noHistory ? t(made.noHistory.bodies > 1 ? 'files.sldprt.partNoHistoryN' : 'files.sldprt.partNoHistory', { name: file, faces: made.faces, bodies: made.noHistory.bodies }) : t('files.sldprt.part', { name: file, faces: made.faces })); offerZUp(made.view.mesh);
       reportImport(file, made.parts, false, () => void repairImport('F1'));
       return;
@@ -2271,20 +2353,61 @@ function App() {
   /** A Python CAD program (Sand3D style) becomes a part or an assembly; the program is read, never run. What could not be built is listed in the notice and in the full report. */
   const importPyCadText = (text: string, file: string) => guarded(async () => {
     if (!looksLikePyCad(text)) { store.notify(t('files.pycad.notCad', { name: file }), 'warn'); return; }
-    let r: ReturnType<typeof importPyCad>;
-    try { r = importPyCad(text, partNameOf(file.replace(/\.py$/i, ''))); } catch (e) { store.notify(t('files.pycad.failed', { name: file, message: e instanceof PyError ? `line ${e.line}: ${e.message}` : e instanceof RangeError ? 'a function calls itself without end, or the program nests too deeply' : 'the program could not be read' }), 'error'); return; }
+    let r: ReturnType<typeof importPyCadWithPreview>;
+    const tRead = performance.now();
+    try { r = importPyCadWithPreview(text, partNameOf(file.replace(/\.py$/i, ''))); } catch (e) { store.notify(t('files.pycad.failed', { name: file, message: e instanceof PyError ? `line ${e.line}: ${e.message}` : e instanceof RangeError ? 'a function calls itself without end, or the program nests too deeply' : 'the program could not be read' }), 'error'); return; }
     if (!(r.part.features as unknown[]).length) { store.notify(t('files.pycad.failed', { name: file, message: 'nothing in the program could be built with the shapes this app supports yet' }), 'error'); return; }
-    const shown = await load(JSON.stringify(r.part), { file: null });
+    // the program travels with the part, so the code editor can rerun it after an edit and apply only what changed
+    (r.part as Record<string, unknown>).script = text; (r.part as Record<string, unknown>).scriptLang = 'sand3d';
+    // a big program: the rough picture made from the program is shown at once and the kernel builds the exact solids behind it (see files/pycadPreview.ts)
+    const bodies = bodyCount(r.part), pv = r.preview;
+    const preview = pv.triangles > 0 && wantPyPreview(bodies, location.search, storedPyPreview());
+    (window as unknown as { __pycadLines?: Record<string, number> }).__pycadLines = r.lines;
+    let shown: boolean;
+    // one calm notice per import (files/pycadNotice.ts): a short headline, amber only for a real problem; the full list is behind Details
+    const parts = (r.part.features as Array<{ type: string }>).filter((f) => f.type === 'insertPart').length || 1;
+    const notes: PyImportNotes = { name: file, parts, bodies, built: r.report.built.length, skipped: r.report.skipped, notes: r.report.notes };
+    const tell = (n: PyImportNotes): void => {
+      const msg = pyImportNotice(n, t);
+      store.notify(msg.text, msg.level, { label: t('files.pycad.toast.open'), run: () => setPyNotes(n) }, msg.level === 'info' ? { ttl: 8000 } : undefined);
+    };
+    // said besides the calm headline (amber): a program made lighter to fit the view, shapes the program never combines
+    const warnExtra = (): void => {
+      if (r.report.lighter) store.notify(t('files.pycad.lighter', { name: file }), 'warn');   // the full note (step, triangles before and after) stays in the report
+      const unused = r.report.notes.find((n) => n.includes('were made but not used'));
+      if (unused) store.notify(t('files.pycad.unused', { name: file, note: unused }), 'warn');
+    };
+    if (preview) {
+      const started = Date.now();
+      const mine = { name: file, bodies, parts: Math.max(1, pv.parts.length), startedAt: started };
+      pyPreview.value = mine;
+      const okLoad = await load(JSON.stringify(r.part), { file: null, quiet: true, preview: previewViewData(pv) });
+      shown = okLoad;
+      if (!okLoad || !controller.isCached()) pyPreview.value = null;   // the picture was not taken: the part was built the usual way
+      if (pyPreview.value === mine) {   // (not when a stored view of the exact part was shown instead)
+        (window as unknown as { __pycadPreview?: unknown }).__pycadPreview = { firstMs: Math.round(performance.now() - tRead), triangles: pv.triangles, bodies: pv.bodies, parts: pv.parts.length, box: pv.box, tolerance: pv.tolerance, notes: pv.notes };
+        // no notice while the preview shows: the chip and the banner say it is a preview; the one notice comes when the exact solids are there (or failed)
+        void controller.settled().then(() => {
+          if (pyPreview.value !== mine) return;   // another part was opened meanwhile
+          const why = controller.realBuildFailure();
+          const seconds = ((Date.now() - started) / 1000).toFixed(1);
+          const done: PyImportNotes = { ...notes, preview: why ? { bodies: pv.bodies, triangles: pv.triangles, failed: why } : { bodies: pv.bodies, triangles: pv.triangles, seconds } };
+          if (why) { pyPreview.value = { ...mine, failed: why }; store.notify(t('files.pycad.preview.failed', { name: file, reason: why }), 'error', { label: t('files.pycad.toast.open'), run: () => setPyNotes(done) }); }
+          else { pyPreview.value = null; rememberView(); tell(done); }
+          (window as unknown as { __pycadPreview?: Record<string, unknown> }).__pycadPreview = { ...(window as unknown as { __pycadPreview?: Record<string, unknown> }).__pycadPreview, exactMs: Date.now() - started, failed: why, exactBox: why ? null : controller.bodyBox(), exactTriangles: why ? null : store.facts.value.triangles };
+          redraw((n) => n + 1);
+        });
+        viewport?.fit();
+        warnExtra();
+        (window as unknown as { __pycadReport?: string }).__pycadReport = reportText(r.report);
+        return;
+      }
+    } else shown = await load(JSON.stringify(r.part), { file: null, quiet: true });
     // the program was read but the view could not be made: the general notice says only that it failed, this one what the importer knows about why
     if (!shown) { (window as unknown as { __pycadReport?: string }).__pycadReport = reportText(r.report); const k = Math.round((r.report.triangles ?? 0) / 1000); store.notify(k > 0 ? t('files.pycad.viewFailed', { name: file, built: r.report.built.length, triangles: k >= 1000 ? t('files.pycad.million', { n: Math.round(k / 100) / 10 }) : t('files.pycad.thousand', { n: k }) }) : t('files.pycad.viewFailedNoCount', { name: file, built: r.report.built.length }), 'error'); return; }
     viewport?.fit();
-    if (r.report.lighter) store.notify(t('files.pycad.lighter', { name: file }), 'warn');   // the full note (step, triangles before and after) stays in the report
-    if (r.report.skipped.length) store.notify(t('files.pycad.done', { name: file, built: r.report.built.length, skipped: r.report.skipped.length, first: r.report.skipped.slice(0, 3).join(' / ') }), 'warn');
-    else store.notify(t('files.pycad.clean', { name: file, built: r.report.built.length }));
-    const unused = r.report.notes.find((n) => n.includes('were made but not used'));
-    if (unused) store.notify(t('files.pycad.unused', { name: file, note: unused }), 'warn');
-    if (r.report.notes.some((n) => n.includes('one Motion study each'))) store.notify(t('files.pycad.notes', { name: file }), 'warn');
-    if (r.report.notes.some((n) => n.includes('joint pin'))) store.notify(t('files.pycad.pins', { name: file }), 'info');
+    tell(notes);
+    warnExtra();
     (window as unknown as { __pycadReport?: string }).__pycadReport = reportText(r.report);
   });
   /** An AEC / industrial surface file (.ifc, .3dm, .dwg, .rvt) becomes a new part with its features, storeys/layers, colours and meshes. */
@@ -2345,6 +2468,7 @@ function App() {
     // shown at once: a big file takes minutes, and the page would otherwise look as if nothing had happened
     const ctl = new AbortController();
     const tStart = Date.now();
+    importTab = tabSet.activeId;
     importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => ctl.abort(), phase: 'reading' };
     const prog = startProgress(0, 'reading', 0);   // the same line in the Console drawer, updated in place
     let r: Awaited<ReturnType<typeof importSolidcraft>>;
@@ -2361,7 +2485,7 @@ function App() {
     // the finished part is rebuilt in the kernel next: with thousands of features that is minutes, so the overlay stays up with its own line and the seconds
     const tRead = Date.now();
     importing.value = { name: file, startedAt: tStart, done: 0, total: 0, abort: () => {}, phase: 'building' };
-    try { await load(JSON.stringify(r.part as ScPart), { file: null }); } finally { importing.value = null; }
+    try { if (!(await backToImportTab(file))) { store.notify(t('files.import.tabClosed', { name: file }), 'warn'); return; } await load(JSON.stringify(r.part as ScPart), { file: null }); } finally { importing.value = null; }
     store.notify(importTimingsLine(t, file, r.timings, tRead - tStart, Date.now() - tRead));
     // their app hides a sketch and a plane once a feature uses it: only the model is shown, as there (a view setting, not in the part)
     lookStore.hidden.value = { body: false, ids: (r.part.features as Array<{ type: string; id: string }>).filter((x) => x.type === 'sketch' || x.type === 'sketch3d' || x.type === 'plane' || x.type === 'helix').map((x) => x.id) };
@@ -2383,7 +2507,7 @@ function App() {
     if (kind === 'solidcraft') { if (bytes) void bytes().then((b) => importSolidcraftBytes(b, name)); return; }
     if (kind === 'skp') { if (bytes) void bytes().then((b) => setKindDlg({ kind: 'skp', name, bytes: b, hidden: false })); return; }
     if (kind === 'sldprt') { if (bytes) void bytes().then((b) => importSldprtBytes(b, name)); return; }
-    if (kind === 'part') guarded(async () => { await load(await read(), { file: name }); });
+    if (kind === 'part') guarded(async () => { loadsRunning++; try { await load(await read(), { file: name }); } finally { loadsRunning--; } });   // the file is read inside the lock: a tab added while it is read would take the part
     else if (kind === 'step') void read().then((text) => setKindDlg({ kind: 'step', name, text, hidden: false }));
     else if (kind === 'dxf') void read().then((text) => { if (controller.sketchDraft()) void importDxfIntoSketch(controller, text).then((r) => { showNotices(r.notices); viewTick((n) => n + 1); if (r.ok) viewport?.fit(); }); else sketchFromDxfText(text); });
     else if (kind === 'svg') void read().then((text) => { if (controller.sketchDraft()) void importSvgIntoSketch(controller, text).then((r) => { showNotices(r.notices); viewTick((n) => n + 1); if (r.ok) viewport?.fit(); }); else sketchFromSvgText(text); });
@@ -2472,6 +2596,7 @@ function App() {
     notify: (text, level) => store.notify(text, level), save: (name, data, mime) => platform.saveFile(name, data, mime),
   });
   const commands = buildCommands({
+    pie: { isOn: () => piePrefs.enabled, open: openPie },
     catalog: () => showCatalog(),
     shapes: { can: () => !!controller.document(), arm: (id) => catalog.arm(id) },
     variables: () => showVariables(),
@@ -2494,6 +2619,8 @@ function App() {
     standoff: () => openFastener('standoff'),
     insert: () => openFastener('insert'),
     bearing: () => openBearing(),
+    bikeGears: () => openBike(),
+    bikeFrame: () => openBikeFrame(),
     frame: () => openFrame(null),
     sketch3d: () => openSketch3d(null),
     cutList: () => void openCutList(),
@@ -2561,6 +2688,8 @@ function App() {
     },
     tree: ti.actions,
     io: { importDxf: () => void importDxf(), sketchFromDxf: () => void sketchFromDxf(), importSvg: () => void importSvg(), sketchFromSvg: () => void sketchFromSvg(), isSketching: () => sketchingRef.current, exportAs: (k) => void exportAs(k), openExportMenu: () => setExportOpen(true), canExport, openPrintPlate: () => void openPrintPlate(), canPrintPlate: () => canExport('3mf') },
+    codeEditor: (m: CodeMode) => { setCodeMode(m); if (m !== 'full') showScript(); },
+    toggleTurntable: () => { if (viewport?.turntableRunning) viewport.stopTurntable(); else viewport?.turntable({ secondsPerRev: 12 }); },
     setView: (v) => viewport?.setView(v),
     fit: () => viewport?.fit(),
     setMode: (m) => setMode(m),
@@ -2578,14 +2707,22 @@ function App() {
     analysis: {
       mode: () => analysisStore.opts.value.mode, toggleMode: (m) => analysisStore.toggleMode(m),
       comb: () => analysisStore.opts.value.comb, toggleComb: () => analysisStore.toggleComb(),
+      continuity: { on: () => continuityStore.on.value, toggle: () => continuityStore.toggle() },
       hasBody: () => !!controller.bodyBox(),
     },
     look: {
       style: () => lookStore.look.value.style, setStyle: (style) => lookStore.set({ style }),
       light: () => lookStore.look.value.light, setLight: (light) => lookStore.set({ light }),
       background: () => lookStore.look.value.background, setBackground: (background) => lookStore.set({ background }),
+      studioEdges: () => lookStore.look.value.studioEdges ?? 'none', setStudioEdges: (studioEdges) => lookStore.set({ studioEdges }),
+      studio: () => lookStore.look.value.studio === true, setStudio: (studio) => lookStore.set({ studio }),
       hideSelection: hideSelected, canHide: () => hideTarget().names.length > 0 || !!hideTarget().featureId,
       showAll: () => lookStore.showAll(), anyHidden: () => anyHidden(lookStore.hidden.value),
+      panel: { open: () => displayPanel.value, toggle: toggleDisplayPanel },
+      previous: { can: () => prevViews.current.length > 0, run: () => goPreviousView() },
+      views: { count: () => savedViewsNow().length, name: (i) => savedViewsNow()[i]?.name ?? '', apply: (i) => { const v = savedViewsNow()[i]; if (v) applyView(v.id); }, saveCurrent: () => addCurrentView() },
+      shader: { body: () => shaderStore.body.value, setBody: (id) => shaderStore.apply(id, lookStore, analysisStore, partName), sky: () => shaderStore.skyId(), toggleSky: (id) => shaderStore.toggleSky(id) },
+      faceHistory: { on: () => faceHistoryStore.on.value, toggle: () => faceHistoryStore.toggle(), canOpen: () => !!singleSelectedFace(), open: () => openFaceHistory(singleSelectedFace()) },
     },
   });
 
@@ -2625,7 +2762,8 @@ function App() {
       // Script tab showing and focus not in the viewport (lost after a tab switch, Fit or a cancelled prompt): typed characters belong to the script box, never to the single-key shortcuts
       if (!sketchingRef.current && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1 && scriptOwnsKey(scriptTabRef.current && !!document.querySelector('.script-panel')?.getClientRects().length, t, lastPressOnCanvas.current)) { document.querySelector<HTMLTextAreaElement>('.script-panel textarea')?.focus({ preventScroll: true }); return; }
       const sheetKey = keyOf('sheet'); if (sheetKey && matchCombo(sheetKey, e)) { e.preventDefault(); setShortcutSheet(true); return; }   // the cheat sheet (not typed into a field: that returned above)
-      const onCanvas = !t || t === document.body || !!t.closest?.('#vp');
+      // a key a focused control already used (an arrow moving through the Bodies list, which floats inside #vp) does not also turn the view
+      const onCanvas = (!t || t === document.body || !!t.closest?.('#vp')) && !e.defaultPrevented;
       if (treeKeyRef.current(e, onCanvas)) { e.preventDefault(); return; }
       if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && !e.shiftKey && sketchingRef.current && sketchUndoRef.current) { e.preventDefault(); sketchUndoRef.current(); return; }
       if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && e.shiftKey && sketchingRef.current && sketchRedoRef.current) { e.preventDefault(); sketchRedoRef.current(); return; }
@@ -2661,8 +2799,146 @@ function App() {
   const hoverLabel = (n: string | null) => (n && isBodyName(n) ? chipsOf([n], controller.selModel(), bodyNameOf)[0].label : n);
   const selModelNow = store.selection.value.length ? controller.selModel() : null;
   const selText = selModelNow ? summaryText(summarize(selModelNow, store.selection.value)) : '';
+  useContinuity(controller, continuityStore, store.selection.value, (l) => viewport?.setContinuity(l), !!sketching);
   const quickText = useQuickMeasure(controller, store.selection.value, selText, inspect.measuring || !!sketching);
   const doc = controller.document();
+  // per-surface history: which features made or used each face (read only), the dots on the busy ones and the list behind a dot
+  const fhOn = faceHistoryStore.on.value, fhOpen = faceHistoryStore.open.value;
+  const fhData = useMemo(() => {
+    const m = controller.bodyFaces();
+    if ((!fhOn && !fhOpen) || !m || !doc) return null;
+    const hist = buildFaceHistory(doc.features as never, m.faceIds);
+    const anchors = anchorsOf(m, m.faceIds);
+    return { hist, anchors, dots: dotsFor(hist, anchors) };
+  }, [fhOn, !!fhOpen, controller.revision]);
+  function singleSelectedFace(): string | null { const s = store.selection.value; const m = controller.bodyFaces(); return s.length === 1 && !s[0].includes('|') && !!m && m.faceIds.includes(s[0]) ? s[0] : null; }
+  function openFaceHistory(face: string | null): void {
+    if (!face) return;
+    const a = controller.bodyFaces() ? anchorsOf(controller.bodyFaces()!, [face]).get(face) : undefined;
+    const p = a ? viewport?.projectToClient(a.at) : null;
+    faceHistoryStore.show(face, p?.x ?? innerWidth / 2, p?.y ?? innerHeight / 2);
+  }
+
+  // ---- saved views and the remembered current view ----
+  const [activeView, setActiveView] = useState<string | null>(null);
+  const [editViewId, setEditViewId] = useState<string | null>(null);
+  function savedViewsNow(): SavedView[] { return readSavedViews((controller.document() as unknown as { view?: unknown } | null)?.view); }
+  /** The view as it is now: camera, up axis, style, edges layer, scene, shader, sky and hidden bodies. The style and lighting are the user's own while a body shader is on (the shader's are not kept). */
+  /** Every layer the Layers tab toggles, as it is now. */
+  function layersNow(): ViewLayers { const d = store.display.value; return Object.fromEntries(LAYER_KEYS.map((k) => [k, !!d[k]])) as ViewLayers; }
+  /** Turn layers to what a view says; a layer it does not mention stays. The store is the one source the rail badge, the flyout and the Layers tab read. */
+  function applyLayers(l: ViewLayers): void { for (const k of LAYER_KEYS) { const v = l[k]; if (v !== undefined && v !== store.display.value[k]) store.setDisplay(k, v); } }
+  function captureView(): ViewSnapshot | null {
+    const cam = viewport?.cameraState();
+    if (!cam) return null;
+    const lk = lookStore.look.value, base = shaderStore.baseLook();
+    const hidden = (controller.document() as unknown as { view?: { hiddenBodies?: string[] } } | null)?.view?.hiddenBodies ?? [];
+    return {
+      camera: cam, up: viewport?.getUpAxis(),
+      look: { style: base?.style ?? lk.style, light: base?.light ?? lk.light, intensity: lk.intensity, background: lk.background },
+      edges: store.display.value.edges, layers: layersNow(), shader: { body: shaderStore.body.value, sky: shaderStore.sky.value }, hiddenBodies: [...hidden],
+    };
+  }
+  /** Put a view back. Colours and finishes are not touched: a view has none. */
+  function applyViewSnap(s: ViewSnapshot, animate: boolean): void {
+    shaderStore.apply('standard', lookStore, analysisStore, partName);   // the user's own style and lighting come back first, then the view's
+    if (s.look) lookStore.set(s.look);
+    if (s.edges !== undefined && s.edges !== store.display.value.edges) store.setDisplay('edges', s.edges);
+    if (s.layers) applyLayers(s.layers);
+    if (s.shader) { if (s.shader.body !== 'standard') shaderStore.apply(s.shader.body, lookStore, analysisStore, partName); shaderStore.sky.value = s.shader.sky; }
+    if (s.hiddenBodies) { const cur = (controller.document() as unknown as { view?: { hiddenBodies?: string[] } } | null)?.view?.hiddenBodies ?? []; if (JSON.stringify([...cur].sort()) !== JSON.stringify([...s.hiddenBodies].sort())) setHiddenBodies(s.hiddenBodies); }
+    if (s.up && s.up !== viewport?.getUpAxis()) { const next = { ...navPrefs, upAxis: s.up }; setNavPrefs(next); viewport?.setNavigation(next); }
+    if (animate) viewport?.flyToCamera(s.camera); else viewport?.setCameraState(s.camera);
+  }
+  /** The view this part was left in (kept in this browser): put back, and the first fit skipped. false when there is none, so the caller frames the part as before. */
+  function restoreRememberedView(name: string | null | undefined): boolean {
+    const s = loadViewState(name);
+    if (!s) return false;
+    applyViewSnap(s, false); viewport?.holdFit();
+    return true;
+  }
+  function writeSavedViews(list: SavedView[]): void { setBodyField('view', mergeViewField((controller.document() as unknown as { view?: unknown } | null)?.view, { saved: list })); }
+  function applyView(id: string): void { const v = savedViewsNow().find((x) => x.id === id); if (!v) return; const here = viewport?.cameraState(); if (here && v.layers) { prevViews.current.push({ ...here, layers: layersNow() }); if (prevViews.current.length > 20) prevViews.current.shift(); bumpPrev((n) => n + 1); } viewFlyUntil = performance.now() + 500; applyViewSnap(v, true); setActiveView(id); }
+  function addCurrentView(): void {
+    const snap = captureView(), list = savedViewsNow();
+    if (!snap) return;
+    if (list.length >= 24) { store.notify(t('views.full'), 'warn'); return; }
+    const next = addView(list, snap);
+    writeSavedViews(next);
+    const added = next[next.length - 1];
+    setActiveView(added.id); setEditViewId(added.id);
+  }
+  // ---- the view rail: current view name, previous view, the named views in the view menu ----
+  const [stdNow, setStdNow] = useState<StdViewId | null>(null);
+  const prevViews = useRef<Array<ViewSnapshot['camera'] & { layers?: ViewLayers }>>([]);
+  const settledView = useRef<ViewSnapshot['camera'] | null>(null);
+  const [, bumpPrev] = useState(0);
+  function goPreviousView(): void {
+    const back = prevViews.current.pop();
+    if (!back || !viewport) return;
+    settledView.current = back; viewFlyUntil = performance.now() + 500;
+    if (back.layers) applyLayers(back.layers);   // a saved view that was applied from here also changed the layers: Previous view puts them back
+    viewport.flyToCamera(back); setActiveView(null); bumpPrev((n) => n + 1);
+  }
+  // the camera counts as having moved on when it settles somewhere new: the place it left goes on the stack of earlier views (20 at most)
+  useEffect(() => {
+    const vp = viewport;
+    if (!vp) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = vp.onFrame(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        const cam = vp.cameraState();
+        if (!cam) return;
+        setStdNow(vp.standardViewNow() as StdViewId | null);
+        const last = settledView.current;
+        if (last && !sameCamera(cam, last, 0.01) && performance.now() >= viewFlyUntil) {
+          prevViews.current.push(last); if (prevViews.current.length > 20) prevViews.current.shift(); bumpPrev((n) => n + 1);
+        }
+        if (!last || !sameCamera(cam, last, 0.01)) settledView.current = cam;
+      }, 350);
+    });
+    return () => { off(); if (timer) clearTimeout(timer); };
+  }, [viewport]);
+  const layerSet = (): LayerSet => Object.fromEntries(RAIL_LAYERS.map((l) => [l, store.display.value[l]])) as LayerSet;
+  const viewRail = () => (
+    <ViewRail
+      viewLabel={stdNow ? t('cmd.view-' + stdNow) : (savedViewsNow().find((v) => v.id === activeView)?.name ?? t('rail.custom'))}
+      layers={layerSet()} onLayers={(patch) => { for (const k of Object.keys(patch) as RailLayer[]) store.setDisplay(k, !!patch[k]); }}
+      layerKey={(id) => commands.find((c) => c.id === 'layer-' + id)?.keys}
+      onHome={() => viewport?.homeView()} onFit={() => viewport?.fit()} displayOpen={displayPanel.value} onDisplay={toggleDisplayPanel}
+      menu={{
+        stdNow, onStd: (id) => viewport?.setView(id, true), canPrev: prevViews.current.length > 0, onPrev: goPreviousView,
+        named: savedViewsNow(), activeId: activeView, editId: editViewId, onEdit: setEditViewId, onEditDone: () => setEditViewId(null), showNamed: !sketching,
+        onApply: applyView, onAdd: addCurrentView,
+        onRename: (id, name) => writeSavedViews(renameView(savedViewsNow(), id, name)),
+        onUpdate: (id) => { const sn = captureView(); if (sn) { writeSavedViews(updateView(savedViewsNow(), id, sn)); setActiveView(id); } },
+        onDelete: (id) => { writeSavedViews(removeView(savedViewsNow(), id)); if (activeView === id) setActiveView(null); },
+        onRestore: (v, i) => { const list = savedViewsNow(); writeSavedViews([...list.slice(0, i), v, ...list.slice(i)]); },
+        ortho, onProjection: toggleProjection, style: lk.style, onStyle: (st) => lookStore.set({ style: st }),
+        sectionOn: inspect.sectionOn, canSection: !sketching && !!controller.bodyBox(), onSection: inspect.toggleSection,
+        onDisplayOptions: () => { displayPanel.value = true; }, onSettings: () => setSettings(true),
+        ...(sketching ? { onLookNormal: lookNormal } : {}),
+      }} />
+  );
+  // the chip stays lit only while the camera is still where the view put it
+  useEffect(() => {
+    if (!viewport || !activeView) return;
+    return viewport.onFrame(() => { const v = savedViewsNow().find((x) => x.id === activeView); const c = viewport?.cameraState(); if (performance.now() < viewFlyUntil) return; if (!v || !c || !sameCamera(c, v.camera, 0.01)) setActiveView(null); });
+  }, [viewport, activeView]);
+  // the current view is remembered in this browser (debounced), never written into the document: an orbit must not mark the part modified
+  const viewSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rememberCurrentView = (): void => { const s = captureView(); const nm = controller.document()?.name; if (s && nm && !sketching) saveViewState(nm, s); };
+  useEffect(() => {
+    if (!viewport) return;
+    const off = viewport.onFrame(() => { if (viewSaveTimer.current) clearTimeout(viewSaveTimer.current); viewSaveTimer.current = setTimeout(rememberCurrentView, 600); });
+    const flush = () => { if (viewSaveTimer.current) { clearTimeout(viewSaveTimer.current); viewSaveTimer.current = null; rememberCurrentView(); } };
+    addEventListener('pagehide', flush); addEventListener('visibilitychange', flush);
+    return () => { off(); removeEventListener('pagehide', flush); removeEventListener('visibilitychange', flush); };
+  }, [viewport]);
+  // look, shader, sky, edges and hidden-body changes do not move the camera: remember them too
+  useEffect(() => { if (viewSaveTimer.current) clearTimeout(viewSaveTimer.current); viewSaveTimer.current = setTimeout(rememberCurrentView, 600); }, [lookStore.look.value, shaderStore.body.value, shaderStore.sky.value, store.display.value.edges, JSON.stringify((doc as unknown as { view?: { hiddenBodies?: unknown } } | null)?.view?.hiddenBodies ?? [])]);
   const subdNotes = useSubdNotes(controller, doc);
   const rows = doc ? featureRows(doc as never, subdNotes) : [];
   const rev = useRevealInTree(store.selection.value, rows.map((r) => r.id), doc ? insertIds(doc as never) : new Set<string>(), !sketching);
@@ -2789,7 +3065,39 @@ function App() {
     if (mv) return [...ops, mv.op];
     return thread !== undefined && editingFeature.type === 'hole' ? [...ops, ...holeThreadEditOps(editingId!, holeLinked, thread, holeWalls)] : ops;
   };
-  const onDraft = (next: Record<string, unknown>, thread?: HoleThread | null) => {
+  // Helix editor: "Add a wire along the helix" (HelixWirePanel). The options live per editor session; the ops are made on Done, in the helix's own add step.
+  const hwRef = useRef<{ id: string | null; opts: WireOptions }>({ id: null, opts: DEFAULT_WIRE });
+  const hwOpts: WireOptions = hwRef.current.id === editingId ? hwRef.current.opts : DEFAULT_WIRE;
+  const setHw = (patch: Partial<WireOptions>): void => { hwRef.current = { id: editingId, opts: { ...hwOpts, ...patch } }; redraw((n) => n + 1); };
+  const isNewHelixNow = (): boolean => editingFeature?.type === 'helix' && !!editingId && (newFeatureRef.current === editingId || !!(editingFeature as { draftNew?: boolean }).draftNew);
+  /** The radius and centre of the circle a helix is wound on, from its sketch in the document. */
+  const helixCircle = (sketchId: unknown): { r: number; c: [number, number] } | null => {
+    const sk = (doc?.features ?? []).find((f) => f.id === sketchId) as unknown as { points?: Array<{ id: string; x: number; y: number }>; entities?: Array<{ type: string; c?: string; r?: number }> } | undefined;
+    const e = sk?.entities?.find((x) => x.type === 'circle'), pt = sk?.points?.find((q) => q.id === e?.c);
+    return e && pt && typeof e.r === 'number' ? { r: e.r, c: [pt.x, pt.y] } : null;
+  };
+  /** The ops of the wire for the helix being edited, or why there are none. */
+  const helixWireFor = (next: Record<string, unknown>): { ops: EditOp[] } | { error: string } => {
+    const eff = { ...(editingFeature ?? {}), ...next } as Record<string, unknown>;
+    const circ = helixCircle(eff.sketch);
+    const shape = circ ? helixShape(eff, circ.r) : null;
+    if (!circ || !shape) return { error: t('helixWire.warn.unknown') };
+    const d = hwOpts.diameter ?? defaultWireDiameter(shape.pitch, shape.radius);
+    const round = hwOpts.profile === 'circle' && hwOpts.result === 'solid';
+    let plane = null;
+    if (!round) {
+      const fr = controller.lastFrameOf(String(eff.sketch));
+      const h = fr ? helixData(eff, fr as never, circ.c, circ.r) : null;
+      if (!h) return { error: t('helixWire.noCircle') };
+      plane = normalPlane(h, hwOpts.at === 'end');
+    }
+    const [pl, sk, sw] = nextIds((doc?.features ?? []) as Array<{ id?: string }>, 3);
+    return { ops: wireOps(hwOpts, String(editingId), d, plane, { plane: pl, sketch: sk, sweep: sw }, { plane: t('helixWire.plane'), sketch: t('helixWire.sketch'), sweep: t('helixWire.sweep') }) };
+  };
+  const onDraft = (next0: Record<string, unknown>, thread?: HoleThread | null) => {
+    // a pattern whose count dropped loses the left-out copy numbers beyond its new last copy (the kernel refuses a number out of range)
+    const keepSkip = editingFeature ? reconcileSkip({ ...editingFeature, ...next0 }) : null;
+    const next = keepSkip ? { ...next0, ...keepSkip } : next0;
     setDraft(next); draftRef.current = next;
     // a fillet / chamfer with no edges left is the "pick edges" state, not a broken model: drop the preview instead of sending it to the kernel
     if (noRoundEdges(editingFeature?.type, next)) {
@@ -2811,7 +3119,20 @@ function App() {
     const ops = opsFromDraft(next, thread);
     const moved = ops.find((o) => o.op === 'move' && o.id === editingId) as { to: number } | undefined;
     const movedAfter = moved ? (controller.document()?.features ?? [])[moved.to] : undefined;
-    if (ops.length) {
+    const hw = isNewHelixNow() && hwOpts.on ? helixWireFor(next) : null;
+    if (hw && 'error' in hw) { setPreviewHint(hw.error); return; }
+    if (hw && editingId) {
+      // the helix and its wire in one step: one Undo takes back the helix with the wire, plane and profile made with it
+      const r = await timed(() => controller.commitFoldedWithExtra(editingId, ops, hw.ops));
+      if (!r.ok) {
+        const rej = controller.rejection();
+        setPreviewHint(t('helixWire.refused', { why: rej?.summary ?? (r.hints?.map((h) => h.hint).join('; ') || 'edit failed') }));
+        if (rej) setPreviewDiag({ d: rej.diagnosis, fresh: newBreakage(rej.diagnosis, controller.diagnosis()) });
+        setProblemPoke((n) => n + 1);
+        redraw((n) => n + 1);
+        return;
+      }
+    } else if (ops.length) {
       // a feature just made: its edits go into its add step, so one Undo takes back what was just made
       const fold = !!editingId && newFeatureRef.current === editingId && ops.every((o) => (o.op === 'set' || o.op === 'replace') && (o as { id?: string }).id === editingId) && !(editingFeature as { draftNew?: boolean } | null)?.draftNew;
       // the fold takes the add back for a moment: only when the edits are known to build (a refused edit must leave the feature, and the open panel, exactly as they were)
@@ -3038,7 +3359,7 @@ function App() {
     const centre = sk ? profileCentre(sk, eff.regions) : null;
     if (!frame || !centre) return null;
     return {
-      id: editingId, op: eff.op === 'cut' ? 'cut' : 'add', end: typeof eff.end === 'string' ? eff.end : 'blind',
+      id: editingId, op: eff.op === 'intersect' ? 'intersect' : eff.op === 'cut' ? 'cut' : 'add', end: typeof eff.end === 'string' ? eff.end : 'blind',
       depth: typeof eff.depth === 'number' ? eff.depth : null, flip: eff.flip === true, frame, centre, tipLimit: controller.tipLimit(editingId),
       ops: (patch) => opsFromDraft({ ...draft, ...patch }),
     };
@@ -3764,7 +4085,7 @@ function App() {
       if (f.type !== 'extrude' || !ids.has(String(f.id)) || typeof f.depth !== 'number') continue;
       const fr = controller.sketchFrameOf(String(f.sketch));
       if (!fr) continue;
-      spans.push({ frame: fr, depth: f.depth, dir: (f.op === 'cut' ? -1 : 1) * (f.flip ? -1 : 1) as 1 | -1, ...(f.end === 'mid' ? { mid: true } : {}) });
+      spans.push({ frame: fr, depth: f.depth, dir: (f.op === 'cut' || f.op === 'intersect' ? -1 : 1) * (f.flip ? -1 : 1) as 1 | -1, ...(f.end === 'mid' ? { mid: true } : {}) });
     }
     const key = JSON.stringify([frame, spans]);
     const c = modelSnapCache.current;
@@ -3967,12 +4288,28 @@ function App() {
         const at = viewport?.lastPickPoint();
         if (at) {
           const before = controller.document()?.features.length ?? 0;
-          await timed(() => controller.edit([{ op: 'add', feature: { type: 'plane', mode: 'tangent', face: plane.id, tangentTo: 'point', at, name: t('app.sketch.tangentPlane') } }]));
+          const surf = (await controller.faceFacts(plane.id))?.surface;
+          const analytic = surf === 'cylinder' || surf === 'sphere';   // the kernel has tangent planes for these only; any other curved face goes straight to a fixed plane
+          if (analytic) await timed(() => controller.edit([{ op: 'add', feature: { type: 'plane', mode: 'tangent', face: plane.id, tangentTo: 'point', at, name: t('app.sketch.tangentPlane') } }]));
           const made = controller.document()?.features;
           const pl = made && made.length > before ? made[made.length - 1] : null;
           const bad = store.featureStatus.value.find((s) => s.id === pl?.id && !s.ok);
           if (pl && !bad) view = await controller.beginNewSketch({ kind: 'feature', id: pl.id });
           else if (pl) await timed(() => controller.edit([{ op: 'remove', id: pl.id }]));    // not a cylinder or sphere: undo the plane
+          if (!view) {
+            // a freeform face (SubD, B-spline): the kernel has no tangent plane for it, so the sketch gets a plane fixed in space at the clicked point, square to the face there
+            const nrm = controller.faceNormalAt(plane.id, at);
+            if (nrm) {
+              const x0 = Math.abs(nrm[1]) > 0.99 ? [1, 0, 0] : [-nrm[2], 0, nrm[0]];   // Y x n, or X when n runs along Y
+              const lx = Math.hypot(x0[0], x0[1], x0[2]) || 1, xd = x0.map((v) => v / lx);
+              const yd = [nrm[1] * xd[2] - nrm[2] * xd[1], nrm[2] * xd[0] - nrm[0] * xd[2], nrm[0] * xd[1] - nrm[1] * xd[0]];
+              const b2 = controller.document()?.features.length ?? 0;
+              await timed(() => controller.edit([{ op: 'add', feature: { type: 'plane', mode: 'frame', origin: at, xDir: xd, yDir: yd, name: t('app.sketch.tangentPlane') } }]));
+              const made2 = controller.document()?.features;
+              const pl2 = made2 && made2.length > b2 ? made2[made2.length - 1] : null;
+              if (pl2) { view = await controller.beginNewSketch({ kind: 'feature', id: pl2.id }); if (view) store.notify(t('app.sketch.fixedPlane'), 'info'); }
+            }
+          }
         }
       }
       if (!view) { store.notify(t(controller.hasImportedBody() ? 'app.sketch.failedImported' : 'app.sketch.failedCurved'), 'error'); return; }
@@ -4555,7 +4892,7 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setImpWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setImpWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setBikeWiz(null);
     setPropWiz({ params: { ...DEFAULT_PROP, varPrefix: freePrefix(readVars(doc)) }, roles: null });
     setLeftTab('Editor');
   };
@@ -4563,7 +4900,7 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setBikeWiz(null);
     setImpWiz({ params: { ...DEFAULT_IMPELLER }, roles: null });
     setLeftTab('Editor');
   };
@@ -4626,7 +4963,7 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setBearingWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setBikeWiz(null); setBearingWiz(null); setBikeWiz(null);
     const face = selectedFace();
     const found = face ? knurlTarget(face, controller.bodyEdges() as never, controller.bodyFaces()) : { reason: 'notCylinder' as const };
     const target = 'target' in found ? found.target : null;
@@ -4675,7 +5012,7 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null);
     setScrewWiz({ params: { ...DEFAULT_SCREW } });
     setLeftTab('Editor');
   };
@@ -4683,7 +5020,7 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null);
     setWasherWiz({ params: { ...DEFAULT_WASHER } });
     setLeftTab("Editor");
   };
@@ -4787,7 +5124,7 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null); setFastenWiz(null); setTrayWiz(null); setCaseWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null); setFastenWiz(null); setTrayWiz(null); setCaseWiz(null);
     setPluginWiz({ sel: null });
     setLeftTab("Editor");
   };
@@ -5059,7 +5396,7 @@ function App() {
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
     void controller.cancelPreview();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null);
     setFastenWiz({ pick: ref.face, all, selected: found.slice(1), pattern, ix: sc.ix });
     setLeftTab('Editor');
   };
@@ -5074,7 +5411,7 @@ function App() {
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
     void controller.cancelPreview();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenWiz(null);
     setFastenerWiz({ kind: 'insert', params: seat.params });
     setLeftTab('Editor');
   };
@@ -5141,7 +5478,7 @@ function App() {
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
     void controller.cancelPreview();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null);
     setFastenerWiz(newFastener(kind));
     setLeftTab("Editor");
   };
@@ -5149,7 +5486,7 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null); setFastenWiz(null); setCaseWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null); setFastenWiz(null); setCaseWiz(null);
     setTrayWiz({ params: { ...DEFAULT_TRAY } });
     setLeftTab("Editor");
   };
@@ -5157,7 +5494,7 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null); setFastenWiz(null); setTrayWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null); setFastenWiz(null); setTrayWiz(null);
     setCaseWiz({ params: { ...DEFAULT_CASE } });
     setLeftTab("Editor");
   };
@@ -5165,9 +5502,62 @@ function App() {
     if (!doc) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setScrewWiz(null); setWasherWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null); setWasherWiz(null);
     setSpringWiz({ params: { ...DEFAULT_SPRING } });
     setLeftTab("Editor");
+  };
+  // The Bicycle gears and chain wizard: every change previews the sprockets (and the chain); Add commits them, one undo step.
+  const onBikeDraft = (next: BikeParams) => {
+    if (!doc || bikeIssue(next)) return;
+    void controller.preview(bikeOps(doc as never, next), next.chain.mode === 'links' ? 1200 : 700).then(onPreviewResult);
+  };
+  const onBikeCancel = async () => {
+    await controller.cancelPreview();
+    setBikeWiz(null); setPreviewHint(null); setLeftTab('Features');
+    redraw((n) => n + 1);
+  };
+  const onBikeApply = async (next: BikeParams) => {
+    if (!doc) return;
+    let ops;
+    try { ops = bikeOps(doc as never, next); } catch (e) { setPreviewHint((e as Error).message); return; }
+    await controller.cancelPreview();
+    const r = await timed(() => controller.commit(ops, 'bike'));
+    if (!r.ok) { setPreviewHint(t('bike.failed', { reason: r.hints?.map((h) => h.hint).join('; ') || (r as { schemaError?: string }).schemaError || 'edit failed' })); return; }
+    store.notify(t('bike.created'), 'success');
+    setBikeWiz(null); setPreviewHint(null); setLeftTab('Features');
+    redraw((n) => n + 1);
+  };
+  // The Bicycle frame wizard: every change previews the skeleton sketch and the frame on it; Add frame commits both, one undo step.
+  const onBikeFrameDraft = (next: BikeFrameParams) => {
+    if (!doc || bikeFrameIssue(next)) return;
+    void controller.preview(bikeFrameOps(doc as never, next), 600).then(onPreviewResult);
+  };
+  const onBikeFrameApply = async (next: BikeFrameParams) => {
+    if (!doc) return;
+    let ops;
+    try { ops = bikeFrameOps(doc as never, next); } catch (e) { setPreviewHint((e as Error).message); return; }
+    await controller.cancelPreview();
+    const r = await timed(() => controller.commit(ops, 'bike frame'));
+    if (!r.ok) { setPreviewHint(t('bikeframe.failed', { reason: r.hints?.map((h) => h.hint).join('; ') || (r as { schemaError?: string }).schemaError || 'edit failed' })); return; }
+    store.notify(t('bikeframe.created'), 'success');
+    setBikeWiz(null); setPreviewHint(null); setLeftTab('Features');
+    redraw((n) => n + 1);
+  };
+  const openBikeFrame = () => {
+    if (!doc) return;
+    if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
+    revealLeft();
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null);
+    setBikeWiz({ frame: { ...DEFAULT_BIKE_FRAME, tubes: { ...DEFAULT_BIKE_FRAME.tubes } } });
+    setLeftTab('Editor');
+  };
+  const openBike = () => {
+    if (!doc) return;
+    if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
+    revealLeft();
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null);
+    setBikeWiz({ params: { ...DEFAULT_BIKE, ring: { ...DEFAULT_BIKE.ring }, cassette: { ...DEFAULT_BIKE.cassette, teeth: [...DEFAULT_BIKE.cassette.teeth] }, chain: { ...DEFAULT_BIKE.chain } } });
+    setLeftTab('Editor');
   };
   // The Bearing wizard: every change previews the bearing (the same features the Script tab's bearing() makes); Add bearing commits them, one undo step.
   const onBearingDraft = (next: BearingParams) => {
@@ -5176,7 +5566,7 @@ function App() {
   };
   const onBearingCancel = async () => {
     await controller.cancelPreview();
-    setBearingWiz(null); setPreviewHint(null); setLeftTab('Features');
+    setBearingWiz(null); setBikeWiz(null); setPreviewHint(null); setLeftTab('Features');
     redraw((n) => n + 1);
   };
   const onBearingApply = async (next: BearingParams) => {
@@ -5187,7 +5577,7 @@ function App() {
     const r = await timed(() => controller.commit(ops, 'bearing'));
     if (!r.ok) { setPreviewHint(t('bearing.failed', { reason: r.hints?.map((h) => h.hint).join('; ') || (r as { schemaError?: string }).schemaError || 'edit failed' })); return; }
     store.notify(t('bearing.created'), 'success');
-    setBearingWiz(null); setPreviewHint(null); setLeftTab('Features');
+    setBearingWiz(null); setBikeWiz(null); setPreviewHint(null); setLeftTab('Features');
     redraw((n) => n + 1);
   };
   // A flat face selected when it opens: the bearing sits in that face (first face centre at the middle of it, extending into the body) and the pocket can be cut.
@@ -5242,7 +5632,7 @@ function App() {
     if (editId && !params) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setBikeWiz(null);
     setFrameReport(null); setFrameJoint(null); setFrameHover(null);
     setFrameWiz({ params: params ?? DEFAULT_FRAME, editId });
     setLeftTab('Editor');
@@ -5257,7 +5647,7 @@ function App() {
     if (!draft) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setFrameWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setBikeWiz(null); setFrameWiz(null);
     setSk3dWiz({ editId, draft });
     setLeftTab('Editor');
   };
@@ -5330,7 +5720,7 @@ function App() {
     if (!rec) return;
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
-    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setFrameWiz(null); setSk3dWiz(null);
+    setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setScrewWiz(null); setWasherWiz(null); setBearingWiz(null); setBikeWiz(null); setFrameWiz(null); setSk3dWiz(null);
     meshPreview = null; meshOpen = id;
     setMeshWiz(id); setLeftTab('Editor');
     applyMeshes();
@@ -5486,6 +5876,11 @@ function App() {
       read={(face, flip) => { const r = readFastenHole(face, fastenWiz.ix, { flip }); return r.ok ? r.hole : null; }}
       onDraft={onFastenDraft} onApply={onFastenApply} onCancel={onFastenCancel} onInsert={(face) => openHeatSetSeat([face])} hint={previewHint} />
   ) : null;
+  const bikeEditor = bikeWiz && doc ? ('frame' in bikeWiz ? (
+    <BikeFrameWizard key="bikeframe" params={bikeWiz.frame} onDraft={onBikeFrameDraft} onApply={onBikeFrameApply} onCancel={onBikeCancel} hint={previewHint} onGuides={(m) => viewport?.setGuides(m)} />
+  ) : (
+    <BikeWizard key="bike" params={bikeWiz.params} onDraft={onBikeDraft} onApply={onBikeApply} onCancel={onBikeCancel} hint={previewHint} />)
+  ) : null;
   const bearingEditor = bearingWiz && doc ? (
     <BearingWizard key="bearing" params={bearingWiz.params} onDraft={onBearingDraft} onApply={onBearingApply} onCancel={onBearingCancel} hint={previewHint} />
   ) : null;
@@ -5506,9 +5901,39 @@ function App() {
     else viewport.setHighlight([...frameSel]);
   }, [frameJoint, frameHover, frameReport, frameWiz]);
   useEffect(() => { if (doc) adoptFrameLibraries(doc.features as unknown as Array<Record<string, unknown>>); }, [doc]);   // a frame from a shared file brings its own stock and fittings
-  useEffect(() => { if (doc) void ensureForDocument(doc.features as unknown as Array<Record<string, unknown>>).then(() => redraw((n) => n + 1), () => {}); }, [doc]);   // a document that names a regional profile loads that region when it opens
+  useEffect(() => {   // a document that names a regional profile loads that region when it opens
+    // the app is drawn again only when a region had to be loaded: the document object changes with every view-state edit (each eye in the Bodies list), and an unconditional redraw doubled the cost of those
+    if (!doc) return;
+    const missing = frameProfileIds(doc.features as unknown as Array<Record<string, unknown>>).some((id) => { const r = regionOfId(id); return r !== null && !regionLoaded(r); });
+    if (missing) void ensureForDocument(doc.features as unknown as Array<Record<string, unknown>>).then(() => redraw((n) => n + 1), () => {});
+  }, [doc]);
+  /** The skeleton sketch read as members and joints (angle readout in the Frame panel). */
+  const frameGeometryOf = (sketch: string, segments: string[] | null) => {
+    const f = (doc?.features as unknown as Array<Record<string, unknown>> | undefined)?.find((x) => x.id === sketch);
+    const segs = skeletonSegments(f, controller.sketchFrameOf(sketch), segments);
+    return segs.length ? { segs, joints: skeletonJoints(segs) } : null;
+  };
+  /** An angle typed for a joint of the skeleton: move the far end of the second member (its sketch point) about the joint and redo the frame preview. */
+  const onFrameAngle = async (sketch: string, segments: string[] | null, joint: GeomJoint, moves: string, deg: number) => {
+    const f = (controller.document()?.features as unknown as Array<Record<string, unknown>> | undefined)?.find((x) => x.id === sketch);
+    const fr = controller.sketchFrameOf(sketch);
+    const segs = skeletonSegments(f, fr, segments);
+    const r = rotatedEnd(segs, joint, moves, deg);
+    if (!f || !r) return;
+    const ent = (f.entities as Array<{ id: string; p1: string; p2: string }>).find((e) => e.id === moves);
+    const pid = ent ? (r.end === 0 ? ent.p1 : ent.p2) : null;
+    const idx = (f.points as Array<{ id: string }>).findIndex((p) => p.id === pid);
+    if (idx < 0) return;
+    const planar = f.type !== 'sketch3d';
+    const xy = planar && fr ? toSketch2(fr, r.point) : null;
+    const ops = (planar ? [['x', xy![0]], ['y', xy![1]]] : [['x', r.point[0]], ['y', r.point[1]], ['z', r.point[2]]] as Array<[string, number]>).map(([k, v]) => ({ op: 'set', id: sketch, path: `points.${idx}.${k}`, value: Math.round((v as number) * 1e6) / 1e6 }));
+    await controller.cancelPreview();
+    const res = await timed(() => controller.commit(ops as EditOp[], 'frame'));
+    if (!res.ok) setPreviewHint(t('frame.failed', { reason: res.hints?.map((h) => h.hint).join('; ') || 'edit failed' }));
+    redraw((n) => n + 1);
+  };
   const frameEditor = frameWiz && doc ? (
-    <FramePanel key={'frame-' + (frameWiz.editId ?? 'new')} params={frameWiz.params} skeletons={skeletons(doc as never)} edit={!!frameWiz.editId} onDraft={onFrameDraft} onApply={onFrameApply} onCancel={onFrameCancel} hint={previewHint} report={frameReport} focusJoint={frameJoint} onFocusJoint={setFrameJoint} onHoverJoint={setFrameHover} />
+    <FramePanel key={'frame-' + (frameWiz.editId ?? 'new')} params={frameWiz.params} skeletons={skeletons(doc as never)} edit={!!frameWiz.editId} onDraft={onFrameDraft} onApply={onFrameApply} onCancel={onFrameCancel} hint={previewHint} report={frameReport} focusJoint={frameJoint} onFocusJoint={setFrameJoint} onHoverJoint={setFrameHover} geometryOf={frameGeometryOf} onAngle={onFrameAngle} />
   ) : null;
   const meshRec = meshWiz && doc ? meshesOf(doc).find((m) => m.id === meshWiz) : undefined;
   const meshEditor = meshRec ? (
@@ -5527,13 +5952,13 @@ function App() {
   const helpContext = () => ({
     sketch3d: !!sk3dEditor,
     wizard: propEditor ? (propWiz?.marine ? 'marine' : 'propeller') : impellerEditor ? 'impeller' : knurlEditor ? 'knurl' : screwEditor ? 'screw' : washerEditor ? 'washer'
-      : fastenEditor ? 'fasten' : springEditor ? 'spring' : caseEditor ? 'case' : trayEditor ? 'tray' : fastenerEditor ? fastenerWiz?.kind ?? null : bearingEditor ? 'bearing' : meshSolid.panel ? 'meshSolid' : meshEditor ? 'mesh' : gearRec && !frameEditor ? 'gear' : null,
+      : fastenEditor ? 'fasten' : springEditor ? 'spring' : caseEditor ? 'case' : trayEditor ? 'tray' : fastenerEditor ? fastenerWiz?.kind ?? null : bearingEditor ? 'bearing' : bikeEditor ? 'bike' : meshSolid.panel ? 'meshSolid' : meshEditor ? 'mesh' : gearRec && !frameEditor ? 'gear' : null,
     feature: frameEditor ? 'frame' : editingFeature?.type ? String(editingFeature.type) : null,
     sketching: !!sketching, tool: sketchToolId,
   });
   // what is wrong with the open editor, for every panel with a header (feature editors, wizards, gear, hole, thread...): one alert icon and flyout
-  const editorProblems: Problem[] = (previewDiag ? previewDiag.d.roots.map((r) => { const m = composeMessage({ ...previewDiag.d, roots: [r] }, 'preview'); return { id: r.id + ':' + r.code, cause: m.cause, action: (r === previewDiag.d.roots[0] ? (diagFixes() as { message?: string }).message : undefined) ?? m.action, details: `${r.code} \u00b7 ${r.label && r.label !== r.id ? r.label : t('diag.summary.editor.thing')}`, ...(Array.isArray(r.params?.fields) ? { fields: (r.params!.fields as unknown[]).filter((f): f is string => typeof f === 'string') } : {}) }; }) : previewHint && !neutralHint(previewHint) ? [{ id: 'hint', cause: previewHint }] : []);
-  const featureEditor = propEditor ? propEditor : impellerEditor ? impellerEditor : knurlEditor ? knurlEditor : screwEditor ? screwEditor : washerEditor ? washerEditor : fastenEditor ? fastenEditor : springEditor ? springEditor : caseEditor ? caseEditor : pluginEditor ? pluginEditor : trayEditor ? trayEditor : fastenerEditor ? fastenerEditor : bearingEditor ? bearingEditor : frameEditor ? frameEditor : sk3dEditor ? sk3dEditor : meshSolid.panel ? meshSolid.panel : meshEditor ? meshEditor : gearRec ? (
+  const editorProblems: Problem[] = (previewDiag ? previewDiag.d.roots.map((r) => { const m = composeMessage({ ...previewDiag.d, roots: [r] }, 'preview'); return { id: r.id + ':' + r.code, cause: withDetail(m.cause, r), action: (r === previewDiag.d.roots[0] ? (diagFixes() as { message?: string }).message : undefined) ?? m.action, details: problemDetails(r.code, r.label && r.label !== r.id ? r.label : t('diag.summary.editor.thing'), r), ...(Array.isArray(r.params?.fields) ? { fields: (r.params!.fields as unknown[]).filter((f): f is string => typeof f === 'string') } : {}) }; }) : previewHint && !neutralHint(previewHint) ? [{ id: 'hint', cause: previewHint }] : []);
+  const featureEditor = propEditor ? propEditor : impellerEditor ? impellerEditor : knurlEditor ? knurlEditor : screwEditor ? screwEditor : washerEditor ? washerEditor : fastenEditor ? fastenEditor : springEditor ? springEditor : caseEditor ? caseEditor : pluginEditor ? pluginEditor : trayEditor ? trayEditor : fastenerEditor ? fastenerEditor : bearingEditor ? bearingEditor : bikeEditor ? bikeEditor : frameEditor ? frameEditor : sk3dEditor ? sk3dEditor : meshSolid.panel ? meshSolid.panel : meshEditor ? meshEditor : gearRec ? (
     <GearEditor key={editingId} params={gearRec.params} name={String(editingFeature?.name ?? '').replace(/ profile$/, '')} onDraft={onGearDraft} onConfirm={onGearConfirm} onCancel={onCancel} hint={previewHint} />
   ) : editingFeature?.type === 'thread' ? (
     <ThreadEditor key={editingId} feature={editingFeature} extent={threadExtent} entryModeled={(controller.threadsNow() as Array<{ id?: string; modeled?: boolean }>).find((x) => x.id === editingId)?.modeled} modeledMs={loadThreadPrefs().modeledMs ?? null} inject={handleInject} onDraft={onDraft} onConfirm={onConfirm} onCancel={onCancel} hint={previewHint}
@@ -5591,7 +6016,12 @@ function App() {
       diag={previewDiag ? <DiagnosticsCard diagnosis={previewDiag.d} variant="editor" onSelect={selectFailed} onCancel={onCancel} {...diagFixes()} /> : null}
       okBlocked={previewDiag?.fresh.length ? t('diag.okBlocked') : null}
       shapes={editShapes}
-      extra={editingFeature?.type === 'insertPart' && (editingFeature as { part?: unknown }).part && !(editingFeature as { draftNew?: boolean }).draftNew ? (
+      extra={isNewHelixNow() ? (() => {
+        const eff = { ...(editingFeature ?? {}), ...draft } as Record<string, unknown>;
+        const circ = helixCircle(eff.sketch);
+        const shape = circ ? helixShape(eff, circ.r) : null;
+        return <HelixWirePanel options={hwOpts} shape={shape} defaultDiameter={shape ? defaultWireDiameter(shape.pitch, shape.radius) : null} onChange={setHw} />;
+      })() : editingFeature?.type === 'insertPart' && (editingFeature as { part?: unknown }).part && !(editingFeature as { draftNew?: boolean }).draftNew ? (
         <div class="fedit-extra">
           <button type="button" class="btn primary" data-action="edit-part-features" onClick={() => { const id = String(editingId); onCancel(); editComponent(id); }}>{t('asm.part.editPartBtn')}</button>
           <small>{t('asm.part.editPartHint', { name: String((editingFeature as { name?: string }).name ?? '') })}</small>
@@ -5611,7 +6041,7 @@ function App() {
   ) : null;
   const editorRaw = materialEditor ?? featureEditor;
   const editor = editorRaw ? <PanelBoundary name="editor" resetKey={editingId}>{editorRaw}</PanelBoundary> : editorRaw;
-  const editingNow = (editingId && !editorGone && editingFeature) || editingMaterial || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || caseWiz || pluginWiz || trayWiz || fastenWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || (meshWiz && meshRec) || meshSolid.open;
+  const editingNow = (editingId && !editorGone && editingFeature) || editingMaterial || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || caseWiz || pluginWiz || trayWiz || fastenWiz || fastenerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || (meshWiz && meshRec) || meshSolid.open;
   // On a desktop screen the editor of a feature (and the wizards) floats over the viewport as a card; the left panel keeps the tree. A phone and a narrow tablet keep one docked panel.
   const editorCard = !phone && !narrowTablet.value;
   const previewNodes = controller.previewTree();
@@ -5709,7 +6139,7 @@ function App() {
       redraw((n) => n + 1);
     });
   };
-  const setHiddenBodies = (keys: string[]): void => setBodyField('view', keys.length ? { hiddenBodies: keys } : null);
+  const setHiddenBodies = (keys: string[]): void => setBodyField('view', mergeViewField((controller.document() as unknown as { view?: unknown } | null)?.view, { hiddenBodies: keys }));
   // a view-only import has no features: the tree lists its bodies instead (name, solid or surface, faces), with the same eye, select and isolate as the Bodies tab
   const viewOnlyImp = !!doc && doc.features.length === 0 && controller.hasImportedBody() && !controller.previewTree();
   const bodyRows = leftTab === 'Bodies' || (leftTab === 'Features' && viewOnlyImp) ? bodyRowsFor(true, { committed: true }) : [];
@@ -5759,7 +6189,38 @@ function App() {
   /** The tab the last Run of the Script panel built into: Run again updates that part instead of opening another tab. */
   const scriptTab = useRef<number | null>(null);
   const scriptReport = useRef<{ errors: import('@kit/script').ScriptError[]; checks: import('@kit/script').ScriptCheck[]; ran: number | null } | undefined>(undefined);
-  const scriptPanel = <ScriptPanel initial={scriptReport.current} onReport={(r) => { scriptReport.current = r; }} saved={String((doc as unknown as { script?: string } | null)?.script ?? '')} name={doc?.name} onRun={(code, run) => new Promise((resolve) => {
+  /** A Python CAD program (Sand3D) run from the editor: the first run builds the part; a run after that applies only what changed against the last run (the kernel rebuilds from the first changed feature on). */
+  const runPython = async (code: string): Promise<{ errors: import('@kit/script').ScriptError[]; features?: number }> => {
+    const d = controller.document() as unknown as ({ features?: Feat[]; name?: string } & Record<string, unknown>) | null;
+    const own = !!d && d.scriptLang === 'sand3d' && typeof d.script === 'string';   // this part came from a program: edit it in place
+    const run = runPyCadLive(code, partNameOf(String(d?.name ?? 'program')), own ? (d!.features as Feat[]) : null);
+    if (!run.ok) return { errors: run.errors };
+    const part = run.part as Record<string, unknown>;
+    const nFeat = (part.features as unknown[]).length;
+    const extras = () => { for (const [k, v] of Object.entries(run.extras)) controller.setDocExtra(k, v as never); controller.setDocExtra('script', code); controller.setDocExtra('scriptLang', 'sand3d'); };
+    (window as unknown as { __pycadLines?: Record<string, number> }).__pycadLines = run.result?.lines;
+    if (!own || !run.diff) {
+      store.busy.value = true;
+      try { await load(JSON.stringify({ ...emptyPart(files.names.next()), ...part, name: part.name ?? files.names.next() }), {}); extras(); }
+      finally { store.busy.value = false; }
+      redraw((n) => n + 1);
+      return { errors: [], features: nFeat };
+    }
+    if (run.diff.changed) {
+      store.busy.value = true;
+      let res;
+      try { res = await controller.edit(run.diff.ops as unknown as EditOp[], 'script'); } finally { store.busy.value = false; }
+      if (!res.ok) {
+        const lines = run.result?.lines ?? {};
+        const errs = (res.errors ?? []).map(([id, e]) => ({ line: lines[id] ?? 0, message: `${id}: ${e.code}`, feature: id }));
+        return { errors: errs.length ? errs : [{ line: 0, message: res.schemaError ?? 'the kernel could not build the changed program' }] };
+      }
+    }
+    extras();
+    redraw((n) => n + 1);
+    return { errors: [], features: nFeat };
+  };
+  const scriptPanel = <ScriptPanel initial={scriptReport.current} onReport={(r) => { scriptReport.current = r; }} saved={String((doc as unknown as { script?: string } | null)?.script ?? '')} name={doc?.name} mode={codeMode} onMode={setCodeMode} onRun={(code, run) => detectScriptLang(code) === 'sand3d' ? runPython(code) : detectScriptLang(code) === 'build123d' ? Promise.resolve({ errors: [{ line: 1, message: t('script.build123d') }] }) : new Promise((resolve) => {
     const build = async (inPlace: boolean) => {
       // while it runs: busy (the autosave waits), and the part that is open stays as it is until the finished list is opened in one step
       store.busy.value = true; scriptRunning = true;
@@ -5809,14 +6270,17 @@ function App() {
             {(['Outliner', 'Features', 'Editor', 'Catalog', 'Variables', 'Script', 'Bodies', 'Chat'] as const).filter((id) => !((phone || editorCard) && id === 'Editor')).map((id) => {   // on a phone the editor is the properties sheet
               const label = t('app.leftTab.' + id);
               const icon = { Outliner: 'feature-part', Features: 'add-extrude', Catalog: 'open-catalog', Editor: 'edit', Variables: 'open-variables', Script: 'open-script', Bodies: 'sel-body', Chat: 'chat' }[id];
-              return <button key={id} class="pt" data-testid={'left-tab-' + id} aria-selected={leftTab === id} aria-label={label} title={label} onClick={() => setLeftTab(id)}><Icon name={icon} size={18} />{leftTab === id ? <span class="pt-label">{label}</span> : null}</button>;
+              const cmdId = { Catalog: 'open-catalog', Variables: 'open-variables', Script: 'open-script' }[id as string];
+              const keys = cmdId ? commands.find((c) => c.id === cmdId)?.keys : undefined;
+              const dot = id === 'Chat' && leftTab !== 'Chat' ? chatDot(agentLink.state.value) : null;   // the link's state stays visible while another tab is open
+              return <Tip key={id} label={label} keys={keys} side="bottom"><button class="pt" data-testid={'left-tab-' + id} aria-selected={leftTab === id} aria-label={label} onClick={() => setLeftTab(id)}><Icon name={icon} size={18} />{dot ? <span class="pt-dot" data-state={dot} aria-hidden="true" /> : null}{leftTab === id ? <span class="pt-label">{label}</span> : null}</button></Tip>;
             })}
           </div>
           <div class="ptab-body">
           {leftTab === 'Outliner' ? outliner : leftTab === 'Features' ? (viewOnlyImp && bodyRows.length && !(editingNow && !editorCard) ? <><div class="bodies-hint" role="note">{t('bodies.viewOnly')}</div>{bodiesPanel}</> : phone ? (doc ? tree : leftBody) : leftBody)
             : leftTab === 'Catalog' ? catalogPanel
             : leftTab === 'Variables' ? variablesPanel
-            : leftTab === 'Script' ? scriptPanel
+            : leftTab === 'Script' ? (codeMode === 'full' && !phone ? <div class="script-moved" style="padding:12px;display:flex;flex-direction:column;gap:8px"><div>{t('script.moved')}</div><button class="btn" onClick={() => setCodeMode('tab')}>{t('script.back')}</button></div> : scriptPanel)
             : leftTab === 'Bodies' ? bodiesPanel
             : leftTab === 'Chat' ? chatPanel
             : editorCard ? outliner : narrowTablet.value && !editingNow && feature ? <div class="insp-wrap">{inspector}</div> : editor}   {/* one docked panel on a narrow tablet: the properties are the Editor tab */}
@@ -5847,7 +6311,7 @@ function App() {
   // the Start here card: only on an open document with nothing in the viewport (startContent.ts lists every source); the X dismisses it for this tab
   const startSources = {
     doc, meshes: doc ? meshesOf(doc).length : 0, hasSolid: controller.hasSolid(), hasImportedBody: controller.hasImportedBody(), sketching: !!sketching,
-    panelOpen: !!(editingId || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || caseWiz || pluginWiz || trayWiz || fastenWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || meshWiz || meshSolid.open || meshDlg || meshPick || kindDlg),
+    panelOpen: !!(editingId || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || caseWiz || pluginWiz || trayWiz || fastenWiz || fastenerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || meshWiz || meshSolid.open || meshDlg || meshPick || kindDlg),
     drawingOpen,
   };
   const startDismissedNow = isStartDismissed(tabSet.activeId);
@@ -5939,7 +6403,7 @@ function App() {
   useEffect(() => { const u = takeUpdated(); if (u) store.notify(u.version ? t('app.update.done', { version: u.version }) : t('app.update.done.generic')); }, []);
   // anything the user is in the middle of: an edit, a sketch, a wizard or panel, a dialog, or a touch since the app came to the foreground
   const busyRef = useRef(false);
-  busyRef.current = !!(editingId || sketching || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || caseWiz || pluginWiz || fastenWiz || fastenerWiz || bearingWiz || frameWiz || sk3dWiz || meshWiz || meshSolid.open || meshDlg || guard || settings);
+  busyRef.current = !!(editingId || sketching || propWiz || impWiz || knurlWiz || screwWiz || washerWiz || springWiz || caseWiz || pluginWiz || fastenWiz || fastenerWiz || bearingWiz || bikeWiz || frameWiz || sk3dWiz || meshWiz || meshSolid.open || meshDlg || guard || settings);
   const touched = useRef(false);
   useEffect(() => {
     const mark = () => { touched.current = true; };
@@ -6049,7 +6513,7 @@ function App() {
   const cmd = (id: string) => commands.find((c) => c.id === id);
   const toggleAlerts = () => setAlertsOpen((o) => !o);
   const fileItems = ['new-part', 'open', 'save', 'save-as', 'samples', ...EXPORT_KINDS.map((k) => `export-${k}`), 'print-plate', 'import-step', 'embed-geometry', 'recover-versions'].flatMap((id) => { const c = cmd(id); return c ? [commandToItem(c)] : []; });
-  const docTabs = tabSet.tabs.map((tb): TabInfo => ({ id: tb.id, name: (tb.id === tabSet.activeId ? files.partName : tb.file.partName) ?? ((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName) ? partNameOf((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName)!) : null) ?? tb.controller.document()?.name ?? (tb.id === tabSet.activeId && (store.busy.value || importing.value) ? t('app.opening') : t('app.noPart')), dirty: tabDirty(tb), active: tb.id === tabSet.activeId }));
+  const docTabs = tabSet.tabs.map((tb): TabInfo => ({ id: tb.id, name: (tb.id === tabSet.activeId ? files.partName : tb.file.partName) ?? ((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName) ? partNameOf((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName)!) : null) ?? tb.controller.document()?.name ?? (tb.id === tabSet.activeId && (store.busy.value || importing.value) && (!importing.value || importTab === tb.id) ? t('app.opening') : t('app.noPart')), dirty: tabDirty(tb), active: tb.id === tabSet.activeId, busy: !!importing.value && importTab === tb.id }));
   const moreItems = [
     { id: 'search', icon: 'search', label: t('app.search'), keys: 'F', run: () => setPalette(true) },
     { id: 'mode-part', icon: 'feature-part', label: t('drawing.tab.part'), pressed: () => !drawingOpen, run: () => setDrawingOpen(false) },
@@ -6085,7 +6549,7 @@ function App() {
   // the document tabs: in the top bar on a desktop (one row less of chrome), a row of their own on a tablet
   const tabsInTop = layout.value === 'desktop';
   const tabStrip = phone ? null : <TabStrip
-    tabs={tabSet.tabs.map((tb): TabInfo => ({ id: tb.id, name: (tb.id === tabSet.activeId ? files.partName : tb.file.partName) ?? ((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName) ? partNameOf((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName)!) : null) ?? tb.controller.document()?.name ?? (tb.id === tabSet.activeId && (store.busy.value || importing.value) ? t('app.opening') : t('app.noPart')), dirty: tabDirty(tb), active: tb.id === tabSet.activeId }))}
+    tabs={tabSet.tabs.map((tb): TabInfo => ({ id: tb.id, name: (tb.id === tabSet.activeId ? files.partName : tb.file.partName) ?? ((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName) ? partNameOf((tb.id === tabSet.activeId ? files.fileName : tb.file.fileName)!) : null) ?? tb.controller.document()?.name ?? (tb.id === tabSet.activeId && (store.busy.value || importing.value) && (!importing.value || importTab === tb.id) ? t('app.opening') : t('app.noPart')), dirty: tabDirty(tb), active: tb.id === tabSet.activeId, busy: !!importing.value && importTab === tb.id }))}
     onSwitch={(id) => void switchTab(id)}
     onClose={(id) => void closeTab(id)}
     onMove={(id, to) => { tabSet.move(id, to); redraw((n) => n + 1); }}
@@ -6097,7 +6561,7 @@ function App() {
   return (
     <VarsContext.Provider value={scopeOf(doc)}>
     <ProblemsContext.Provider value={problemsCtx}>
-    <div id="app" style={layoutStyle(ws)} data-layout={layout.value} data-narrow={narrowTablet.value ? '1' : undefined} data-sketching={sketching ? '1' : undefined} data-tray={phone && tray ? '1' : undefined} data-ribbon={ws.ribbon} data-left={ws.leftPanel} data-right={rightMode} data-drawer={ws.drawerOpen} data-rail={ws.toolRail} data-lcol={ws.leftCollapsed} data-railmode={railKind} data-nav={sideHidden ? 'hidden' : 'open'}>
+    <div id="app" style={layoutStyle(ws)} data-layout={layout.value} data-narrow={narrowTablet.value ? '1' : undefined} data-sketching={sketching ? '1' : undefined} data-tray={phone && tray ? '1' : undefined} data-ribbon={ws.ribbon} data-left={ws.leftPanel} data-code={codeMode !== 'tab' && !phone ? codeMode : undefined} data-right={rightMode} data-drawer={ws.drawerOpen} data-rail={ws.toolRail} data-lcol={ws.leftCollapsed} data-railmode={railKind} data-nav={sideHidden ? 'hidden' : 'open'}>
       {phone ? phoneBar : <div class="topbar">
         <Tip label={sideHidden ? t('app.nav.show') : t('app.nav.hide')} keys="[" side="bottom"><button class={'rb-btn tb-icon tb-nav' + (sideHidden ? ' nav-off' : '')} data-testid="nav-toggle" aria-label={sideHidden ? t('app.nav.show') : t('app.nav.hide')} aria-expanded={!sideHidden} onClick={toggleLeftPanel}><Icon name="panel-left" size={18} /></button></Tip>
         {showToolsHandle ? <button class="rb-btn show-tools" data-testid="show-tools" onClick={() => store.setWorkspace({ ribbon: 'compact' })}><Icon name="tools" size={18} />{t('app.showTools')}</button> : null}
@@ -6126,6 +6590,7 @@ function App() {
       {ws.ribbon !== 'off' && !phone ? <div class={'ribbon-wrap ' + ws.ribbon}><Ribbon commands={ribbonCommands} activeTab={activeRibbonTab(tab, !!sketching)} onTab={setTab} labels={ws.toolLabels} layout={ribbonLayout} hidden={fileIds} onlyTab={sketching ? SKETCH_TAB : undefined} tabLabel={(x) => (x === SKETCH_TAB && sketching ? t('app.sketch.editing', { name: sketching.name }) : undefined)} caption={(c) => t('rb.' + c.id, undefined, c.label)} /></div> : null}
       {ws.leftPanel === 'docked' ? left : null}
       {lay.docked}
+      {codeMode === 'full' && !phone ? <div class="code-pane" data-mode={codeMode} data-testid="code-pane">{scriptPanel}</div> : null}
       <div id="vp" ref={host}>
         {handles.menuEl}{ti.menu ? <ContextMenu x={ti.menu.x} y={ti.menu.y} items={ti.menu.items} onRun={ti.runMenu} onClose={ti.closeMenu} /> : null}{handles.fieldsEl}{tri.menuEl}{tri.dialogEl}{tri.statusEl}
         {ws.leftPanel === 'floating' ? left : null}
@@ -6137,11 +6602,18 @@ function App() {
           onRemove={(n) => store.select(store.selection.value.filter((x) => x !== n))} onHover={(n) => viewport?.setHover(n, true)}
           onBodyName={bodyNameOf} onReveal={(n) => rev.show(n)} canReveal={(n) => rev.canShow(n)} hidden={!!pickingPath} /> : null}
         <AnalysisLegend legend={analysisStore.legend.value} />
-        <DisplayMenu groundGrid={{ spacing: groundSpacing, onSpacing: changeGroundSpacing }} display={store.display.value} onToggle={(l, on) => store.setDisplay(l, on)} {...(sketching ? { sketch: { show: sketchPrefs.show, onToggle: (k, on) => updatePrefs({ show: { ...sketchPrefs.show, [k]: on } }), dimDisplay: sketchPrefs.dimDisplay, onDimDisplay: (v) => updatePrefs({ dimDisplay: v }), typedAngleDims: sketchPrefs.typedAngleDims, rightAngleSquare: sketchPrefs.rightAngleSquare, onFlag: (k, on) => updatePrefs({ [k]: on }) } } : {})} analysis={{ opts: an, onChange: (patch) => analysisStore.set(patch) }} look={{
+        {fhOn && fhData && !sketching ? <FaceDots dots={fhData.dots} place={(d) => { const p = viewport?.projectToClient(d.at, d.normal); return p ? { x: p.x, y: p.y, show: p.facing } : null; }} subscribe={(fn) => viewport?.onFrame(fn) ?? (() => {})} onOpen={(face, x, y) => faceHistoryStore.show(face, x, y)} featureName={(f) => f} /> : null}
+        {fhOpen && fhData && !sketching ? <FaceHistoryPopover face={fhOpen.face} entries={fhData.hist.get(fhOpen.face) ?? []} x={fhOpen.x} y={fhOpen.y} kindLabel={(ty) => t('feature.' + ty, undefined, ty)} onJump={(id) => startEditing(id)} onClose={() => faceHistoryStore.close()} /> : null}
+        {continuityStore.on.value && !sketching ? <ContinuityBar view={continuityStore.view.value} required={continuityStore.required.value} whole={continuityStore.whole.value} onRequired={(l) => { continuityStore.required.value = l; }} onWhole={(on) => { continuityStore.whole.value = on; }} onClose={() => continuityStore.close()} /> : null}
+        <DisplayMenu projection={{ ortho, onChange: (o) => { if (o !== ortho) toggleProjection(); } }} groundGrid={{ spacing: groundSpacing, onSpacing: changeGroundSpacing }} display={store.display.value} onToggle={(l, on) => store.setDisplay(l, on)} {...(sketching ? { sketch: { show: sketchPrefs.show, onToggle: (k, on) => updatePrefs({ show: { ...sketchPrefs.show, [k]: on } }), dimDisplay: sketchPrefs.dimDisplay, onDimDisplay: (v) => updatePrefs({ dimDisplay: v }), typedAngleDims: sketchPrefs.typedAngleDims, rightAngleSquare: sketchPrefs.rightAngleSquare, onFlag: (k, on) => updatePrefs({ [k]: on }) } } : {})} analysis={{ opts: an, onChange: (patch) => analysisStore.set(patch) }} look={{
           style: lk.style, ghostOpacity: lk.ghostOpacity, light: lk.light, background: lk.background, intensity: lk.intensity, reflections: lk.reflections, edgeWidth: lk.edgeWidth, silhouette: lk.silhouette, appearance: selComp ? (compAppearances.get(selComp.id) ?? appearance) : appearance,
           ...(lk.environment ? { environment: lk.environment } : {}), onEnvironment: (e) => lookStore.set(e ? { environment: e } : { environment: undefined as never }), onLook: (patch) => lookStore.set(patch), onAppearance: (patch) => lookStore.setAppearance(selComp ? componentKey(partName, selComp.id) : partName || 'part', patch),
           library: { enabled: online.value.enabled, onEnable: () => setOnlineEnabled(true), list: () => onlineLibrary.list('wood'), listHdris: () => onlineLibrary.listHdris() },
           componentName: selComp?.name,
+          target: displayPanel.value && !selComp ? appearanceTarget(bodyRowsFor(true, { committed: true }), store.selection.value) : { keys: [], count: 0, color: undefined, finish: undefined, opacity: undefined, roughness: undefined },
+          onBodyLook: (keys, patch) => { const rows = bodyRowsFor(true, { committed: true }).filter((r) => keys.includes(r.key)); if (rows.length) setBodyField('appearance', withLooks(readBodyFields(controller.document()), rows, patch as Partial<Record<keyof BodyLookSpec, never>>)); },
+          shader: { body: shaderStore.body.value, sky: shaderStore.skyId(), onBody: (id) => shaderStore.apply(id, lookStore, analysisStore, partName), onSky: (id) => shaderStore.toggleSky(id) },
+          seeThrough: { count: seeThrough(readBodyFields(controller.document())).length, onClear: () => setBodyField('appearance', withoutOpacity(readBodyFields(controller.document()))) },
           anyHidden: anyHidden(hid), onShowAll: () => lookStore.showAll(),
         }}>
           {sectionChipShown({ sketching: !!sketching, editing: !!editingId, sectionOn: inspect.sectionOn, hasBody: !!controller.bodyBox() }) ? <SectionBar section={inspect.section} range={inspect.sectionRange} sketchPlane={sketchSectionPlane((doc?.features ?? []) as never, editingFeature as never)} onToggle={inspect.toggleSection} onPlane={inspect.cutPlane} onChange={inspect.setSection} /> : null}
@@ -6173,11 +6645,8 @@ function App() {
         {sketching && dimMenu ? <ContextMenu x={dimMenu.x} y={dimMenu.y} items={dimensionMenu(dimMenu.type, dimMenu.driven, dimMenu.placed)} onRun={runDimMenu} onClose={() => setDimMenu(null)} /> : null}
         {sketching && dimEdit ? <SketchFields cls="dimedit" fields={[{ id: 'value', label: 'app.sketch.field.value', value: dimEdit.value, locked: true, unit: 'length', ...(dimEdit.expr ? { expr: dimEdit.expr } : {}) }]} x={dimEdit.x} y={dimEdit.y} onField={dimEditEvent} onTab={dimTabKey} onDefine={defineParam} /> : null}
         {chrome.rightPalette ? <SketchToolStrip layout="palette" active={sketchToolId} onPick={selectTool} labels={ws.toolLabels} /> : null}
-        <ViewNav phone={phone} onTurn={(d, step) => viewport?.turnView(d, step)} onRoll={(d, step) => viewport?.rollView(d, step)} onHome={() => viewport?.homeView()} {...(sketching ? { onLookNormal: lookNormal } : {})} />
-        <div class="cube-tools" data-ovr-reserve="right">
-          <Tip label={t('cmd.fit')} keys="Z" side="bottom"><button aria-label={t('cmd.fit')} onClick={() => viewport?.fit()}><Icon name="fit" size={18} /></button></Tip>
-          <Tip label={ortho ? t('app.view.parallel') : t('app.view.perspective')} side="bottom"><button aria-label={t('cmd.toggle-projection')} aria-pressed={ortho} class={ortho ? 'on' : ''} onClick={toggleProjection}><Icon name={ortho ? 'projection-ortho' : 'toggle-projection'} size={18} /></button></Tip>
-        </div>
+        <ViewNav onTurn={(d, step) => viewport?.turnView(d, step)} onRoll={(d, step) => viewport?.rollView(d, step)} />
+        {viewRail()}
         {sketching && reportOpen && !phoneOrTablet && sketchDraftNow ? <SketchReportWindow report={sketchReport(sketchDraftNow, stNow)} onSelect={selectConstraintTargets} onClose={() => setReportOpen(false)} /> : null}
         {sketching && !sketchToolId && entityOut && entityOut.fields.length ? <SketchFields fields={entityOut.fields} x={entityOut.x} y={entityOut.y} onField={entityFieldEvent} onDefine={defineParam} /> : null}
         {sketching && !sketchToolId && selectedText() ? (() => {
@@ -6234,8 +6703,13 @@ function App() {
               <button class="busy-cancel" onClick={() => { setPlanePick(false); holeSketchRef.current = false; redefinePlaneRef.current = null; }}>{t('app.sketch.pickPlane.cancel')}</button>
             </div>
           ) : null}
-          {importing.value ? (() => { const il = importLine(t, importing.value, progress.value); return <BusyOverlay busy delayMs={0} showElapsed since={importing.value.startedAt} cancelable={importing.value.phase !== 'building' && !importing.value.sldprt} label={il.label} fraction={il.fraction} hint={t(importing.value.sldprt ? 'files.sldprt.hint' : 'files.solidcraft.hint')} onCancel={() => importing.value?.abort()} />; })()
-            : <BusyOverlay busy={store.busy.value} label={busyNote.value ?? (progress.value ? progressText(t, progress.value) : undefined)} fraction={busyNote.value === null && progress.value ? progressFraction(progress.value) : undefined} showElapsed={busyNote.value !== null} onCancel={async () => { await controller.cancel(); redraw((n) => n + 1); }} />}
+          {importing.value && importTab === tabSet.activeId ? (() => { const il = importLine(t, importing.value, progress.value); return <BusyOverlay busy delayMs={0} showElapsed since={importing.value.startedAt} cancelable={importing.value.phase !== 'building' && !importing.value.sldprt} label={il.label} fraction={il.fraction} hint={t(importing.value.sldprt ? 'files.sldprt.hint' : 'files.solidcraft.hint')} onCancel={() => importing.value?.abort()} />; })()
+            : <BusyOverlay busy={store.busy.value && !(importing.value && importTab !== tabSet.activeId)} label={busyNote.value ?? (progress.value ? progressText(t, progress.value) : undefined)} fraction={busyNote.value === null && progress.value ? progressFraction(progress.value) : undefined} showElapsed={busyNote.value !== null} onCancel={async () => { await controller.cancel(); redraw((n) => n + 1); }} />}
+          {pyPreview.value && (store.cached.value || pyPreview.value.failed) ? (
+            <div class="busy-overlay" role="status" data-testid="py-preview-bar">
+              <span>{t(pyPreview.value.failed ? 'files.pycad.preview.bannerFailed' : 'files.pycad.preview.banner', { name: pyPreview.value.name, seconds: Math.max(0, Math.round((Date.now() - pyPreview.value.startedAt) / 1000)) })}</span>
+            </div>
+          ) : null}
           {tabSet.active?.parent ? (
             <div class="busy-overlay" role="status" data-testid="edit-part-bar">
               <span>{t('asm.editpart.banner', { part: tabSet.active.parent.part, asm: tabSet.active.parent.asm })}</span>
@@ -6282,7 +6756,7 @@ function App() {
           bottom={<>
         {handles.askEl}
         {handles.hintEl}
-        {emptyPart1 && !store.busy.value ? <StartCard centerX={safeArea.value.centerX} active={refPlane(refSel)} onHover={setRefHover} onSketch={startNewSketch} onClose={() => dismissStart(tabSet.activeId)} /> : null}
+        {emptyPart1 && !store.busy.value ? <SafeStartCard active={refPlane(refSel)} onHover={setRefHover} onSketch={startNewSketch} onClose={() => dismissStart(tabSet.activeId)} /> : null}
           </>}
           status={<>
         <div class="vp-notes">{handles.aboutEl}<QuickMeasure lines={quickText} /></div>
@@ -6297,10 +6771,11 @@ function App() {
       <Toast notices={store.notices.value} onDismiss={store.alerts.dismiss} />
       {alertsOpen ? <NotificationHistory history={store.alerts.history.value} onClose={() => setAlertsOpen(false)} onClear={() => { store.alerts.clearHistory(); setAlertsOpen(false); }} /> : null}
       <HelpHost context={() => helpContext()} />
+      <PieHost commands={() => commandsRef.current} />
       <WhatsNewCallout />
       <div class="status-wrap">
         <HoverScope>{(hv) => (
-        <StatusBar help={<HelpButton topic="guide" />} links={siteLinks()} alerts={{ total: store.alerts.history.value.filter((n) => n.level === 'warning' || n.level === 'error').length, unread: store.alerts.unread.value, unreadErrors: store.alerts.unreadErrors.value, open: alertsOpen, onToggle: toggleAlerts }} hover={hoverLabel(hv)} busy={store.busy.value || store.cached.value} busyText={store.cached.value && !store.busy.value ? t('app.status.rebuilding') : undefined}
+        <StatusBar help={<HelpButton topic="guide" />} links={siteLinks()} alerts={{ total: store.alerts.history.value.filter((n) => n.level === 'warning' || n.level === 'error').length, unread: store.alerts.unread.value, unreadErrors: store.alerts.unreadErrors.value, open: alertsOpen, onToggle: toggleAlerts }} hover={hoverLabel(hv)} busy={(store.busy.value && !(importing.value && importTab !== tabSet.activeId)) || store.cached.value} busyText={store.cached.value && !store.busy.value ? t('app.status.rebuilding') : undefined}
           sketch={sketching ? <><SketchReadout snapOn={sketchPrefs.snapOn} gridOn={sketchPrefs.gridSnap} gridBase={sketchPrefs.gridSpacing}
             onSnap={(on) => updatePrefs({ snapOn: on })} onGrid={(on) => updatePrefs({ gridSnap: on })} onSpacing={(mm) => updatePrefs({ gridSpacing: mm })} onZoom={(pct) => viewport?.setSketchZoom(uppForPercent(pct))} />
             {sketchControls && !chrome.bar ? <SketchNotes hint={sketchControls.hint} selected={sketchControls.selected} onClearSelection={sketchControls.onClearSelection} /> : null}</> : <ModelReadout />}
@@ -6310,7 +6785,7 @@ function App() {
             { low: true, label: t('app.status.features'), value: String(rows.length) },
             { low: true, label: t('app.status.faces'), value: String(facts.faces) },
             { low: true, label: t('app.status.triangles'), value: String(facts.triangles) },
-            ...(cachedChip(store.cached.value) ? [cachedChip(store.cached.value)!] : []),
+            ...(cachedChip(store.cached.value, pyPreview.value) ? [cachedChip(store.cached.value, pyPreview.value)!] : []),
             ...(agentLink.state.value.state === 'connected' ? [{ label: t('agent.chip'), value: t(agentLink.allowEdit.value ? 'agent.chip.edit' : 'agent.chip.view'), tone: agentLink.allowEdit.value ? 'warn' as const : 'ok' as const, title: t('agent.chip.tip'), onClick: () => setSettings(true) }] : []),
             ...(check.chip ? [check.chip] : []),
             ...(kernelRouter.prefs.value.mode === 'local' ? [{ label: t('app.status.kernel'), ...chipOf(kernelRouter.status.value), title: t('app.status.kernel.tip'),
@@ -6395,6 +6870,7 @@ function App() {
           <button type="button" class="rb-btn" data-act="mesh-pick-cancel" onClick={stopMeshPick}>{t('mesh.pick.cancel')}</button>
         </div>
       ) : null}
+      {pyNotes ? <PyImportNotesDialog notes={pyNotes} onClose={() => setPyNotes(null)} /> : null}
       {importReport ? <ImportReportDialog name={importReport.name} parts={importReport.parts} viewOnly={importReport.viewOnly} onRepair={importReport.repair} onClose={() => setImportReport(null)} /> : null}
       {recoverOpen ? <RecoverDialog load={() => snapshots.list()} onClose={() => setRecoverOpen(false)} onRestore={(sn) => { setRecoverOpen(false); void load(JSON.stringify(sn.doc), { restored: true }); }} /> : null}
       {restore ? <RestoreDialog name={restore.name} savedAt={restore.savedAt}
@@ -6415,6 +6891,7 @@ function App() {
         locale={localeSignal.value} locales={[...availableLocales(), ...(import.meta.env.DEV ? [PSEUDO] : [])]} pseudo={PSEUDO}
         onLocale={(c) => { setLocale(c); write('cad.locale', c); }}
         navPrefs={navPrefs} onNavPrefs={changeNav}
+        piePrefs={piePrefs} onPiePrefs={changePie}
         massPrefs={massPrefs} onMassPrefs={changeMass}
         online={{ enabled: online.value.enabled, cacheBytes: cacheSize.value, onEnabled: setOnlineEnabled, onClear: () => { void clearOnlineCache(); } }}
         exportPrefs={exportPrefs} onExportPrefs={changeExport}

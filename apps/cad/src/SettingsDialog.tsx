@@ -7,6 +7,10 @@ import type { UpdateResult } from './updateCheck';
 import { SketchPrefsSection } from './SketchPrefsSection';
 import type { SketchPrefs } from './sketchPrefs';
 import { ZOOM_SPEEDS, type NavPrefs } from './navPrefs';
+import type { PiePrefs } from './piePrefs';
+import { PIES, PIE_KEYS } from './pieMenu';
+import { HelpButton } from './HelpButton';
+import { keyOf } from './keymapStore';
 import { KNURL_EXPORT_MODES, type ExportPrefs } from './exportPrefs';
 import { UP_AXES, ORBIT_MODES, ORBIT_PIVOTS } from '@kit/viewport';
 import type { TriPrefs } from './triball/triballPrefs';
@@ -41,6 +45,8 @@ export function SettingsDialog(p: {
   iconSet?: IconSet; onIconSet?(set: IconSet): void;
   sketchPrefs?: SketchPrefs; onSketchPrefs?(patch: Partial<SketchPrefs>): void;
   navPrefs?: NavPrefs; onNavPrefs?(patch: Partial<NavPrefs>): void;
+  /** Pie (marking) menus: on by default, switched off here. */
+  piePrefs?: PiePrefs; onPiePrefs?(patch: Partial<PiePrefs>): void;
   /** how a mass is shown (unit and digits) */
   massPrefs?: MassPrefs; onMassPrefs?(patch: Partial<MassPrefs>): void;
   exportPrefs?: ExportPrefs; onExportPrefs?(patch: Partial<ExportPrefs>): void;
@@ -222,6 +228,15 @@ export function SettingsDialog(p: {
               </select>
             </label>
             <div class="tb-note">{t('settings.nav.note')}</div>
+          </div>
+          ) : null}
+          {tab === 'navigation' && p.piePrefs && p.onPiePrefs ? (
+          <div class="set-section" role="group" aria-label={t('settings.pie.title')}>
+            <b class="set-head">{t('settings.pie.title')} <HelpButton topic="pie" /></b>
+            <label class="set-row"><span>{t('settings.pie.enabled')}</span>
+              <input type="checkbox" data-testid="pie-enabled" aria-label={t('settings.pie.enabled')} checked={p.piePrefs.enabled} onChange={(e) => p.onPiePrefs!({ enabled: (e.currentTarget as HTMLInputElement).checked })} />
+            </label>
+            <div class="tb-note">{t('settings.pie.note', { keys: PIES.map((d) => `${t(d.title)}: ${keyOf(d.id) ?? PIE_KEYS[d.id]}`).join(', ') })}</div>
           </div>
           ) : null}
           {tab === 'positioning' && p.triPrefs && p.onTriPrefs ? (

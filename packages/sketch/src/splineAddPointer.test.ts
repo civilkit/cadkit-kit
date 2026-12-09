@@ -68,7 +68,7 @@ describe('Add spline point from a click on the curve', () => {
     expect(pointer(tool(), 'spline-add', draft(), 'move', s.sx, s.sy + 1, true).preview.length).toBe(1);
     expect(pointer(tool(), 'spline-add', draft(), 'move', 500, 500, true).preview.length).toBe(0);
   });
-  it('the offset tool still picks a line through the same path, and other tools get their snap unchanged', () => {
+  it('the offset tool still picks a line (and a spline) through the same path, and other tools get their snap unchanged', () => {
     const d0 = draft();
     const at = { x: 20, y: 30.05 };
     const sn = withPickedEntity('offset', d0, at, 0.5, undefined) as { entityId?: string } | undefined;
@@ -76,8 +76,8 @@ describe('Add spline point from a click on the curve', () => {
     const keep = { kind: 'point' as const, at, entityId: 'x' };
     expect(withPickedEntity('line', d0, at, 0.5, keep)).toBe(keep);
     expect(withPickedEntity('line', d0, at, 0.5, undefined)).toBeUndefined();
-    // offset does not pick a spline
+    // offset picks a spline too (the offset of a spline is a parallel spline)
     const s = fitCurve(d0.points.slice(0, 4), false)[20];
-    expect(withPickedEntity('offset', d0, s, 0.5, undefined)).toBeUndefined();
+    expect((withPickedEntity('offset', d0, s, 0.5, undefined) as { entityId?: string } | undefined)?.entityId).toBeTruthy();
   });
 });

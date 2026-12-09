@@ -98,6 +98,16 @@ The Editor warns when fewer or more than two faces are picked, when the two face
 
 A closed blend (a full torus round a circular edge) can be knitted into a solid like any closed sheet.
 
+## Match surface
+
+Match surface moves the control rows next to one edge of a sheet so that it meets another face along that face's edge. The face you match to never moves.
+
+1. Pick the edge to move, then the edge to match.
+2. Choose the continuity: G0 touches, G1 is tangent, G2 also matches the curvature, G3 also matches how the curvature changes. The default is G2.
+3. Optionally set how many rows from the edge may move. By default only as many as the level needs.
+
+The feature reports the measured gap, angle and curvature, so you can see how close it got. If the sheet has too few control points for the level you asked for, the feature stops and says how many it needs. The edge to move must belong to a sheet made from control points and cannot be trimmed or shared with another face.
+
 ## Trim, knit, thicken
 
 **Trim surface.** Trim cuts a surface with a plane or with another surface and keeps one side.
@@ -187,7 +197,23 @@ Four views and a comb help you judge whether a surface is smooth. They colour or
 | Draft analysis | Alt+D | Colours faces by their angle to a pull direction: green has draft, red has none, blue faces the other way. Controls: Pull direction and Least draft (degrees). |
 | Curvature comb | Alt+C | Teeth along edges and sketch curves, as long as the curvature there. Smooth teeth mean a smooth curve. Has a Comb size control. |
 
-Use only one colour mode at a time; the comb can be added to it. The analysis reads the displayed mesh, not the exact surface, and it does not show continuity (G1, G2) between faces as a number. The Hidden-lines and Wireframe display styles draw no faces, so only the comb shows there.
+Use only one colour mode at a time; the comb can be added to it. The four views and the comb read the displayed mesh, not the exact surface; continuity (below) asks the kernel. The Hidden-lines and Wireframe display styles draw no faces, so only the comb shows there.
+
+### Continuity between faces (G1, G2)
+
+**Evaluate > Surface analysis > Continuity** checks how well two faces meet along their shared edge. Unlike the views above it asks the kernel, so it measures the exact surfaces and not the mesh.
+
+1. Click **Continuity** (the button stays pressed while it is on). A bar opens at the bottom of the view.
+2. Pick what to check: **one edge** (Edge pick mode), **two faces** that touch (the edge they share), or **one face** (all of its edges). Tick **Whole body** to colour every edge at once.
+3. Read the bar. Each row is a level: **Gap** (G0, how far apart the faces are), **Tangent angle** (G1, the angle between their normals) and **Curvature difference** (G2). The bar runs from green (exact) through the tick (the tolerance) to red (twice the tolerance or worse); the white marker is the worst value along the edge. The badge says the highest level the worst edge meets: G0 touching, G1 tangent, G2 same curvature.
+4. The edge in the view is drawn thick and coloured green to red along its length, so you see where along it the fit gets worse.
+5. **Needed** chooses how far to judge (G0 to G3). A level above it is ignored and does not turn the edge red.
+
+The default tolerances are 0.01 mm, 0.1 degree and 5 per cent curvature. A fillet next to a plane is a good example: gap and angle are green (G1) and the curvature row is red, because a cylinder curves where a plane does not. A sharp corner is not judged (it says so): the faces are not meant to be tangent there. The check follows the part: change a feature and the bar and colours update. It is not available while a sketch is open.
+
+### Analysis while you drag
+
+The zebra stripes, the curvature maps and the draft colours stay on while you drag a handle (a size arrow, a fillet radius) and while you drag a SubD cage point, so you can watch a stripe straighten as you pull. They are redrawn from the preview of each step. The comb is drawn over the edges of the finished body, so it is hidden during a SubD cage drag and comes back when you let go.
 
 ## Next
 

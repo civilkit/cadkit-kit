@@ -4,9 +4,11 @@ export { sketchPolylines, selectedSketchPolylines, curvePolylines, planeOutlines
 export type { BodyMesh, FaceRange, Grouped } from './meshgeom';
 export type { Frame, Polyline, IdPolylines, IdQuad, SketchLayerItem, CurveLayerItem, PlaneLayerItem } from './layers';
 export { Viewport } from './viewport';
+export type { StudioEdges } from './viewport';
 export type { PickMode, PlacementHook, PartDragHook } from './viewport';
 export { clipPlane, capFrame, kept, STD_SECTION_NORMAL, type SectionSpec, type StdSectionPlane } from './section';
 export type { MeasureMark } from './measureMarks';
+export { continuityColor, continuitySegments, type ContinuityPolyline } from './continuityLines';
 export { underlayPlacement, underlayCorners, underlayHeight, type UnderlayShape, type UnderlayFrame } from './underlay';
 export type { ViewThread, ViewportOptions, ViewBody, ViewFrame, SketchEditShape, SketchPointerEvent, SketchPreviewShape, SketchBoxEvent } from './viewport';
 export { planeCoords, planeToWorld, rayPlane, nearestSketchPoint, sketchEditPolylines, sketchPointWorld } from './sketchedit';
@@ -42,3 +44,4 @@ export { MeshLayer, type MeshView } from './meshlayer';
 export * from './textures';
 export * from './hdri';
 export { clampInsets, insetShift, safeCenter, NO_INSETS, type SafeInsets } from './safeArea';
+export { skyColors, sanitizeHour } from './sky';

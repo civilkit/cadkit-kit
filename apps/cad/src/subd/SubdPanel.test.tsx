@@ -66,6 +66,15 @@ describe('Edit SubD body-panel tools', () => {
     expect(container.querySelector('[data-testid="subd-rebuild-warning"]')!.textContent).toMatch(/edited by hand.*your edits are lost/);
     expect(q(container, '[data-act="rebuild"]').textContent).toMatch(/Replace my edits/);
   });
+  it('the card shows how far the surface misses the section points, and the notes about the sections, only when the cage is as the sections give it', () => {
+    const r = { faces: 12, exactFaces: 12, fromSections: true };
+    const a = render(<SubdPanel {...props({ panel: panel({ report: r, residual: 0.5, sectionNotes: ['The start of Rear is 24 mm away from the start of Front.'] }) })} />);
+    expect(a.container.querySelector('[data-testid="subd-residual"]')!.textContent).toContain('up to 0.5 mm');
+    expect(a.container.querySelector('[data-testid="subd-section-note"]')!.textContent).toContain('Rear');
+    const b = render(<SubdPanel {...props({ panel: panel({ report: r, residual: null, sectionNotes: [] }) })} />);
+    expect(b.container.querySelector('[data-testid="subd-residual"]')).toBeNull();
+    expect(b.container.querySelector('[data-testid="subd-section-note"]')).toBeNull();
+  });
   it('the side is offered only with a thickness; the report shows measured numbers and the plain limits, never smooth or exact claims for approximations', () => {
     const r = { faces: 280, exactFaces: 256, normalDeviation: 0.0004, thicknessMin: 1.86, thicknessMax: 2.0, thickness: 2, fromSections: true };
     const sheet = render(<SubdPanel {...props({ panel: panel({ report: r }) })} />);

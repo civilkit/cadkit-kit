@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { FeatureStatus } from '@kit/store';
 import { t } from './i18n';
 import { Icon, featureIconName } from './icons';
+import { Tip } from './Tip';
 import { InlineName } from './InlineName';
 import { HistoryPlayer } from './HistoryPlayer';
 import { textAttrs } from './keypad';
 import { createSlowClick } from './slowClick';
 import { safeStorage } from '@kit/platform';
+import { GroupHead, useGroup } from './Group';
 
 /** Curve features make no faces or bodies, so a row of one has nothing for the select-in-viewport button to pick. */
 const CURVE_ROWS = new Set(['editCurve', 'projectCurve', 'offsetCurve', 'compositeCurve', 'helix']);
@@ -18,7 +20,7 @@ export interface FeatureRow { id: string; type: string; name?: string; op?: stri
 
 const isSketch = (type: string) => type === 'sketch' || type === 'sketch3d';
 /** Lists longer than this render only the rows near the viewport; a row is at least this tall (px). */
-const VIRT_MIN = 120, ROW_H = 34, OVERSCAN = 12;
+const VIRT_MIN = 120, ROW_H = 30, OVERSCAN = 12;
 const COLLAPSED_KEY = 'cad.treeCollapsed';
 const loadCollapsed = (): string[] => safeStorage.getJson<string[]>(COLLAPSED_KEY, []);
 /** Folder open / closed choices per document (the part name), remembered between sessions. A folder the user never touched is closed in a list longer than FOLDER_AUTO_CLOSE rows. */
@@ -337,27 +339,26 @@ export function FeatureTree(p: {
           <span class="row-id">{hl(r.id)}</span>
           <span class="row-actions">
             {p.onSelectFaces && !isSketch(r.type) && r.type !== 'plane' && !CURVE_ROWS.has(r.type) ? (
-              <button class="row-selfaces row-act" title={t('ui.tree.selectFaces', undefined, 'Select in viewport')} aria-label={t('ui.tree.selectFaces', undefined, 'Select in viewport')}
-                onClick={(e) => { e.stopPropagation(); p.onSelectFaces!(r.id); }}><Icon name="sel-box" size={15} /></button>
+              <Tip label={t('ui.tree.selectFaces', undefined, 'Select in viewport')} side="top"><button class="row-selfaces row-act" aria-label={t('ui.tree.selectFaces', undefined, 'Select in viewport')}
+                onClick={(e) => { e.stopPropagation(); p.onSelectFaces!(r.id); }}><Icon name="sel-box" size={15} /></button></Tip>
             ) : null}
             {p.onEdit ? (
-              <button class="row-edit row-act" title={t('ui.tree.edit', undefined, 'Edit')} aria-label={t('ui.tree.edit', undefined, 'Edit')}
-                onClick={(e) => { e.stopPropagation(); p.onEdit!(r.id); }}><Icon name="edit" size={15} /></button>
+              <Tip label={t('ui.tree.edit', undefined, 'Edit')} side="top"><button class="row-edit row-act" aria-label={t('ui.tree.edit', undefined, 'Edit')}
+                onClick={(e) => { e.stopPropagation(); p.onEdit!(r.id); }}><Icon name="edit" size={15} /></button></Tip>
             ) : null}
             {p.onRollback ? (
-              <button class="row-rb row-act" title={t('ui.tree.rollbackHere', undefined, 'Roll back to here')} aria-label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')}
-                onClick={(e) => { e.stopPropagation(); moveMarker(topOf(r.id) + 1); }}><Icon name="rollback" size={15} /></button>
+              <Tip label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')} side="top"><button class="row-rb row-act" aria-label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')}
+                onClick={(e) => { e.stopPropagation(); moveMarker(topOf(r.id) + 1); }}><Icon name="rollback" size={15} /></button></Tip>
             ) : null}
             {p.onToggleHide ? (
-              <button class={'row-hide row-act' + (hid.has(r.id) ? ' on' : '')} aria-pressed={hid.has(r.id)}
-                title={hid.has(r.id) ? t('ui.tree.show', undefined, 'Show') : t('ui.tree.hide', undefined, 'Hide (view only)')}
+              <Tip label={hid.has(r.id) ? t('ui.tree.show', undefined, 'Show') : t('ui.tree.hide', undefined, 'Hide (view only)')} keys="H" side="top"><button class={'row-hide row-act' + (hid.has(r.id) ? ' on' : '')} aria-pressed={hid.has(r.id)}
                 aria-label={hid.has(r.id) ? t('ui.tree.show', undefined, 'Show') : t('ui.tree.hide', undefined, 'Hide (view only)')}
-                onClick={(e) => { e.stopPropagation(); p.onToggleHide!(r.id); }}><Icon name={hid.has(r.id) ? 'eye-off' : 'eye'} size={15} /></button>
+                onClick={(e) => { e.stopPropagation(); p.onToggleHide!(r.id); }}><Icon name={hid.has(r.id) ? 'eye-off' : 'eye'} size={15} /></button></Tip>
             ) : null}
-            <button class="row-sup row-act" title={r.suppressed ? t('ui.tree.unsuppress') : t('ui.tree.suppress')} aria-label={r.suppressed ? t('ui.tree.unsuppress') : t('ui.tree.suppress')}
-              onClick={(e) => { e.stopPropagation(); p.onToggleSuppress(r.id); }}><Icon name={p.onToggleHide ? 'pause' : r.suppressed ? 'eye-off' : 'eye'} size={15} /></button>
-            <button class="row-del row-act" title={t('ui.tree.remove')} aria-label={t('ui.tree.remove')}
-              onClick={(e) => { e.stopPropagation(); p.onRemove(r.id); }}><Icon name="trash" size={15} /></button>
+            <Tip label={r.suppressed ? t('ui.tree.unsuppress') : t('ui.tree.suppress')} side="top"><button class="row-sup row-act" aria-label={r.suppressed ? t('ui.tree.unsuppress') : t('ui.tree.suppress')}
+              onClick={(e) => { e.stopPropagation(); p.onToggleSuppress(r.id); }}><Icon name={p.onToggleHide ? 'pause' : r.suppressed ? 'eye-off' : 'eye'} size={15} /></button></Tip>
+            <Tip label={t('ui.tree.remove')} side="top"><button class="row-del row-act" aria-label={t('ui.tree.remove')}
+              onClick={(e) => { e.stopPropagation(); p.onRemove(r.id); }}><Icon name="trash" size={15} /></button></Tip>
           </span>
           {failed ? (() => {
             const full = st.hint ?? st.code ?? '', short = shortHint(full), open = hintOpen.includes(r.id);
@@ -543,13 +544,38 @@ export function FeatureTree(p: {
       }}
     >
       <span class="rb-grip" />
-      <span class="rb-label">{t('ui.history.here', undefined, 'model is here')}</span>
+      <span class="rb-label">{t('ui.tree.rollbackLabel', undefined, 'Rollback')}</span>
       {slot < top.length ? (
         <button class="rb-fwd" onClick={(e) => { e.stopPropagation(); p.onRollback?.(null); }}>{t('ui.tree.rollForward', undefined, 'Roll forward')}</button>
       ) : null}
     </div>
   );
 
+  // fixed rows: the material (and cosmetic records) stay on top; the planes and the origin sit in a group that starts closed (it opens by itself while one of them is selected)
+  const isOriginRef = (r: RefRow) => r.icon === 'feature-plane' || r.icon === 'ref-origin';
+  const topRefs = (p.refs ?? []).filter((r) => !isOriginRef(r)), originRefs = (p.refs ?? []).filter(isOriginRef);
+  const [originShut, toggleOrigin] = useGroup('origin', true);
+  const [featClosed, toggleFeat] = useGroup('features', false);
+  const originClosed = originShut && !originRefs.some((r) => r.id === p.selectedRef);
+  const renderRef = (r: RefRow) => (
+        <div
+          key={r.id}
+          class={'row ref' + (r.choosable || r.editable ? '' : ' info') + (r.editable ? ' editable' : '') + (p.selectedRef === r.id ? ' sel' : '')}
+          data-ref={r.id}
+          {...(r.editable ? { role: 'button', tabIndex: 0, onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); p.onOpenRef?.(r.id); } } } : {})}
+          onClick={() => { if (r.editable) p.onOpenRef?.(r.id); else if (r.choosable) p.onSelectRef?.(p.selectedRef === r.id ? null : r.id); }}
+          onDblClick={() => { if (r.choosable) p.onOpenRef?.(r.id); }}
+          onContextMenu={p.onRefContextMenu ? (e: MouseEvent) => { e.preventDefault(); p.onRefContextMenu!(r.id, e.clientX, e.clientY); } : undefined}
+          onMouseEnter={() => { if (r.choosable) p.onHoverRef?.(r.id); }}
+          onMouseLeave={() => p.onHoverRef?.(null)}
+        >
+          <Icon name={r.icon} size={18} class="row-icon" />
+          <span class="row-name">{r.label}{r.swatch ? <span class="ref-chip" data-swatch={r.swatch} style={{ background: r.swatch }} /> : null}</span>
+          {r.tag ? <span class="row-id ref-tag">{r.tag}</span> : null}
+          {r.shown !== undefined && p.onToggleRef ? <button type="button" class={'ref-eye' + (r.shown ? '' : ' on')} data-act="toggle-ref" aria-pressed={!r.shown} title={r.shown ? t('ui.tree.hide', undefined, 'Hide (view only)') : t('ui.tree.show', undefined, 'Show')} aria-label={r.shown ? t('ui.tree.hide', undefined, 'Hide (view only)') : t('ui.tree.show', undefined, 'Show')} onClick={(e) => { e.stopPropagation(); p.onToggleRef!(r.id); }}><Icon name={r.shown ? 'eye' : 'eye-off'} size={15} /></button> : null}
+          {r.editable ? <button type="button" class="ref-edit" aria-label={r.editLabel ?? 'Edit'} title={r.editLabel ?? 'Edit'} onClick={(e) => { e.stopPropagation(); p.onOpenRef?.(r.id); }}><Icon name="edit" size={14} /></button> : null}
+        </div>
+  );
   return (
     <div
       class="tree" ref={root} tabIndex={-1}
@@ -568,7 +594,7 @@ export function FeatureTree(p: {
             {renaming === '@part' && p.onRenamePart
               ? <InlineName class="tree-part" value={p.partName} onCommit={(n) => { setRenaming(null); p.onRenamePart!(n); }} onCancel={() => setRenaming(null)} />
               : <b class="tree-part" onDblClick={() => { if (p.onRenamePart) setRenaming('@part'); }} title={p.onRenamePart ? t('ui.tree.rename', undefined, 'Rename') + ' (F2)' : undefined}>{p.partName}</b>}
-            <span class="tree-count">{t('ui.tree.count', { n: p.rows.length }, String(p.rows.length))}</span>
+            <span class="tree-count">{t('ui.tree.count', { n: p.rows.length }, String(p.rows.length))}{upTo < p.rows.length ? ' · ' + t('ui.tree.rolledBack', { n: p.rows.length - upTo }, `${p.rows.length - upTo} rolled back`) : ''}</span>
             {failedCount ? <span class="tree-bad" title={t('ui.tree.failed', { n: failedCount }, String(failedCount))}>{failedCount}</span> : null}
             <button type="button" class={'tree-search-btn' + (searchOpen ? ' on' : '')} aria-pressed={searchOpen}
               title={t('ui.tree.search', undefined, 'Search features') + ' (Ctrl+F)'} aria-label={t('ui.tree.search', undefined, 'Search features')}
@@ -601,31 +627,16 @@ export function FeatureTree(p: {
           ) : null}
         </div>
       ) : null}
-      {(p.refs ?? []).map((r) => (
-        <div
-          key={r.id}
-          class={'row ref' + (r.choosable || r.editable ? '' : ' info') + (r.editable ? ' editable' : '') + (p.selectedRef === r.id ? ' sel' : '')}
-          data-ref={r.id}
-          {...(r.editable ? { role: 'button', tabIndex: 0, onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); p.onOpenRef?.(r.id); } } } : {})}
-          onClick={() => { if (r.editable) p.onOpenRef?.(r.id); else if (r.choosable) p.onSelectRef?.(p.selectedRef === r.id ? null : r.id); }}
-          onDblClick={() => { if (r.choosable) p.onOpenRef?.(r.id); }}
-          onContextMenu={p.onRefContextMenu ? (e: MouseEvent) => { e.preventDefault(); p.onRefContextMenu!(r.id, e.clientX, e.clientY); } : undefined}
-          onMouseEnter={() => { if (r.choosable) p.onHoverRef?.(r.id); }}
-          onMouseLeave={() => p.onHoverRef?.(null)}
-        >
-          <Icon name={r.icon} size={18} class="row-icon" />
-          <span class="row-name">{r.label}{r.swatch ? <span class="ref-chip" data-swatch={r.swatch} style={{ background: r.swatch }} /> : null}</span>
-          {r.tag ? <span class="row-id ref-tag">{r.tag}</span> : null}
-          {r.shown !== undefined && p.onToggleRef ? <button type="button" class={'ref-eye' + (r.shown ? '' : ' on')} data-act="toggle-ref" aria-pressed={!r.shown} title={r.shown ? t('ui.tree.hide', undefined, 'Hide (view only)') : t('ui.tree.show', undefined, 'Show')} aria-label={r.shown ? t('ui.tree.hide', undefined, 'Hide (view only)') : t('ui.tree.show', undefined, 'Show')} onClick={(e) => { e.stopPropagation(); p.onToggleRef!(r.id); }}><Icon name={r.shown ? 'eye' : 'eye-off'} size={15} /></button> : null}
-          {r.editable ? <button type="button" class="ref-edit" aria-label={r.editLabel ?? 'Edit'} title={r.editLabel ?? 'Edit'} onClick={(e) => { e.stopPropagation(); p.onOpenRef?.(r.id); }}><Icon name="edit" size={14} /></button> : null}
-        </div>
-      ))}
-      <>
+      {topRefs.map(renderRef)}
+      {originRefs.length ? <GroupHead id="origin" title={t('ui.tree.origin', undefined, 'Origin')} count={originRefs.length} closed={originClosed} onToggle={toggleOrigin} /> : null}
+      {originClosed ? null : originRefs.map(renderRef)}
+      {p.rows.length ? <GroupHead id="features" title={t('ui.tree.features', undefined, 'Features')} count={p.rows.length} closed={featClosed} onToggle={toggleFeat} /> : null}
+      {featClosed ? null : <>
         {virtual && from > 0 ? <div class="tree-pad" style={{ height: from * ROW_H + 'px' }} /> : null}
         {flat.slice(from, to).map((e) => (e.kind === 'marker' ? <Fragment key="@marker">{marker}</Fragment> : e.kind === 'folder' ? <Fragment key={'@g:' + e.ids[0]}>{renderFolder(e)}</Fragment> : <Fragment key={e.r.id}>{renderRow(e.r, e.depth, e.grp)}</Fragment>))}
         {virtual && to < flat.length ? <div class="tree-pad" style={{ height: (flat.length - to) * ROW_H + 'px' }} /> : null}
-      </>
-      {p.onRollback && p.rows.length ? (
+      </>}
+      {p.onRollback && p.rows.length && !featClosed ? (
         <div class="rb-end" onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragBar.current) { dragBar.current = false; moveMarker(top.length); } }} />
       ) : null}
     </div>

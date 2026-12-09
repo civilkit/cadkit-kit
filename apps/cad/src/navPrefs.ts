@@ -31,3 +31,10 @@ export function docUpAxis(doc: unknown): UpAxis | null {
   const v = doc && typeof doc === 'object' ? (doc as { upAxis?: unknown }).upAxis : undefined;
   return (UP_AXES as readonly unknown[]).includes(v) ? (v as UpAxis) : null;
 }
+
+/** The up axis to stand a document up with when its tab comes to the front: the one that tab was left with (each open document keeps its own), else the document's own, else Y for an older document with content, else the user's saved setting. */
+export function upAxisToShow(tabUp: UpAxis | null, doc: unknown, saved: UpAxis): UpAxis {
+  if (tabUp) return tabUp;
+  const features = (doc as { features?: unknown[] } | null)?.features;
+  return docUpAxis(doc) ?? (Array.isArray(features) && features.length ? 'y' : saved);
+}

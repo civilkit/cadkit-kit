@@ -249,7 +249,7 @@ Camera. See [Moving around the model](../getting-started/navigation.md).
 
 #### Display style
 
-Display style, hide and show. See [Selecting things](../getting-started/selection.md).
+The View tab has a single **Display** button that opens the Display panel (style, scene and appearance). The commands below keep their names and shortcuts and are reachable from the command search; they are no longer separate buttons on the tab. Display style, hide and show. See [Selecting things](../getting-started/selection.md).
 
 | Command | Ribbon caption | Shortcut | Available when |
 | --- | --- | --- | --- |

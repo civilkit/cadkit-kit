@@ -4,10 +4,30 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 export type TipSide = 'top' | 'bottom' | 'left' | 'right';
 const GAP = 7, EDGE = 4, TOUCH_MS = 2200;
 let seq = 0;
+// Input modality: a focus tip is for the keyboard only. A mouse or touch press switches it off; Tab and the arrow keys switch it on; Escape switches it off
+// (focus that returns to a button after a menu closes must not pop a tip). It starts on, so a page that has seen no input still tips on focus.
+let keyboard = true;
+if (typeof document !== 'undefined') {
+  const NAV = /^(Tab|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End)$/;
+  document.addEventListener('keydown', (e) => { if (NAV.test(e.key)) keyboard = true; else if (e.key === 'Escape') keyboard = false; }, true);
+  document.addEventListener('pointerdown', () => { keyboard = false; }, true);
+  document.addEventListener('mousedown', () => { keyboard = false; }, true);
+  document.addEventListener('touchstart', () => { keyboard = false; }, true);
+}
+/** The one tip on screen: opening another removes it. */
+let current: (() => void) | null = null;
 
 /** Where a tooltip of size w x h goes next to the anchor rect: the preferred side if it fits, then the opposite,
  *  then the other two, else the preferred side pushed back inside the viewport. Exported for tests. */
-export function placeTip(a: { left: number; top: number; right: number; bottom: number }, w: number, h: number, vw: number, vh: number, prefer: TipSide): { x: number; y: number; side: TipSide } {
+type Rect = { left: number; top: number; right: number; bottom: number };
+const hits = (x: number, y: number, w: number, h: number, r: Rect) => x < r.right && x + w > r.left && y < r.bottom && y + h > r.top;
+/** Open flyouts, menus and panels a tip must never cover (the rail's Layers flyout, the view menu, the Display panel, the left column). */
+export const TIP_AVOID = '.rail-fly, .view-menu, .dm-tabs, [data-tip-avoid]';
+
+type Placed = { x: number; y: number; side: TipSide };
+export function placeTip(a: Rect, w: number, h: number, vw: number, vh: number, prefer: TipSide): Placed;
+export function placeTip(a: Rect, w: number, h: number, vw: number, vh: number, prefer: TipSide, avoid: Rect[]): Placed | null;
+export function placeTip(a: Rect, w: number, h: number, vw: number, vh: number, prefer: TipSide, avoid: Rect[] = []): Placed | null {
   const at = (s: TipSide) => {
     const cx = (a.left + a.right) / 2 - w / 2, cy = (a.top + a.bottom) / 2 - h / 2;
     return s === 'bottom' ? { x: cx, y: a.bottom + GAP } : s === 'top' ? { x: cx, y: a.top - GAP - h }
@@ -23,8 +43,10 @@ export function placeTip(a: { left: number; top: number; right: number; bottom: 
     const vertical = s === 'top' || s === 'bottom';
     // Along the side the tip may slide to stay inside the viewport; across it, it must fit.
     const acrossOk = vertical ? p.y >= EDGE && p.y + h <= vh - EDGE : p.x >= EDGE && p.x + w <= vw - EDGE;
-    if (fits || acrossOk) return { x: clampX(p.x), y: clampY(p.y), side: s };
+    const q = { x: clampX(p.x), y: clampY(p.y) };
+    if ((fits || acrossOk) && !avoid.some((r) => hits(q.x, q.y, w, h, r))) return { ...q, side: s };
   }
+  if (avoid.length) return null;                                  // nowhere clear of an open flyout: no tip rather than one on top of it
   const p = at(prefer);
   return { x: clampX(p.x), y: clampY(p.y), side: prefer };
 }
@@ -41,7 +63,8 @@ export function Tip(p: { label: string; keys?: string; hint?: string; side?: Tip
   const [touch, setTouch] = useState(false);
   const clicked = useRef(false);
   const timers = useRef<{ press?: ReturnType<typeof setTimeout>; hide?: ReturnType<typeof setTimeout> }>({});
-  const shown = !!p.label && (hover || focus || touch);
+  const open = (((p.children.props ?? {}) as Record<string, unknown>)['aria-expanded'] ?? false) === true || ((p.children.props ?? {}) as Record<string, unknown>)['aria-expanded'] === 'true';   // its own flyout, menu or panel is open: the tip would only sit on it
+  const shown = !!p.label && !open && (hover || focus || touch);
 
   const hideAll = () => { setHover(false); setFocus(false); setTouch(false); };
   useEffect(() => () => { clearTimeout(timers.current.press); clearTimeout(timers.current.hide); }, []);
@@ -57,10 +80,23 @@ export function Tip(p: { label: string; keys?: string; hint?: string; side?: Tip
       const r = anchor?.getBoundingClientRect();
       if (!anchor || !anchor.isConnected || !r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) setHover(false);
     };
+    // a press anywhere ends a mouse tip (the click is the answer to it); a touch tip ends on a press outside its button
+    const onPress = () => { if (!touch) hideAll(); };
+    const away = () => hideAll();
+    const gone = setInterval(() => { if (!anchor || !anchor.isConnected || (anchor as HTMLButtonElement).disabled) hideAll(); }, 200);
+    if (current && current !== hideAll) current();                    // only one tip at a time
+    current = hideAll;
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('pointerdown', onPress, true);
     document.addEventListener('pointermove', onMove, true);
-    return () => { document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('pointermove', onMove, true); };
+    document.addEventListener('scroll', away, true);
+    window.addEventListener('blur', away);
+    return () => {
+      clearInterval(gone); if (current === hideAll) current = null;
+      document.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('pointerdown', onPress, true); document.removeEventListener('pointermove', onMove, true);
+      document.removeEventListener('scroll', away, true); window.removeEventListener('blur', away);
+    };
   }, [shown, touch, anchor, hover]);
 
   // The bubble is rendered into a host element on the page body (a hand-made portal: preact/compat would also remap
@@ -77,7 +113,9 @@ export function Tip(p: { label: string; keys?: string; hint?: string; side?: Tip
         {p.hint ? <span class="tip-hint">{p.hint}</span> : null}
       </div>, h);
     const el = h.firstElementChild as HTMLElement;
-    const pos = placeTip(anchor.getBoundingClientRect(), el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight, p.side ?? 'bottom');
+    const avoid = [...document.querySelectorAll(TIP_AVOID)].filter((n) => !n.contains(anchor)).map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+    const pos = placeTip(anchor.getBoundingClientRect(), el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight, p.side ?? 'bottom', avoid);
+    if (!pos) { el.style.display = 'none'; return () => { render(null, h); h.remove(); }; }
     el.style.left = pos.x + 'px'; el.style.top = pos.y + 'px'; el.setAttribute('data-side', pos.side);
     el.style.visibility = 'visible';
     return () => { render(null, h); h.remove(); };
@@ -98,7 +136,7 @@ export function Tip(p: { label: string; keys?: string; hint?: string; side?: Tip
       const el = e.currentTarget as HTMLElement;
       if (e.pointerType === 'touch') showTouch(el); else { setAnchor(el); setHover(true); }
     },
-    onPointerLeave: (e: PointerEvent) => { call('onPointerLeave', e); if (e.pointerType !== 'touch') setHover(false); },
+    onPointerLeave: (e: PointerEvent) => { call('onPointerLeave', e); if (e.pointerType !== 'touch') { setHover(false); setFocus(false); } },   // the pointer leaving ends the tip even while the button has the focus
     onPointerDown: (e: PointerEvent) => {
       call('onPointerDown', e);
       clicked.current = true;                                           // a focus that follows is from the click, not the keyboard
@@ -110,7 +148,7 @@ export function Tip(p: { label: string; keys?: string; hint?: string; side?: Tip
     },
     onPointerUp: (e: PointerEvent) => { call('onPointerUp', e); clearTimeout(timers.current.press); },
     onPointerCancel: (e: PointerEvent) => { call('onPointerCancel', e); clearTimeout(timers.current.press); },
-    onFocus: (e: FocusEvent) => { call('onFocus', e); const el = e.currentTarget as HTMLElement; if (!clicked.current) { setAnchor(el); setFocus(true); } },
+    onFocus: (e: FocusEvent) => { call('onFocus', e); const el = e.currentTarget as HTMLElement; if (!clicked.current && keyboard) { setAnchor(el); setFocus(true); } },
     onBlur: (e: FocusEvent) => { call('onBlur', e); clicked.current = false; setFocus(false); },
   };
   const described = shown ? { 'aria-describedby': id } : {};

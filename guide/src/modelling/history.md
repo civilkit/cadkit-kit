@@ -43,6 +43,14 @@ When several rows are selected, the buttons act on all of them.
 
 When you make a feature and then change it in its panel, the changes you accept join the step that made it, so one **Undo** removes the feature, not just the last change. This holds while the panel of the new feature is still open and the feature is still the newest step in the History. It does not apply to a feature that was already in the tree and that you reopen, and it stops once something else has been done after the feature (another feature, a sketch edit, a material or document-field change) or a sketch is open. If the panel's changes are refused, the feature stays as it was first made and the refusal is shown.
 
+## Face history
+
+Turn on **Face history dots** (View ribbon tab, Show group) and every face that more than one feature acted on gets a small numbered dot. The number is how many features made or used the face: the one that made it, plus any fillet, chamfer, hole, shell or sketch that names it, or, for a surface, any trim, knit or thicken built on it.
+
+Click a dot, or right-click it, to open the list. The entries follow the order of the feature tree and say whether a feature **made it** or **uses it**. Click an entry to open that feature in its editor. The list is read only: it never changes the part. Press Esc to close it.
+
+You can also select one face and choose **History of this face** from its right-click menu (or the Select ribbon tab) to open the same list without the dots. Dots on the far side of the part are hidden, and the busiest 80 faces are marked on a large part.
+
 ## Rename
 
 Select a feature and press **F2**, or choose **Home > Edit > Rename**. Type a name and press Enter. Esc cancels. An empty or unchanged name cancels. Renaming is one undo step. A generated name for a plane or a sketch, such as "Plane 10 from Front", keeps following its settings until you give it a name of your own.

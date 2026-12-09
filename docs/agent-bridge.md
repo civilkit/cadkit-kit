@@ -33,7 +33,7 @@ The browser cannot accept connections, so the app connects OUT to the daemon on 
 ## Consent and auth, on the user's side
 
 1. Off by default and at every start. Nothing is stored: not the code, not the session, not the permission.
-2. The user turns it on in Settings, Agent link, by pasting a pairing code the agent got from `bridge_pair`: `<port>-XXXX-XXXX-XXXX-XXXX` (16 characters from an alphabet without look-alikes, about 78 bits). One time use, valid 10 minutes, five wrong tries revoke it, asking for a new one ends the current link.
+2. The user turns it on in the Chat tab (or Settings, Agent link) by entering a pairing code the agent got from `bridge_pair`: `<port>-XXXX-XXXX-XXXX-XXXX` (16 characters from an alphabet without look-alikes, about 78 bits). One time use, valid 10 minutes, five wrong tries revoke it, asking for a new one ends the current link.
 3. The code buys a session token (256 random bits) used for poll and reply. `/bridge/*` does not accept the daemon token, and the session token opens nothing else in the daemon (`/rpc`, `/health`, `/document`, `/events` refuse it).
 4. A second, separate box, "Allow the agent to change this document", is off on every connect. While it is off the agent can read and take pictures only. The daemon refuses edit ops without asking the app, and the app refuses them again when they arrive (it reads the box at each call), so unticking takes effect at once, and the app tells the daemon immediately when the box changes.
 5. Visible: a status bar item "Agent: linked, view only | can edit" (click opens the settings), a notice for every script, undo and redo the agent runs, and a Turn off button. Closing the page ends the link.
@@ -121,3 +121,8 @@ For browser automation on a page served from `localhost`, `127.0.0.1`, `[::1]` o
 - `?open=<url>` (repeat the parameter for more files) fetches each URL and opens it the same way, then removes the parameter from the address. A browser page cannot read a file path, so the URL must be one the page can fetch: same origin, or a server that allows it. A failed fetch shows a notice.
 
 This is not the agent link: it needs no pairing and gives the caller no read access to the document. It only does what a user's drop does. Code: `apps/cad/src/openHook.ts`.
+
+
+## The Chat tab's connect states
+
+The Chat tab shows the link's state (not set up, waiting for the code, connecting, connected, and one view for each way a pairing fails) and offers Test connection and Disconnect; see `docs/agent-chat.md`, "The Chat tab while no agent is linked". Test connection calls `BridgeClient.ping()`, which asks the service for a file that was never staged with the session token: no new route, nothing about the document is read.

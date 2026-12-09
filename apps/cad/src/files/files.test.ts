@@ -35,6 +35,9 @@ describe('autosave storage', () => {
     expect(readAutosave(kv)).toBeNull();
     expect(worthRestoring(null)).toBe(false);
     expect(worthRestoring({ name: 'Part1', doc: doc(0), savedAt: 1 })).toBe(false);
+    // a blank part that holds a named view is worth bringing back (a refresh used to drop the view)
+    expect(worthRestoring({ name: 'Part1', doc: { ...doc(0), view: { saved: [{ id: 'v1', name: 'Front', camera: {} }] } } as never, savedAt: 1 })).toBe(true);
+    expect(worthRestoring({ name: 'Part1', doc: { ...doc(0), view: { hiddenBodies: ['b'] } } as never, savedAt: 1 })).toBe(false);
     expect(worthRestoring({ name: 'Part1', doc: doc(1), savedAt: 1 })).toBe(true);
   });
 });

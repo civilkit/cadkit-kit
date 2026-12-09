@@ -225,11 +225,22 @@ export function resolveFaceLooks(entries: Record<string, BodyLookSpec> | undefin
   const out: Record<string, BodyLookSpec> = {};
   if (!entries) return out;
   const keys = Object.keys(entries).sort((a, b) => a.length - b.length);
+  // the faces a key names, found without walking every face for every key: an exact name by lookup, a prefix by binary search in the sorted
+  // names (a part with hundreds of coloured components compared each key with all 7500 faces: ~180 ms every time the view was told)
+  let sorted: string[] | null = null, has: Set<string> | null = null;
+  const matches = (k: string): string[] => {
+    if (!k.endsWith('*')) return (has ??= new Set(faceNames)).has(k) ? [k] : [];
+    const pre = k.slice(0, -1), s = (sorted ??= [...new Set(faceNames)].sort());
+    let lo = 0, hi = s.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (s[mid] < pre) lo = mid + 1; else hi = mid; }
+    const got: string[] = [];
+    for (let i = lo; i < s.length && s[i].startsWith(pre); i++) got.push(s[i]);
+    return got;
+  };
   for (const k of keys) {
     const l = cleanLook(entries[k]);
     if (l.color === undefined && l.finish === undefined && l.metallic === undefined && l.roughness === undefined) continue;
-    const pre = k.endsWith('*') ? k.slice(0, -1) : null;
-    for (const f of faceNames) if (pre !== null ? f.startsWith(pre) : f === k) out[f] = { ...out[f], color: l.color ?? out[f]?.color, finish: l.finish ?? out[f]?.finish, metallic: l.metallic ?? out[f]?.metallic, roughness: l.roughness ?? out[f]?.roughness };
+    for (const f of matches(k)) out[f] = { ...out[f], color: l.color ?? out[f]?.color, finish: l.finish ?? out[f]?.finish, metallic: l.metallic ?? out[f]?.metallic, roughness: l.roughness ?? out[f]?.roughness };
   }
   for (const f of Object.keys(out)) { const o = out[f]; if (o.color === undefined) delete o.color; if (o.finish === undefined) delete o.finish; if (o.metallic === undefined) delete o.metallic; if (o.roughness === undefined) delete o.roughness; }
   return out;
@@ -329,6 +340,19 @@ export function withLook(fields: BodyFields, row: Pick<BodyRow, 'key' | 'look'>,
   const entry = cleanLook({ ...row.look, ...next[row.key], ...patch });
   for (const k of Object.keys(patch) as Array<keyof BodyLookSpec>) if (patch[k] === undefined) delete entry[k];
   if (Object.keys(entry).length) next[row.key] = entry; else delete next[row.key];
+  return next;
+}
+/** The bodies whose own look makes them see-through (opacity under 100 percent): a body left at 18 percent by the Glass finish or the slider stays that way through every display style. */
+export function seeThrough(fields: BodyFields): string[] {
+  return Object.entries(fields.appearance ?? {}).filter(([, v]) => typeof cleanLook(v).opacity === 'number' && (cleanLook(v).opacity as number) < 1).map(([k]) => k);
+}
+/** The appearance map with every body's opacity removed (an entry left empty is dropped); the rest of each look stays. */
+export function withoutOpacity(fields: BodyFields): Record<string, BodyLookSpec> {
+  const next: Record<string, BodyLookSpec> = {};
+  for (const [k, v] of Object.entries(fields.appearance ?? {})) {
+    const e = { ...cleanLook(v) }; delete e.opacity;
+    if (Object.keys(e).length) next[k] = e;
+  }
   return next;
 }
 /** The same look change on several bodies at once (Appearance applied to a multi-selection): each keeps the rest of its own look. */

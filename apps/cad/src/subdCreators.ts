@@ -4,7 +4,7 @@
 import type { EditOp } from '@ck/session';
 import { subd } from '@ck/part-model';
 import { niceSize, type Ctx } from './featureCommands';
-import { panelCage, panelSource, sectionsOf, type SketchLike } from './subd/sections';
+import { panelCage, panelSource, sectionsOf, sectionsPlan, type SkippedSection, type SketchLike } from './subd/sections';
 import { panelFeature } from './subd/edit';
 
 /** The size of a new SubD primitive: half the longest side of the body on screen, 20 mm with no body. */
@@ -60,11 +60,40 @@ export function fmtDeviation(mm: number): string {
   return mm >= 1e-3 ? String(+mm.toPrecision(2)) : mm.toExponential(1);
 }
 
+const pickedSketches = (c: Ctx): Array<SketchLike & { type?: string }> => {
+  const feats = (c.doc?.features ?? []) as unknown as Array<SketchLike & { type?: string }>;
+  return (c.selectedIds ?? []).map((id) => feats.find((f) => f.id === id)).filter((f): f is SketchLike => !!f && (f.type === 'sketch' || f.type === 'sketch3d'));
+};
+
 /** The sketches selected in the tree that hold one open chain each, with their world polylines; null when fewer than two (a SubD panel needs two or more sections). */
 export function panelSections(c: Ctx): { ids: string[]; lines: Array<Array<[number, number, number]>> } | null {
-  const feats = (c.doc?.features ?? []) as unknown as Array<SketchLike & { type?: string }>;
-  const picked = (c.selectedIds ?? []).map((id) => feats.find((f) => f.id === id)).filter((f): f is SketchLike => !!f && f.type === 'sketch');
-  return sectionsOf(picked, (id) => c.sketchFrame?.(id) ?? null);
+  return sectionsOf(pickedSketches(c), (id) => c.sketchFrame?.(id) ?? null);
+}
+
+export interface PanelPlan {
+  ids: string[]; lines: Array<Array<[number, number, number]>>;
+  /** picked sketches that are left out, each with the reason */
+  skipped: SkippedSection[];
+  /** why no panel can be made (a sentence saying what to change), or null */
+  problem: string | null;
+  /** what is worth a look in a panel that can be made: left-out sketches, ends that do not quite line up, a large miss of the section points */
+  warnings: string[];
+}
+/** What a SubD panel from the picked sketches would be, and anything wrong with it: nothing is left out or twisted without a sentence saying so. */
+export function panelPlan(c: Ctx): PanelPlan {
+  const r = sectionsPlan(pickedSketches(c), (id) => c.sketchFrame?.(id) ?? null);
+  const skippedWhy = r.skipped.map((x) => x.why);
+  if (r.ids.length < 2) {
+    const picked = pickedSketches(c).length;
+    if (!picked) return { ...r, problem: 'Pick two or more section sketches in the tree first: a SubD panel is a sheet through sketches that each hold one open curve.', warnings: [] };
+    const base = `A SubD panel needs two or more section sketches that each hold one open curve; ${r.ids.length} of the ${picked} picked can be used.`;
+    return { ...r, problem: [base, ...skippedWhy.map((w) => w.replace(/, so it was left out$/, '') + '.')].join(' '), warnings: [] };
+  }
+  const names = r.ids.map((id) => String((pickedSketches(c).find((f) => f.id === id) as { name?: string } | undefined)?.name || id));
+  try {
+    const cage = panelCage(r.lines, { labels: names });
+    return { ...r, problem: null, warnings: [...skippedWhy.map((w) => w + '.'), ...cage.warnings] };
+  } catch (e) { return { ...r, problem: (e as Error).message, warnings: [] }; }
 }
 export const canSubdPanel = (c: Ctx): boolean => !!c.doc && panelSections(c) !== null;
 
@@ -73,7 +102,8 @@ export const canSubdPanel = (c: Ctx): boolean => !!c.doc && panelSections(c) !==
  * through the points of each section. The sections are kept in the feature, so the cage can be rebuilt from them (which replaces hand edits).
  */
 export function subdPanelOps(c: Ctx): EditOp[] | null {
-  const r = panelSections(c);
-  if (!r) return null;
-  try { return [{ op: 'add', feature: panelFeature(panelCage(r.lines).data, panelSource(r.ids)) } as EditOp]; } catch { return null; }
+  const r = panelPlan(c);
+  if (r.problem) return null;
+  const names = r.ids.map((id) => String((pickedSketches(c).find((f) => f.id === id) as { name?: string } | undefined)?.name || id));
+  try { return [{ op: 'add', feature: panelFeature(panelCage(r.lines, { labels: names }).data, panelSource(r.ids)) } as EditOp]; } catch { return null; }
 }

@@ -112,3 +112,17 @@ rebuilds) is a separate button with a pause glyph, tooltip "Suppress (rebuilds)"
 - Cast shadows, clear-coat, textured materials (the earlier app had procedural patterns).
 - Hiding one chosen face (hiding all faces of one feature is done, see above). Hiding a datum plane of the three base planes.
 - Colour stored in the document: needs a kernel/part-model field.
+
+## One Display panel (step B)
+
+The Display popover is the single home of Views, Style (a five-button segmented control), Scene (background and sky as round
+swatches, lighting presets, light strength, body shader, reflections) and Appearance. The View ribbon tab keeps only Views
+(standard views, Fit, Projection, Up axis, Turntable), Show (Hide, Show all, Face history) and one Display button
+(`display-panel`, toggles `displayPanel` in `displayPanelState.ts`). The `style-*`, `light-*`, `bg-*`, `studio-*`, `shader-*`,
+`sky-*` and `layer-*` commands keep their ids and keys (Alt+1..5 etc.) and stay in the command search; `toolbarModel.isFileCommand`
+now lists them as "not on the ribbon".
+
+Appearance states its target first (`AppliesTo`): "Whole part (default)", "1 selected body" or "N selected bodies"
+(`appearanceTarget.ts` maps selected faces, edges or body keys to bodies). For bodies, colour, finish, opacity and roughness are
+written with `bodies.withLooks` to `appearance` keyed by the body key, the same data as the Bodies tab, so both stay in sync;
+fields on which the selected bodies differ read "Mixed". Screenshots: `docs/img/view-tools-stageB-*.png`.

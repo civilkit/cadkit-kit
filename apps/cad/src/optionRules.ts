@@ -40,6 +40,26 @@ export type StartCondition = 'sketch' | 'fromObject';
 export const startOf = (eff: Wire): StartCondition => (eff.start === 'fromObject' ? 'fromObject' : 'sketch');
 /** Patch for choosing the start: the sketch plane drops the reference and its offset. */
 export const patchStart = (start: StartCondition): Wire => (start === 'fromObject' ? { start } : { start: null, startRef: null, startOffset: null });
+/**
+ * Direction 2 of a blind extrude: the profile also runs this far BEHIND the sketch plane (10 mm one way, 50 the other). The kernel has no second depth;
+ * the same shape is the From object start at a point of the sketch itself (its plane is the sketch plane) moved back by `startOffset` = -direction 2 and
+ * a blind `depth` of both together. These helpers read and write that form, so the panel shows two plain distances.
+ */
+export function dir2Of(eff: Wire): number {
+  const r = eff.startRef as { kind?: string; sketch?: string } | null | undefined;
+  const so = eff.startOffset;
+  return eff.start === 'fromObject' && r?.kind === 'sketchPoint' && r.sketch === eff.sketch && typeof so === 'number' && so < 0 ? -so : 0;
+}
+/** Direction 1: the depth ahead of the sketch plane (null when the depth is an expression). */
+export const dir1Of = (eff: Wire): number | null => (typeof eff.depth === 'number' ? Math.max(eff.depth - dir2Of(eff), 0) : null);
+/** Is the Direction 2 field offered: a blind numeric depth, and either the plain sketch-plane start or an existing direction 2. */
+export const dir2Offered = (eff: Wire, end: string, sketchPoint: string | null): boolean =>
+  end === 'blind' && !!sketchPoint && typeof eff.depth === 'number' && (dir2Of(eff) > 0 || startOf(eff) === 'sketch');
+/** The patch that sets direction 1 and 2 (both >= 0); direction 2 = 0 goes back to the plain sketch-plane start. */
+export function patchDirs(eff: Wire, d1: number, d2: number, sketchPoint: string): Wire {
+  if (!(d2 > 0)) return { ...patchStart('sketch'), depth: d1 };
+  return { depth: d1 + d2, start: 'fromObject', startRef: { kind: 'sketchPoint', sketch: eff.sketch, point: sketchPoint }, startOffset: -d2 };
+}
 /** Draft is cut for one-sided ends only (the kernel refuses a drafted mid-plane or through-both extrude). */
 export const endAllowsDraft = (end: string): boolean => end !== 'mid' && end !== 'throughBoth';
 
@@ -83,7 +103,7 @@ export function managedPaths(type: string): Set<string> {
     case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
     case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
     case 'rib': return new Set(['side', 'fillet', 'draft', 'target']);
-    case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing']);
+    case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing', 'twist']);
     case 'sweep': return new Set(['sketch', 'path', 'guides', 'twist', 'op', 'body', 'target']);
     case 'sphere': return new Set(['center', 'radius', 'op', 'body']);
     case 'cellGrid': return new Set(['shape', 'size', 'web', 'pitch', 'stagger', 'margin', 'angle', 'rows', 'columns', 'area', 'depth', 'keepPartial']);
@@ -97,9 +117,9 @@ export function managedPaths(type: string): Set<string> {
     case 'deleteBody': return new Set(['bodies']);
     case 'fill': return new Set(['continuity', 'fairing', 'merge', 'patch', 'patchTolerance']);
     case 'extend': return new Set(['distance', 'shape', 'end']);
-    case 'lpattern': return new Set(['carryThreads', ...['dir', 'count', 'spacing', 'reverse', 'distanceType', 'extent', 'to', 'toOffset'].flatMap((b) => [b, b + '2'])]);
-    case 'curvepattern': return new Set(['carryThreads', 'path', 'count', 'spacing', 'distanceType', 'extent', 'start', 'startFraction', 'flip', 'orientation']);
-    case 'cpattern': return new Set(['carryThreads', 'axis']);
+    case 'lpattern': return new Set(['carryThreads', 'skip', ...['dir', 'count', 'spacing', 'reverse', 'distanceType', 'extent', 'to', 'toOffset'].flatMap((b) => [b, b + '2'])]);
+    case 'curvepattern': return new Set(['carryThreads', 'skip', 'path', 'count', 'spacing', 'distanceType', 'extent', 'start', 'startFraction', 'flip', 'orientation']);
+    case 'cpattern': return new Set(['carryThreads', 'skip', 'axis']);
     case 'mirror': return new Set(['carryThreads']);
     case 'knit': return new Set(['surfaces', 'solid']);
     case 'trimSurface': return new Set(['surface', 'toolSurface', 'flip', 'mutual', 'deleteTool']);
@@ -458,7 +478,7 @@ export function scaleTaperAngle(reach: unknown, endScale: unknown, distance: unk
 export interface BlendOption { ok: boolean; reason?: string }
 /** The kernel's blendOptions answer (the part the Fillet panel uses). */
 export interface BlendOptionsReply {
-  fillet?: { circular?: BlendOption; conic?: BlendOption; chordal?: BlendOption; curvature?: BlendOption; variableRadius?: BlendOption; fullRound?: BlendOption };
+  fillet?: { circular?: BlendOption; conic?: BlendOption; chordal?: BlendOption; curvature?: BlendOption; variableRadius?: BlendOption; fullRound?: BlendOption; cornerStyle?: BlendOption };
   chamfer?: { equal?: BlendOption; distances?: BlendOption; angle?: BlendOption; variable?: BlendOption };
 }
 /** The reason a fillet profile is refused for the picked edges, or '' when it is fine or the kernel has not answered. */
@@ -477,6 +497,11 @@ export function filletRefusal(reply: BlendOptionsReply | null | undefined, which
 export const CORNER_STYLES = ['mitre', 'smooth'] as const;
 export const cornerStyleOf = (eff: Record<string, unknown>): (typeof CORNER_STYLES)[number] => (eff.cornerStyle === 'smooth' ? 'smooth' : 'mitre');
 export const cornerStylePatch = (v: string): Record<string, unknown> => ({ cornerStyle: v === 'smooth' ? 'smooth' : null });
+/** The reason the corner style (crease or smooth) changes nothing for the picked edges, or '' when it applies or the kernel has not answered. */
+export function cornerStyleRefusal(reply: BlendOptionsReply | null | undefined): string {
+  const o = reply?.fillet?.cornerStyle;
+  return o && o.ok === false ? (o.reason ?? '') || 'Corner style changes nothing for these edges.' : '';
+}
 /** The reason a chamfer type (equal, distances, angle) is refused for the picked edges, or '' when it is fine or the kernel has not answered. */
 export function chamferRefusal(reply: BlendOptionsReply | null | undefined, type: string): string {
   const o = reply?.chamfer?.[type as 'equal' | 'distances' | 'angle'];

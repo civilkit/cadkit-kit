@@ -96,6 +96,8 @@ export function createAgentLink(d: LinkDeps) {
     endpoint: () => client.endpoint,
     connect: (code: string) => client.connect(code),
     disconnect: () => client.disconnect(),
+    /** One round trip to the service with this session (the chat panel's Test connection). */
+    test: () => client.ping(),
     setAllowEdit: (v: boolean) => { allowEdit.value = v; client.permissionChanged(); },
   };
 }

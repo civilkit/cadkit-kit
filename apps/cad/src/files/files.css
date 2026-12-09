@@ -93,3 +93,6 @@
 .teardrop-note { opacity: .75; }
 
 .teardrop-row input[type=checkbox] { justify-self: start; }
+.py-notes-head { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .75; }
+.py-notes .import-note { display: block; margin-bottom: 6px; }
+.py-notes-where { display: block; opacity: .7; margin-top: 2px; }

@@ -3,11 +3,16 @@
 // sketch that does not meet it makes a new body (`op: newBody`, with a name), and the very first solid of a part just adds.
 import type { PlaneFrame } from '@kit/sketch';
 
-export type ExtrudeOp = 'new' | 'add' | 'cut';
+export type ExtrudeOp = 'new' | 'add' | 'cut' | 'intersect';
 
 /** The extrude `op` values the kernel accepts for a solid: `newBody` is a separate body that stays separate where it overlaps another (kernel ADR 0004). */
-export const KERNEL_EXTRUDE_OPS: ReadonlyArray<'add' | 'cut' | 'newBody'> = ['add', 'cut', 'newBody'];
+export const KERNEL_EXTRUDE_OPS: ReadonlyArray<'add' | 'cut' | 'newBody' | 'intersect'> = ['add', 'cut', 'newBody', 'intersect'];
 export const KERNEL_SUPPORTS_NEW_BODY = true;
+/** The kernel reads `op: "intersect"` (keep only what the shape and the body share). This build of the app needs a kernel that has it: with an older one the feature is refused with `invalidValue`. */
+export const KERNEL_SUPPORTS_INTERSECT = true;
+
+/** A cut and an intersect both go against the sketch normal (into the material of the face the sketch is on) unless flipped; an add goes along it. */
+export const isCutLike = (op: unknown): boolean => op === 'cut' || op === 'intersect' || op === 'common';
 
 type Box = { min: number[]; max: number[] };
 
@@ -36,13 +41,14 @@ export function defaultExtrudeOp(o: { explicitCut?: boolean; touchesBody: boolea
   return o.supportsNew ? 'new' : 'add';
 }
 
-/** The ops the card offers: New only when the kernel has it. */
-export function opChoices(supportsNew = KERNEL_SUPPORTS_NEW_BODY): Array<'new' | 'add' | 'cut'> {
-  return supportsNew ? ['new', 'add', 'cut'] : ['add', 'cut'];
+/** The ops the card offers: New and Intersect only when the kernel has them. */
+export function opChoices(supportsNew = KERNEL_SUPPORTS_NEW_BODY, supportsIntersect = KERNEL_SUPPORTS_INTERSECT): ExtrudeOp[] {
+  const base: ExtrudeOp[] = supportsNew ? ['new', 'add', 'cut'] : ['add', 'cut'];
+  return supportsIntersect ? [...base, 'intersect'] : base;
 }
 
 /** What the Operation control shows for a feature's `op` (the kernel also reads `new` and `separate` for `newBody`). */
-export const opChoiceOf = (op: unknown): ExtrudeOp => (op === 'cut' ? 'cut' : op === 'newBody' || op === 'new' || op === 'separate' ? 'new' : 'add');
+export const opChoiceOf = (op: unknown): ExtrudeOp => (op === 'cut' ? 'cut' : op === 'intersect' || op === 'common' ? 'intersect' : op === 'newBody' || op === 'new' || op === 'separate' ? 'new' : 'add');
 
 /** `Body 1`, `Body 2`, ...: the first name no body of the part has. */
 export function nextBodyName(used: ReadonlySet<string>): string {
@@ -54,6 +60,7 @@ export function nextBodyName(used: ReadonlySet<string>): string {
 /** The fields the Operation control sets: a new body gets a name of its own (kept when it has one) and has no target body; the others have no body name. */
 export function opPatch(choice: ExtrudeOp, current: { body?: unknown; target?: unknown }, used: ReadonlySet<string>): Record<string, unknown> {
   if (choice === 'cut') return { op: 'cut', body: null };
+  if (choice === 'intersect') return { op: 'intersect', body: null };
   if (choice === 'new') return { op: 'newBody', flip: null, target: null, body: typeof current.body === 'string' && current.body ? current.body : nextBodyName(used) };
   // an Add joins one body: a Cut-from list of several does not carry over
   return { op: 'add', flip: null, body: null, ...(targetBodiesOf(current).length > 1 ? { target: null } : {}) };

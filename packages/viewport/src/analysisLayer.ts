@@ -16,6 +16,8 @@ export class AnalysisLayer {
   /** The legend of what is drawn now (null when nothing is). */
   legend: Legend | null = null;
   private curv: { grouped: Grouped; k1: Float32Array; k2: Float32Array } | null = null;
+  /** The last colour map and what it cost: while a drag is on and the map is expensive, a step reuses it instead of computing again (at most about a quarter of the time goes to it). */
+  private lastMap: { mode: string; nv: number; colors: Float32Array; legend: Legend; at: number; cost: number } | null = null;
 
   constructor(private readonly scene: THREE.Scene, private readonly onLegend: (l: Legend | null) => void) {}
 
@@ -63,7 +65,7 @@ export class AnalysisLayer {
    * the colour attribute the surface bodies carry without analysis (null when the mesh has none). `lines` are the polylines the
    * comb is drawn over and `size` the model size.
    */
-  apply(p: { mesh: THREE.Mesh | null; grouped: Grouped | null; faces: boolean; tints: Float32Array | null; o: AnalysisOptions; lines: number[][][]; size: number; combVisible: boolean }): void {
+  apply(p: { mesh: THREE.Mesh | null; grouped: Grouped | null; faces: boolean; tints: Float32Array | null; o: AnalysisOptions; lines: number[][][]; size: number; combVisible: boolean; dragging?: boolean }): void {
     const { mesh, o } = p;
     this.dropComb();
     const mat = mesh?.material as THREE.MeshStandardMaterial | undefined;
@@ -74,10 +76,18 @@ export class AnalysisLayer {
       const g = p.grouped;
       const nv = g.positions.length / 3;
       if (mode === 'gaussian' || mode === 'mean') {
-        if (!this.curv || this.curv.grouped !== g) { const c = vertexCurvatures(g.positions, g.normals, g.ranges); this.curv = { grouped: g, k1: c.k1, k2: c.k2 }; }
-        const v = mode === 'gaussian' ? gaussianOf(this.curv.k1, this.curv.k2) : meanOf(this.curv.k1, this.curv.k2);
-        const r = curvatureColors(v, mode);
-        geo.setAttribute('color', new THREE.BufferAttribute(r.colors, 3)); legend = r.legend;
+        const prev = this.lastMap;
+        const t0 = performance.now();
+        if (p.dragging && prev && prev.mode === mode && prev.nv === nv && t0 - prev.at < 3 * prev.cost) {
+          geo.setAttribute('color', new THREE.BufferAttribute(prev.colors, 3)); legend = prev.legend;   // a step of a drag: the map of a moment ago
+        } else {
+          if (!this.curv || this.curv.grouped !== g) { const c = vertexCurvatures(g.positions, g.normals, g.ranges); this.curv = { grouped: g, k1: c.k1, k2: c.k2 }; }
+          const v = mode === 'gaussian' ? gaussianOf(this.curv.k1, this.curv.k2) : meanOf(this.curv.k1, this.curv.k2);
+          const r = curvatureColors(v, mode);
+          geo.setAttribute('color', new THREE.BufferAttribute(r.colors, 3)); legend = r.legend;
+          const t1 = performance.now();
+          this.lastMap = { mode, nv, colors: r.colors, legend: r.legend, at: t1, cost: t1 - t0 };
+        }
       } else if (mode === 'draft') {
         const r = draftColors(g.normals, o.pull, o.draftMin);
         geo.setAttribute('color', new THREE.BufferAttribute(r.colors, 3)); legend = r.legend;
@@ -103,6 +113,40 @@ export class AnalysisLayer {
       }
     }
   }
+
+  /**
+   * Analysis on the speculative mesh a SubD cage drag shows instead of the body (its material is a clone, which has lost the shader hook and the
+   * colours). The zebra needs nothing but the hook; colour maps are computed again from the preview's own triangles on every step (the preview is a
+   * coarse subdivision level, a few thousand triangles at most), so the picture keeps up with the dragged point. The comb belongs to the body's
+   * edges, which are hidden then, so it is hidden too.
+   */
+  applyPreview(mesh: THREE.Mesh, o: AnalysisOptions, faces = true): void {
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    this.install(mat);
+    const mode: AnalysisOptions['mode'] = faces ? o.mode : 'off';
+    let legend: Legend | null = null;
+    if (mode === 'gaussian' || mode === 'mean' || mode === 'draft') {
+      let geo = mesh.geometry;
+      if (geo.index) { const soup = geo.toNonIndexed(); geo.dispose(); mesh.geometry = geo = soup; }
+      const pos = geo.getAttribute('position').array as ArrayLike<number>, nor = geo.getAttribute('normal').array as ArrayLike<number>;
+      let r: { colors: Float32Array; legend: Legend };
+      if (mode === 'draft') r = draftColors(nor, o.pull, o.draftMin);
+      else {
+        const c = vertexCurvatures(pos, nor, [{ name: '', start: 0, count: pos.length / 3 }]);
+        r = curvatureColors(mode === 'gaussian' ? gaussianOf(c.k1, c.k2) : meanOf(c.k1, c.k2), mode);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(r.colors, 3));
+      legend = r.legend;
+      mat.vertexColors = true;
+    }
+    this.uniforms.uAnalysis.value = MODE_ID[mode];
+    this.uniforms.uDensity.value = o.zebraDensity;
+    mat.needsUpdate = true;
+    if (mode !== 'off') this.setLegend(legend);
+    if (this.comb) this.comb.visible = false;
+  }
+  /** The body is back after a preview: show the comb again. */
+  endPreview(): void { if (this.comb) this.comb.visible = true; }
 
   /** Forget cached curvature (a new body). */
   reset(): void { this.curv = null; }

@@ -20,6 +20,8 @@ const USAGE = `usage: node tools/snapshot.mjs <part.ckpart> [options]
   --frame cx,cy,cz,r    pin the framing (before / after comparisons)
   --bg #rrggbb          background
   --diff OTHER.png      also write <out>.diff.png and print the changed percentage against OTHER.png
+  --turntable N         write N frames of a full turn (FILE-0000.png ...) at the elevation of --view az,el (default 45,35.264); the framing is held from the first frame
+  --direction cw|ccw    turntable direction seen from above (default ccw)
   --wasm FILE           kernel wasm (default CK_WASM or apps/cad/public/kernel/ck_wasm.wasm)`;
 
 const args = process.argv.slice(2);
@@ -58,6 +60,23 @@ const doc = JSON.parse(readFileSync(part, 'utf8')) as PartDoc;
 const wasm = one('wasm') ?? process.env.CK_WASM ?? resolve(process.cwd(), 'apps/cad/public/kernel/ck_wasm.wasm');
 const session = await Session.open(doc, { wasmPath: wasm });
 try {
+  const turn = one('turntable') ? Math.floor(+one('turntable')!) : 0;
+  if (one('turntable') && !(turn >= 2)) { console.error('--turntable needs at least 2 frames'); process.exit(1); }
+  if (turn) {
+    const base = (one('out') ?? 'snapshot.png').replace(/\.png$/, '');
+    const vv = typeof opts.view === 'object' && opts.view ? opts.view : { azimuth: 45, elevation: 35.264 };
+    opts.up ??= 'z';   // the kernel models are Z-up: turn about Z unless --up y is given
+    const sign = one('direction') === 'cw' ? -1 : 1;
+    let pin = opts.frame;
+    for (let i = 0; i < turn; i++) {
+      const r = await snapshotOf(session, { ...opts, frame: pin, view: { azimuth: vv.azimuth + sign * (360 * i) / turn, elevation: vv.elevation } });
+      pin ??= { center: r.meta.frame.center as V3, radius: r.meta.frame.radius };   // the first frame's framing for all, so the part does not jitter
+      writeFileSync(`${base}-${String(i).padStart(4, '0')}.png`, r.png);
+    }
+    console.log(`${base}-0000.png .. ${base}-${String(turn - 1).padStart(4, '0')}.png: ${turn} frames, elevation ${vv.elevation}, ${sign > 0 ? 'ccw' : 'cw'}`);
+    await session.close();
+    process.exit(0);
+  }
   const r = await snapshotOf(session, opts);
   const out = one('out') ?? 'snapshot.png';
   writeFileSync(out, r.png);

@@ -32,13 +32,19 @@ async function world(w = 1500, h = 1000, extra = false) {
 /** kg per mm3 of the profile's material: the catalogue grade where it has one (Inspect's density), else the frame library's. */
 const density = (p: NonNullable<ReturnType<typeof profileById>>): number => (profileMaterial(p)?.density ?? 7850) * 1e-9;
 
-/** Each member's modelled mass against its catalogue mass over the same stock length (butt corners at right angles cut every member square). */
+/** Each member's modelled mass against its catalogue mass over the same stock length (butt corners at right angles cut every member square; round tubes are coped, see below). */
 function massMatches(frames: ReturnType<typeof readFrames>, id: string): void {
   const p = profileById(id)!;
   for (const m of frames[0].members) {
     expect(m.angles, `${id} ${m.segment}`).toEqual([0, 0]);
     const modelled = m.volume * density(p), published = p.mass_per_m_kg! * m.length / 1000;
-    expect(Math.abs(modelled / published - 1), `${id} ${m.segment}: modelled ${modelled.toFixed(3)} kg vs catalogue ${published.toFixed(3)} kg`).toBeLessThan(massTolerance(id));
+    // a round tube's butt end is a cope (the end is cut to the tube it meets): the saddle takes wall away that the catalogue's mass over the stock length still counts,
+    // at most half a tube diameter of wall length per coped end; the model may be that much lighter, never heavier
+    const section = p.section as { d?: number };
+    const copeLoss = m.ends.filter((e) => e === 'cope').length * (typeof section.d === 'number' ? section.d : 0) / 2 / m.length;
+    const off = modelled / published - 1, why = `${id} ${m.segment}: modelled ${modelled.toFixed(3)} kg vs catalogue ${published.toFixed(3)} kg`;
+    expect(off, why).toBeLessThan(massTolerance(id));
+    expect(off, why).toBeGreaterThan(-(massTolerance(id) + copeLoss));
   }
 }
 

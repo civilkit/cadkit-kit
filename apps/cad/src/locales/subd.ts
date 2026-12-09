@@ -29,6 +29,7 @@ export const subdStrings: Record<string, string | Record<string, string>> = {
   'subd.panel.thickness': 'Thickness', 'subd.panel.side': 'Skin on', 'subd.panel.side.back': 'The back of the faces', 'subd.panel.side.front': 'The front of the faces',
   'subd.panel.sheet': 'A thickness of 0 keeps the open sheet. A thickness makes a solid skin as a new body.',
   'subd.rep.faces': '{faces} faces, {exact} exact',
+  'subd.rep.residual': 'The section points are missed by the smooth surface by up to {v} mm (as built from the sections)',
   'subd.rep.shape': 'Shape error along the surface normal: up to {dev} mm',
   'subd.rep.thickOne': 'Thickness measured: {v} mm (set {t} mm)',
   'subd.rep.thick': 'Thickness measured from {min} to {max} mm (set {t} mm)',

@@ -99,6 +99,14 @@ The path runs from its end nearest the seed. The seed does not have to sit on th
 
 A last copy that would lie past the end of the path is refused, and the message gives the largest spacing that fits. A start point outside the path is refused too.
 
+## Leave copies out
+
+A linear, circular or path pattern has a **Leave out copies** section. It shows one numbered button per copy: click a number to leave that copy out (a bolt circle with two holes missing, a row with a gap), click it again to put it back. **Put all copies back** clears the list. The original (copy 0) always stays, so the buttons run from 1 to the last copy.
+
+The numbers are the copy numbers the pattern already uses, the same ones the warnings and the copy face names show (`F4.C0@F5.3` is copy 3). Leaving a copy out renumbers nothing: the others keep their numbers and names, so a later feature that points at one of them still finds it. A linear pattern with a second or third direction numbers its copies row by row: copy `l x count x count2 + j x count + i`, where `i`, `j` and `l` count the steps in the first, second and third direction.
+
+When you lower the count, the numbers beyond the new last copy are dropped from the list. A pattern of more than 48 copies has a text box instead of buttons: type the numbers, with ranges (`2, 5-7`); a number outside the range is reported and not used. Skipping every copy is allowed: only the original remains. A mirror has no such list.
+
 ## When copies miss, stand apart or overlap
 
 After a linear, circular or path pattern is built, the feature gets a warning (the triangle in the feature tree) when:

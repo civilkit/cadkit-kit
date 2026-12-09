@@ -176,3 +176,68 @@ export function patchStartMode(mode: StartMode): Wire {
 export type Orientation = 'fixed' | 'tangent';
 export const ORIENTATIONS: Orientation[] = ['fixed', 'tangent'];
 export const orientationOf = (eff: Wire): Orientation => (eff.orientation === 'tangent' ? 'tangent' : 'fixed');
+
+// ---- leaving copies out (the `skip` list of lpattern, cpattern and curvepattern) -------------------------------------------------------
+// The numbers are the existing copy numbers: the seed is 0 (it cannot be left out), the copies are 1 .. last. Leaving one out renumbers nothing.
+// A linear pattern with a second (and third) direction numbers its grid cell (i, j, l) as l*count*count2 + j*count + i.
+
+export const PATTERN_SKIP_TYPES = ['lpattern', 'cpattern', 'curvepattern'];
+const nOf = (v: unknown): number => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+
+/** How many copies the pattern makes, the seed included; 0 when that cannot be told here (a count that is an expression or not set). */
+export function copyCountOf(eff: Wire): number {
+  const c = nOf(eff.count);
+  if (!Number.isInteger(c) || c < 1) return 0;
+  if (eff.type !== 'lpattern') return c;
+  let total = c;
+  for (const sfx of ['2', '3']) {
+    if (eff['dir' + sfx] === undefined || eff['dir' + sfx] === null) continue;
+    const n = nOf(eff['count' + sfx]);
+    if (!Number.isInteger(n) || n < 1) return 0;
+    total *= n;
+  }
+  return total;
+}
+/** The number of the last copy (0 when there are no copies to leave out). */
+export const lastCopyOf = (eff: Wire): number => Math.max(0, copyCountOf(eff) - 1);
+
+/** The numbers left out that mean something: whole numbers from 1 to the last copy, each once, in order. */
+export function skipOf(eff: Wire): number[] {
+  const last = lastCopyOf(eff);
+  const raw = Array.isArray(eff.skip) ? (eff.skip as unknown[]) : [];
+  return [...new Set(raw.filter((k): k is number => typeof k === 'number' && Number.isInteger(k) && k >= 1 && k <= last))].sort((a, b) => a - b);
+}
+
+const skipPatch = (skip: number[]): Wire => ({ skip: skip.length ? skip : null });
+/** The patch that leaves copy `k` out, or puts it back. */
+export function toggleSkipPatch(eff: Wire, k: number): Wire {
+  const cur = skipOf(eff);
+  return skipPatch(cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k].sort((a, b) => a - b));
+}
+/** The patch that puts every copy back. */
+export const clearSkipPatch = (): Wire => ({ skip: null });
+
+/**
+ * After an edit that changes the number of copies: the patch that drops the numbers beyond the new last copy, or null when none is out of range
+ * (or the count cannot be told: then the list is left alone and the kernel judges it). The kernel refuses a number outside 1..last.
+ */
+export function reconcileSkip(eff: Wire): Wire | null {
+  if (!PATTERN_SKIP_TYPES.includes(String(eff.type)) || !Array.isArray(eff.skip) || !copyCountOf(eff)) return null;
+  const kept = skipOf(eff);
+  return kept.length === (eff.skip as unknown[]).length && kept.every((k, i) => k === (eff.skip as number[])[i]) ? null : skipPatch(kept);
+}
+
+/** A typed list of copy numbers ("2, 5-7") as numbers; `bad` holds what was not a number or lies outside 1..last. */
+export function parseSkip(text: string, last: number): { skip: number[]; bad: string[] } {
+  const skip = new Set<number>();
+  const bad: string[] = [];
+  for (const tok of text.split(/[\s,;]+/).filter(Boolean)) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(tok);
+    if (!m) { bad.push(tok); continue; }
+    const a = Number(m[1]), b = m[2] === undefined ? a : Number(m[2]);
+    if (a < 1 || b > last || b < a) { bad.push(tok); continue; }
+    for (let k = a; k <= b; k++) skip.add(k);
+  }
+  return { skip: [...skip].sort((x, y) => x - y), bad };
+}
+export const skipText = (skip: number[]): string => skip.join(', ');

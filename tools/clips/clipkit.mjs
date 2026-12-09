@@ -48,6 +48,10 @@ export function kit(rec, ctx) {
       for (let i = 1; i <= n; i++) { const t = i / n; await k.step(async () => { await page.mouse('mouseMoved', x0 + (x1 - x0) * t, y0 + (y1 - y0) * t); rec.x = x0 + (x1 - x0) * t; rec.y = y0 + (y1 - y0) * t; }, 90); }
       await k.step(() => page.mouse('mouseReleased', x1, y1), 200);
     },
+    /** One full turn of the model (a turntable), in `steps` equal steps of the camera, one recorded frame each (`gap` ms apart): independent of how fast the headless page renders. Optionally clockwise. */
+    async turntable(steps = 48, clockwise = false, gap = 120) {
+      for (let i = 0; i < steps; i++) { await page.eval(`window.__ckTurntable.step(${(clockwise ? -360 : 360) / steps}); 0`); await rec.wait(gap); }
+    },
     key: (key, opt) => k.step(async () => { await page.eval(`document.activeElement?.blur?.(); 0`); await page.key(key, opt); }, 120),
     /** type into the focused box, one character at a time */
     async typeOut(text, hold = 150) { for (const ch of text) await k.step(() => page.send('Input.insertText', { text: ch }), hold); },

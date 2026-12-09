@@ -5,7 +5,9 @@ import { alignedText, csvText } from '../tableText';
 import lib from './profiles.json';
 import { findMaterial, type MaterialDef as CatalogueMaterial } from '../materials';
 
-export type Corner = 'mitre' | 'butt';
+export type Corner = 'mitre' | 'butt' | 'cope';
+/** A joint's own corner (`cope` is the fish-mouth: the end cut to the tube it meets). */
+export type JointCorner = Corner;
 export interface FrameSection { kind: string; [dim: string]: number | string }
 export interface FittingUse { id: string; per: 'joint' | 'freeEnd' | 'member'; qty: number }
 /** Where a catalogue profile's figures come from: the document, the table and whether the row was checked against the published text. */
@@ -134,6 +136,15 @@ export function libraryFor(profileId: string): { profiles: ProfileDef[]; fitting
   return { profiles: [p], fittings: fits, materials: mats };
 }
 
+/** Several `libraryFor` results as one (null for none). */
+function mergeLibraries(libs: Array<ReturnType<typeof libraryFor>>): ReturnType<typeof libraryFor> {
+  const have = libs.filter((l): l is NonNullable<typeof l> => !!l);
+  if (!have.length) return null;
+  const out = { profiles: [] as ProfileDef[], fittings: {} as Record<string, FittingDef>, materials: {} as Record<string, MaterialDef> };
+  for (const l of have) { for (const x of l.profiles) if (!out.profiles.some((y) => y.id === x.id)) out.profiles.push(x); Object.assign(out.fittings, l.fittings); Object.assign(out.materials, l.materials); }
+  return out;
+}
+
 export const profileById = (id: string | undefined): ProfileDef | undefined => PROFILES.find((p) => p.id === id);
 
 /** The picker's region of a profile: `AU`, `US`, or `generic` for the generic steel, T-slot and the user's own stock. */
@@ -162,7 +173,9 @@ export function profileGroups(query: string, keep?: string, only: Region | 'gene
 /** The fitting chosen for each place (null: none there). */
 export type HardwareChoice = Record<HwPlace, string | null>;
 /** One joint's own choice: `default`, `none` or a fitting id, and for a tee a bracket on both sides. Joints are named by the two segment ids. */
-export interface JointChoice { segments: [string, string]; connector: string; both?: boolean }
+export interface JointChoice { segments: [string, string]; connector: string; both?: boolean; corner?: JointCorner; through?: string }
+/** One member's own profile and turn, over the frame's (segment = the skeleton line's entity id). */
+export interface MemberChoice { segment: string; profile?: string; rotate?: number }
 
 /** The profile's default fitting for each place. */
 export function defaultHardware(profile: string): HardwareChoice {
@@ -203,6 +216,8 @@ export interface FrameParams {
   teeBoth: boolean;
   /** drill the tube members at the bracket holes and bolt through them */
   drill: boolean;
+  /** members with their own profile or turn (a bicycle: 44 head tube, 31.8 top tube, 16 stays) */
+  members?: MemberChoice[];
 }
 export const DEFAULT_FRAME: FrameParams = { sketch: null, segments: null, profile: 'tslot-2020', corner: 'butt', rotate: 0, hardware: defaultHardware('tslot-2020'), joints: [], teeBoth: false, drill: false };
 
@@ -237,13 +252,18 @@ export function freeId(doc: DocLike): string {
 export function frameFeature(id: string, p: FrameParams): Record<string, unknown> | null {
   const prof = profileById(p.profile);
   if (!p.sketch || !prof) return null;
-  const userLib = libraryFor(prof.id);   // a profile of the user's own travels with the file
+  const userLib = mergeLibraries([prof.id, ...(p.members ?? []).flatMap((m) => (m.profile ? [m.profile] : []))].map(libraryFor));   // a profile of the user's own (the frame's or a member's) travels with the file
   const hw: Record<string, unknown> = {};
   for (const place of HW_PLACES) { const part = p.hardware[place] ? partSpec(p.hardware[place]!) : null; if (part) hw[place] = part; }
   const joints = p.joints.flatMap((j) => {
     const c = j.connector === 'default' ? undefined : j.connector === 'none' ? 'none' : partSpec(j.connector);
-    if (c === null || (c === undefined && !j.both)) return [];
-    return [{ segments: j.segments, ...(c !== undefined ? { connector: c } : {}), ...(j.both ? { both: true } : {}) }];
+    if (c === null || (c === undefined && !j.both && !j.corner && !j.through)) return [];
+    return [{ segments: j.segments, ...(c !== undefined ? { connector: c } : {}), ...(j.both ? { both: true } : {}), ...(j.corner ? { corner: j.corner } : {}), ...(j.through ? { through: j.through } : {}) }];
+  });
+  const members = (p.members ?? []).flatMap((m) => {
+    const mp = m.profile && m.profile !== prof.id ? profileById(m.profile) : undefined;
+    if (!mp && !m.rotate) return [];
+    return [{ segment: m.segment, ...(mp ? { profile: sectionOf(mp) } : {}), ...(m.rotate ? { rotate: m.rotate } : {}) }];
   });
   if (Object.keys(hw).length) { if (p.teeBoth) hw.teeBoth = true; if (p.drill) hw.drill = true; }
   return {
@@ -252,6 +272,7 @@ export function frameFeature(id: string, p: FrameParams): Record<string, unknown
     ...(p.segments ? { segments: p.segments } : {}),
     ...(Object.keys(hw).length ? { hardware: hw } : {}),
     ...(joints.length ? { joints } : {}),
+    ...(members.length ? { members } : {}),
     ...(userLib ? { library: userLib } : {}),
   };
 }
@@ -263,14 +284,24 @@ export function paramsFromFeature(f: Record<string, unknown> | undefined): Frame
   if (!profileById(prof?.id)) return null;
   const hw = (f.hardware ?? {}) as Partial<Record<HwPlace, { id?: string }>> & { teeBoth?: boolean; drill?: boolean };
   const joints: JointChoice[] = [];
-  for (const j of Array.isArray(f.joints) ? (f.joints as Array<{ segments?: unknown; connector?: unknown; both?: unknown }>) : []) {
+  for (const j of Array.isArray(f.joints) ? (f.joints as Array<{ segments?: unknown; connector?: unknown; both?: unknown; corner?: unknown; through?: unknown }>) : []) {
     const c = j.connector === 'none' ? 'none' : (j.connector as { id?: string } | undefined)?.id ?? 'default';
-    if (Array.isArray(j.segments) && j.segments.length === 2 && (c !== 'default' || j.both === true)) joints.push({ segments: [String(j.segments[0]), String(j.segments[1])], connector: c, ...(j.both === true ? { both: true } : {}) });
+    const corner = j.corner === 'mitre' || j.corner === 'butt' || j.corner === 'cope' ? j.corner : undefined;
+    const through = typeof j.through === 'string' ? j.through : undefined;
+    if (Array.isArray(j.segments) && j.segments.length === 2 && (c !== 'default' || j.both === true || corner || through)) {
+      joints.push({ segments: [String(j.segments[0]), String(j.segments[1])], connector: c, ...(j.both === true ? { both: true } : {}), ...(corner ? { corner } : {}), ...(through ? { through } : {}) });
+    }
+  }
+  const members: MemberChoice[] = [];
+  for (const m of Array.isArray(f.members) ? (f.members as Array<{ segment?: unknown; profile?: { id?: unknown }; rotate?: unknown }>) : []) {
+    const pid = typeof m.profile?.id === 'string' && profileById(m.profile.id) ? m.profile.id : undefined;
+    if (typeof m.segment === 'string' && (pid || typeof m.rotate === 'number')) members.push({ segment: m.segment, ...(pid ? { profile: pid } : {}), ...(typeof m.rotate === 'number' && m.rotate ? { rotate: m.rotate } : {}) });
   }
   return {
     sketch: f.sketch, segments: Array.isArray(f.segments) ? (f.segments as string[]) : null, profile: prof!.id!,
-    corner: f.corner === 'butt' ? 'butt' : 'mitre', rotate: typeof f.rotate === 'number' ? f.rotate : 0,
+    corner: f.corner === 'butt' || f.corner === 'cope' ? f.corner : 'mitre', rotate: typeof f.rotate === 'number' ? f.rotate : 0,
     hardware: { joint: hw.joint?.id ?? null, corner3: hw.corner3?.id ?? null, cap: hw.cap?.id ?? null, foot: hw.foot?.id ?? null }, joints, teeBoth: hw.teeBoth === true, drill: hw.drill === true,
+    ...(members.length ? { members } : {}),
   };
 }
 

@@ -8,7 +8,7 @@ import type { Controller } from './controller';
 import { SubdPanel, type PanelReport, type PanelToolsProps } from './subd/SubdPanel';
 import { t } from './i18n';
 import { cageProblems, creaseOps, extrudeOps, isPanel, isSubd, levelOps, loopOps, mirrorOps, mirrorProblem, mirrorRebuildOps, mirrorStandsApart, movedData, moveOps, opsFor, rebuildOps, selectedPoints, shapeOf, thicknessOps, type CageSelection, type SubdFeatureLike } from './subd/edit';
-import { sectionPolyline, type PlaneId } from './subd/sections';
+import { sectionOfSketch, type PlaneId, type SketchLike } from './subd/sections';
 import { EMPTY, count, forMode, pick, prune } from './subd/selection';
 
 export interface SubdEditDeps {
@@ -43,6 +43,8 @@ export function useSubdEdit(p: SubdEditDeps) {
   const [rebuildMsg, setRebuildMsg] = useState<string | null>(null);
   const [report, setReport] = useState<PanelReport | null>(null);
   const [edited, setEdited] = useState(true);
+  const [secNotes, setSecNotes] = useState<string[]>([]);
+  const [residual, setResidual] = useState<number | null>(null);
   const [planeSel, setPlaneSel] = useState<PlaneId>('xz');
   const ref = useRef({ feature, sel, mode });
   ref.current = { feature, sel, mode };
@@ -76,15 +78,25 @@ export function useSubdEdit(p: SubdEditDeps) {
     const h = setTimeout(() => { void p.commitInPlace(thicknessOps(feature, v, side)); }, 700);
     return () => clearTimeout(h);
   }, [thick, side]);
+  /** which section sketch can no longer be used and why (a sentence), or null when they all can */
+  const sectionsGone = (f: SubdFeatureLike): string | null => {
+    const doc = p.controller.document();
+    for (const s of f.source?.sections ?? []) {
+      const sk = (doc?.features ?? []).find((x) => x.id === s.sketch) as (SketchLike & { name?: string }) | undefined;
+      if (!sk) return `The section sketch ${s.sketch} is no longer in the part, so the cage cannot be rebuilt.`;
+      const r = sectionOfSketch(sk, sk.type === 'sketch3d' ? null : p.controller.sketchFrameOf(s.sketch));
+      if ('why' in r) return `The section sketch ${sk.name || s.sketch} ${r.why}, so the cage cannot be rebuilt.`;
+    }
+    return null;
+  };
   const sectionLines = (f: SubdFeatureLike): Array<Array<[number, number, number]>> | null => {
     const doc = p.controller.document();
     const lines: Array<Array<[number, number, number]>> = [];
     for (const s of f.source?.sections ?? []) {
-      const sk = (doc?.features ?? []).find((x) => x.id === s.sketch) as never;
-      const fr = p.controller.sketchFrameOf(s.sketch);
-      const l = sk && fr ? sectionPolyline(sk, fr) : null;
-      if (!l) return null;
-      lines.push(l);
+      const sk = (doc?.features ?? []).find((x) => x.id === s.sketch) as never as SketchLike | undefined;
+      const r = sk ? sectionOfSketch(sk, sk.type === 'sketch3d' ? null : p.controller.sketchFrameOf(s.sketch)) : null;
+      if (!r || !('line' in r)) return null;
+      lines.push(r.line);
     }
     return lines;
   };
@@ -92,7 +104,7 @@ export function useSubdEdit(p: SubdEditDeps) {
     setArmed(false);
     if (!feature || feature.source?.kind !== 'sections') return;
     const lines = sectionLines(feature);
-    try { const r = lines ? rebuildOps(feature, lines) : null; setEdited(r ? r.edited : true); } catch { setEdited(true); }
+    try { const r = lines ? rebuildOps(feature, lines) : null; setEdited(r ? r.edited : true); setSecNotes(r ? r.warnings : []); setResidual(r && !r.edited ? r.residual : null); } catch { setEdited(true); setSecNotes([]); setResidual(null); }
   }, [panelKey]);
   useEffect(() => { if (feature?.cage) setSel((s) => prune(s, feature.cage!.points.length, feature.cage!.faces.length)); }, [feature]);
 
@@ -150,12 +162,12 @@ export function useSubdEdit(p: SubdEditDeps) {
         edit(mirrorOps(g, true, pl));
       },
       thickness: thick, onThickness: setThick, side, onSide: setSide,
-      canRebuild: g.source?.kind === 'sections',
+      canRebuild: g.source?.kind === 'sections', sectionNotes: edited ? [] : secNotes, residual,
       edited, armed, rebuildProblem: rebuildMsg,
       onRebuild: () => {
         setRebuildMsg(null);
         const lines = sectionLines(g);
-        if (!lines) { setRebuildMsg(t('subd.panel.sectionsGone')); return; }
+        if (!lines) { setRebuildMsg(sectionsGone(g) ?? t('subd.panel.sectionsGone')); return; }
         if (edited && !armed) { setArmed(true); setTimeout(() => setArmed(false), 6000); return; }
         try { const r = rebuildOps(g, lines); setArmed(false); if (r) edit(r.ops); } catch (e) { setRebuildMsg((e as Error).message); }
       },

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/preact';
-import { BodiesPanel, type BodiesPanelProps } from './BodiesPanel';
+import { BodiesPanel, rowWindow, VIRTUAL_MIN, type BodiesPanelProps } from './BodiesPanel';
 import type { BodyRow } from './bodies';
 
 afterEach(cleanup);
@@ -205,5 +205,121 @@ describe('BodiesPanel rows drawn again only when they change', () => {
     expect(p.onToggleHidden).not.toHaveBeenCalled();
     r.rerender(<BodiesPanel {...p} rows={rows} selected={['@body:a']} onToggleHidden={onToggleHidden} />);
     expect(li('@body:a').classList.contains('sel')).toBe(true);
+  });
+});
+
+describe('BodiesPanel long lists draw only the rows in and near view', () => {
+  it('rowWindow: the rows overlapping the view and the margin around it', () => {
+    const tops = Array.from({ length: 101 }, (_, i) => i * 10);   // 100 rows of 10 px
+    expect(rowWindow(tops, 100, { top: 200, bottom: 300 }, 50)).toEqual({ from: 15, to: 35 });
+    expect(rowWindow(tops, 100, { top: 0, bottom: 100 }, 0)).toEqual({ from: 0, to: 10 });
+    expect(rowWindow(tops, 100, { top: 5000, bottom: 5100 }, 0)).toEqual({ from: 99, to: 100 });   // past the end: still the last row
+    expect(rowWindow([0], 0, { top: 0, bottom: 100 })).toEqual({ from: 0, to: 0 });
+  });
+
+  // a 300 px panel that scrolls; jsdom lays nothing out, so the scroller's height and the list's position are given here (rows count 27 px + 1 px gap)
+  const N = 1000;
+  const many = (): BodyRow[] => Array.from({ length: N }, (_, i) => row(`@body:${i}`, `Body ${i}`));
+  function setupLong(over: Partial<BodiesPanelProps> = {}) {
+    let sc: HTMLElement | null = null;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.tagName === 'UL' ? -(sc?.scrollTop ?? 0) : 0;
+      return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    const scRef = (el: HTMLDivElement | null) => {
+      if (!el || sc) return;
+      sc = el;
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
+      Object.defineProperty(el, 'scrollTop', { configurable: true, writable: true, value: 0 });
+    };
+    const p = { rows: many(), selected: [] as string[], onSelect: vi.fn(), onToggleHidden: vi.fn(), onSolo: vi.fn(), onShowAll: vi.fn(), onHideOthers: vi.fn(), onRename: vi.fn(), onLook: vi.fn(), ...over };
+    const r = render(<div ref={scRef} style={{ overflowY: 'auto', height: '300px' }}><BodiesPanel {...p} /></div>);
+    const keys = () => [...r.container.querySelectorAll<HTMLElement>('li.body-row')].map((li) => Number(li.dataset.key!.split(':')[1]));
+    const scrollTo = async (y: number) => { sc!.scrollTop = y; await act(async () => { sc!.dispatchEvent(new Event('scroll')); await new Promise((ok) => setTimeout(ok, 40)); }); };
+    return { p, r, keys, scrollTo, sc: () => sc!, done: () => spy.mockRestore() };
+  }
+
+  it('a list this long draws a window of rows with spacers for the rest, and the window follows the scroll', async () => {
+    expect(N).toBeGreaterThanOrEqual(VIRTUAL_MIN);
+    const t = setupLong();
+    try {
+      let k = t.keys();
+      expect(k[0]).toBe(0);
+      expect(k.length).toBeLessThan(60);                    // 300 px of view and 500 px of margin: ~29 rows, not 1000
+      expect(k.length).toBeGreaterThan(10);
+      const spacer = t.r.container.querySelector<HTMLElement>('li.body-spacer')!;
+      expect(parseFloat(spacer.style.height)).toBeCloseTo((N - k.length) * 28 - 1, 0);   // the list keeps its full height
+      await t.scrollTo(500 * 28);
+      k = t.keys();
+      expect(k).toContain(500);
+      expect(k).toContain(510);
+      expect(k).not.toContain(0);
+      expect(k.length).toBeLessThan(60);
+      expect(t.r.container.querySelectorAll('li.body-spacer')).toHaveLength(2);
+      expect(t.r.container.querySelector('li[data-key="@body:500"]')!.getAttribute('aria-posinset')).toBe('501');
+      expect(t.r.container.querySelector('li[data-key="@body:500"]')!.getAttribute('aria-setsize')).toBe(String(N));
+    } finally { t.done(); }
+  });
+
+  it('arrow keys move focus past the drawn rows: the next row is drawn and focused', async () => {
+    const t = setupLong();
+    try {
+      const last = Math.max(...t.keys());
+      const li = t.r.container.querySelector<HTMLElement>(`li[data-key="@body:${last}"]`)!;
+      li.focus();
+      await act(async () => { fireEvent.keyDown(li, { key: 'ArrowDown' }); await new Promise((ok) => setTimeout(ok, 40)); });
+      expect((document.activeElement as HTMLElement).dataset.key).toBe(`@body:${last + 1}`);
+      expect(t.sc().scrollTop).toBeGreaterThan(0);          // scrolled so the focused row is in view
+      // Space and Enter still act on the focused row
+      fireEvent.keyDown(document.activeElement!, { key: ' ' });
+      expect(t.p.onToggleHidden).toHaveBeenCalledWith(`@body:${last + 1}`);
+    } finally { t.done(); }
+  });
+
+  it('a body selected elsewhere whose row is out of sight is scrolled into view and drawn', async () => {
+    const t = setupLong();
+    try {
+      await act(async () => { t.r.rerender(<div style={{ overflowY: 'auto', height: '300px' }}><BodiesPanel {...t.p} selected={['@body:800']} /></div>); await new Promise((ok) => setTimeout(ok, 40)); });
+      expect(t.keys()).toContain(800);
+      expect(t.r.container.querySelector('li[data-key="@body:800"]')!.classList.contains('sel')).toBe(true);
+      const y = t.sc().scrollTop;
+      expect(y).toBeGreaterThan(800 * 28 - 300);
+      expect(y).toBeLessThan(800 * 28);
+      // a selection of a row already in view does not move the list
+      await act(async () => { t.r.rerender(<div style={{ overflowY: 'auto', height: '300px' }}><BodiesPanel {...t.p} selected={['@body:801']} /></div>); await new Promise((ok) => setTimeout(ok, 40)); });
+      expect(t.sc().scrollTop).toBe(y);
+    } finally { t.done(); }
+  });
+
+  it('a long list that is not laid out (no scroller height) draws every row', () => {
+    const p = { rows: many(), selected: [] as string[], onSelect: vi.fn(), onToggleHidden: vi.fn(), onSolo: vi.fn(), onShowAll: vi.fn(), onHideOthers: vi.fn(), onRename: vi.fn(), onLook: vi.fn() };
+    const r = render(<BodiesPanel {...p} />);
+    expect(r.container.querySelectorAll('li.body-row')).toHaveLength(N);
+  });
+});
+
+describe('BodiesPanel groups', () => {
+  it('splits solids and surfaces into two collapsible groups with counts, and remembers a closed one', () => {
+    localStorage.clear();
+    const rows = [row('@body:a', 'Block'), row('@body:b', 'Skin', { surface: true }), row('@body:c', 'Skin 2', { surface: true })];
+    const { r, li } = setup({ rows });
+    const heads = [...r.container.querySelectorAll('.lc-group')] as HTMLElement[];
+    expect(heads.map((h) => h.textContent)).toEqual(['Solids1', 'Surfaces2']);
+    fireEvent.click(heads[1]);
+    expect(li('@body:b')).toBeNull();
+    expect(li('@body:a')).not.toBeNull();
+    expect(localStorage.getItem('cad.left.groups')).toContain('bodies.surfaces');
+    localStorage.clear();
+  });
+  it('draws no groups while every body is of one kind', () => {
+    const { r } = setup();
+    expect(r.container.querySelector('.lc-group')).toBeNull();
+  });
+  it('gives the eye and the solo button an instant tooltip instead of a native title', () => {
+    const { li } = setup();
+    const eye = li('@body:a').querySelector('.body-eye') as HTMLElement;
+    expect(eye.getAttribute('title')).toBeNull();
+    fireEvent.pointerEnter(eye);
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Hide');
   });
 });

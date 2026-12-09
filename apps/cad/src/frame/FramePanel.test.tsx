@@ -138,4 +138,47 @@ describe('FramePanel', () => {
     expect(m.drafts.at(-1)).toMatchObject({ profile: 'au-ub-310ub40.4', corner: 'butt', hardware: { joint: null, corner3: null, cap: null, foot: null } });
     expect(m.r.queryByTestId('frame-hw')).toBeNull();
   });
+
+  describe('members and joints of the skeleton', () => {
+    const geo = { segs: [{ key: 'e1', a: [0, 0, 0], b: [300, 0, 0] }, { key: 'e2', a: [300, 0, 0], b: [300, 0, 300] }] as never, joints: [{ kind: 'corner' as const, a: 'e1', b: 'e2', angle: 90, node: [300, 0, 0] as [number, number, number] }] };
+    const mountGeo = (onAngle?: (...a: unknown[]) => void) => {
+      const drafts: FrameParams[] = [];
+      const r = render(<FramePanel params={{ ...DEFAULT_FRAME, profile: 'shs-40x40x2', corner: 'mitre' }} skeletons={[{ id: 'F1', label: 'F1', lines: ['e1', 'e2'] }]} onDraft={(d) => drafts.push(d)} onApply={() => {}} onCancel={() => {}}
+        geometryOf={() => geo} onAngle={onAngle as never} />);
+      return { r, drafts };
+    };
+    it('a member takes its own section and turn; choosing the frame section again drops it', () => {
+      const m = mountGeo();
+      fireEvent.change(m.r.getByTestId('frame-member-profile-e2'), { target: { value: 'shs-25x25x2' } });
+      expect(m.drafts.at(-1)?.members).toEqual([{ segment: 'e2', profile: 'shs-25x25x2' }]);
+      fireEvent.change(m.r.getByTestId('frame-member-rotate-e2'), { target: { value: '45' } });
+      expect(m.drafts.at(-1)?.members).toEqual([{ segment: 'e2', profile: 'shs-25x25x2', rotate: 45 }]);
+      fireEvent.change(m.r.getByTestId('frame-member-profile-e2'), { target: { value: '' } });
+      fireEvent.change(m.r.getByTestId('frame-member-rotate-e2'), { target: { value: '0' } });
+      expect(m.drafts.at(-1)?.members).toEqual([]);
+    });
+    it('lists the joint with its angle; the corner and the member that runs through are the joint\'s own; a joint can be a cope', async () => {
+      const m = mountGeo();
+      expect((m.r.getByTestId('frame-angle-e1-e2') as HTMLInputElement).value).toBe('90');
+      fireEvent.change(m.r.getByTestId('frame-corner-e1-e2'), { target: { value: 'butt' } });
+      expect(m.drafts.at(-1)?.joints).toEqual([{ segments: ['e1', 'e2'], connector: 'default', corner: 'butt' }]);
+      fireEvent.change(await m.r.findByTestId('frame-through-e1-e2'), { target: { value: 'e2' } });
+      expect(m.drafts.at(-1)?.joints).toEqual([{ segments: ['e1', 'e2'], connector: 'default', corner: 'butt', through: 'e2' }]);
+      const cope = (m.r.getByTestId('frame-corner-e1-e2') as HTMLSelectElement).querySelector('option[value="cope"]') as HTMLOptionElement;
+      expect(cope.disabled).toBe(false);
+      fireEvent.change(m.r.getByTestId('frame-corner-e1-e2'), { target: { value: 'cope' } });
+      expect(m.drafts.at(-1)?.joints).toEqual([{ segments: ['e1', 'e2'], connector: 'default', corner: 'cope', through: 'e2' }]);
+      fireEvent.change(m.r.getByTestId('frame-corner-e1-e2'), { target: { value: '' } });
+      expect(m.drafts.at(-1)?.joints).toEqual([]);
+    });
+    it('a typed angle goes to the app with the sketch, the joint and the member that moves', () => {
+      const calls: unknown[][] = [];
+      const m = mountGeo((...a) => calls.push(a));
+      fireEvent.change(m.r.getByTestId('frame-angle-e1-e2'), { target: { value: '70' } });
+      expect(calls[0].slice(0, 2)).toEqual(['F1', null]);
+      expect(calls[0].slice(3)).toEqual(['e2', 70]);
+      fireEvent.change(m.r.getByTestId('frame-angle-e1-e2'), { target: { value: '200' } });
+      expect(calls).toHaveLength(1);   // out of range: ignored
+    });
+  });
 });

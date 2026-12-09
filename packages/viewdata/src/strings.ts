@@ -4,7 +4,7 @@ import type { Catalog } from '@kit/i18n';
 
 export const diagStrings: Catalog = {
   'diag.reason.trimNoIntersection': 'the surfaces do not cut each other',
-  'diag.reason.nothingToCut': 'it removes nothing', 'diag.reason.holePointOffFace': 'the hole is not on the face', 'diag.reason.cutNoEffect': 'it cuts nothing',
+  'diag.reason.intersectNoOverlap': 'it shares no volume with the body', 'diag.reason.nothingToCut': 'it removes nothing', 'diag.reason.holePointOffFace': 'the hole is not on the face', 'diag.reason.cutNoEffect': 'it cuts nothing',
   'diag.reason.plane.missing.base': 'it has no plane to start from', 'diag.reason.plane.missing.axis': 'it has no axis to turn about', 'diag.reason.plane.missing.base2': 'it has no second plane to lie halfway to',
   'diag.reason.planeLineNormal': "the axis lies along the base plane's normal, so no one plane fits",
   'diag.reason.missingReference': 'a face or edge it uses no longer exists', 'diag.reason.missingEdge': 'an edge it uses no longer exists',
@@ -70,6 +70,7 @@ export const diagStrings: Catalog = {
   'diag.advice.trimNoIntersection': 'The trim tool no longer crosses the surface. Try a smaller change or move the tool.',
   'diag.advice.holePointOffFace': 'Move the hole onto the face, or pick the face it belongs to.',
   'diag.advice.nothingToCut': 'The cut no longer touches the body. Move the profile so it overlaps the body, or flip the cut direction.',
+  'diag.advice.intersectNoOverlap': 'Move the profile so it overlaps the body, or flip the direction.',
   'diag.advice.sheetMetalUnsupported': 'The sheet tools cannot build this one; the reason above says what to change. Pick another edge or corner, use a smaller size, or see the Sheet metal guide for the limits.',
   'diag.advice.invalidValue.positive': 'Enter a number above 0.',
   'diag.advice.invalidValue': 'Enter a value inside the allowed range.',
@@ -159,7 +160,7 @@ export const diagStrings: Catalog = {
   'diag.advice.cutRemovedBody.fallback': 'Use a smaller hole, or move it inside the part.',
   'diag.reason.unknown': "this feature can't be built with these settings",
   'diag.advice.maxSize': 'Set the {param} to {size} or less.',
-  'diag.echo.nothingToCut': 'removes nothing', 'diag.echo.cutNoEffect': 'cuts nothing', 'diag.echo.missingReference': 'lost a face it used',
+  'diag.echo.intersectNoOverlap': 'shares no volume with the body', 'diag.echo.nothingToCut': 'removes nothing', 'diag.echo.cutNoEffect': 'cuts nothing', 'diag.echo.missingReference': 'lost a face it used',
   'diag.echo.missingEdge': 'lost an edge it used', 'diag.echo.referenceLost': 'lost a reference', 'diag.echo.referenceChanged': 'a reference changed',
   'diag.echo.missingSketch': 'lost its sketch', 'diag.echo.noFaces': 'has no faces to work on', 'diag.echo.noBodies': 'has no body to work on',
   'diag.echo.ribNoContact': 'does not touch the body',
