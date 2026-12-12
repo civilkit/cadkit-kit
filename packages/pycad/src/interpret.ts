@@ -1,18 +1,20 @@
 // Walks the syntax tree of a Python CAD program (never runs Python) and builds a part. Numbers stay symbolic: a program constant becomes a
 // document variable and every dimension written with it stays "=expression". Anything the importer does not understand is skipped and listed.
 import type { Expr, Program, Stmt } from './ast';
-import { Builder, type LookJson, cloneSolid, isGroup, newSolid, solidFrame, type Att, type Group, type Solid } from './builder';
+import { Builder, type LookJson, cloneSolid, isGroup, newSolid, solidFrame, type Att, type BevelOp, type Group, type Solid } from './builder';
 import { buildAssembly, type JointRec } from './art';
-import { add, C, circleLoop, compose, cross, div, dot, norm3, type V3, ellipseLoop, superellipseLoop, Frame, inverse, isN, isWorld, mul, N, neg, pathCurve, pathFrames, polyLoop, rectLoop, regularPolygon, Skip, slotLoop, splineWithTangents, sub, worldFrame, type Loop, type P2, type Profile } from './geom';
+import { add, bsplineAt, C, circleLoop, centripetal3, compose, cross, div, dot, norm3, type V3, ellipseLoop, superellipseLoop, Frame, inverse, isN, isWorld, mul, N, neg, pathCurve, pathFrames, polyLoop, rectLoop, regularPolygon, Skip, slotLoop, splineWithTangents, sub, worldFrame, type Loop, type P2, type Profile } from './geom';
 import { lin } from './geom';
 import { PyRandom } from './pyrandom';
-import { castRay, outline, scatterOn, skins } from './surface';
-import { convexHull, facetBall, facetCone, noise3, offsetPolygon, spike, type Mesh } from './poly';
+import { castRay, nearestOn, outline, scatterOn, skins } from './surface';
+import { convexHull, facetBall, facetCone, facetRevolve, noise3, offsetPolygon, spike, type Mesh } from './poly';
+
+const r9 = (v: number): number => Math.round(v * 1e9) / 1e9;
 
 type Fn = { fn: true; name: string; params: Array<{ name: string; default?: V; star?: boolean }>; body: Stmt[]; closure: Env } | { fn: true; name: string; params: string[]; defaults?: Array<V | undefined>; lambda: Expr; closure: Env };
-type Verb = { verb: string; mod: 's3d' | 'math' | 'builtin' | 'np' | 'random' | 'nprandom' };
+type Verb = { verb: string; mod: 's3d' | 'math' | 'builtin' | 'np' | 'random' | 'nprandom' | 'json' };
 /** a module: sand3d, math, numpy (a few array helpers as plain lists), random (CPython's generator); `other` is any other module, named */
-type Mod = { mod: 's3d' | 'math' | 'np' | 'random' | 'nprandom' | 'other'; name?: string };
+type Mod = { mod: 's3d' | 'math' | 'np' | 'random' | 'nprandom' | 'json' | 'other'; name?: string };
 /** a random.Random(seed) object */
 type Rng = { rng: PyRandom };
 type Arc = { arc: true; c: P2; r: N; start: N; end: N };
@@ -67,7 +69,7 @@ const ND = Symbol('ndarray');
 const nd = (xs: V[]): V[] => { Object.defineProperty(xs, ND, { value: true }); return xs; };
 const isNd = (v: V): boolean => Array.isArray(v) && !!(v as unknown as Record<symbol, boolean>)[ND];
 
-const KNOWN_VERBS = new Set(['hull', 'offset', 'shell', 'bbox', 'lay', 'tufts', 'branches', 'smooth', 'station', 'bend', 'vary', 'Frames', 'along', 'snap', 'scatter', 'displace', 'noise', 'scale', 'box', 'cylinder', 'tube', 'cone', 'sphere', 'torus', 'ellipse', 'intersect', 'loft', 'wire', 'sweep', 'tangent_arc', 'helix', 'spiral', 'wedge', 'dome', 'superellipse', 'knurl', 'thread', 'text', 'frame', 'spline', 'rect', 'circle', 'slot', 'polygon', 'poly', 'arc', 'extrude', 'revolve', 'Frame', 'grid', 'ring', 'at', 'transform', 'join', 'cut', 'hole', 'pocket', 'chamfer', 'fillet', 'soften', 'copy', 'delete', 'material', 'split', 'facets', 'units', 'group', 'assembly', 'local', 'joint', 'pose', 'seat', 'Handle', 'attach']);
+const KNOWN_VERBS = new Set(['gear', 'stroke', 'body', 'merge', 'mirror', 'hull', 'offset', 'shell', 'bbox', 'lay', 'tufts', 'branches', 'smooth', 'station', 'bend', 'vary', 'Frames', 'along', 'snap', 'scatter', 'displace', 'noise', 'scale', 'box', 'cylinder', 'tube', 'cone', 'sphere', 'torus', 'ellipse', 'intersect', 'loft', 'wire', 'sweep', 'tangent_arc', 'helix', 'spiral', 'wedge', 'dome', 'superellipse', 'knurl', 'thread', 'text', 'frame', 'spline', 'rect', 'circle', 'slot', 'polygon', 'poly', 'arc', 'extrude', 'revolve', 'Frame', 'grid', 'ring', 'at', 'transform', 'join', 'cut', 'hole', 'pocket', 'chamfer', 'fillet', 'soften', 'copy', 'delete', 'material', 'split', 'facets', 'units', 'group', 'assembly', 'local', 'joint', 'pose', 'seat', 'Handle', 'attach']);
 const MATH_CONST = new Set(['pi']);
 /** the verbs that give back a shape they were given that could not be made */
 const PASS_GONE = new Set(['lay', 'shell', 'split', 'at', 'material', 'transform', 'copy', 'smooth', 'bend', 'displace', 'scale', 'fillet', 'chamfer', 'soften', 'hole', 'pocket', 'join', 'cut', 'intersect', 'delete', 'local', 'extrude', 'revolve']);
@@ -75,6 +77,15 @@ const PASS_GONE = new Set(['lay', 'shell', 'split', 'at', 'material', 'transform
 /** the metric sizes of the kernel's thread tables: [major diameter, pitch] */
 const METRIC_COARSE: Array<[number, number]> = [[1, 0.25], [1.1, 0.25], [1.2, 0.25], [1.4, 0.3], [1.6, 0.35], [1.8, 0.35], [2, 0.4], [2.2, 0.45], [2.5, 0.45], [3, 0.5], [3.5, 0.6], [4, 0.7], [4.5, 0.75], [5, 0.8], [6, 1], [7, 1], [8, 1.25], [9, 1.25], [10, 1.5], [11, 1.5], [12, 1.75], [14, 2], [16, 2], [18, 2.5], [20, 2.5], [22, 2.5], [24, 3], [27, 3], [30, 3.5], [33, 3.5], [36, 4], [39, 4], [42, 4.5], [45, 4.5], [48, 5], [52, 5], [56, 5.5]];
 const METRIC_FINE: Array<[number, number]> = [[1, 0.2], [2, 0.25], [2.5, 0.35], [6, 0.5], [8, 0.75], [8, 1], [10, 0.75], [10, 1], [10, 1.25], [12, 1], [12, 1.25], [12, 1.5], [14, 1], [14, 1.5], [16, 1], [16, 1.5], [18, 1.5], [18, 2], [20, 1], [20, 1.5], [20, 2], [22, 1.5], [22, 2], [24, 1.5], [24, 2], [25, 1.5], [27, 1.5], [27, 2], [30, 1], [30, 1.5], [30, 2], [32, 1.5], [33, 1.5], [33, 2], [36, 1.5], [36, 2], [36, 3], [39, 1.5], [39, 3], [40, 1.5], [42, 1.5], [44, 1], [44, 1.5], [45, 1.5], [48, 0.75], [48, 1.5], [48, 2], [50, 1.5], [52, 1.5], [56, 1.5], [60, 1.5], [64, 2]];
+/** the names of the arguments a verb reads by place, in order (Sand3D's own names): an argument given by name fills its place */
+const PLACES: Record<string, string[]> = {
+  box: ['name', 'w', 'd', 'h'], cylinder: ['name', 'd', 'h'], cone: ['name', 'd', 'h', 'd2'], sphere: ['name', 'd'],
+  rect: ['w', 'd', 'r'], circle: ['d'], ellipse: ['w', 'd'], polygon: ['n', 'd'], poly: ['pts', 'fillet'],
+  extrude: ['name', 'profile', 'h'], revolve: ['name', 'profile'], station: ['z', 'w', 'd'], grid: ['nx', 'ny', 'px', 'py'],
+  tube: ['name', 'd', 'd_in', 'h'], torus: ['name', 'd', 'd_wire'], ring: ['n', 'r', 'start', 'angle'], wire: ['name', 'path', 'd'], sweep: ['name', 'profile', 'path'], gear: ['name', 'teeth', 'module', 'h'],
+  dome: ['name', 'd', 'h'], wedge: ['name', 'w', 'd', 'h', 'top'], slot: ['l', 'd'], superellipse: ['w', 'd', 'n', 'taper'], spline: ['pts'], tangent_arc: ['to'],
+  hole: ['', 'd'], fillet: ['', 'r', 'edges'], chamfer: ['', 'd', 'edges'], soften: ['', 'r'], pocket: ['', 'profile'],
+};
 const SOFT_VERBS = new Set(['wire', 'sweep', 'loft', 'station', 'along', 'scatter', 'hull', 'tufts']);
 /** on a list snap() gave back with points left out: where those points were given (an index past the end reads one, as a placeholder) */
 const SNAP_MISS = Symbol('snapMiss');
@@ -244,10 +255,23 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       }
       case 'print': return null;
       case 'isinstance': return false;
+      case 'iter': {
+        const x = a[0] as unknown as { __iter?: V[]; i?: number } | V;
+        if (x && typeof x === 'object' && '__iter' in x) return x as unknown as V;
+        const arr = Array.isArray(x) ? [...x] : typeof x === 'string' ? [...x] : [...vec(x as V)];
+        return { __iter: arr, i: 0 } as unknown as V;
+      }
+      case 'next': {
+        const it = a[0] as unknown as { __iter?: V[]; i?: number } | undefined;
+        if (!it || !Array.isArray(it.__iter) || typeof it.i !== 'number') throw new Skip(`next() on something that is not an iterator (line ${line})`);
+        if (it.i < it.__iter.length) return it.__iter[it.i++];
+        if (a.length >= 2) return a[1];
+        throw new Skip(`next() on an empty iterator (line ${line})`);
+      }
       default: throw new Skip(`the Python function ${fnName}() (line ${line})`);
     }
   };
-  const BUILTINS = ['int', 'float', 'bool', 'abs', 'min', 'max', 'round', 'len', 'range', 'enumerate', 'zip', 'reversed', 'list', 'tuple', 'str', 'sum', 'sorted', 'print', 'isinstance',
+  const BUILTINS = ['int', 'float', 'bool', 'abs', 'min', 'max', 'round', 'len', 'range', 'enumerate', 'zip', 'reversed', 'list', 'tuple', 'str', 'sum', 'sorted', 'print', 'isinstance', 'iter', 'next',
     'any', 'all', 'pow', 'divmod', 'dict', 'set', 'map', 'filter', 'hasattr'];
 
   // ---- profiles and solids ---------------------------------------------------------------------------------------------------------------
@@ -259,52 +283,77 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     };
     return [add(a.c[0], mul(a.r, cs('cos'))), add(a.c[1], mul(a.r, cs('sin')))];
   };
-  const polyProfile = (items: V[], fillet: N | N[], chamfer: N | N[]): Profile => {
-    if (items.some((x) => isArc(x) || isSpl2(x) || isTan(x))) {
-      const ents: Loop['ents'] = [];
-      let cur: P2 | null = null, first: P2 | null = null;
-      // the direction the outline leaves `cur` in (for a tangent_arc): of the last line or arc; unknown after a spline
-      let dir: [number, number] | null = null;
-      const unit = (x: number, y: number): [number, number] | null => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, y / l] : null; };
-      const same = (p: P2, q: P2): boolean => Math.abs(p[0].v - q[0].v) < 1e-9 && Math.abs(p[1].v - q[1].v) < 1e-9;
-      for (const it of items) {
-        if (isArc(it)) {
-          const pa = arcPoint(it, it.start), pb = arcPoint(it, it.end), ccw = it.end.v > it.start.v;
-          if (cur && !same(cur, pa)) ents.push({ t: 'line', a: cur, b: pa });
-          first ??= pa;
-          ents.push(ccw ? { t: 'arc', c: it.c, a: pa, b: pb } : { t: 'arc', c: it.c, a: pb, b: pa });
-          { const rx = pb[0].v - it.c[0].v, ry = pb[1].v - it.c[1].v; dir = ccw ? unit(-ry, rx) : unit(ry, -rx); }
-          cur = pb;
-        } else if (isSpl2(it)) {
-          // the outline goes through the spline from its first point to its last; a gap to the point before it is closed by a line
-          const ps = it.spline2, p0 = ps[0], pn = ps[ps.length - 1];
-          if (cur && !same(cur, p0)) ents.push({ t: 'line', a: cur, b: p0 });
-          first ??= p0;
-          ents.push(it.tangents ? { t: 'spline', pts: ps, ...splineWithTangents(ps, it.tangents[0], it.tangents[1]) } : { t: 'spline', pts: ps });
-          dir = null;
-          cur = pn;
-        } else if (isTan(it)) {
-          if (!cur) throw new Skip('a tangent_arc at the start of an outline (it leaves the previous point)');
-          if (!dir) throw new Skip('a tangent_arc after a spline (the direction it leaves in is not known)');
-          const e = it.tangentTo, ex = e[0].v - cur[0].v, ey = e[1].v - cur[1].v, len2 = ex * ex + ey * ey;
-          const side = dir[0] * ey - dir[1] * ex;   // > 0: the end lies to the left, the arc turns anticlockwise
-          if (len2 < 1e-18) throw new Skip('a tangent_arc to the point it starts from');
-          if (Math.abs(side) < 1e-9 * Math.sqrt(len2)) { ents.push({ t: 'line', a: cur, b: e }); dir = unit(ex, ey); cur = e; continue; }
-          const nx = -dir[1], ny = dir[0], r = len2 / (2 * (ex * nx + ey * ny));   // signed: the centre is at cur + n * r
-          const c: P2 = [C(cur[0].v + nx * r), C(cur[1].v + ny * r)];
-          const ccw = r > 0;
-          ents.push(ccw ? { t: 'arc', c, a: cur, b: e } : { t: 'arc', c, a: e, b: cur });
-          const rx = e[0].v - c[0].v, ry = e[1].v - c[1].v;
-          dir = ccw ? unit(-ry, rx) : unit(ry, -rx);
-          cur = e;
+  /** the pieces of an outline or an open path given as poly() takes it: points, with arc(), spline() and tangent_arc() runs among them, in order (not closed) */
+  const polyEnts = (items: V[]): { ents: Loop['ents']; first: P2 | null; last: P2 | null } => {
+    const ents: Loop['ents'] = [];
+    let cur: P2 | null = null, first: P2 | null = null;
+    // the direction the outline leaves `cur` in (for a tangent_arc): of the last line or arc; unknown after a spline
+    let dir: [number, number] | null = null;
+    const unit = (x: number, y: number): [number, number] | null => { const l = Math.hypot(x, y); return l > 1e-12 ? [x / l, y / l] : null; };
+    const same = (p: P2, q: P2): boolean => Math.abs(p[0].v - q[0].v) < 1e-9 && Math.abs(p[1].v - q[1].v) < 1e-9;
+    for (const it of items) {
+      if (isArc(it)) {
+        const pa = arcPoint(it, it.start), pb = arcPoint(it, it.end), ccw = it.end.v > it.start.v;
+        if (cur && !same(cur, pa)) ents.push({ t: 'line', a: cur, b: pa });
+        first ??= pa;
+        ents.push(ccw ? { t: 'arc', c: it.c, a: pa, b: pb } : { t: 'arc', c: it.c, a: pb, b: pa });
+        { const rx = pb[0].v - it.c[0].v, ry = pb[1].v - it.c[1].v; dir = ccw ? unit(-ry, rx) : unit(ry, -rx); }
+        cur = pb;
+      } else if (isSpl2(it)) {
+        // the outline goes through the spline from its first point to its last; a gap to the point before it is closed by a line
+        const ps = it.spline2, p0 = ps[0], pn = ps[ps.length - 1];
+        if (cur && !same(cur, p0)) ents.push({ t: 'line', a: cur, b: p0 });
+        first ??= p0;
+        ents.push(it.tangents ? { t: 'spline', pts: ps, ...splineWithTangents(ps, it.tangents[0], it.tangents[1]) } : { t: 'spline', pts: ps });
+        if (it.tangents) dir = unit(it.tangents[1][0], it.tangents[1][1]);
+        else { const tEnd = pathCurve(ps.map((p) => [p[0].v, p[1].v, 0])).at(1).t; dir = unit(tEnd[0], tEnd[1]); }
+        cur = pn;
+      } else if (it && typeof it === 'object' && 'arcThrough' in (it as object)) {
+        const at = it as unknown as { through: P2; to: P2 };
+        if (!cur) throw new Skip('an arc(through=, to=) at the start of an outline');
+        const ax = cur[0].v, ay = cur[1].v, bx = at.through[0].v, by = at.through[1].v, cx0 = at.to[0].v, cy0 = at.to[1].v;
+        const D = 2 * (ax * (by - cy0) + bx * (cy0 - ay) + cx0 * (ay - by));
+        if (Math.abs(D) < 1e-9) {
+          ents.push({ t: 'line', a: cur, b: at.to });
+          dir = unit(cx0 - ax, cy0 - ay);
         } else {
-          const p = vec(it), q: P2 = [num(p[0]), num(p[1])];
-          if (cur && !same(cur, q)) { ents.push({ t: 'line', a: cur, b: q }); dir = unit(q[0].v - cur[0].v, q[1].v - cur[1].v); }
-          first ??= q; cur = q;
+          const ux = ((ax * ax + ay * ay) * (by - cy0) + (bx * bx + by * by) * (cy0 - ay) + (cx0 * cx0 + cy0 * cy0) * (ay - by)) / D;
+          const uy = ((ax * ax + ay * ay) * (cx0 - bx) + (bx * bx + by * by) * (ax - cx0) + (cx0 * cx0 + cy0 * cy0) * (bx - ax)) / D;
+          const ccw = (bx - ax) * (cy0 - ay) - (by - ay) * (cx0 - ax) > 0;
+          const c: P2 = [C(r9(ux)), C(r9(uy))];
+          ents.push(ccw ? { t: 'arc', c, a: cur, b: at.to } : { t: 'arc', c, a: at.to, b: cur });
+          const rx = cx0 - ux, ry = cy0 - uy;
+          dir = ccw ? unit(-ry, rx) : unit(ry, -rx);
         }
+        cur = at.to;
+      } else if (isTan(it)) {
+        if (!cur) throw new Skip('a tangent_arc at the start of an outline (it leaves the previous point)');
+        if (!dir) throw new Skip('a tangent_arc after a spline (the direction it leaves in is not known)');
+        const e = it.tangentTo, ex = e[0].v - cur[0].v, ey = e[1].v - cur[1].v, len2 = ex * ex + ey * ey;
+        const side = dir[0] * ey - dir[1] * ex;   // > 0: the end lies to the left, the arc turns anticlockwise
+        if (len2 < 1e-18) throw new Skip('a tangent_arc to the point it starts from');
+        if (Math.abs(side) < 1e-9 * Math.sqrt(len2)) { ents.push({ t: 'line', a: cur, b: e }); dir = unit(ex, ey); cur = e; continue; }
+        const nx = -dir[1], ny = dir[0], r = len2 / (2 * (ex * nx + ey * ny));   // signed: the centre is at cur + n * r
+        const c: P2 = [C(cur[0].v + nx * r), C(cur[1].v + ny * r)];
+        const ccw = r > 0;
+        ents.push(ccw ? { t: 'arc', c, a: cur, b: e } : { t: 'arc', c, a: e, b: cur });
+        const rx = e[0].v - c[0].v, ry = e[1].v - c[1].v;
+        dir = ccw ? unit(-ry, rx) : unit(ry, -rx);
+        cur = e;
+      } else {
+        const p = vec(it), q: P2 = [num(p[0]), num(p[1])];
+        if (cur && !same(cur, q)) { ents.push({ t: 'line', a: cur, b: q }); dir = unit(q[0].v - cur[0].v, q[1].v - cur[1].v); }
+        first ??= q; cur = q;
       }
-      if (cur && first && !same(cur, first)) ents.push({ t: 'line', a: cur, b: first });
-      return { loops: [{ kind: 'poly', ents }] };
+    }
+    return { ents, first, last: cur };
+  };
+  const polyProfile = (items: V[], fillet: N | N[], chamfer: N | N[]): Profile => {
+    if (items.some((x) => isArc(x) || isSpl2(x) || isTan(x) || (!!x && typeof x === 'object' && 'arcThrough' in (x as object)))) {
+      const { ents, first, last } = polyEnts(items);
+      let autoClosed = false;
+      if (last && first && !(Math.abs(last[0].v - first[0].v) < 1e-9 && Math.abs(last[1].v - first[1].v) < 1e-9)) { ents.push({ t: 'line', a: last, b: first }); autoClosed = true; }
+      return { loops: [{ kind: 'poly', ents, ...(autoClosed ? { autoClosed: true } : {}) }] };
     }
     const pts: P2[] = items.map((it) => { const p = vec(it); if (p.length !== 2) throw new Skip('an outline point that is not (x, y)'); return [num(p[0]), num(p[1])]; });
     return { loops: [polyLoop(pts, fillet, chamfer)] };
@@ -351,6 +400,8 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   const joints: JointRec[] = [];
   /** every group() the program made, in order: what is shown when the program stops before its assembly() call */
   const groupsMade: Group[] = [];
+  /** per assembly made, the values given to it by name (read back as attributes); its keys are the assemblies made, in order */
+  const grpAttrs = new Map<Group, Record<string, V>>();
   /** `root`: what assembly() gave back; a transform of it moves every part */
   let asm: { name: string; items: Array<Solid | Group>; root: Group } | null = null;
   const anyArg = (v: V | undefined, what: string): Solid | Group => { if (v && (isSolid(v) || isGrp(v))) return v; throw new Skip(`${what} needs a shape`); };
@@ -370,7 +421,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           case 'arc': return { t: 'arc', c: flipX(e.c), a: flipX(e.b), b: flipX(e.a) };   // still counter-clockwise from a to b
           case 'circle': return { t: 'circle', c: flipX(e.c), r: e.r };
           case 'ellipse': return { t: 'ellipse', c: flipX(e.c), a: e.a, b: e.b };
-          case 'spline': return { t: 'spline', pts: e.pts.map(flipX), ...(e.cv ? { cv: e.cv.map(flipX), knots: e.knots } : {}) };
+          case 'spline': return { ...e, t: 'spline', pts: e.pts.map(flipX), ...(e.cv ? { cv: e.cv.map(flipX), knots: e.knots } : {}) };
         }
       }),
     })),
@@ -384,14 +435,51 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     }
     const c = cloneSolid(x);
     if (c.kind === 'extrude') c.profile = mirrorProfile(c.profile);
-    else if (c.kind === 'revolve') { if (Math.abs(c.angle.v - 360) > 1e-9) throw new Skip('a mirrored copy of a shape turned less than a full turn'); }
-    else if (c.kind === 'wire') c.path = c.path?.map(([px, py, pz]) => [-px, py, pz] as [number, number, number]);
+    else if (c.kind === 'revolve') { if (Math.abs(c.angle.v - 360) > 1e-9) c.revolveSpin = 180 - c.angle.v - (c.revolveSpin ?? 0); }
+    else if (c.kind === 'wire') {
+      c.path = c.path?.map(([px, py, pz]) => [-px, py, pz] as [number, number, number]);
+      c.pathEnts = c.pathEnts?.map((e) => e.t === 'line'
+        ? { t: 'line', a: [-e.a[0], e.a[1], e.a[2]], b: [-e.b[0], e.b[1], e.b[2]] }
+        : e.t === 'arc'
+          ? { t: 'arc', c: [-e.c[0], e.c[1], e.c[2]], a: [-e.a[0], e.a[1], e.a[2]], b: [-e.b[0], e.b[1], e.b[2]] }
+          : { t: 'spline', pts: e.pts.map(([px, py, pz]) => [-px, py, pz] as [number, number, number]) });
+      if (c.sweep) c.profile = mirrorProfile(c.profile);
+    }
     else if (c.kind === 'poly') c.mesh = c.mesh?.map((m) => ({ v: m.v.map((q) => [-q[0], q[1], q[2]] as V3), f: m.f.map((face) => [...face].reverse()) }));
     else if (c.kind === 'loft') c.sections = c.sections?.map((sec) => ({ ...sec, profile: mirrorProfile(sec.profile), base: conjX(solidFrame(sec)), tr: [C(0), C(0), C(0)] as [N, N, N], rot: [0, 0, 0] as [number, number, number] }));
+    const mirrorOp = (e: BevelOp): BevelOp => {
+      if (e.verb === 'hole') {
+        const a0 = [...(e.a as V[])], kw0 = { ...(e.kw as Record<string, V>) };
+        const on = kw0.on ?? a0[2];
+        const frames0 = frameList(on === undefined ? [C(0), C(0)] : on) ?? [];
+        const f0 = e.f0 ?? worldFrame();
+        const mirFrames = frames0.map((fr) => compose(f0, conjX(compose(inverse(f0), fr))));
+        kw0.on = mirFrames;
+        if (a0.length > 2) a0[2] = undefined as unknown as V;
+        return { ...e, a: a0, kw: kw0 };
+      }
+      if (e.verb === 'pocket') {
+        const a0 = [...(e.a as V[])], kw0 = { ...(e.kw as Record<string, V>) };
+        if (a0[1] && isProfile(a0[1])) a0[1] = mirrorProfile(a0[1]);
+        if (kw0.on !== undefined && kw0.on !== null) {
+          const frames0 = frameList(kw0.on) ?? [];
+          const f0 = e.f0 ?? worldFrame();
+          kw0.on = frames0.map((fr) => compose(f0, conjX(compose(inverse(f0), fr))));
+        }
+        return { ...e, a: a0, kw: kw0 };
+      }
+      if (e.verb === 'split') {
+        const a0 = [...(e.a as V[])];
+        const f0 = e.f0 ?? worldFrame();
+        if (a0[1] && isFrame(a0[1])) a0[1] = compose(f0, conjX(compose(inverse(f0), a0[1])));
+        return { ...e, a: a0 };
+      }
+      return e;
+    };
     if (c.attached) {
       c.attached = c.attached.map((e): Att => {
-        if ('verb' in e) { if (e.verb === 'hole' || e.verb === 'pocket') throw new Skip(`a mirrored copy of a shape with a ${e.verb}`); return e; }
-        return { s: mirrorLocal(e.s) as Solid, kind: e.kind, rel: conjX(e.rel), ...(e.with ? { with: e.with.map((w) => ({ s: mirrorLocal(w.s) as Solid, rel: conjX(w.rel) })) } : {}) };
+        if ('verb' in e) return mirrorOp(e);
+        return { s: mirrorLocal(e.s) as Solid, kind: e.kind, rel: conjX(e.rel), ...(e.with ? { with: e.with.map((w) => ({ s: mirrorLocal(w.s) as Solid, rel: conjX(w.rel) })) } : {}), ...(e.ops?.length ? { ops: e.ops.map(mirrorOp) } : {}), ...(e.batch ? { batch: e.batch } : {}) };
       });
     }
     return c;
@@ -450,6 +538,54 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     if (sk.length) note('surface', 'snap() and scatter() are worked out on the shapes as the program gives them (smooth between the sections of a loft; without displace, bend, holes and bevels, and of cuts only a straight shape cut into a straight shape)');
     return sk;
   };
+  /** dent(shape, points, r, depth, coords="local"): a round hollow pressed into the skin at each point, reaching r and depth deep at its middle,
+   *  along the skin's own normal there (Sand3D pushes the mesh in with a smooth fall-off to nothing at r). Made as a cut with a ball that fits
+   *  the middle of that hollow, at the nearest point of the skin; the balls of one call are cut at once, in one boolean. Points are in the shape's own
+   *  space, or with coords="parent" where it has been placed (as snap() gives them). A point further than r from the skin presses nothing.
+   *  A shape it cannot be made on is kept without its dents and the report says so. */
+  let dentCalls = 0, ringCalls = 0;
+  function dentOf(target: Solid | Group, pv: V | undefined, rv: V | undefined, dv: V | undefined, cv: V | undefined, line: number): Solid | Group {
+    const leave = (why: string): Solid | Group => { skipKeep(line, `dent() was not made (${why}): the shape is kept without its dents`); return target; };
+    if (!isSolid(target)) return leave('it is pressed into a group: the importer dents one shape');
+    const coords = cv === undefined || cv === null ? 'local' : fmt(cv).trim().toLowerCase();
+    if (coords !== 'local' && coords !== 'parent') return leave(`coords="${coords}" (local or parent)`);
+    let pts: V3[];
+    try {
+      pts = items(pv ?? []).map((q) => {
+        if (isFrame(q)) return q.o.map((c) => c.v) as V3;
+        const v = vec(q).map((c) => num(c).v);
+        if (v.length !== 3) throw new Skip('');
+        return v as V3;
+      });
+    } catch { return leave('the points are not frames or (x, y, z)'); }
+    const r = rv === undefined ? NaN : num(rv).v, d = dv === undefined ? NaN : num(dv).v;
+    if (!(r > 0) || !(d > 0)) return leave('a radius and a depth above 0 are needed');
+    if (!pts.length) return target;
+    const F = solidFrame(target), Finv = inverse(F);
+    const sk = skins(target);
+    if (!sk.length) return leave('the importer could not work out the skin of the shape');
+    // the ball that fits the middle of Sand3D's hollow (depth d * (1 - (s / r)^2)^2 at s from its middle): as deep, and as curved there (radius
+    // r^2 / 4d), at least a half ball. A ball whose edge meets the skin at r would be much wider than the hollow looks, and the balls of
+    // neighbouring hollows then meet just over the skin, which the kernel's boolean cannot cut
+    const R = Math.max((r * r) / (4 * d), d), batch = ++dentCalls;
+    let far = 0, made = 0;
+    for (const p0 of pts) {
+      const p = coords === 'local' ? F.point(p0[0], p0[1], p0[2]).map((c) => c.v) as V3 : p0;
+      const hit = nearestOn(sk, p);
+      if (!hit || Math.hypot(hit.p[0] - p[0], hit.p[1] - p[1], hit.p[2] - p[2]) > r) { far += 1; continue; }
+      const n = hit.n, q = hit.p;
+      const ball = newSolid('sphere', `${target.name} dent`, { loops: [] });
+      ball.d = C(2 * R);
+      // the ball sits on its frame: its frame is depth under the skin, facing out, so the ball reaches up past the skin and its cap is the hollow
+      const at = new Frame([q[0] - d * n[0], q[1] - d * n[1], q[2] - d * n[2]], n);
+      (target.attached ??= []).push({ s: ball, kind: 'cut', rel: compose(Finv, at), batch: line * 1000 + batch });
+      made += 1;
+    }
+    if (far) skipKeep(line, `dent(): ${far} point${far === 1 ? ' is' : 's are'} further than r from the shape and press${far === 1 ? 'es' : ''} nothing`);
+    if (made) note('dent', 'dent() hollows are cut as balls at the nearest point of the skin, each as deep as asked and as curved as the middle of the hollow Sand3D presses (radius r² / 4·depth): Sand3D presses the skin in with a smooth fall-off to nothing at r, so each hollow here is narrower and has a sharp edge');
+    built(`dent ${target.name} (${made} hollow${made === 1 ? '' : 's'})`);
+    return target;
+  }
   function snapFrames(target: V | undefined, pts: V | undefined, dir: V | undefined, line: number): V {
     const points = items(pts ?? []).map((pv) => {
       if (isFrame(pv)) return pv.o.map((c) => c.v);
@@ -459,7 +595,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     });
     const asGiven = (q: number[]): Frame => new Frame(q);
     let d: number[] | null = null, why = '';
-    if (dir === undefined || dir === null) d = [0, 0, -1];
+    if (dir === undefined || dir === null) d = [0, 0, -1];   // (not used: with no direction the nearest point is taken)
     else if (typeof dir === 'string' && /^[+-]?[xyz]$/i.test(dir)) { d = [0, 0, 0]; d['xyz'.indexOf(dir.slice(-1).toLowerCase())] = dir.startsWith('-') ? -1 : 1; }
     else if (Array.isArray(dir) && dir.length === 3 && dir.every(isN) && Math.hypot(...dir.map((c) => num(c).v)) > 1e-12) { const l = Math.hypot(...dir.map((c) => num(c).v)); d = dir.map((c) => num(c).v / l); }
     else why = `the direction ${fmt(dir)} is not an axis or a vector`;
@@ -468,8 +604,12 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     // a snap that cannot be worked out does not stop the program: every point stays where it was given, as a placeholder
     if (!d || !sk.length) { skipKeep(line, `snap() was not worked out (${why}): each point is left where it was given, as a placeholder`); return points.map(asGiven); }
     const out: V[] = [], missed: Frame[] = [];
+    // with no direction, each point goes to the nearest point of the shapes (as Sand3D's snap does); with one, to where the line along it
+    // first meets them
+    const nearest = dir === undefined || dir === null;
     for (const q of points) {
-      const hit = castRay(sk, q as [number, number, number], d as [number, number, number]);
+      const p3 = q as [number, number, number];
+      const hit = nearest ? nearestOn(sk, p3) : castRay(sk, p3, d as [number, number, number]);
       if (hit) out.push(new Frame(hit.p, hit.n)); else missed.push(asGiven(q));
     }
     if (missed.length) {
@@ -517,7 +657,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         case 'arc': return { t: 'arc', c: sP(e.c), a: sP(e.a), b: sP(e.b) };
         case 'circle': return { t: 'circle', c: sP(e.c), r: sN(e.r) };
         case 'ellipse': return { t: 'ellipse', c: sP(e.c), a: sN(e.a), b: sN(e.b) };
-        case 'spline': return { t: 'spline', pts: e.pts.map(sP), ...(e.cv ? { cv: e.cv.map(sP), knots: e.knots?.map((u) => u * k) } : {}) };
+        case 'spline': return { ...e, t: 'spline', pts: e.pts.map(sP), ...(e.cv ? { cv: e.cv.map(sP), knots: e.knots?.map((u) => u * k) } : {}) };
       }
     }) })) });
     const c = cloneSolid(x);
@@ -528,7 +668,8 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     if (c.sections) c.sections = c.sections.map((sec) => ({ ...sec, profile: sProf(sec.profile), base: sFrameO(solidFrame(sec)), tr: [C(0), C(0), C(0)] as [N, N, N], rot: [0, 0, 0] as [number, number, number] }));
     if (c.attached) c.attached = c.attached.map((e): Att => {
       if ('verb' in e) throw new Skip(`a scaled shape with a ${e.verb} on it`);
-      return { s: scaleLocal(e.s, k) as Solid, kind: e.kind, rel: sFrameO(e.rel), ...(e.with ? { with: e.with.map((w) => ({ s: scaleLocal(w.s, k) as Solid, rel: sFrameO(w.rel) })) } : {}) };
+      if (e.ops?.length) throw new Skip('a scaled shape with a joined shape that has bevels');
+      return { s: scaleLocal(e.s, k) as Solid, kind: e.kind, rel: sFrameO(e.rel), ...(e.with ? { with: e.with.map((w) => ({ s: scaleLocal(w.s, k) as Solid, rel: sFrameO(w.rel) })) } : {}), ...(e.batch ? { batch: e.batch } : {}) };
     });
     return c;
   }
@@ -537,17 +678,58 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
 
   /** a scale that differs by direction, about the shape's own origin and along its own axes: a new shape, or null when this kind cannot be */
   function stretch(x: Solid, k: V3): Solid | null {
-    if (x.attached?.length) return null;
-    const sp = (p: P2): P2 => [mul(p[0], C(k[0])), mul(p[1], C(k[1]))];
-    const flat = (pr: Profile): Profile | null => {
+    // if the shape has attached boolean solids with identity-axis relative frames (e.g. loft(loop=True) second half, or shell inner cut), stretch them along with it
+    let stretchedAtt: Att[] | undefined;
+    if (x.attached?.length) {
+      if (x.attached.some((a) => !('s' in a) || a.with?.length || a.ops?.length)) return null;
+      stretchedAtt = [];
+      for (const a of x.attached) {
+        if (!('s' in a)) return null;
+        const R = a.rel.axes();
+        const eye = Math.abs(R[0][0] - 1) < 1e-6 && Math.abs(R[1][1] - 1) < 1e-6 && Math.abs(R[2][2] - 1) < 1e-6;
+        if (!eye) return null;
+        const sa = stretch(a.s, k);
+        if (!sa) return null;
+        stretchedAtt.push({ ...a, s: sa, rel: new Frame([mul(a.rel.o[0], C(k[0])), mul(a.rel.o[1], C(k[1])), mul(a.rel.o[2], C(k[2]))]) });
+      }
+    }
+    // approximations made on the way, noted only once the shape is made (a stretch that ends in null leaves no note)
+    let arcPts = 0, facet: { n: number; pts: number } | null = null;
+    const finish = (c: Solid): Solid => {
+      if (stretchedAtt) c.attached = stretchedAtt;
+      if (arcPts) note(`scale-arc-${arcPts}`, `scale() that differs by direction across an outline: its arcs are drawn as a smooth outline through up to ${arcPts} points each (approximate)`);
+      if (facet) note(`scale-revolve-${facet.n}-${facet.pts}`, `scale() of a turned shape by different amounts across its axis: it is drawn with ${facet.n} flat sides around the axis, its outline through ${facet.pts} points (approximate)`);
+      return c;
+    };
+    // an outline scaled by kx along its x and ky along its y (a turned shape's outline is (radius, height): kx radial, ky along the axis)
+    const flatK = (pr: Profile, kx: number, ky: number): Profile | null => {
+      const sp = (p: P2): P2 => [mul(p[0], C(kx)), mul(p[1], C(ky))], k2 = [kx, ky];
       const loops: Loop[] = [];
       for (const l of pr.loops) {
         const ents: Loop['ents'] = [];
         for (const e of l.ents) {
           if (e.t === 'line') ents.push({ t: 'line', a: sp(e.a), b: sp(e.b) });
           else if (e.t === 'spline' && !e.cv) ents.push({ ...e, pts: e.pts.map(sp) });
-          else if (e.t === 'circle' && l.ents.length === 1) { if (Math.abs(k[0] - k[1]) < 1e-12) ents.push({ t: 'circle', c: sp(e.c), r: mul(e.r, C(k[0])) }); else ents.push({ t: 'ellipse', c: sp(e.c), a: mul(e.r, C(k[0])), b: mul(e.r, C(k[1])) }); }
-          else if (e.t === 'ellipse') ents.push({ t: 'ellipse', c: sp(e.c), a: mul(e.a, C(k[0])), b: mul(e.b, C(k[1])) });
+          else if (e.t === 'circle' && l.ents.length === 1) { if (Math.abs(k2[0] - k2[1]) < 1e-12) ents.push({ t: 'circle', c: sp(e.c), r: mul(e.r, C(k2[0])) }); else ents.push({ t: 'ellipse', c: sp(e.c), a: mul(e.r, C(k2[0])), b: mul(e.r, C(k2[1])) }); }
+          else if (e.t === 'ellipse') ents.push({ t: 'ellipse', c: sp(e.c), a: mul(e.a, C(k2[0])), b: mul(e.b, C(k2[1])) });
+          else if (e.t === 'arc') {
+            if (Math.abs(k2[0] - k2[1]) < 1e-12) ents.push({ t: 'arc', c: sp(e.c), a: sp(e.a), b: sp(e.b) });
+            else {
+              const cx = e.c[0].v, cy = e.c[1].v;
+              const r = Math.hypot(e.a[0].v - cx, e.a[1].v - cy);
+              const a0 = Math.atan2(e.a[1].v - cy, e.a[0].v - cx);
+              let da = Math.atan2(e.b[1].v - cy, e.b[0].v - cx) - a0;
+              if (da <= 1e-9) da += 2 * Math.PI;
+              const n = Math.max(4, Math.min(16, Math.ceil(da / (Math.PI / 6))));
+              const pts: P2[] = [];
+              for (let j = 0; j <= n; j++) {
+                const th = a0 + (da * j) / n;
+                pts.push(j === 0 ? sp(e.a) : j === n ? sp(e.b) : [C(r9((cx + r * Math.cos(th)) * k2[0])), C(r9((cy + r * Math.sin(th)) * k2[1]))]);
+              }
+              ents.push({ t: 'spline', pts });
+              arcPts = Math.max(arcPts, n + 1);
+            }
+          }
           else return null;
         }
         const kind: Loop['kind'] = ents.length === 1 && ents[0].t === 'ellipse' ? 'ellipse' : l.kind;
@@ -555,13 +737,108 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       }
       return { loops };
     };
-    if (x.kind === 'sphere') { const n = Math.min(sidesHere() || 16, 24); const c = cloneSolid(x); c.kind = 'poly'; c.mesh = [facetBall(x.d.v, n, k)]; return c; }
-    if (x.kind === 'poly') { const c = cloneSolid(x); c.mesh = (x.mesh ?? []).map((m) => ({ v: m.v.map((q) => [q[0] * k[0], q[1] * k[1], q[2] * k[2]] as V3), f: m.f })); return c; }
-    if (x.kind === 'extrude' && !x.taper?.v) { const pr = flat(x.profile); if (!pr) return null; const c = cloneSolid(x); c.profile = pr; c.h = mul(x.h, C(k[2])); return c; }
-    if (x.kind === 'loft' && x.sections?.every((sec) => sec.rot.every((r) => !r) && isWorld(sec.base))) {
+    const flat = (pr: Profile): Profile | null => flatK(pr, k[0], k[1]);
+    // sample a 2D closed profile loop into (r, z) points for a faceted non-uniformly-scaled revolve
+    const sampleLoop2D = (lp: Loop): Array<[number, number]> | null => {
+      const out: Array<[number, number]> = [];
+      const eq = (a: [number, number], b: [number, number]): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6;
+      let cur: [number, number] | null = null;
+      const pushSeg = (pts: Array<[number, number]>): void => {
+        if (cur && pts.length > 1 && eq(cur, pts[pts.length - 1]) && !eq(cur, pts[0])) pts.reverse();
+        for (const q of pts) {
+          const prev = out[out.length - 1];
+          if (!prev || !eq(prev, q)) out.push(q);
+        }
+        cur = pts[pts.length - 1];
+      };
+      for (const e of lp.ents) {
+        if (e.t === 'line') pushSeg([[e.a[0].v, e.a[1].v], [e.b[0].v, e.b[1].v]]);
+        else if (e.t === 'circle') {
+          const n = 16, cx = e.c[0].v, cy = e.c[1].v, r = e.r.v;
+          pushSeg(Array.from({ length: n + 1 }, (_, j) => { const t = (2 * Math.PI * j) / n; return [cx + r * Math.cos(t), cy + r * Math.sin(t)] as [number, number]; }));
+        } else if (e.t === 'ellipse') {
+          const n = 16, cx = e.c[0].v, cy = e.c[1].v, a = e.a.v, b = e.b.v;
+          pushSeg(Array.from({ length: n + 1 }, (_, j) => { const t = (2 * Math.PI * j) / n; return [cx + a * Math.cos(t), cy + b * Math.sin(t)] as [number, number]; }));
+        } else if (e.t === 'arc') {
+          const cx = e.c[0].v, cy = e.c[1].v, r = Math.hypot(e.a[0].v - cx, e.a[1].v - cy);
+          const a0 = Math.atan2(e.a[1].v - cy, e.a[0].v - cx);
+          let da = Math.atan2(e.b[1].v - cy, e.b[0].v - cx) - a0;
+          if (da <= 1e-9) da += 2 * Math.PI;
+          const n = Math.max(4, Math.min(16, Math.ceil(da / (Math.PI / 8))));
+          pushSeg(Array.from({ length: n + 1 }, (_, j) => { const th = a0 + (da * j) / n; return [cx + r * Math.cos(th), cy + r * Math.sin(th)] as [number, number]; }));
+        } else if (e.t === 'spline') {
+          if (e.cv && e.knots) {
+            const cv = e.cv.map((p) => [p[0].v, p[1].v]), umax = e.knots[e.knots.length - 1], n = Math.max(8, e.pts.length * 4);
+            pushSeg(Array.from({ length: n + 1 }, (_, j) => { const q = bsplineAt(cv, e.knots!, 3, (umax * j) / n); return [q[0], q[1]] as [number, number]; }));
+          } else {
+            const pts3 = e.pts.map((p) => [p[0].v, p[1].v, 0]);
+            if (e.closed) pts3.push(pts3[0]);
+            const curve = pathCurve(pts3), n = Math.max(8, Math.min(48, e.pts.length * 3));
+            pushSeg(Array.from({ length: n + 1 }, (_, j) => { const q = curve.at(j / n).p; return [q[0], q[1]] as [number, number]; }));
+          }
+        } else return null;
+      }
+      return out.length >= 3 ? out : null;
+    };
+    // a turned shape (revolve, cone, torus, dome) scaled the same both ways across its axis: its outline scaled, radius by that, height by the third
+    if (x.kind === 'revolve' && Math.abs(k[0] - k[1]) < 1e-12) { const pr = flatK(x.profile, k[0], k[2]); if (!pr) return null; const c = cloneSolid(x); c.profile = pr; return finish(c); }
+    // a full-turn turned shape scaled differently in x and y: a closed faceted solid of its stretched profile
+    if (x.kind === 'revolve' && Math.abs(x.angle.v - 360) < 1e-6 && x.profile.loops.length === 1) {
+      const rz = sampleLoop2D(x.profile.loops[0]);
+      if (!rz) return null;
+      const n = Math.min(sidesHere() || 20, 24);
+      const mesh = facetRevolve(rz, n, k);
+      if (!mesh) return null;
+      facet = { n, pts: rz.length };
+      const c = cloneSolid(x); c.kind = 'poly'; c.mesh = [mesh]; return finish(c);
+    }
+    if (x.kind === 'sphere') { const n = Math.min(sidesHere() || 16, 24); const c = cloneSolid(x); c.kind = 'poly'; c.mesh = [facetBall(x.d.v, n, k)]; c.ball = { d: x.d.v, n, k: [...k] as V3 }; return finish(c); }
+    if (x.kind === 'poly' && x.ball) { const c = cloneSolid(x); const k2 = x.ball.k.map((q, i) => q * k[i]) as V3; c.mesh = [facetBall(x.ball.d, x.ball.n, k2)]; c.ball = { ...x.ball, k: k2 }; return finish(c); }
+    if (x.kind === 'poly') { const c = cloneSolid(x); c.mesh = (x.mesh ?? []).map((m) => ({ v: m.v.map((q) => [q[0] * k[0], q[1] * k[1], q[2] * k[2]] as V3), f: m.f })); return finish(c); }
+    if (x.kind === 'extrude' && !x.taper?.v) { const pr = flat(x.profile); if (!pr) return null; const c = cloneSolid(x); c.profile = pr; c.h = mul(x.h, C(k[2])); return finish(c); }
+    if (x.kind === 'loft' && x.sections?.length) {
       const secs: Solid[] = [];
-      for (const sec of x.sections) { const pr = flat(sec.profile); if (!pr) return null; secs.push({ ...sec, profile: pr, tr: [mul(sec.tr[0], C(k[0])), mul(sec.tr[1], C(k[1])), mul(sec.tr[2], C(k[2]))], rot: [0, 0, 0] }); }
-      const c = cloneSolid(x); c.sections = secs; return c;
+      for (const sec of x.sections) {
+        if (sec.rot.every((r) => !r) && isWorld(sec.base)) {
+          const pr = sec.point ? sec.profile : flat(sec.profile);
+          if (!pr) return null;
+          secs.push({ ...sec, profile: pr, tr: [mul(sec.tr[0], C(k[0])), mul(sec.tr[1], C(k[1])), mul(sec.tr[2], C(k[2]))], rot: [0, 0, 0] });
+        } else {
+          const sf = solidFrame(sec), R = sf.axes();
+          const ex: V3 = [R[0][0], R[1][0], R[2][0]], ey: V3 = [R[0][1], R[1][1], R[2][1]];
+          const vx: V3 = [ex[0] * k[0], ex[1] * k[1], ex[2] * k[2]], vy: V3 = [ey[0] * k[0], ey[1] * k[1], ey[2] * k[2]];
+          const lx = Math.hypot(vx[0], vx[1], vx[2]), ly = Math.hypot(vy[0], vy[1], vy[2]);
+          if (lx < 1e-9 || ly < 1e-9) return null;
+          const ex1 = norm3(vx), ezRaw = cross(vx, vy), lz = Math.hypot(ezRaw[0], ezRaw[1], ezRaw[2]);
+          if (lz < 1e-9) return null;
+          const ez1 = norm3(ezRaw), ey1 = cross(ez1, ex1);
+          const a11 = lx, a12 = dot(ex1, vy), a22 = dot(ey1, vy);
+          let pr: Profile | null;
+          if (sec.point) pr = sec.profile;
+          else if (Math.abs(a12) < 1e-6 * lx) pr = flatK(sec.profile, a11, a22);
+          else {
+            // general 2D affine transform (u, v) -> (a11*u + a12*v, a22*v) for line/spline profiles
+            const mp = (p: P2): P2 => [C(r9(p[0].v * a11 + p[1].v * a12)), C(r9(p[1].v * a22))];
+            const loops: Loop[] = [];
+            let ok = true;
+            for (const l of sec.profile.loops) {
+              const ents: Loop['ents'] = [];
+              for (const e of l.ents) {
+                if (e.t === 'line') ents.push({ t: 'line', a: mp(e.a), b: mp(e.b) });
+                else if (e.t === 'spline' && !e.cv) ents.push({ ...e, pts: e.pts.map(mp) });
+                else { ok = false; break; }
+              }
+              if (!ok) break;
+              loops.push({ ...l, ents, ...(l.corners ? { corners: l.corners.map(mp) } : {}) });
+            }
+            pr = ok ? { loops } : null;
+          }
+          if (!pr) return null;
+          const base = new Frame([mul(sf.o[0], C(k[0])), mul(sf.o[1], C(k[1])), mul(sf.o[2], C(k[2]))], ez1, ey1);
+          secs.push({ ...sec, profile: pr, base, tr: [C(0), C(0), C(0)], rot: [0, 0, 0] });
+        }
+      }
+      const c = cloneSolid(x); c.sections = secs; return finish(c);
     }
     return null;
   }
@@ -654,9 +931,9 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
    */
   function shellLoft(t: Solid, w: number, open: V | undefined): string | null {
     const words = typeof open === 'string' ? open.trim().toLowerCase().split(/[\s,]+/).filter(Boolean) : open === undefined || open === null ? [] : ['?'];
-    if (words.some((x) => !['top', 'bottom', '+z', '-z'].includes(x))) return `a loft is opened at "top" (its last section) or "bottom" (its first), not open="${fmt(open as V)}"`;
+    if (words.some((x) => !['top', 'bottom', '+z', '-z'].includes(x))) return `a loft is opened at "end" (its last section) or "start" (its first), not open="${fmt(open as V)}"`;
     const openTop = words.includes('top') || words.includes('+z'), openBottom = words.includes('bottom') || words.includes('-z');
-    if (t.attached?.some((e) => !('verb' in e) || !['fillet', 'chamfer', 'soften'].includes(e.verb))) return 'the loft already has joins, cuts or holes';
+    if (t.attached?.some((e) => !('verb' in e) && e.kind === 'add')) return 'the loft already has joins';
     const secs = t.sections ?? [];
     if (secs.length < 2 || secs.some((x) => !x.point && x.profile.loops.length !== 1)) return 'the loft is not through plain outlines';
     if ((openBottom && secs[0].point) || (openTop && secs[secs.length - 1].point)) return 'an end that is a point cannot be opened';
@@ -687,24 +964,161 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     built(`shell of ${t.name}${openTop || openBottom ? ` (open at the ${[openBottom ? 'bottom' : '', openTop ? 'top' : ''].filter(Boolean).join(' and ')})` : ' (closed)'}`);
     return null;
   }
+  /**
+   * loft(..., follow=True): each section, drawn as placed, is turned so that it stands square to the line through the sections' middles
+   * (the shortest turn from its own normal to that line's direction there: between its neighbours, and at an end towards the next one)
+   */
+  function followPath(secs: Solid[], ring = false): void {
+    const F = secs.map((x) => solidFrame(x)), P = F.map((f) => f.o.map((c) => c.v) as V3), L = P.length;
+    const dir = (k: number): V3 | null => {
+      const a0 = ring ? P[(k - 1 + L) % L] : P[Math.max(0, k - 1)], b0 = ring ? P[(k + 1) % L] : P[Math.min(L - 1, k + 1)];
+      const d: V3 = [b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]];
+      return Math.hypot(...d) > 1e-9 ? norm3(d) : null;
+    };
+    const turn = (v: V3, axis: V3, c: number, sn: number): V3 => {
+      // Rodrigues: v turned about the unit axis by the angle of cosine c and sine sn
+      const kx = cross(axis, v), kd = dot(axis, v);
+      return [0, 1, 2].map((i) => v[i] * c + kx[i] * sn + axis[i] * kd * (1 - c)) as V3;
+    };
+    const T = secs.map((_, k) => dir(k));
+    if (T.some((t) => !t)) throw new Skip('a loft with follow=True through two sections in the same place');
+    // A section facing against the way the line runs (more than a quarter turn) is not turned the shortest way: that turn's axis swings
+    // about when the line runs almost straight against it (a skirt's sections all placed facing one way, its front running back the
+    // other), and the section is laid flat. It keeps instead its own axis (x or y, the one that stays most square to the line over
+    // those sections) and only turns about it, as the shortest turn does when it turns about that axis.
+    const back = secs.map((_, k) => dot(F[k].z, T[k]!) < 0);
+    const lean = (pick: (f: Frame) => V3): number => Math.max(0, ...secs.map((_, k) => (back[k] ? Math.abs(dot(pick(F[k]), T[k]!)) : 0)));
+    const keepX = lean((f) => f.x) <= lean((f) => f.y);
+    secs.forEach((sec, k) => {
+      const t = T[k]!;
+      const n = F[k].z, c = Math.max(-1, Math.min(1, dot(n, t)));
+      if (back[k]) {
+        const u = keepX ? F[k].x : F[k].y, ut = dot(u, t), p: V3 = [u[0] - ut * t[0], u[1] - ut * t[1], u[2] - ut * t[2]];
+        if (Math.hypot(...p) > 1e-6) {
+          const q = norm3(p), y = keepX ? cross(t, q) : q;
+          sec.base = new Frame(F[k].o, t, y); sec.tr = [C(0), C(0), C(0)]; sec.rot = [0, 0, 0];
+          return;
+        }
+      }
+      let ax = cross(n, t), sn = Math.hypot(...ax);
+      if (sn < 1e-12) { if (c > 0) return; ax = F[k].x; sn = 0; } else ax = norm3(ax);
+      const y = turn(F[k].y, ax as V3, c, sn);
+      sec.base = new Frame(F[k].o, t, y); sec.tr = [C(0), C(0), C(0)]; sec.rot = [0, 0, 0];
+    });
+    note('follow', 'loft(follow=True): each section is turned square to the line through the sections\' middles (the shortest turn from how it was placed; a section facing against the line keeps its own axis that stays square to the line and turns about it)');
+  }
   /** shell(ob, t, open="top"): the shape minus its inside, which the importer works out from the outline (the kernel is not asked to hollow it) */
   function shellOf(t: Solid, w: N, open: V | undefined, line: number): Solid {
     const leave = (why: string): Solid => { skipKeep(line, `shell() was not made (${why}): the shape is left solid`); return t; };
     if (!(w.v > 0)) return leave('a wall that is not above 0');
+    // open: names (one string of words, or a list): top and bottom of an extrusion or a turned shape, start and end of a loft or sweep (Sand3D
+    // names a loft's and a sweep's caps start and end), or a direction (+X, -Y ...): the flat face furthest that way
+    const words0 = Array.isArray(open) ? open.map((x) => (typeof x === 'string' ? x : '?')) : typeof open === 'string' ? [open] : open === undefined || open === null ? [] : ['?'];
+    const words = words0.flatMap((x) => x.trim().toLowerCase().split(/[\s,]+/)).filter(Boolean);
     if (t.kind === 'loft') {
-      const why = shellLoft(t, w.v, open);
+      const why = shellLoft(t, w.v, words.length ? words.map((x) => (x === 'start' ? 'bottom' : x === 'end' ? 'top' : x)).join(' ') : undefined);
       return why ? leave(why) : t;
     }
-    const op = typeof open === 'string' ? open.trim().toLowerCase() : open === undefined || open === null ? '' : '?';
-    if (op !== 'top' && op !== '+z') return leave(op ? `only open="top" is made, not open="${fmt(open as V)}"` : 'a closed hollow cannot be seen or cut by the importer');
-    if (t.attached?.length) return leave('the shape already has joins, cuts, holes or bevels');
+    const op = words.join(' ');
+    if (op === 'cut' && (t.kind === 'sphere' || (t.kind === 'poly' && t.ball))) {
+      // a ball (or one stretched by scale()) that was split, opened where it was cut: the ball minus a smaller one inside it, each half-axis less
+      // by the wall, made before the split (the inner ball reaches past the cut, so the hollow is open there)
+      const splits = t.attached ?? [];
+      if (!splits.length || splits.some((e) => !('verb' in e) || e.verb !== 'split')) return leave(splits.length ? 'the ball has joins, cuts, holes or bevels besides its split' : 'open="cut" needs the ball to have been split');
+      const d = t.kind === 'sphere' ? t.d.v : t.ball!.d, k = t.kind === 'sphere' ? [1, 1, 1] : t.ball!.k, r = d / 2;
+      const k2 = k.map((q) => (r * q - w.v) / r) as V3;
+      if (k2.some((q) => !(q > 1e-6))) return leave('the wall is too thick for the ball');
+      const tool = t.kind === 'sphere'
+        ? Object.assign(newSolid('sphere', `${t.name} inside`, { loops: [] }), { d: C(d - 2 * w.v) })
+        : Object.assign(newSolid('poly', `${t.name} inside`, { loops: [] }), { mesh: [facetBall(d, t.ball!.n, k2)] });
+      t.attached = [{ s: tool, kind: 'cut', rel: new Frame([0, 0, w.v]) }, ...splits];
+      note('shell-ball', 'shell(open="cut") of a split ball is the ball minus a ball inside it with each half-axis shorter by the wall (exact for a round ball; for a stretched one the wall is that thick along its axes and a little thinner between them)');
+      built(`shell of ${t.name} (open where it was cut)`);
+      return t;
+    }
+    const over0 = Math.max(1, w.v * 0.05);
+    if (t.kind === 'wire' && t.sweep && (op === 'start end' || op === 'end start')) {
+      // a sweep open at both ends (a hose): the section drawn in by the wall is its hole, swept along the same path
+      if (t.attached?.length) return leave('the sweep already has joins, cuts, holes or bevels, or is made of several pieces');
+      if (t.profile.loops.length !== 1) return leave('the sweep\'s section already has a hole');
+      let inner: Loop | null;
+      try { inner = t.profile.loops[0].kind === 'circle' ? offsetLoop(t.profile.loops[0], -w.v) : insetLoop(t.profile.loops[0], w.v); } catch { inner = null; }
+      if (!inner) return leave('the wall is too thick for the section, or the section is not a plain outline');
+      t.profile = { loops: [t.profile.loops[0], inner] };
+      if (t.profile.loops[0].kind !== 'circle') note('shell-sweep', 'shell(open="start end") of a sweep: the hole is the section drawn in by the wall about its middle (exact for a circle; for other outlines the wall is measured along the outline\'s axes)');
+      built(`shell of ${t.name} (open at both ends)`);
+      return t;
+    }
+    const hasAdd = !!t.attached?.some((e) => !('verb' in e) && e.kind === 'add');
+    if (!op && !hasAdd) {
+      // no opening: a closed hollow inside the shape (the kernel keeps it as a void)
+      if (t.kind === 'sphere') {
+        if (!(t.d.v > 2 * w.v)) return leave('the wall is too thick for the ball');
+        (t.attached ??= []).push({ s: Object.assign(newSolid('sphere', `${t.name} inside`, { loops: [] }), { d: C(t.d.v - 2 * w.v) }), kind: 'cut', rel: new Frame([0, 0, w.v]) });
+        built(`shell of ${t.name} (closed)`);
+        return t;
+      }
+      if (t.kind === 'extrude' && t.profile.loops.length === 1 && !t.taper?.v && Math.abs(t.h.v) > 2 * w.v) {
+        let inner: Loop;
+        try { inner = offsetLoop(t.profile.loops[0], -w.v); } catch { return leave('the wall is too thick for the shape'); }
+        const h = Math.abs(t.h.v), z0 = t.both ? -h / 2 : Math.min(0, t.h.v);
+        (t.attached ??= []).push({ s: newSolid('extrude', `${t.name} inside`, { loops: [inner] }, C(h - 2 * w.v)), kind: 'cut', rel: new Frame([0, 0, z0 + w.v]) });
+        note('shell', 'shell(open="") is built as the shape minus its inside, worked out by the importer from the outline (a curved outline is followed by short straight pieces inside)');
+        built(`shell of ${t.name} (closed)`);
+        return t;
+      }
+    }
+    const SIDES: Record<string, [number, number]> = { '+x': [0, 1], '-x': [0, -1], '+y': [1, 1], '-y': [1, -1], '+z': [2, 1], '-z': [2, -1], top: [2, 1], bottom: [2, -1] };
+    if (t.kind === 'extrude' && op && words.every((x) => SIDES[x]) && words.some((x) => /^[+-][xy]$/.test(x))) {
+      // a box (an extruded rectangle) open on its sides: the inside is the box drawn in by the wall on every face, reaching out through each open one.
+      // A direction is read in the frame the shape sits in, as Sand3D reads it: it must be along one of the box's own axes
+      const lp = t.profile.loops[0];
+      if (t.profile.loops.length !== 1 || lp.kind !== 'rect' || !lp.corners || t.taper?.v) return leave(`open="${op}" on a side is made for a box (an extruded rectangle) only`);
+      if (hasAdd) return leave('the shape already has joins');
+      const F = solidFrame(t), axes = [F.x, F.y, F.z];
+      const lo = [Math.min(...lp.corners.map((q) => q[0].v)), Math.min(...lp.corners.map((q) => q[1].v)), t.both ? -Math.abs(t.h.v) / 2 : Math.min(0, t.h.v)];
+      const hi = [Math.max(...lp.corners.map((q) => q[0].v)), Math.max(...lp.corners.map((q) => q[1].v)), lo[2] + Math.abs(t.h.v)];
+      const a = [lo[0] + w.v, lo[1] + w.v, lo[2] + w.v], b = [hi[0] - w.v, hi[1] - w.v, hi[2] - w.v];
+      for (const x of words) {
+        let [k, sg] = SIDES[x];
+        if (x !== 'top' && x !== 'bottom') {
+          // the world direction in the shape's own axes
+          const d = [0, 0, 0]; d[k] = sg;
+          const j = axes.findIndex((ax) => Math.abs(Math.abs(ax[0] * d[0] + ax[1] * d[1] + ax[2] * d[2]) - 1) < 1e-9);
+          if (j < 0) return leave(`open="${x}": the box is turned so that no face of it looks that way`);
+          sg = Math.sign(axes[j][0] * d[0] + axes[j][1] * d[1] + axes[j][2] * d[2]); k = j;
+        }
+        if (sg > 0) b[k] = hi[k] + over0; else a[k] = lo[k] - over0;
+      }
+      if (![0, 1, 2].every((k) => b[k] - a[k] > 1e-6)) return leave('the wall is too thick for the shape');
+      const tool = newSolid('extrude', `${t.name} inside`, { loops: [polyLoop([[C(a[0]), C(a[1])], [C(b[0]), C(a[1])], [C(b[0]), C(b[1])], [C(a[0]), C(b[1])]])] }, C(b[2] - a[2]));
+      (t.attached ??= []).push({ s: tool, kind: 'cut', rel: new Frame([0, 0, a[2]]) });
+      note('shell', 'shell(open="+X ...") is built as the shape minus its inside, worked out by the importer from the outline (a box drawn in by the wall, reaching out through each open face)');
+      built(`shell of ${t.name} (open at ${words.join(' ')})`);
+      return t;
+    }
+    const ow = op.split(/[\s,]+/).filter(Boolean);
+    const validEnd = ow.every((x) => ['top', '+z', 'bottom', '-z'].includes(x));
+    const openTop = validEnd && ow.some((x) => x === 'top' || x === '+z');
+    const openBottom = validEnd && ow.some((x) => x === 'bottom' || x === '-z');
+    if (op && !validEnd) return leave(`only open="top" or "bottom" is made${t.kind === 'extrude' || t.kind === 'revolve' ? ', or both' : ''}, not open="${fmt(open as V)}"`);
+    if (hasAdd) return leave('the shape already has joins');
     const lp = t.profile.loops[0];
     if (t.kind === 'revolve' && lp && t.profile.loops.length === 1 && Math.abs(t.angle.v - 360) < 1e-9) {
-      // the outline (radius, height): every side moves in by the wall, but a side on the axis stays and the top side moves up so the inside is open
-      const poly = outline(lp), top = Math.max(...poly.map((q) => q[1])), eps = 1e-7 * Math.max(1, top);
+      // the outline (radius, height): every side moves in by the wall, except a side on the axis stays and any open end (top/bottom) moves out
+      const poly = outline(lp), top = Math.max(...poly.map((q) => q[1])), bot = Math.min(...poly.map((q) => q[1])), eps = 1e-7 * Math.max(1, Math.abs(top), Math.abs(bot));
       if (poly.some((q) => q[0] < -eps)) return leave('its outline crosses the axis');
-      const dist = poly.map((q, i) => { const r = poly[(i + 1) % poly.length]; return Math.abs(q[0]) < eps && Math.abs(r[0]) < eps ? 0 : Math.abs(q[1] - top) < eps && Math.abs(r[1] - top) < eps ? Math.max(1, w.v * 0.05) : -w.v; });
-      if (!dist.some((d) => d > 0)) return leave('its top is not flat');
+      const over = Math.max(1, w.v * 0.05);
+      let hasTop = false, hasBot = false;
+      const dist = poly.map((q, i) => {
+        const r = poly[(i + 1) % poly.length];
+        if (Math.abs(q[0]) < eps && Math.abs(r[0]) < eps) return 0;
+        if (openTop && Math.abs(q[1] - top) < eps && Math.abs(r[1] - top) < eps) { hasTop = true; return over; }
+        if (openBottom && Math.abs(q[1] - bot) < eps && Math.abs(r[1] - bot) < eps) { hasBot = true; return over; }
+        return -w.v;
+      });
+      if (openTop && !hasTop) return leave('its top is not flat');
+      if (openBottom && !hasBot) return leave('its bottom is not flat');
       let cav: Array<[number, number]>;
       try { cav = offsetPolygon(poly, dist); } catch { return leave('its inside could not be worked out'); }
       cav = cav.map((q) => [Math.max(q[0], 0), q[1]] as [number, number]).filter((q, i, arr) => { const r = arr[(i + arr.length - 1) % arr.length]; return Math.hypot(q[0] - r[0], q[1] - r[1]) > 1e-7; });
@@ -715,18 +1129,35 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       if (cav.length < 3 || !(Math.abs(area) > 1e-6) || Math.sign(area) !== Math.sign(a0) || Math.abs(area) >= Math.abs(a0) * 1.05) return leave('the wall is too thick for the shape');
       const tool = newSolid('revolve', `${t.name} inside`, { loops: [polyLoop(cav.map((q): P2 => [C(q[0]), C(q[1])]))] });
       (t.attached ??= []).push({ s: tool, kind: 'cut', rel: new Frame([0, 0, 0]) });
-      note('shell', 'shell(open="top") is built as the shape minus its inside, worked out by the importer from the outline (a curved outline is followed by short straight pieces inside)');
+      note('shell', 'shell(open="top" or "bottom") is built as the shape minus its inside, worked out by the importer from the outline (a curved outline is followed by short straight pieces inside)');
       built(`shell of ${t.name}`);
       return t;
     }
-    if (t.kind === 'extrude' && lp && t.profile.loops.length === 1 && !t.both && t.h.v > w.v) {
+    if (!op) return leave('a closed hollow cannot be seen or cut by the importer');
+    // a straight shape (box, extrude, cylinder) open at both ends (a sleeve): the inside cut all the way through
+    if (openBottom && openTop && t.kind === 'extrude' && t.profile.loops.length === 1 && !t.taper?.v) {
+      const lp0 = t.profile.loops[0], over = Math.max(1, w.v * 0.05), h = Math.abs(t.h.v), z0 = t.both ? -h / 2 : Math.min(0, t.h.v);
+      let inner: Loop;
+      try { inner = offsetLoop(lp0, -w.v); } catch { return leave('the wall is too thick for the shape'); }
+      const tool = newSolid('extrude', `${t.name} inside`, { loops: [inner] }, C(h + 2 * over));
+      (t.attached ??= []).push({ s: tool, kind: 'cut', rel: new Frame([0, 0, z0 - over]) });
+      note('shell', 'shell(open="top") is built as the shape minus its inside, worked out by the importer from the outline (a curved outline is followed by short straight pieces inside)');
+      built(`shell of ${t.name} (open at the top and bottom)`);
+      return t;
+    }
+    const bottom = openBottom && !openTop;
+    if (t.kind === 'extrude' && lp && t.profile.loops.length === 1 && Math.abs(t.h.v) > w.v) {
+      const h = Math.abs(t.h.v), z0 = t.both ? -h / 2 : Math.min(0, t.h.v);
       const tau = ((t.taper?.v ?? 0) * Math.PI) / 180;
       let inner: Loop;
       try { inner = offsetLoop(lp, -w.v * Math.tan(tau) - w.v / Math.cos(tau)); } catch { return leave('the wall is too thick for the shape'); }
-      const tool = newSolid('extrude', `${t.name} inside`, { loops: [inner] }, C(t.h.v - w.v + Math.max(1, w.v * 0.05)));
+      if (bottom && t.taper?.v) return leave('open="bottom" of a tapered extrude');
+      const over = Math.max(1, w.v * 0.05);
+      const tool = newSolid('extrude', `${t.name} inside`, { loops: [inner] }, C(h - w.v + over));
       if (t.taper?.v) tool.taper = t.taper;
-      (t.attached ??= []).push({ s: tool, kind: 'cut', rel: new Frame([0, 0, w]) });
-      note('shell', 'shell(open="top") is built as the shape minus its inside, worked out by the importer from the outline (a curved outline is followed by short straight pieces inside)');
+      // open at the top: the hollow starts a wall above the bottom and runs out through the top; at the bottom: from below the bottom to a wall under the top
+      (t.attached ??= []).push({ s: tool, kind: 'cut', rel: new Frame([0, 0, bottom ? C(z0 - over) : C(z0 + w.v)]) });
+      note('shell', 'shell(open="top" or "bottom") is built as the shape minus its inside, worked out by the importer from the outline (a curved outline is followed by short straight pieces inside)');
       built(`shell of ${t.name}`);
       return t;
     }
@@ -803,20 +1234,207 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   }
 
   /** a shape with everything joined into it, each placed in the world (a copy, nothing built) */
-  const worldMembers = (s: Solid): Array<[Solid, 'add' | 'cut' | 'intersect']> => {
-    const F = solidFrame(s), out: Array<[Solid, 'add' | 'cut' | 'intersect']> = [];
+  const WITH_SHAPE = new Set(['fillet', 'chamfer', 'soften', 'hole', 'pocket', 'split']);
+  const worldMembers = (s: Solid): Array<[Solid, 'add' | 'cut' | 'intersect', BevelOp[]?]> => {
+    const F = solidFrame(s), out: Array<[Solid, 'add' | 'cut' | 'intersect', BevelOp[]?]> = [];
     const own = (c: Solid, base: Frame): Solid => { c.base = base; c.tr = [C(0), C(0), C(0)]; c.rot = [0, 0, 0]; c.fid = undefined; c.attached = undefined; return c; };
-    out.push([own(cloneSolid(s), F), 'add']);
+    // fillets, chamfers, holes, pockets and splits of the shape itself go with it: it is built as a body of its own, modified, then joined
+    const ops = (s.attached ?? []).filter((e): e is BevelOp => 'verb' in e);
+    const bad = ops.find((e) => !WITH_SHAPE.has(e.verb));
+    if (bad) throw new Skip(`a shape with a ${bad.verb}() was joined into another`);
+    out.push(ops.length ? [own(cloneSolid(s), F), 'add', ops] : [own(cloneSolid(s), F), 'add']);
     for (const e of s.attached ?? []) {
-      if (!('s' in e)) throw new Skip('a shape with holes or bevels was joined into another');
+      if (!('s' in e)) continue;
       if (e.with) throw new Skip('a shape made by intersecting was joined or cut into another one more than once removed');
-      out.push([own(cloneSolid(e.s), compose(F, e.rel)), e.kind]);
+      out.push(e.ops?.length ? [own(cloneSolid(e.s), compose(F, e.rel)), e.kind, e.ops] : [own(cloneSolid(e.s), compose(F, e.rel)), e.kind]);
     }
     return out;
   };
 
+  // ---- body(name, plan, top, bottom, n): a solid along Y drawn from its views, superellipse sections across (Sand3D's own rules) ---------------------
+  type BodyView = { at: (y: number, before?: boolean) => number; span: [number, number] | null; steps: number[]; ys: number[]; curved: boolean };
+  /** a view of body(): a number, (y, value) points (straight between them) or a spline of them, read as a function of y */
+  function bodyView(v: V | undefined, what: string): BodyView {
+    if (v === undefined || v === null || typeof v === 'boolean') throw new Skip(`body() without its ${what}`);
+    if (isN(v)) return { at: () => v.v, span: null, steps: [], ys: [], curved: false };
+    let pts: Array<[number, number]>, curved = false, own: number[];
+    if (isSpl2(v)) {
+      if (v.tangents) throw new Skip(`body() whose ${what} is a spline with end tangents`);
+      let raw = v.spline2.map((q) => [q[0].v, q[1].v, 0]);
+      if (raw[0][0] > raw[raw.length - 1][0]) raw = raw.reverse();
+      own = raw.map((q) => q[0]);
+      // the spline sampled densely; where it overshoots back along y near a point (a round nose) its points are read as far as they go on
+      const c = pathCurve(raw), K = 240;
+      const dense = Array.from({ length: K + 1 }, (_, i) => { const p = c.at(i / K).p; return [p[0], p[1]] as [number, number]; });
+      pts = [dense[0]]; let back = 0;
+      for (const q of dense.slice(1)) { if (q[0] < pts[pts.length - 1][0]) back = Math.max(back, pts[pts.length - 1][0] - q[0]); else pts.push(q); }
+      if (pts.length < 2 || back > 0.1 * (pts[pts.length - 1][0] - pts[0][0])) throw new Skip(`body() whose ${what} spline turns back along y`);
+      curved = true;
+    } else if (Array.isArray(v)) {
+      pts = items(v).map((q) => { const p = vec(q); if (p.length !== 2) throw new Skip(`a body() ${what} point that is not (y, value)`); return [num(p[0]).v, num(p[1]).v] as [number, number]; });
+      if (pts.length >= 2 && pts[0][0] > pts[pts.length - 1][0]) pts.reverse();
+      own = pts.map((q) => q[0]);
+    } else throw new Skip(`body() whose ${what} is not a number, (y, value) points or a spline of them`);
+    if (pts.length < 2) throw new Skip(`body() whose ${what} has fewer than two points`);
+    if (pts.some((q, i) => i > 0 && q[0] < pts[i - 1][0] - 1e-6)) throw new Skip(`body() whose ${what} points go back along y`);
+    const ys: number[] = [pts[0][0]];
+    for (const q of pts.slice(1)) ys.push(Math.max(q[0], ys[ys.length - 1]));
+    const vals = pts.map((q) => q[1]), n = ys.length;
+    const steps = ys.filter((y, i) => i < n - 1 && ys[i + 1] - y <= 1e-6 && vals[i] !== vals[i + 1]);
+    const at = (y: number, before = false): number => {
+      let ya: number, va: number, yb: number, vb: number;
+      if (before) {
+        let j = 0; while (j < n && ys[j] < y) j++;   // the first point at or past y
+        if (j === 0) return vals[0];
+        if (j === n) return vals[n - 1];
+        [ya, va, yb, vb] = [ys[j - 1], vals[j - 1], ys[j], vals[j]];
+        if (y >= yb) return vb;
+      } else {
+        let j = n - 1; while (j >= 0 && ys[j] > y) j--;   // the last point at or before y
+        if (j < 0) return vals[0];
+        if (j >= n - 1) return vals[n - 1];
+        [ya, va, yb, vb] = [ys[j], vals[j], ys[j + 1], vals[j + 1]];
+      }
+      return yb - ya <= 0 ? va : va + ((vb - va) * (y - ya)) / (yb - ya);
+    };
+    return { at, span: [ys[0], ys[n - 1]], steps, ys: own, curved };
+  }
+  function bodyOf(a: V[], kw: Record<string, V>): Solid {
+    const g = (i: number, k: string): V | undefined => (a.length > i ? a[i] : kw[k]);
+    const name = typeof a[0] === 'string' ? a[0] : 'body';
+    const plan = bodyView(g(1, 'plan'), 'plan'), top = bodyView(g(2, 'top'), 'top'), bottom = bodyView(g(3, 'bottom'), 'bottom');
+    const nv = g(4, 'n'), sq = bodyView(nv === undefined || nv === null ? C(2) : nv, 'n');
+    if (!plan.span) throw new Skip('body() whose plan is a number (the plan says where the body starts and ends: (y, width) points)');
+    const [y0, y1] = plan.span, reach = 1e-6 + 1e-9 * (Math.abs(y0) + Math.abs(y1)), tiny = 1e-3;
+    for (const [what, v] of [['top', top], ['bottom', bottom], ['n', sq]] as const) {
+      if (v.span && (v.span[0] > y0 + reach || v.span[1] < y1 - reach)) throw new Skip(`body() whose ${what} does not cover the plan's length (${fmt(C(v.span[0]))} to ${fmt(C(v.span[1]))}, the plan ${fmt(C(y0))} to ${fmt(C(y1))})`);
+    }
+    // straight views and one squareness make ruled walls between their points: a section at each point is exact. A spline or a changing n curves
+    // the body: sections along the length too, closer at the ends (Sand3D's spacing), through which one smooth loft is made
+    const views = [plan, top, bottom, sq];
+    const curved = views.some((v) => v.curved) || !!sq.span;
+    const yset: number[] = curved ? Array.from({ length: 13 }, (_, i) => y0 + ((y1 - y0) * (1 - Math.cos((Math.PI * i) / 12))) / 2) : [y0, y1];
+    for (const v of views) for (const y of v.ys) if (y >= y0 && y <= y1) yset.push(y);
+    const steps = new Set<number>();
+    for (const v of views) for (const y of v.steps) if (y > y0 + reach && y < y1 - reach) { steps.add(y); yset.push(y); }
+    yset.sort((p, q) => p - q);
+    const ys = yset.filter((y, i) => i === 0 || y - yset[i - 1] > (curved && !steps.has(y) ? Math.max(reach, (y1 - y0) / 60) : reach));
+    if (ys[ys.length - 1] < y1 - reach) ys.push(y1);
+    type Sec = { y: number; w: number; zt: number; zb: number; k: number };
+    const read = (y: number, before: boolean): Sec => ({ y, w: plan.at(y, before), zt: top.at(y, before), zb: bottom.at(y, before), k: sq.at(y, before) });
+    // runs of sections between steps (a step: two sections at one y, what the views reach it with and what they run on with)
+    const runs: Sec[][] = [[]];
+    ys.forEach((y, i) => {
+      const last = i === ys.length - 1;
+      if ([...steps].some((s) => Math.abs(s - y) <= reach) && !last && i > 0) { runs[runs.length - 1].push(read(y, true)); runs.push([read(y, false)]); }
+      else runs[runs.length - 1].push(read(y, last));
+    });
+    const first = runs[0][0], end = runs[runs.length - 1][runs[runs.length - 1].length - 1];
+    const section = (s: Sec): Solid => {
+      if (s.w < -tiny || s.zt < s.zb - tiny) throw new Skip(`body(): at y = ${fmt(C(s.y))} ${s.w < -tiny ? "the plan's width is below 0" : 'the top line is under the bottom line'}`);
+      if (!(s.k > 0)) throw new Skip(`body(): n is not above 0 at y = ${fmt(C(s.y))}`);
+      const closes = [s.w <= tiny, s.zt - s.zb <= tiny];
+      const sec = newSolid('extrude', '', { loops: [] });
+      sec.section = true;
+      sec.base = new Frame([C(0), C(s.y), C((s.zt + s.zb) / 2)], [0, 1, 0], [0, 0, 1]);
+      if (closes[0] && closes[1] && (s === first || s === end)) { sec.point = true; return sec; }
+      if (closes[0] || closes[1]) throw new Skip(`body(): at y = ${fmt(C(s.y))} one view closes and the other does not (a body closes to a point only where both views close, at an end)`);
+      if (Math.abs(s.k - 2) > 1e-9) note('superellipse', 'superellipse() outlines (n other than 2) are smooth outlines through 24 points on the curve (a rectangle from n = 20 up)');
+      sec.profile = { loops: [superellipseLoop(C(s.w), C(s.zt - s.zb), s.k)] };
+      return sec;
+    };
+    const lofts: Solid[] = [];
+    for (const run of runs) {
+      const secs = run.map(section);
+      if (secs.length < 2) continue;
+      if (curved) { const l = newSolid('loft', name, { loops: [] }); l.sections = secs; lofts.push(l); continue; }
+      // ruled: a loft through each two neighbouring sections (a loft through two sections is straight between them)
+      for (let i = 0; i + 1 < secs.length; i++) { const l = newSolid('loft', name, { loops: [] }); l.sections = [secs[i], secs[i + 1]]; lofts.push(l); }
+    }
+    if (!lofts.length) throw new Skip('body() of no length');
+    if (curved) note('body-curved', 'body() with a spline view or a changing n is made as one smooth loft through 13 or more sections along its length, the spline views read as smooth curves through their points (Sand3D joins 48 or more sections with straight pieces)');
+    const s = lofts[0];
+    s.verbs = ['body'];
+    lofts.slice(1).forEach((l, i) => { l.name = `${name} (${i + 2})`; l.verbs = ['body']; (s.attached ??= []).push({ s: l, kind: 'add', rel: new Frame([0, 0, 0]) }); });
+    built(`body ${name} (${lofts.length} loft${lofts.length > 1 ? 's' : ''})`);
+    return track(s);
+  }
+  // ---- mirror(p, flip="x"): an outline and its image across x = 0 (or y = 0), as one outline ------------------------------------------------------
+  /** the union of an outline and its image, made where the outline lies on one side of the axis and touches it along edges (half an outline drawn
+   *  on its centre line): the edges on the axis go, the rest is kept with its image. Any other case is refused with the reason. */
+  function mirrorUnion(prof: Profile, k: 0 | 1): Profile {
+    const flipP = (p: P2): P2 => (k === 0 ? [neg(p[0]), p[1]] : [p[0], neg(p[1])]);
+    const snap = (p: P2): P2 => (Math.abs(p[k].v) < 1e-7 ? (k === 0 ? [C(0), p[1]] : [p[0], C(0)]) : p);
+    const flipE = (e: Loop['ents'][number]): Loop['ents'][number] => {
+      switch (e.t) {
+        case 'line': return { t: 'line', a: flipP(e.b), b: flipP(e.a) };
+        case 'arc': return { t: 'arc', c: flipP(e.c), a: flipP(e.b), b: flipP(e.a) };   // still counter-clockwise from a to b
+        case 'circle': return { t: 'circle', c: flipP(e.c), r: e.r };
+        case 'ellipse': return { t: 'ellipse', c: flipP(e.c), a: e.a, b: e.b };
+        case 'spline': return { ...e, pts: e.pts.map(flipP), ...(e.cv ? { cv: e.cv.map(flipP), knots: e.knots } : {}) };
+      }
+    };
+    if (prof.cutouts?.length) throw new Skip('mirror() of an outline with cut-outs across its edge');
+    if (prof.loops.length !== 1) throw new Skip('mirror() of an outline with holes');
+    const lp = prof.loops[0];
+    if (lp.text) throw new Skip('mirror() of lettering');
+    const ends = (e: Loop['ents'][number]): [P2, P2] | null => (e.t === 'line' || e.t === 'arc' ? [e.a, e.b] : e.t === 'spline' && !e.closed ? [e.pts[0], e.pts[e.pts.length - 1]] : null);
+    // points along the outline (an arc sampled, a spline by its points): on which side of the axis it lies
+    const samples: number[] = [];
+    for (const e of lp.ents) {
+      if (e.t === 'line') samples.push(e.a[k].v, e.b[k].v);
+      else if (e.t === 'arc') {
+        const c = [e.c[0].v, e.c[1].v], r = Math.hypot(e.a[0].v - c[0], e.a[1].v - c[1]);
+        let t0 = Math.atan2(e.a[1].v - c[1], e.a[0].v - c[0]), t1 = Math.atan2(e.b[1].v - c[1], e.b[0].v - c[0]);
+        if (t1 <= t0) t1 += 2 * Math.PI;
+        for (let i = 0; i <= 16; i++) { const t = t0 + ((t1 - t0) * i) / 16; samples.push(c[k] + r * (k === 0 ? Math.cos(t) : Math.sin(t))); }
+      } else if (e.t === 'circle') samples.push(e.c[k].v - e.r.v, e.c[k].v + e.r.v);
+      else if (e.t === 'ellipse') { const h = k === 0 ? e.a.v : e.b.v; samples.push(e.c[k].v - h, e.c[k].v + h); }
+      else for (const p of e.cv ?? e.pts) samples.push(p[k].v);
+    }
+    const lo = Math.min(...samples), hi = Math.max(...samples), eps = 1e-7 * Math.max(1, hi - lo);
+    if (lo < -eps && hi > eps) throw new Skip(`mirror() of an outline that crosses the axis ${k === 0 ? 'x' : 'y'} = 0`);
+    if (lo > eps || hi < -eps) throw new Skip(`mirror() of an outline that does not touch the axis ${k === 0 ? 'x' : 'y'} = 0 (it and its image are two outlines)`);
+    const onAxis = (p: P2): boolean => Math.abs(p[k].v) <= eps;
+    const keep: Array<Loop['ents'][number]> = [];
+    for (const e of lp.ents) {
+      const en = ends(e);
+      if (!en) throw new Skip('mirror() of a closed curve that touches the axis');
+      if (e.t === 'line' && onAxis(e.a) && onAxis(e.b)) continue;   // an edge on the axis: inside the union
+      keep.push(e.t === 'line' ? { ...e, a: snap(e.a), b: snap(e.b) } : e.t === 'arc' ? { ...e, a: snap(e.a), b: snap(e.b) } : e.t === 'spline' ? { ...e, pts: e.pts.map((p, i) => (i === 0 || i === e.pts.length - 1 ? snap(p) : p)) } : e);
+    }
+    // the kept edges fall into runs from the axis to the axis; each run and its image close one outline
+    const key = (p: P2): string => `${Math.round(p[0].v * 1e6)},${Math.round(p[1].v * 1e6)}`;
+    const at = new Map<string, number[]>();
+    keep.forEach((e, i) => { for (const p of ends(e)!) at.set(key(p), [...(at.get(key(p)) ?? []), i]); });
+    const seen = new Set<number>(), loops: Loop[] = [];
+    for (let i = 0; i < keep.length; i++) {
+      if (seen.has(i)) continue;
+      const run: number[] = [], todo = [i];
+      while (todo.length) { const j = todo.pop()!; if (seen.has(j)) continue; seen.add(j); run.push(j); for (const p of ends(keep[j])!) for (const q of at.get(key(p)) ?? []) if (!seen.has(q)) todo.push(q); }
+      const loose = run.flatMap((j) => ends(keep[j])!).filter((p) => (at.get(key(p)) ?? []).length === 1);
+      if (loose.length !== 2 || !loose.every(onAxis)) throw new Skip(`mirror() of an outline that touches the axis ${k === 0 ? 'x' : 'y'} = 0 at a point, not along an edge`);
+      const ents = run.map((j) => keep[j]);
+      loops.push({ kind: 'poly', ents: [...ents, ...ents.map(flipE)] });
+    }
+    if (!loops.length) throw new Skip('mirror() of an outline that lies on the axis');
+    // more than one outline (half a ring drawn on its centre line): the biggest is the outside, the others must lie inside it
+    const box = (l: Loop): number[] => { const ps = l.ents.flatMap((e) => (e.t === 'arc' ? [e.a, e.b, e.c] : e.t === 'line' ? [e.a, e.b] : e.t === 'spline' ? e.cv ?? e.pts : [])); return [Math.min(...ps.map((p) => p[0].v)), Math.min(...ps.map((p) => p[1].v)), Math.max(...ps.map((p) => p[0].v)), Math.max(...ps.map((p) => p[1].v))]; };
+    loops.sort((p, q) => { const a = box(p), b = box(q); return (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]); });
+    const outer = box(loops[0]);
+    if (loops.slice(1).some((l) => { const b = box(l); return b[0] < outer[0] - eps || b[1] < outer[1] - eps || b[2] > outer[2] + eps || b[3] > outer[3] + eps; })) throw new Skip('mirror() whose result is several outlines side by side');
+    return { loops };
+  }
   // ---- the s3d verbs ---------------------------------------------------------------------------------------------------------------------
   const s3d = (verb: string, a: V[], kw: Record<string, V>, line: number): V => {
+    // arguments given by name where the verb reads them by place (rect(w=61, d=264, r=10), box('b', w=40, d=20, h=5)): each fills the place it names
+    const places = PLACES[verb];
+    if (places && places.some((k) => k && kw[k] !== undefined)) {
+      a = [...a];
+      const used = { ...kw };
+      places.forEach((k, i) => { if (k && a[i] === undefined && used[k] !== undefined) { a[i] = used[k]; delete used[k]; } });
+      kw = used;   // (a verb that checks its options sees only the ones not read as a place)
+    }
     const arg = (i: number, key: string): V | undefined => (a.length > i ? a[i] : kw[key]);
     const nameOf = (v: V | undefined): string => (typeof v === 'string' ? v : 'Body');
     const solidArg = (v: V | undefined, what: string): Solid => { if (v && isSolid(v)) return v; throw new Skip(`${what} needs a solid`); };
@@ -868,7 +1486,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       case 'tube': { const n = sidesHere(); if (n) facetNote(); return track(newSolid('extrude', nameOf(a[0]), { loops: n ? [regularPolygon(n, num(a[1])), regularPolygon(n, num(a[2]))] : [circleLoop(num(a[1])), circleLoop(num(a[2]))] }, num(a[3]))); }
       case 'sphere': {
         const n = sidesHere();
-        if (n) { facetNote(); const ps = polySolid(nameOf(a[0]), [facetBall(num(a[1]).v, n)]); ps.d = num(a[1]); return track(ps); }
+        if (n) { facetNote(); const ps = polySolid(nameOf(a[0]), [facetBall(num(a[1]).v, n)]); ps.d = num(a[1]); ps.ball = { d: num(a[1]).v, n, k: [1, 1, 1] }; return track(ps); }
         const s = newSolid('sphere', nameOf(a[0]), { loops: [] }); s.d = num(a[1]); return track(s);
       }
       case 'hull': {
@@ -879,6 +1497,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       case 'offset': {
         const pr = a[0], t = num(arg(1, 't') ?? C(0));
         if (!pr || !isProfile(pr)) throw new Skip('an offset of something that is not an outline');
+        if (pr.cutouts?.length) throw new Skip('an offset of an outline with cut-outs across its edge');
         if (pr.loops.length !== 1) throw new Skip('an offset of an outline with holes');
         return { loops: [offsetLoop(pr.loops[0], t.v)] };
       }
@@ -974,10 +1593,21 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         return track(Object.assign(newSolid('revolve', nameOf(a[0]), { loops: [ring] }), { verbs: ['torus'] }));
       }
       case 'spline': {
-        const pts = vec(a[0]).map((p) => vec(p).map((c) => num(c)));
+        const rawPts = vec(a[0]).map((p) => vec(p).map((c) => num(c)));
+        // drop consecutive duplicate points (e.g. concatenated loop ribs sharing their join point)
+        const pts: N[][] = [];
+        for (const p of rawPts) {
+          const prev = pts[pts.length - 1];
+          if (!prev || prev.length !== p.length || Math.hypot(...p.map((c, i) => c.v - prev[i].v)) > 1e-9) pts.push(p);
+        }
         if (pts.length >= 2 && pts.every((p) => p.length === 2)) {
           // a 2D spline, for a poly() outline
-          if (kw.closed !== undefined && truthy(kw.closed)) throw new Skip('a closed 2D spline');
+          // a closed spline is a whole outline on its own: the periodic spline through the points (as a superellipse is)
+          if (kw.closed !== undefined && truthy(kw.closed)) {
+            if (pts.length < 3) throw new Skip('a closed 2D spline through fewer than 3 points');
+            if (kw.tangents !== undefined && kw.tangents !== null) throw new Skip('a closed 2D spline with tangents');
+            return { loops: [{ kind: 'poly', ents: [{ t: 'spline', pts: pts as P2[], closed: true }] }] } as unknown as V;
+          }
           const out: Spl2 = { spline2: pts as P2[] };
           if (kw.tangents !== undefined && kw.tangents !== null) {
             const t = vec(kw.tangents);
@@ -992,9 +1622,17 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           }
           return out;
         }
-        if (kw.tangents !== undefined && kw.tangents !== null) throw new Skip('a 3D spline with tangents');
         if (kw.closed !== undefined && truthy(kw.closed)) throw new Skip('a closed 3D spline (a profile)');
         if (pts.length < 2 || !pts.every((p) => p.length === 3)) throw new Skip('a spline that is not a path of 3D points');
+        if (kw.tangents !== undefined && kw.tangents !== null) {
+          // Sand3D's own curve: centripetal Catmull-Rom with a point beyond each end that has a tangent, sampled as Sand3D samples it (12 a span);
+          // the path is a smooth spline through those points. Either tangent may be None
+          const t = vec(kw.tangents);
+          if (t.length !== 2 || (kw.loop !== undefined && truthy(kw.loop))) throw new Skip('a 3D spline with tangents other than (start, end) of an open path');
+          const tv = t.map((x) => { if (x === null) return null; const q = vec(x).map((c) => num(c).v); if (q.length < 2 || q.length > 3 || !(Math.hypot(q[0], q[1], q[2] ?? 0) > 1e-12)) throw new Skip('a 3D spline tangent that is not (x, y, z) of some length'); return [q[0], q[1], q[2] ?? 0] as V3; });
+          note('spline-tangents', 'a 3D spline with end tangents is followed through the 12 points a span Sand3D draws it with (its centripetal curve, leaving and arriving along the tangents)');
+          return { path3: centripetal3(pts.map((p) => p.map((c) => c.v)), tv[0], tv[1]).map((q) => q.map((c) => C(Math.round(c * 1e9) / 1e9))) } as unknown as V;
+        }
         return { path3: pts, ...(kw.loop !== undefined && truthy(kw.loop) ? { loop: true } : {}) } as unknown as V;
       }
       case 'helix': {
@@ -1017,25 +1655,138 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       }
       case 'wire': {
         const p = a[1] as unknown as { path3?: N[][]; loop?: boolean } | V[] | undefined;
-        let path: number[][], straight = false, loop = false;
+        const dv = a[2] ?? kw.d;
+        const filletR = kw.fillet !== undefined && kw.fillet !== null && isN(kw.fillet) ? kw.fillet.v : 0;
+        if (kw.fillet !== undefined && kw.fillet !== null && !isN(kw.fillet)) throw new Skip('wire(fillet=) with a radius for each corner (a list)');
+        let path: number[][] = [], straight = false, loop = false;
         if (p && !Array.isArray(p) && p.path3) { path = p.path3.map((q) => q.map((c) => c.v)); loop = !!p.loop; straight = !!(p as { straight?: boolean }).straight; }
         else if (Array.isArray(p) && p.length >= 2 && p.every((q) => Array.isArray(q) && q.length === 3)) { path = (p as V[][]).map((q) => q.map((c) => num(c).v)); straight = true; }
         else if (p && isArc(p as unknown as V)) {
           // an arc as a path: points on it every 15 degrees or less, in the ground plane
-          const ar = p as unknown as Arc, sweep = ar.end.v - ar.start.v, n = Math.max(2, Math.ceil(Math.abs(sweep) / 15));
-          if (Math.abs(sweep) >= 360 - 1e-9) throw new Skip('a wire along a closed loop (the kernel sweeps open paths only)');
-          path = Array.from({ length: n + 1 }, (_, k) => { const t = ((ar.start.v + (sweep * k) / n) * Math.PI) / 180; return [ar.c[0].v + ar.r.v * Math.cos(t), ar.c[1].v + ar.r.v * Math.sin(t), 0]; });
+          const ar = p as unknown as Arc, sweep = ar.end.v - ar.start.v;
+          if (Math.abs(sweep) >= 360 - 1e-9) {
+            path = Array.from({ length: 24 }, (_, k) => { const t = (2 * Math.PI * k) / 24; return [ar.c[0].v + ar.r.v * Math.cos(t), ar.c[1].v + ar.r.v * Math.sin(t), 0]; });
+            loop = true;
+          } else {
+            const n = Math.max(2, Math.ceil(Math.abs(sweep) / 15));
+            path = Array.from({ length: n + 1 }, (_, k) => { const t = ((ar.start.v + (sweep * k) / n) * Math.PI) / 180; return [ar.c[0].v + ar.r.v * Math.cos(t), ar.c[1].v + ar.r.v * Math.sin(t), 0]; });
+          }
+        }
+        else if (p && isProfile(p as unknown as V) && (p as unknown as Profile).loops.length === 1) {
+          // a 2D outline (poly, circle, ellipse, rect, slot) as a wire path in the ground plane
+          const lp = (p as unknown as Profile).loops[0];
+          const explicitClosed = kw.closed !== undefined && kw.closed !== null ? truthy(kw.closed) : null;
+          if (lp.ents.length === 1 && (lp.ents[0].t === 'circle' || lp.ents[0].t === 'ellipse')) {
+            const en = lp.ents[0], cx = en.c[0].v, cy = en.c[1].v, rx = en.t === 'circle' ? en.r.v : en.a.v, ry = en.t === 'circle' ? en.r.v : en.b.v;
+            path = Array.from({ length: 24 }, (_, k) => { const t = (2 * Math.PI * k) / 24; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t), 0]; });
+            loop = explicitClosed ?? true;
+          } else if (lp.ents.length > 0 && lp.ents.every((e) => e.t === 'line' || e.t === 'arc' || e.t === 'spline')) {
+            const isClosed = explicitClosed ?? !lp.autoClosed;
+            const rawEnts = !isClosed && lp.autoClosed ? lp.ents.slice(0, -1) : lp.ents;
+            if (!rawEnts.length) throw new Skip('a wire along an empty outline');
+            if (rawEnts.every((e) => e.t === 'line')) {
+              const ls = rawEnts as Array<Extract<Loop['ents'][number], { t: 'line' }>>;
+              path = ls.map((e) => [e.a[0].v, e.a[1].v, 0]);
+              if (!isClosed) path.push([ls[ls.length - 1].b[0].v, ls[ls.length - 1].b[1].v, 0]);
+              straight = true; loop = isClosed;
+            } else if (!Array.isArray(dv) && filletR === 0) {
+              // orient each entity along the chain (Loop arcs are stored CCW from a to b) and split arcs > 150 deg into minor arcs
+              const p3 = (q: P2): [number, number, number] => [q[0].v, q[1].v, 0];
+              const eq2 = (u: [number, number, number], v: [number, number, number]): boolean => Math.hypot(u[0] - v[0], u[1] - v[1]) < 1e-6;
+              type PE = NonNullable<Solid['pathEnts']>[number];
+              const oriented: PE[] = [];
+              let cur: [number, number, number] | null = null;
+              for (let ei = 0; ei < rawEnts.length; ei++) {
+                const e = rawEnts[ei];
+                if (e.t === 'line') {
+                  const a0 = p3(e.a), b0 = p3(e.b);
+                  const rev: boolean = cur !== null && eq2(cur, b0) && !eq2(cur, a0);
+                  const pa: [number, number, number] = rev ? b0 : a0, pb: [number, number, number] = rev ? a0 : b0;
+                  oriented.push({ t: 'line', a: pa, b: pb });
+                  cur = pb;
+                } else if (e.t === 'arc') {
+                  const c0 = p3(e.c), a0 = p3(e.a), b0 = p3(e.b);
+                  // if first entity, check which endpoint connects to the next entity
+                  let rev = false;
+                  if (cur !== null) rev = eq2(cur, b0) && !eq2(cur, a0);
+                  else if (ei + 1 < rawEnts.length) {
+                    const nx = rawEnts[ei + 1];
+                    const npts = nx.t === 'line' ? [p3(nx.a), p3(nx.b)] : nx.t === 'arc' ? [p3(nx.a), p3(nx.b)] : nx.t === 'spline' ? [p3(nx.pts[0]), p3(nx.pts[nx.pts.length - 1])] : [];
+                    if (npts.some((q) => eq2(q, a0)) && !npts.some((q) => eq2(q, b0))) rev = true;
+                  }
+                  const tA = Math.atan2(a0[1] - c0[1], a0[0] - c0[0]), tB = Math.atan2(b0[1] - c0[1], b0[0] - c0[0]);
+                  let sw = tB - tA; if (sw <= 1e-9) sw += 2 * Math.PI;
+                  const r = Math.hypot(a0[0] - c0[0], a0[1] - c0[1]);
+                  const t0 = rev ? tB : tA, dirSw = rev ? -sw : sw;
+                  const k = Math.max(1, Math.ceil((Math.abs(dirSw) * 180) / Math.PI / 120));
+                  for (let j = 0; j < k; j++) {
+                    const u0 = t0 + (dirSw * j) / k, u1 = t0 + (dirSw * (j + 1)) / k;
+                    const qa: [number, number, number] = j === 0 ? (rev ? b0 : a0) : [c0[0] + r * Math.cos(u0), c0[1] + r * Math.sin(u0), 0];
+                    const qb: [number, number, number] = j === k - 1 ? (rev ? a0 : b0) : [c0[0] + r * Math.cos(u1), c0[1] + r * Math.sin(u1), 0];
+                    oriented.push({ t: 'arc', c: c0, a: qa, b: qb });
+                  }
+                  cur = rev ? a0 : b0;
+                } else if (e.t === 'spline') {
+                  const pts = e.pts.map(p3);
+                  if (cur !== null && eq2(cur, pts[pts.length - 1]) && !eq2(cur, pts[0])) pts.reverse();
+                  oriented.push({ t: 'spline', pts });
+                  cur = pts[pts.length - 1];
+                }
+              }
+              const makeEntWire = (es: PE[]): Solid => {
+                const w = newSolid('wire', nameOf(a[0]), { loops: [] });
+                w.pathEnts = es; w.d = num(dv); w.verbs = ['wire'];
+                return track(w);
+              };
+              if (!isClosed) return makeEntWire(oriented);
+              const mid = Math.max(1, Math.floor(oriented.length / 2));
+              const halves = oriented.length >= 2 ? [makeEntWire(oriented.slice(0, mid)), makeEntWire(oriented.slice(mid))] : [makeEntWire(oriented)];
+              if (halves.length === 1) return halves[0];
+              bundle(halves);
+              note('wire-loop', 'a wire along a closed loop is built as two halves that meet end to end (two bodies): the kernel sweeps open paths only');
+              return { kind: 'group', name: nameOf(a[0]), members: halves, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
+            } else throw new Skip('a wire along a 2D outline with a changing diameter or fillet');
+          } else throw new Skip('a wire along something that is not a spline, an arc or a list of 3D points');
         }
         else throw new Skip('a wire along something that is not a spline, an arc or a list of 3D points');
         if (kw.closed !== undefined && kw.closed !== null && truthy(kw.closed)) loop = true;
-        const dv = a[2] ?? kw.d;
         // wire(points, d, fillet=R): the path is lines with a tangent arc of radius R at each corner (the kernel's spatial line + arc sweep)
-        const filletR = kw.fillet !== undefined && kw.fillet !== null && isN(kw.fillet) ? kw.fillet.v : 0;
-        if (kw.fillet !== undefined && kw.fillet !== null && !isN(kw.fillet)) throw new Skip('wire(fillet=) with a radius for each corner (a list)');
         if (filletR !== 0 && path.length > 2) {
-          if (!straight || loop) throw new Skip('wire(fillet=) on a path that is not a list of points (a spline, an arc, a loop)');
+          if (!straight) throw new Skip('wire(fillet=) on a path that is not a list of points (a spline, an arc, a loop)');
           if (Array.isArray(dv)) throw new Skip('wire(fillet=) with a changing diameter');
           if (!(filletR > 0)) throw new Skip('wire(fillet=) with a radius that is not more than 0');
+          if (loop) {
+            const last = path[path.length - 1];
+            const P = path.length > 3 && Math.hypot(last[0] - path[0][0], last[1] - path[0][1], last[2] - path[0][2]) < 1e-9 ? path.slice(0, -1) : path;
+            const n = P.length;
+            if (n < 3) throw new Skip('a wire along a closed loop of fewer than three points');
+            const dirs: number[][] = [], lens: number[] = [];
+            for (let i = 0; i < n; i++) {
+              const q = P[(i + 1) % n], d0 = [q[0] - P[i][0], q[1] - P[i][1], q[2] - P[i][2]], l = Math.hypot(d0[0], d0[1], d0[2]);
+              if (l < 1e-9) throw new Skip('a wire with the same point twice in a row');
+              lens.push(l); dirs.push(d0.map((c) => c / l));
+            }
+            const cut: number[] = [];
+            for (let i = 0; i < n; i++) {
+              const u = dirs[(i - 1 + n) % n], v = dirs[i], dt = Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])), ang = Math.acos(dt);
+              if (ang > Math.PI - 1e-6) throw new Skip('a wire whose path turns back on itself');
+              cut.push(ang < 1e-6 ? 0 : filletR * Math.tan(ang / 2));
+            }
+            for (let i = 0; i < n; i++) {
+              if (cut[i] + cut[(i + 1) % n] > lens[i] * (1 - 1e-9)) throw new Skip(`wire(fillet=${Math.round(filletR * 1e6) / 1e6}): the corners on edge ${i + 1} need more of the ${Math.round(lens[i] * 1e6) / 1e6} long piece between them than it has (a smaller radius fits)`);
+            }
+            const splitAt = (e: number): [number, number, number] => {
+              const dist = (cut[e] + (lens[e] - cut[(e + 1) % n])) / 2;
+              return [P[e][0] + dirs[e][0] * dist, P[e][1] + dirs[e][1] * dist, P[e][2] + dirs[e][2] * dist];
+            };
+            const e1 = Math.floor(n / 2), m0 = splitAt(0), m1 = splitAt(e1);
+            const h1: Array<[number, number, number]> = [m0, ...P.slice(1, e1 + 1).map((q) => q as [number, number, number]), m1];
+            const h2: Array<[number, number, number]> = [m1, ...P.slice(e1 + 1).map((q) => q as [number, number, number]), P[0] as [number, number, number], m0];
+            const halves = [h1, h2].map((h) => { const w = newSolid('wire', nameOf(a[0]), { loops: [] }); w.path = h; w.straight = true; w.d = num(dv); w.filletR = filletR; w.verbs = ['wire']; return track(w); });
+            bundle(halves);
+            note('wire-loop', 'a wire along a closed loop is built as two halves that meet end to end (two bodies): the kernel sweeps open paths only');
+            return { kind: 'group', name: nameOf(a[0]), members: halves, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
+          }
           const w = newSolid('wire', nameOf(a[0]), { loops: [] });
           w.path = path as Array<[number, number, number]>; w.straight = true; w.d = num(dv); w.filletR = filletR; w.verbs = ['wire'];
           return track(w);
@@ -1102,17 +1853,99 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       case 'sweep': {
         for (const k of Object.keys(kw)) if (!['scale', 'twist', 'frenet', 'tip', 'rings'].includes(k)) throw new Skip(`a sweep with the option ${k}=`);
         const sc = kw.scale ?? a[3], tw = kw.twist ?? a[4];
-        if (sc !== undefined && sc !== null && !(isN(sc) && sc.v === 1)) throw new Skip('a sweep whose section changes size along the path (scale=)');
+        const growing = sc !== undefined && sc !== null && !(isN(sc) && sc.v === 1);
+        if (growing && !(isN(sc) && sc.v > 0)) throw new Skip('a sweep whose section changes size along the path by something that is not a number above 0');
         if (tw !== undefined && tw !== null && !(isN(tw) && tw.v === 0)) throw new Skip('a sweep whose section turns along the path (twist=)');
         if (kw.frenet !== undefined && kw.frenet !== null && truthy(kw.frenet)) throw new Skip('a sweep that follows the path\'s curvature (frenet=True)');
         const prof = a[1] as unknown as { loops?: Loop[] } | undefined;
         if (!prof || !Array.isArray(prof.loops) || !prof.loops.length) throw new Skip('a sweep of something that is not a flat outline');
+        if ((prof as Profile).cutouts?.length) throw new Skip('a sweep of an outline with cut-outs across its edge (only an extrude of one is made)');
         const p = a[2] as unknown as { path3?: N[][]; loop?: boolean } | V[] | undefined;
-        let path: number[][], straight = false;
-        if (p && !Array.isArray(p) && p.path3) { if (p.loop) throw new Skip('a sweep along a closed loop (the kernel sweeps open paths only)'); path = p.path3.map((q) => q.map((c) => c.v)); straight = !!(p as { straight?: boolean }).straight; }
+        let path: number[][], straight = false, loop = false;
+        const sampleLoop3 = (lp: Loop): number[][] => {
+          const out: number[][] = [];
+          const push = (q: number[]): void => { const prev = out[out.length - 1]; if (!prev || Math.hypot(q[0] - prev[0], q[1] - prev[1], q[2] - prev[2]) > 1e-6) out.push(q); };
+          for (const e of lp.ents) {
+            if (e.t === 'circle') { for (let k = 0; k < 24; k++) { const t = (2 * Math.PI * k) / 24; push([e.c[0].v + e.r.v * Math.cos(t), e.c[1].v + e.r.v * Math.sin(t), 0]); } }
+            else if (e.t === 'ellipse') { for (let k = 0; k < 24; k++) { const t = (2 * Math.PI * k) / 24; push([e.c[0].v + e.a.v * Math.cos(t), e.c[1].v + e.b.v * Math.sin(t), 0]); } }
+            else if (e.t === 'line') { push([e.a[0].v, e.a[1].v, 0]); push([e.b[0].v, e.b[1].v, 0]); }
+            else if (e.t === 'arc') {
+              const cx = e.c[0].v, cy = e.c[1].v, r = Math.hypot(e.a[0].v - cx, e.a[1].v - cy);
+              const a0 = Math.atan2(e.a[1].v - cy, e.a[0].v - cx);
+              let da = Math.atan2(e.b[1].v - cy, e.b[0].v - cx) - a0; if (da <= 1e-9) da += 2 * Math.PI;
+              const n = Math.max(4, Math.ceil((da * 180) / Math.PI / 15));
+              for (let k = 0; k <= n; k++) { const t = a0 + (da * k) / n; push([cx + r * Math.cos(t), cy + r * Math.sin(t), 0]); }
+            } else if (e.t === 'spline') { for (const q of e.pts) push([q[0].v, q[1].v, 0]); }
+          }
+          if (out.length > 2 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1], out[0][2] - out[out.length - 1][2]) < 1e-6) out.pop();
+          return out;
+        };
+        if (p && !Array.isArray(p) && p.path3) { path = p.path3.map((q) => q.map((c) => c.v)); loop = !!p.loop; straight = !!(p as { straight?: boolean }).straight; }
         else if (Array.isArray(p) && p.length >= 2 && p.every((q) => Array.isArray(q) && q.length === 3)) { path = (p as V[][]).map((q) => q.map((c) => num(c).v)); straight = true; }
+        else if (p && isSpl2(p as unknown as V)) { path = (p as unknown as Spl2).spline2.map((q) => [q[0].v, q[1].v, 0]); }
+        else if (p && isArc(p as unknown as V)) {
+          const ar = p as unknown as Arc, sw = ar.end.v - ar.start.v;
+          if (Math.abs(sw) >= 360 - 1e-9) { path = Array.from({ length: 24 }, (_, k) => { const t = (2 * Math.PI * k) / 24; return [ar.c[0].v + ar.r.v * Math.cos(t), ar.c[1].v + ar.r.v * Math.sin(t), 0]; }); loop = true; }
+          else { const n = Math.max(2, Math.ceil(Math.abs(sw) / 15)); path = Array.from({ length: n + 1 }, (_, k) => { const t = ((ar.start.v + (sw * k) / n) * Math.PI) / 180; return [ar.c[0].v + ar.r.v * Math.cos(t), ar.c[1].v + ar.r.v * Math.sin(t), 0]; }); }
+        }
+        else if (p && isProfile(p as unknown as V) && (p as unknown as Profile).loops.length === 1) { path = sampleLoop3((p as unknown as Profile).loops[0]); loop = true; }
         else throw new Skip('a sweep along something that is not a spline or a list of 3D points');
+        if (loop && !growing) {
+          if (path.length < 3) throw new Skip('a sweep along a closed loop of fewer than three points');
+          const n = path.length, curve = pathCurve([...path, ...path, ...path, path[0]]);
+          const us: number[] = [];
+          for (let k = 0, j = 3000; k <= n; k++) {
+            const q = path[k % n];
+            let best = Infinity, bj = j;
+            for (; j <= 7000; j++) { const c = curve.at(j / 9000).p, dd = Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]); if (dd < best) { best = dd; bj = j; } else if (dd > best * 4 + 1e-9 && j > bj + 20) break; }
+            us.push(bj / 9000); j = bj + 1;
+          }
+          const ring: Array<[number, number, number]> = [];
+          for (let k = 0; k < n; k++) ring.push(path[k] as [number, number, number], curve.at((us[k] + us[k + 1]) / 2).p as [number, number, number]);
+          ring.push(ring[0]);
+          const halves = [ring.slice(0, n + 1), ring.slice(n)].map((h) => { const sw = newSolid('wire', nameOf(a[0]), { loops: prof.loops! }); sw.path = h; sw.sweep = true; sw.d = C(0); sw.verbs = ['sweep']; return track(sw); });
+          bundle(halves);
+          note('wire-loop', 'a sweep along a closed loop is built as two halves that meet end to end (two bodies): the kernel sweeps open paths only');
+          return { kind: 'group', name: nameOf(a[0]), members: halves, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
+        }
+        if (loop) throw new Skip('a sweep along a closed loop (the kernel sweeps open paths only)');
         for (let i = 1; i < path.length; i++) if (Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]) < 1e-9) throw new Skip('a sweep along a path with the same point twice in a row');
+        if (growing) {
+          // a section that grows (or shrinks) along a path: a loft from start to end (2 sections if straight, sampled parallel-transport stations if curved)
+          const P0 = path[0], P1 = path[path.length - 1], dv = [P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2]], len = Math.hypot(...dv);
+          const isLine = len > 1e-9 && path.every((q) => { const w = [q[0] - P0[0], q[1] - P0[1], q[2] - P0[2]]; return Math.hypot(...cross(w as V3, dv.map((c) => c / len) as V3)) <= 1e-6 * Math.max(1, len); });
+          const s = newSolid('loft', nameOf(a[0]), { loops: [] });
+          if (isLine) {
+            const zc = dv.map((c) => c / len) as V3;
+            const c = zc[2], k = cross([0, 0, 1], zc), sn = Math.hypot(...k);
+            let xa: V3 = [1, 0, 0];
+            if (sn > 1e-9) { const kk = k.map((v) => v / sn) as V3; const kx = cross(kk, [1, 0, 0]); xa = [0, 1, 2].map((i) => (i === 0 ? c : 0) + kx[i] * sn + kk[i] * kk[0] * (1 - c)) as V3; }
+            const ya = cross(zc, xa);
+            const sec = (o: number[], f: number): Solid => {
+              const base = Object.assign(newSolid('extrude', '', { loops: prof.loops! }), { section: true });
+              const x = (f === 1 ? base : scaleLocal(base, f)) as Solid;
+              x.base = new Frame(o, zc, ya); x.tr = [C(0), C(0), C(0)]; x.rot = [0, 0, 0];
+              return x;
+            };
+            s.sections = [sec(P0, 1), sec(P1, (sc as N).v)];
+            note('sweep-scale', 'sweep(scale=) along a straight path is a loft from the section at the start to the section scaled at the end');
+          } else {
+            const n = Math.max(5, Math.min(12, path.length * 2));
+            const us = Array.from({ length: n }, (_, i) => i / (n - 1));
+            const frs = pathFrames(pathCurve(path), us);
+            s.sections = frs.map((fr, i) => {
+              const f = 1 + ((sc as N).v - 1) * us[i];
+              const base = Object.assign(newSolid('extrude', '', { loops: prof.loops! }), { section: true });
+              const x = (Math.abs(f - 1) < 1e-12 ? base : scaleLocal(base, f)) as Solid;
+              const ya = cross(fr.z, fr.x);
+              x.base = new Frame(fr.o, fr.z, ya); x.tr = [C(0), C(0), C(0)]; x.rot = [0, 0, 0];
+              return x;
+            });
+            note('sweep-scale', 'sweep(scale=) along a curved path is a loft through scaled sections along the path');
+          }
+          s.verbs = ['loft'];
+          return track(s);
+        }
         const s = newSolid('wire', nameOf(a[0]), { loops: prof.loops });
         s.path = path as Array<[number, number, number]>;
         s.straight = straight && path.length > 2;
@@ -1184,12 +2017,138 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         s.verbs = ['frame'];
         return track(s);
       }
+      case 'body': return bodyOf(a, kw);
+      case 'mirror': {
+        // mirror(p, flip="x"): p and its image with that coordinate negated, as one outline (a solid's image is transform(copy(ob), mirror=))
+        const p = a[0], fl = arg(1, 'flip') ?? 'x';
+        if (p && (isSolid(p) || isGrp(p))) throw new Skip('mirror() of a solid (Sand3D refuses it too: transform(copy(ob), mirror="x") is the image of a solid)');
+        const prof = Array.isArray(p) ? polyProfile(p, C(0), C(0)) : p;
+        if (!prof || !isProfile(prof)) throw new Skip('mirror() of something that is not an outline');
+        const k = typeof fl === 'string' ? ['x', 'y'].indexOf(fl.toLowerCase()) : -1;
+        if (k < 0) throw new Skip(`mirror() with flip="${fmt(fl)}" (x or y, the coordinate that changes sign)`);
+        return mirrorUnion(prof, k as 0 | 1);
+      }
+      case 'stroke': {
+        // stroke(path, t): the outline of an open path drawn with a pen t wide, t/2 to each side: square ends, mitred sharp corners (Sand3D's rules).
+        // The path is a spline, an arc, or (x, y) points with arc(), tangent_arc() and spline() runs among them, as poly() takes them
+        const c = a[0], tw = num(arg(1, 't') ?? C(0)).v;
+        if (!(tw > 0)) throw new Skip('a stroke with no width (t is the band\'s width, above 0)');
+        let path: { ents: Loop['ents']; first: P2 | null };
+        if (c && isSpl2(c)) path = polyEnts([c]);
+        else if (c && isArc(c)) path = polyEnts([c]);
+        else if (Array.isArray(c) && c.length) {
+          if (c.some((x) => isProfile(x as V))) throw new Skip('a stroke of a closed outline (a closed outline is a profile already: offset() grows it)');
+          if (c.every((x) => !isArc(x as V) && !isSpl2(x as V) && !isTan(x as V)) && c.some((x) => { const p = vec(x as V); return p.length !== 2; })) throw new Skip('a stroke of points that are not (x, y) (a stroke is drawn flat)');
+          path = polyEnts(c as V[]);
+        } else throw new Skip('a stroke of something that is not a 2D spline, an arc or a list of points');
+        if (!path.ents.length || !path.first) throw new Skip('a stroke of a path of no length');
+        // walk the path: every piece in the direction it is travelled, sampled (a line by its ends, an arc every 10 degrees or less, a spline in 24 steps)
+        type Node = { p: number[]; tin?: number[]; tout?: number[]; piece: number };
+        const nodes: Node[] = [];
+        const unit = (v: number[]): number[] => { const l = Math.hypot(v[0], v[1]); return l > 1e-12 ? [v[0] / l, v[1] / l] : [0, 0]; };
+        let cur = [path.first[0].v, path.first[1].v];
+        const near = (p: number[], q: number[]): boolean => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-7 * Math.max(1, Math.abs(p[0]) + Math.abs(p[1]));
+        path.ents.forEach((e, k) => {
+          let pts: number[][], tans: number[][];
+          if (e.t === 'line') { const a2 = [e.a[0].v, e.a[1].v], b2 = [e.b[0].v, e.b[1].v], fwd = near(a2, cur); const [p0, p1] = fwd ? [a2, b2] : [b2, a2]; pts = [p0, p1]; const d = unit([p1[0] - p0[0], p1[1] - p0[1]]); tans = [d, d]; }
+          else if (e.t === 'arc') {
+            const cc = [e.c[0].v, e.c[1].v], a2 = [e.a[0].v, e.a[1].v], b2 = [e.b[0].v, e.b[1].v], r = Math.hypot(a2[0] - cc[0], a2[1] - cc[1]);
+            const ccw = near(a2, cur);   // stored counter-clockwise from a to b: travelled the other way when the path reaches b first
+            const t0 = Math.atan2(a2[1] - cc[1], a2[0] - cc[0]); let t1 = Math.atan2(b2[1] - cc[1], b2[0] - cc[0]);
+            if (t1 <= t0 + 1e-12) t1 += 2 * Math.PI;
+            const m = Math.max(2, Math.ceil(((t1 - t0) * 180) / Math.PI / 10));
+            const ts = Array.from({ length: m + 1 }, (_, i) => t0 + ((t1 - t0) * i) / m);
+            if (!ccw) ts.reverse();
+            pts = ts.map((t) => [cc[0] + r * Math.cos(t), cc[1] + r * Math.sin(t)]);
+            tans = ts.map((t) => (ccw ? [-Math.sin(t), Math.cos(t)] : [Math.sin(t), -Math.cos(t)]));
+          } else if (e.t === 'spline' && !e.closed) {
+            const K = 24;
+            let fn: (u: number) => { p: number[]; t: number[] };
+            if (e.cv && e.knots) {
+              const cv = e.cv.map((q) => [q[0].v, q[1].v]), U = e.knots, L = U[U.length - 1], h = L * 1e-4;
+              fn = (u) => { const x = u * L, p = bsplineAt(cv, U, 3, Math.min(x, L - 1e-12)), q = bsplineAt(cv, U, 3, Math.min(L - 1e-12, x + h)), o = bsplineAt(cv, U, 3, Math.max(0, x - h)); return { p, t: unit([q[0] - o[0], q[1] - o[1]]) }; };
+            } else { const cu = pathCurve(e.pts.map((q) => [q[0].v, q[1].v, 0])); fn = (u) => { const r = cu.at(u); return { p: [r.p[0], r.p[1]], t: [r.t[0], r.t[1]] }; }; }
+            const us = Array.from({ length: K + 1 }, (_, i) => i / K);
+            const fwd = near([e.pts[0][0].v, e.pts[0][1].v], cur);
+            if (!fwd) us.reverse();
+            const sm = us.map(fn);
+            pts = sm.map((q) => q.p); tans = sm.map((q) => (fwd ? q.t : [-q.t[0], -q.t[1]]));
+          } else throw new Skip('a stroke of a path with a closed curve in it');
+          if (!near(pts[0], cur) && nodes.length) throw new Skip('a stroke of a path whose pieces do not meet');
+          if (nodes.length) { nodes[nodes.length - 1].tout = tans[0]; }
+          else nodes.push({ p: pts[0], tout: tans[0], piece: k });
+          for (let i = 1; i < pts.length; i++) nodes.push({ p: pts[i], tin: tans[i], ...(i < pts.length - 1 ? { tout: tans[i] } : {}), piece: k });
+          cur = pts[pts.length - 1];
+        });
+        const m = nodes.length;
+        if (m < 2) throw new Skip('a stroke of a path of one point');
+        if (near(nodes[0].p, nodes[m - 1].p)) throw new Skip('a stroke of a path that ends where it starts (a closed outline is a profile already: offset() grows it)');
+        // each side: t/2 out along the bisector of the normals before and after the point, mitred as offset() mitres (ends square to the path)
+        const L: number[][] = [], R: number[][] = [];
+        for (const nd of nodes) {
+          const din = nd.tin ?? nd.tout!, dout = nd.tout ?? nd.tin!;
+          const n0 = [-din[1], din[0]], n1 = [-dout[1], dout[0]];
+          let bis = [n0[0] + n1[0], n0[1] + n1[1]];
+          bis = Math.hypot(bis[0], bis[1]) > 1e-9 ? unit(bis) : n0;
+          const reach = tw / 2 / Math.max(bis[0] * n0[0] + bis[1] * n0[1], 0.1);
+          L.push([nd.p[0] + bis[0] * reach, nd.p[1] + bis[1] * reach]); R.push([nd.p[0] - bis[0] * reach, nd.p[1] - bis[1] * reach]);
+        }
+        // a band that crosses itself (the path turns tighter than t/2, or crosses itself) is refused, as Sand3D refuses it
+        const ring = [...L, ...[...R].reverse()];
+        const cross2 = (p: number[], q: number[], r: number[], s: number[]): boolean => {
+          const d = (a1: number[], b1: number[], c1: number[]): number => (b1[0] - a1[0]) * (c1[1] - a1[1]) - (b1[1] - a1[1]) * (c1[0] - a1[0]);
+          const d1 = d(p, q, r), d2 = d(p, q, s), d3 = d(r, s, p), d4 = d(r, s, q);
+          return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+        };
+        const folds = nodes.some((nd, i) => i < m - 1 && [L, R].some((S) => { const dp = [nodes[i + 1].p[0] - nd.p[0], nodes[i + 1].p[1] - nd.p[1]], ds = [S[i + 1][0] - S[i][0], S[i + 1][1] - S[i][1]]; return dp[0] * ds[0] + dp[1] * ds[1] < 0; }));
+        let crosses = folds;
+        for (let i = 0; i < ring.length && !crosses; i++) for (let j = i + 2; j < ring.length; j++) {
+          if (i === 0 && j === ring.length - 1) continue;
+          if (cross2(ring[i], ring[(i + 1) % ring.length], ring[j], ring[(j + 1) % ring.length])) { crosses = true; break; }
+        }
+        if (crosses) throw new Skip(`a stroke whose band ${fmt(C(tw))} wide crosses itself (the path turns tighter than t / 2 = ${fmt(C(tw / 2))}, or crosses itself)`);
+        // the outline: each side piece by piece (a line stays a line, a curve is a smooth outline through its side points), the ends straight across
+        const P = (q: number[]): P2 => [C(q[0]), C(q[1])];
+        const side = (S: number[][]): Loop['ents'] => {
+          const out: Loop['ents'] = [];
+          let i = 0;
+          while (i < m - 1) {
+            const k = nodes[i + 1].piece, e = path.ents[k];
+            let j = i + 1;
+            while (j < m - 1 && nodes[j + 1].piece === k) j++;
+            if (e.t === 'line') for (let q = i; q < j; q++) out.push({ t: 'line', a: P(S[q]), b: P(S[q + 1]) });
+            else out.push({ t: 'spline', pts: S.slice(i, j + 1).map(P) });
+            i = j;
+          }
+          return out;
+        };
+        const ents: Loop['ents'] = [...side(L), { t: 'line', a: P(L[m - 1]), b: P(R[m - 1]) }, ...side(R), { t: 'line', a: P(R[0]), b: P(L[0]) }];
+        if (path.ents.some((e) => e.t !== 'line')) note('stroke', 'stroke() of a curve: each side is a smooth outline through points t/2 from the curve (24 along a spline, one every 10 degrees or less of an arc), as Sand3D draws its side through points of the curve');
+        return { loops: [{ kind: 'poly', ents }] };
+      }
+      case 'gear': {
+        // gear(name, teeth, module, width, bore=): a spur gear standing on its frame, a tooth on +X: involute flanks (20 degrees) through
+        // points, tip and root circles through points, the bore a circle
+        const z = Math.round(num(a[1]).v), m = num(a[2]).v, h = num(arg(3, 'h') ?? kw.width ?? C(0));
+        const pa = (num(kw.pressure ?? kw.pressure_angle ?? C(20)).v * Math.PI) / 180;
+        for (const k of Object.keys(kw)) if (!['bore', 'pressure', 'pressure_angle', 'width', 'h', 'teeth', 'module', 'name'].includes(k)) throw new Skip(`a gear with the option ${k}=`);
+        if (!(z >= 6) || !(m > 0) || !(h.v > 0)) throw new Skip('a gear with fewer than 6 teeth, or no module or width');
+        const loops: Loop[] = [polyLoop(gearOutline(z, m, pa).map(([x, y]): P2 => [C(x), C(y)]))];
+        if (kw.bore !== undefined && kw.bore !== null && num(kw.bore).v > 0) {
+          if (!(num(kw.bore).v < m * (z - 2.5) - 2 * m)) throw new Skip('a gear bore that reaches the teeth');
+          loops.push(circleLoop(num(kw.bore)));
+        }
+        note('gear', 'gear() is a spur gear with involute teeth (module and teeth as given, 20 degree pressure angle, root 1.25 modules), its flanks drawn through points; no backlash');
+        return track(newSolid('extrude', nameOf(a[0]), { loops }, h));
+      }
       case 'superellipse': {
         const w = num(a[0]), d = num(a[1]), n = num(arg(2, 'n') ?? C(2)).v, tp = arg(3, 'taper');
-        if (tp !== undefined && tp !== null && num(tp).v !== 0) throw new Skip('a superellipse with taper= (an egg shape)');
+        const taper = tp !== undefined && tp !== null ? num(tp).v : 0;
         if (!(w.v > 0) || !(d.v > 0)) throw new Skip('a superellipse with no width or no depth');
+        if (!(Math.abs(taper) < 1)) throw new Skip('a superellipse with a taper of 1 or more (a side of no width)');
         note('superellipse', 'superellipse() outlines (n other than 2) are smooth outlines through 24 points on the curve (a rectangle from n = 20 up)');
-        return { loops: [superellipseLoop(w, d, n)] };
+        if (taper) note('superellipse-taper', 'superellipse(taper=t) is drawn as the plain outline with its width scaled by 1 - t * y / (depth / 2): t narrower at its +Y side, t wider at its -Y side');
+        return { loops: [superellipseLoop(w, d, n, taper)] };
       }
       case 'text': {
         // the outline of lettering `size` high (the em), centred on its ink: the kernel's text entity (cap height about 0.7 em), in its sans font
@@ -1249,6 +2208,30 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         let path: number[][], straight = false, closed = false;
         if (p && !Array.isArray(p) && p.path3) { path = p.path3.map((q) => q.map((c) => c.v)); straight = !!(p as { straight?: boolean }).straight; closed = !!(p as { closed?: boolean }).closed; }
         else if (Array.isArray(p) && p.length >= 2 && p.every((q) => Array.isArray(q) && q.length === 3)) { path = (p as V[][]).map((q) => q.map((c) => num(c).v)); straight = true; }
+        else if (p && isSpl2(p as unknown as V)) { path = (p as unknown as Spl2).spline2.map((q) => [q[0].v, q[1].v, 0]); }
+        else if (p && isArc(p as unknown as V)) {
+          const ar = p as unknown as Arc, sw = ar.end.v - ar.start.v, n = Math.max(2, Math.ceil(Math.abs(sw) / 15));
+          path = Array.from({ length: n + 1 }, (_, k) => { const t = ((ar.start.v + (sw * k) / n) * Math.PI) / 180; return [ar.c[0].v + ar.r.v * Math.cos(t), ar.c[1].v + ar.r.v * Math.sin(t), 0]; });
+          closed = Math.abs(sw) >= 360 - 1e-9;
+        }
+        else if (p && isProfile(p as unknown as V) && (p as unknown as Profile).loops.length === 1) {
+          const lp = (p as unknown as Profile).loops[0], out: number[][] = [];
+          const push = (q: number[]): void => { const prev = out[out.length - 1]; if (!prev || Math.hypot(q[0] - prev[0], q[1] - prev[1], q[2] - prev[2]) > 1e-6) out.push(q); };
+          for (const e of lp.ents) {
+            if (e.t === 'circle') { for (let k = 0; k <= 24; k++) { const t = (2 * Math.PI * k) / 24; push([e.c[0].v + e.r.v * Math.cos(t), e.c[1].v + e.r.v * Math.sin(t), 0]); } }
+            else if (e.t === 'ellipse') { for (let k = 0; k <= 24; k++) { const t = (2 * Math.PI * k) / 24; push([e.c[0].v + e.a.v * Math.cos(t), e.c[1].v + e.b.v * Math.sin(t), 0]); } }
+            else if (e.t === 'line') { push([e.a[0].v, e.a[1].v, 0]); push([e.b[0].v, e.b[1].v, 0]); }
+            else if (e.t === 'arc') {
+              const cx = e.c[0].v, cy = e.c[1].v, r = Math.hypot(e.a[0].v - cx, e.a[1].v - cy);
+              const a0 = Math.atan2(e.a[1].v - cy, e.a[0].v - cx);
+              let da = Math.atan2(e.b[1].v - cy, e.b[0].v - cx) - a0; if (da <= 1e-9) da += 2 * Math.PI;
+              const n = Math.max(4, Math.ceil((da * 180) / Math.PI / 15));
+              for (let k = 0; k <= n; k++) { const t = a0 + (da * k) / n; push([cx + r * Math.cos(t), cy + r * Math.sin(t), 0]); }
+            } else if (e.t === 'spline') { for (const q of e.pts) push([q[0].v, q[1].v, 0]); }
+          }
+          if (out.length >= 2 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1], out[0][2] - out[out.length - 1][2]) > 1e-6) out.push(out[0]);
+          path = out; closed = true;
+        }
         else throw new Skip('along() a path that is not a spline or a list of 3D points');
         const curve = pathCurve(path, straight);
         let us: number[];
@@ -1275,18 +2258,32 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         const o = anyArg(a[0], 'scale'), k = arg(1, 's');
         if (Array.isArray(k) && k.length === 3 && k.every(isN) && k.every((c) => Math.abs(num(c).v - num(k[0]).v) < 1e-12)) return Object.assign(o, scaleLocal(o, num(k[0]).v));
         if (Array.isArray(k) && k.length === 3 && k.every(isN) && k.every((c) => num(c).v > 0) && isSolid(o)) { const st = stretch(o, k.map((c) => num(c).v) as V3); if (st) return Object.assign(o, st); }
-        if (k === undefined || Array.isArray(k)) { skipKeep(line, `scale() by ${Array.isArray(k) ? `(${k.map(fmt).join(', ')})` : 'nothing'} was not made (a scale that differs by direction is made for balls, hulls, boxes and lofts through stations only): the shape is built at its own size`); return o; }
+        if (k === undefined || Array.isArray(k)) { skipKeep(line, `scale() by ${Array.isArray(k) ? `(${k.map(fmt).join(', ')})` : 'nothing'} was not made (a scale that differs by direction is made for balls, hulls, boxes, lofts through stations, and turned shapes scaled the same both ways across their axis): the shape is built at its own size`); return o; }
         return Object.assign(o, scaleLocal(o, num(k).v));
       }
       case 'loft': {
         for (const k of Object.keys(kw)) if (!['tip', 'follow', 'loop'].includes(k)) throw new Skip(`a loft with the option ${k}=`);
-        if (kw.follow !== undefined && truthy(kw.follow)) throw new Skip('a loft that turns its sections with the path (follow=True)');
-        if (kw.loop !== undefined && truthy(kw.loop)) throw new Skip('a loft closed into a ring (loop=True)');
+        const ring = kw.loop !== undefined && truthy(kw.loop);
         if (kw.tip !== undefined && kw.tip !== null && kw.tip !== 'sharp') throw new Skip(`a loft with tip="${fmt(kw.tip)}"`);
-        const secs = a.slice(1).flat(3).filter((x) => x !== undefined) as V[];
+        const secs = a.slice(1).flat(3).filter((x) => x !== undefined).map((x) => (isProfile(x as V) ? Object.assign(newSolid('extrude', '', x as Profile), { section: true }) : x)) as V[];
         if (secs.length < 2 || !secs.every((x) => isSolid(x) && x.section)) throw new Skip('a loft through something that is not a placed outline');
         const s = newSolid('loft', nameOf(a[0]), { loops: [] });
         s.sections = (secs as Solid[]).map((x) => ({ ...x, tr: [...x.tr] as [N, N, N], rot: [...x.rot] }));
+        if (kw.follow !== undefined && truthy(kw.follow)) followPath(s.sections, ring);
+        if (ring) {
+          // closed into a ring: the kernel lofts open runs only, so it is two lofts, each through half the sections, that meet at two of them
+          // and are joined (the skin is smooth within each half and has a crease where they meet)
+          const all = s.sections, N = all.length;
+          if (N < 4 || all.some((x) => x.point)) throw new Skip('a loft closed into a ring (loop=True) through fewer than 4 sections, or through a point');
+          const m = Math.floor(N / 2), copy = (x: Solid): Solid => ({ ...x, tr: [...x.tr] as [N, N, N], rot: [...x.rot] });
+          s.sections = all.slice(0, m + 1).map(copy);
+          const rest = newSolid('loft', `${s.name} (second half)`, { loops: [] });
+          rest.sections = [...all.slice(m), all[0]].map(copy); rest.verbs = ['loft'];
+          // joined to the first half alone (its own body, then one join): the kernel's plain add tries every body of the part first, and fails
+          // on one the ring only touches (a skirt hanging from a cushion)
+          (s.attached ??= []).push({ s: rest, kind: 'add', rel: new Frame([0, 0, 0]), batch: -(++ringCalls) });
+          note('loft-ring', 'loft(loop=True) is made as two lofts through half the sections each, joined where they meet (the skin has a crease at those two sections)');
+        }
         s.verbs = ['loft'];
         return track(s);
       }
@@ -1298,7 +2295,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         const made: Att[] = [];
         for (const o of ops) {
           const mem = worldMembers(o);
-          if (mem.length !== 1) throw new Skip('an intersect with a shape that has other operations on it');
+          if (mem.length !== 1 || mem[0][2]) throw new Skip('an intersect with a shape that has other operations on it');
           made.push({ s: mem[0][0], kind: 'intersect', rel: compose(Finv, mem[0][0].base) });
         }
         t.attached ??= [];
@@ -1312,6 +2309,11 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       case 'slot': return { loops: [slotLoop(num(a[0]), num(a[1]))] };
       case 'polygon': return { loops: [regularPolygon(Math.round(num(a[0]).v), num(a[1]))] };
       case 'arc': {
+        if (kw.through !== undefined && kw.to !== undefined) {
+          const th = vec(kw.through), to = vec(kw.to);
+          if (th.length !== 2 || to.length !== 2) throw new Skip('an arc(through=, to=) whose point is not (x, y)');
+          return { arcThrough: true, through: [num(th[0]), num(th[1])], to: [num(to[0]), num(to[1])] } as unknown as V;
+        }
         if (kw.through !== undefined || kw.to !== undefined) throw new Skip('an arc given by through and to points');
         const c = vec(kw.center ?? a[0] ?? [C(0), C(0)]);
         return { arc: true, c: [num(c[0]), num(c[1])], r: num(kw.r ?? a[1] ?? C(1)), start: num(kw.start ?? a[2] ?? C(0)), end: num(kw.end ?? a[3] ?? C(360)) };
@@ -1322,6 +2324,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         return { tangentTo: [num(e[0]), num(e[1])] } as unknown as V;
       }
       case 'poly': {
+        if (Array.isArray(a[0]) && a[0].some((x) => isProfile(x as V))) throw new Skip('a closed 2D spline with other pieces of an outline (a closed spline is made on its own only)');
         const f = kw.fillet ?? a[1] ?? C(0), c = kw.chamfer ?? C(0);
         const listOrN = (v: V): N | N[] => (Array.isArray(v) ? v.map((x) => num(x)) : num(v));
         return polyProfile(vec(a[0]), listOrN(f), listOrN(c));
@@ -1337,12 +2340,25 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         if (kw.taper !== undefined) s.taper = num(kw.taper);
         if (s.taper?.v && prof.loops.some((l) => l.ents.some((e) => e.t === 'spline'))) throw new Skip('a tapered extrude of an outline with a spline (the kernel cannot draft a spline side yet)');
         if (kw.on !== undefined) { const fl = frameList(kw.on); if (fl) s.base = fl[0]; }
+        if (prof.cutouts?.length) {
+          if (s.taper?.v) throw new Skip('a tapered extrude of an outline with cut-outs across its edge');
+          s.profile = { loops: prof.loops };
+          // each cut-out: an extrude of it as deep as this one (and as much beyond each end), cut through this shape
+          const over = Math.max(1, Math.abs(s.h.v) * 0.05);
+          for (const c of prof.cutouts) {
+            const tool = newSolid('extrude', `${s.name} cut-out`, { loops: c.loops }, C(Math.abs(s.h.v) + 2 * over));
+            tool.both = s.both;
+            const z0 = s.both ? 0 : Math.min(0, s.h.v) - over;
+            (s.attached ??= []).push({ s: tool, kind: 'cut', rel: new Frame(c.base.point(0, 0, z0), c.base.z, c.base.y) });
+          }
+        }
         return track(s);
       }
       case 'revolve': {
         const p = a[1];
         const prof = Array.isArray(p) ? polyProfile(p, C(0), C(0)) : p;
         if (!prof || !isProfile(prof)) throw new Skip('a revolve of something that is not an outline');
+        if (prof.cutouts?.length) throw new Skip('a revolve of an outline with cut-outs across its edge (only an extrude of one is made)');
         const s = newSolid('revolve', nameOf(a[0]), prof);
         s.angle = num(arg(2, 'angle') ?? C(360));
         return track(s);
@@ -1354,10 +2370,10 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       }
       case 'grid': {
         const nx = Math.round(num(a[0]).v), ny = Math.round(num(arg(1, 'ny') ?? C(1)).v), px = num(arg(2, 'px') ?? C(0)), py = num(arg(3, 'py') ?? C(0));
-        if (kw.stagger !== undefined && truthy(kw.stagger)) throw new Skip('a staggered grid');
+        const stagger = kw.stagger !== undefined && truthy(kw.stagger);
         const base = kw.on ? (frameList(kw.on) ?? [worldFrame()])[0] : worldFrame();
         const out: Frame[] = [];
-        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push(base.move(mul(C(i - (nx - 1) / 2), px), mul(C(j - (ny - 1) / 2), py), 0));
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) out.push(base.move(mul(C(i - (nx - 1) / 2 + (stagger && j % 2 ? 0.5 : 0)), px), mul(C(j - (ny - 1) / 2), py), 0));
         return out;
       }
       case 'ring': {
@@ -1377,6 +2393,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       case 'at': {
         const o = a[0];
         if (Array.isArray(o)) return o.map((x) => s3d('at', [x], kw, line));
+        if (isProfile(o) && o.cutouts?.length) throw new Skip('a placed outline with cut-outs across its edge (only an extrude of one is made)');
         const s = isProfile(o) ? Object.assign(newSolid('extrude', '', o), { section: true }) : anyArg(o, 'at');
         const anchor = kw.anchor !== undefined && kw.anchor !== null ? fmt(kw.anchor) : '';
         const sc = kw.scale;
@@ -1401,8 +2418,12 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         if (kw.mirror !== undefined && kw.mirror !== null) {
           const ax = typeof kw.mirror === 'string' ? ['x', 'y', 'z'].indexOf(kw.mirror.replace(/^[+-]/, '').toLowerCase()) : -1;
           if (ax < 0) throw new Skip(`a mirror across '${fmt(kw.mirror)}' (only x, y or z = 0)`);
-          if (['x', 'y', 'z', 'rx', 'ry', 'rz'].some((k) => kw[k] !== undefined && num(kw[k]).v !== 0)) throw new Skip('a transform that both mirrors and moves');
-          return mirrorWorld(s, ax as 0 | 1 | 2);
+          const m = mirrorWorld(s, ax as 0 | 1 | 2);
+          if (!['x', 'y', 'z', 'rx', 'ry', 'rz'].some((k) => kw[k] !== undefined && num(kw[k]).v !== 0)) return m;
+          // mirrored and moved or turned in one call: the image first, then the move and the turn (Sand3D: the turn-and-move matrix times the mirror)
+          note('mirror-move', 'transform(mirror=..., x=...) mirrors the shape first (across the world plane), then moves or turns the image');
+          const rest = { ...kw }; delete rest.mirror;
+          return s3d('transform', [m as V], rest, line);
         }
         const [rx, ry, rz] = (['rx', 'ry', 'rz'] as const).map((k) => (kw[k] !== undefined ? num(kw[k]).v : 0));
         if ((rx || ry || rz || (['x', 'y', 'z'] as const).some((k) => kw[k] !== undefined && num(kw[k]).v !== 0)) && !s.home) s.home = s.base;   // the frame its values are read in (see settle)
@@ -1412,23 +2433,45 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       }
       case 'copy': { const cp = (x: V | undefined): V => (Array.isArray(x) ? x.map(cp) : isGone(x) ? x : cloneAny(anyArg(x, 'copy'))); return cp(a[0]); }
       case 'delete': return null;
+      case 'merge': {
+        // merge(*obs): Sand3D puts the meshes into one object, untouched, named by the first. Made here as a join into the first shape (one solid body
+        // has no overlapping shells): the outside is the same, where shapes overlap they are fused, as a later boolean on Sand3D's object fuses them
+        const flat = (x: V | undefined): Solid[] => {
+          if (Array.isArray(x)) return x.flatMap((y) => flat(y));
+          if (x === undefined || x === null || isGone(x)) return [];
+          if (isSolid(x)) return [x];
+          throw new Skip(isGrp(x) ? 'merge() of a group (shapes and lists of shapes are merged)' : 'merge() of something that is not a shape');
+        };
+        const all = a.flatMap((x) => flat(x));
+        if (!all.length) return { gone: 'merge() of nothing' };
+        note('merge', 'merge() is made as a join into the first shape: the outside is the same; where shapes overlap they are fused into one solid (Sand3D keeps them as separate shells of one mesh until a boolean fuses them)');
+        return all.length === 1 ? all[0] : s3d('join', all, {}, line);
+      }
       case 'join': case 'cut': {
         const t = solidArg(a[0], verb);
-        const ops = a.slice(1).flat(3).map((x) => solidArg(x as V, `${verb}`));
+        // a group given to join or cut (a wire with sharp corners is built as one) gives its shapes, each where the group places it
+        const pieces = (x: V, F: Frame | null): Solid[] => {
+          if (!isGrp(x)) { const s = solidArg(x, `${verb}`); if (!F) return [s]; const c = cloneSolid(s); c.base = compose(F, solidFrame(s)); c.tr = [C(0), C(0), C(0)]; c.rot = [0, 0, 0]; return [c]; }
+          const G = F ? compose(F, solidFrame(x)) : solidFrame(x);
+          for (const m of x.members) if (isSolid(m)) absorbed.add(m);
+          return x.members.flatMap((m) => pieces(m, G));
+        };
+        const ops = a.slice(1).flat(3).flatMap((x) => pieces(x as V, null));
         const Finv = inverse(solidFrame(t));
         // every operand is read before anything changes: a join that cannot be made leaves the shapes as they were
         const adds: Att[] = [];
         for (const o of ops) {
           const mem = worldMembers(o);
           if (mem.some(([, m]) => m === 'intersect')) {
+            if (mem.some((x) => x[2])) throw new Skip(`a shape with bevels that is an intersection was used in ${verb}`);
             // a shape made by intersecting: kept together, built as its own body and then joined or cut
             if (mem.some(([, m], i) => (i === 0 ? m !== 'add' : m !== 'intersect'))) throw new Skip(`a shape that is an intersection and has other operations was used in ${verb}`);
             adds.push({ s: mem[0][0], kind: verb === 'join' ? 'add' : 'cut', rel: compose(Finv, mem[0][0].base), with: mem.slice(1).map(([c]) => ({ s: c, rel: compose(Finv, c.base) })) });
             continue;
           }
-          for (const [c, mop] of mem) {
+          for (const [c, mop, bev] of mem) {
             if (verb === 'cut' && mop !== 'add') continue;
-            adds.push({ s: c, kind: verb === 'join' && mop === 'add' ? 'add' : 'cut', rel: compose(Finv, c.base) });
+            adds.push({ s: c, kind: verb === 'join' && mop === 'add' ? 'add' : 'cut', rel: compose(Finv, c.base), ...(bev?.length ? { ops: bev } : {}) });
           }
         }
         ops.forEach((o) => absorbed.add(o));
@@ -1471,6 +2514,8 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         for (const it of items) if (!isSolid(it) && !isGrp(it)) throw new Skip('an assembly member that is not a shape');
         const root: Group = { kind: 'group', name: typeof a[0] === 'string' ? a[0] : 'assembly', members: items as Array<Solid | Group>, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() };
         asm = { name: root.name, items: root.members, root };
+        // the values given by name (seat=..., width=...) are read back as its attributes; .root is the assembly itself
+        grpAttrs.set(root, { ...kw });
         return root;
       }
       case 'local': {
@@ -1508,7 +2553,21 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         }
         return child;
       }
-      case 'seat': { skipKeep(line, 'seat(): the cavity a part leaves in its host was not cut'); return anyArg(a[0], 'seat'); }
+      case 'seat': {
+        // seat(host, part): the host is cut by the part where it sits now (a bay, a groove); the part itself stays as it is
+        const t = solidArg(a[0], 'seat'), parts = a.slice(1).flat(3).filter((x) => x !== null && !isGone(x as V)).map((x) => solidArg(x as V, 'seat'));
+        const Finv = inverse(solidFrame(t)), hb = boundsOf(t);
+        for (const o of parts) {
+          const apart = (x: V): boolean => { const ob = boundsOf(x); return !!hb && !!ob && [0, 1, 2].some((i) => ob[0][i] >= hb[1][i] - 1e-9 || ob[1][i] <= hb[0][i] + 1e-9); };
+          if (apart(o)) { skipKeep(line, `seat(): ${o.name} does not reach into ${t.name} (their boxes do not overlap), so there is no cavity to cut`); continue; }
+          const mem = worldMembers(o);
+          if (mem.some(([, m]) => m === 'intersect')) throw new Skip('a seat of a shape made by intersecting');
+          // (the pieces of the part outside the host, a drawer's front on the face, cut nothing)
+          (t.attached ??= []).push(...mem.filter(([c, m]) => m === 'add' && !apart(c)).map(([c]): Att => ({ s: c, kind: 'cut', rel: compose(Finv, c.base) })));
+          built(`seat of ${o.name} in ${t.name}`);
+        }
+        return t;
+      }
       case 'joint': {
         // a joint that cannot be made is left out and said; the part it would move stays in the assembly, fixed
         const child = a[1] as V;
@@ -1524,6 +2583,9 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           if (typeof fol === 'string' || isSolid(fol as V) || isGrp(fol as V)) { rec.follows = fol as string | Solid | Group; rec.ratio = kw.ratio !== undefined || a[7] !== undefined ? num(kw.ratio ?? a[7], 'a joint ratio').v : 1; }
           else skipKeep(line, `joint ${String(a[0])}: follows= must be a joint name or a jointed part, so it is not coupled`);
         }
+        // (kept in the part it was read on, so that a part placed after its joints were made, a caster put on its stand, takes them along)
+        const host = on.part as V | undefined;
+        if (host && (isSolid(host) || isGrp(host))) rec.rel = compose(inverse(solidFrame(host)), on);
         joints.push(rec);
         return child;
       }
@@ -1670,6 +2732,8 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         if (env.has(e.id)) return env.get(e.id) as V;
         if (e.id === 's3d') return { mod: 's3d' };
         if (e.id === 'math') return { mod: 'math' };
+        // the program is read as a module, not run as a script: `if __name__ == "__main__":` (its own command line) is not run
+        if (e.id === '__name__') return '__sand3d_import__';
         if (BUILTINS.includes(e.id)) return { verb: e.id, mod: 'builtin' };
         throw new Skip(`the name '${e.id}' is not defined`, e.line);
       }
@@ -1752,6 +2816,12 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         if (isMod(base)) return modAttr(base, e.name);
         // the x, y and z of a point (a frame's origin)
         if (Array.isArray(base) && base.length === 3 && base.every(isN) && (e.name === 'x' || e.name === 'y' || e.name === 'z')) return base[['x', 'y', 'z'].indexOf(e.name)];
+        // an outline's loops, and a loop's points (in order round it): a closed spline's own points, a polygon's corners
+        if (isProfile(base) && e.name === 'loops') return base.loops as unknown as V;
+        if (base && typeof base === 'object' && !Array.isArray(base) && 'ents' in base && e.name === 'pts') return loopPoints(base as unknown as Loop);
+        if (isGrp(base) && e.name === 'root') return base;
+        if (isGrp(base) && e.name === 'children') return [...base.members] as unknown as V;
+        if (isGrp(base) && grpAttrs.get(base) && e.name in grpAttrs.get(base)!) return grpAttrs.get(base)![e.name];
         if (isDict(base) && base.dict.has(e.name) && !['get', 'items', 'keys', 'values', 'setdefault', 'update', 'pop', 'copy'].includes(e.name)) return base.dict.get(e.name) as V;
         if (Array.isArray(base)) { const at = (base as unknown as Record<symbol, Record<string, V> | undefined>)[ATTRS]; if (at && e.name in at) return at[e.name]; }
         if (isFrame(base)) {
@@ -1775,7 +2845,13 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   }
   function call(e: Extract<Expr, { k: 'call' }>, env: Env): V {
     const kw: Record<string, V> = {};
-    for (const k of e.kwargs) kw[k.name] = ev(k.value, env);
+    for (const k of e.kwargs) {
+      if (k.name !== '**') { kw[k.name] = ev(k.value, env); continue; }
+      // `**d`: the keyword arguments of a dictionary the importer can work out (a dict literal, a dict made earlier, json.loads of a text)
+      const d = ev(k.value, env);
+      if (!isDict(d)) throw new Skip("a call with '**' arguments that are not a dictionary the importer can work out", e.line);
+      for (const [nm, v] of d.dict) kw[nm] = v;
+    }
     const a = evalArgs(e.args, env);
     // method call on a value: obj.method(...)
     if (e.fn.k === 'attr') {
@@ -1799,12 +2875,14 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     if (f.mod === 'builtin') return builtin(f.verb, a, kw, line);
     if (f.mod === 'np') return npCall(f.verb, a, kw);
     if (f.mod === 'random') return randomCall(f.verb, a, kw);
+    if (f.mod === 'json') return jsonLoads(a[0]);
     if (f.mod === 'nprandom') {
       // numpy's generators: the importer's own numbers in the same range (numpy's differ from Python's random and are not reproduced)
       if (f.verb !== 'default_rng' && f.verb !== 'RandomState') throw new Skip(`the function numpy.random.${f.verb}()`, line);
       note('nprandom', "numpy's random generator (np.random.default_rng) gives the importer's own numbers in the range asked for, not numpy's");
       return { rng: new PyRandom(seedOf(a[0] ?? kw.seed)) };
     }
+    if (f.verb === 'dent' && (isSolid(a[0]) || isGrp(a[0]))) return dentOf(a[0], a[1] ?? kw.points, a[2] ?? kw.r, a[3] ?? kw.depth, kw.coords, line);
     if (!KNOWN_VERBS.has(f.verb)) throw new Skip(`the Sand3D call ${f.verb}() is not supported yet`, line);
     // a dropped intersect leaves its first shape as the part, not the tool shapes it was given (which would otherwise be the last shape made)
     if (off.has(f.verb)) { if (f.verb === 'intersect') a.slice(1).flat(3).forEach((x) => { if (isSolid(x as V)) absorbed.add(x as Solid); }); throw new Skip(`${f.verb}() skipped: the kernel could not combine it`, line); }
@@ -1921,14 +2999,56 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   };
   const modValue = (m: { name: string; mod: string; attr?: string }): V => {
     const root = m.mod.split('.')[0];
-    const mod: Mod = root === 'sand3d' ? { mod: 's3d' } : root === 'math' ? { mod: 'math' } : root === 'numpy' ? { mod: 'np' } : root === 'random' ? { mod: 'random' } : { mod: 'other', name: m.mod };
+    const mod: Mod = root === 'sand3d' ? { mod: 's3d' } : root === 'math' ? { mod: 'math' } : root === 'numpy' ? { mod: 'np' } : root === 'random' ? { mod: 'random' } : root === 'json' ? { mod: 'json' } : { mod: 'other', name: m.mod };
     if (!m.attr) return mod;
     return modAttr(mod, m.attr);
   };
+  function loopPoints(l: Loop): V {
+    if (l.ents.length === 1 && l.ents[0].t === 'spline') return l.ents[0].pts.map((q) => [q[0], q[1]]);
+    if (l.ents.length && l.ents.every((x) => x.t === 'line')) return l.ents.map((x) => [(x as { a: P2 }).a[0], (x as { a: P2 }).a[1]]);
+    throw new Skip('the points of an outline with arcs, circles or ellipses (.pts): only a spline outline or a polygon is read');
+  }
+  /** the outline of a spur gear, counter-clockwise, a tooth centred on +X: involute flanks from the base (or root) circle to the tip */
+  function gearOutline(z: number, m: number, alpha: number): Array<[number, number]> {
+    const r = (m * z) / 2, rb = r * Math.cos(alpha), ra = r + m, rf = Math.max(r - 1.25 * m, 0.1 * r);
+    const inv = (x: number): number => Math.tan(x) - x;
+    const c0 = Math.PI / (2 * z) + inv(alpha);
+    const psi = (rho: number): number => c0 - inv(Math.acos(Math.min(1, rb / Math.max(rho, rb))));
+    const r0 = Math.max(rf, rb), K = 8, tau = (2 * Math.PI) / z;
+    const radii = Array.from({ length: K + 1 }, (_, i) => r0 + ((ra - r0) * i) / K);
+    const out: Array<[number, number]> = [];
+    const at = (rho: number, ang: number): void => { out.push([rho * Math.cos(ang), rho * Math.sin(ang)]); };
+    for (let k = 0; k < z; k++) {
+      const c = k * tau;
+      if (rf < rb) at(rf, c - psi(rb));
+      for (const rho of radii) at(rho, c - psi(rho));
+      at(ra, c);
+      for (const rho of [...radii].reverse()) at(rho, c + psi(rho));
+      if (rf < rb) at(rf, c + psi(rb));
+      // along the root circle to the next tooth
+      const a0 = c + psi(rb), a1 = c + tau - psi(rb);
+      for (let i = 1; i <= 2; i++) at(rf, a0 + ((a1 - a0) * i) / 3);
+    }
+    return out;
+  }
+  /** json.loads(text) of a text the program holds: numbers, strings, lists and dictionaries */
+  function jsonLoads(x: V | undefined): V {
+    if (typeof x !== 'string') throw new Skip('json.loads() of something that is not a text the importer can work out');
+    let raw: unknown;
+    try { raw = JSON.parse(x); } catch { throw new Skip('json.loads() of a text that is not JSON'); }
+    const conv = (v: unknown): V => {
+      if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
+      if (typeof v === 'number') return C(v);
+      if (Array.isArray(v)) return v.map(conv);
+      return { dict: new Map(Object.entries(v as Record<string, unknown>).map(([k, y]) => [k, conv(y)])) };
+    };
+    return conv(raw);
+  }
   function modAttr(base: Mod, name: string): V {
     if (base.mod === 'math') return MATH_CONST.has(name) ? new N('pi', Math.PI) : name === 'tau' ? new N('2*pi', 2 * Math.PI) : name === 'e' ? C(Math.E) : name === 'inf' ? C(Infinity) : { verb: name, mod: 'math' };
     if (base.mod === 'np') return npAttr(name);
     if (base.mod === 'random') return { verb: name, mod: 'random' };
+    if (base.mod === 'json') { if (name !== 'loads') throw new Skip(`the module json (${name})`); return { verb: name, mod: 'json' }; }
     if (base.mod === 'nprandom') return { verb: name, mod: 'nprandom' };
     if (base.mod === 'other') throw new Skip(`the module ${base.name} (${name})`);
     return { verb: name, mod: 's3d' };
@@ -1964,7 +3084,15 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     return { loops: [outer, ...r.loops] };
   }
   function binop(op: string, l: V, r: V): V {
-    if (op === '-' && isProfile(l) && isProfile(r)) return profileDifference(l, r);
+    if (op === '-' && isProfile(l) && (isProfile(r) || (isSolid(r) && r.section && !r.point))) {
+      // an outline that is clearly inside is a hole; one placed elsewhere, or crossing the edge, is cut through an extrude of the outline
+      if (isProfile(r) && !l.cutouts?.length) { try { return profileDifference(l, r); } catch (e) { if (!(e instanceof Skip)) throw e; } }
+      const F = isProfile(r) ? worldFrame() : solidFrame(r as Solid), loops = isProfile(r) ? r.loops : (r as Solid).profile.loops;
+      if (Math.abs(F.z[2] - 1) > 1e-9 || Math.abs(F.o[2].v) > 1e-9) throw new Skip('an outline minus an outline turned or lifted out of its plane');
+      if ((!isProfile(r) && (r as Solid).profile.cutouts?.length) || loops.some((x) => x.kind === 'text')) throw new Skip('an outline minus an outline with cut-outs or lettering');
+      note('cutouts', 'an outline minus an outline that crosses its edge (or is not clearly inside it) is made as the extrude of the first, cut through by an extrude of the second');
+      return { loops: l.loops, cutouts: [...(l.cutouts ?? []), { loops, base: F }] };
+    }
     if (op === '|' || op === '&' || op === '^' || op === '<<' || op === '>>' || op === '@') {
       if (typeof l === 'boolean' && typeof r === 'boolean' && op !== '<<' && op !== '>>' && op !== '@') return op === '|' ? l || r : op === '&' ? l && r : l !== r;
       const iv = (v: V): number | null => (typeof v === 'boolean' ? (v ? 1 : 0) : isN(v) && Number.isInteger(v.v) ? v.v : null);
@@ -2082,7 +3210,12 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       case 'return': throw new Return(s.e ? ev(s.e, env) : null);
       case 'break': throw new Break();
       case 'continue': throw new Continue();
-      case 'if': exec2(truthy(ev(s.test, env)) ? s.body : s.orelse, env); return;
+      case 'if': {
+        const yes = truthy(ev(s.test, env));
+        if (!yes && env === globals && mentionsName(s.test, '__name__')) note('__main__', 'the program\'s `if __name__ == "__main__":` block (its own command line: reading arguments, exporting a file) is not run: the import runs the program\'s functions itself');
+        exec2(yes ? s.body : s.orelse, env);
+        return;
+      }
       case 'for': {
         for (const item of items(ev(s.iter, env))) {
           if (++loopSteps > MAX_LOOP_STEPS) throw new Skip(`the loops run more than ${MAX_LOOP_STEPS} steps in all: make the ranges smaller`, s.line);
@@ -2099,11 +3232,18 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   function exec2(body: Stmt[], env: Env): void { for (const s of body) run1(s, env); }
 
   exec(program.body, globals);
+  const madeAtTop = created.length;
+  const entriesRun = new Set<string>();
 
-  // a program that defines its work in a function (the entry) and builds an assembly there: run that function
+  // a program that defines its work in a function (the entry) and builds an assembly there (or in a function it calls): run that function
   if (!asm) {
-    for (const [nm, v] of globals.vars) {
-      if (isFn(v) && 'body' in v && v.params.every((p) => p.default !== undefined || p.star) && mentionsAssembly(v.body)) {
+    // (a function another one calls is a helper: the ones nobody calls go first)
+    const userFns = [...globals.vars].filter(([, v]) => isFn(v) && 'body' in v) as Array<[string, Extract<Fn, { body: Stmt[] }>]>;
+    const helper = (nm: string): boolean => userFns.some(([o, f]) => o !== nm && mentionsCall(f.body, nm));
+    const order = [...userFns.filter(([nm]) => !helper(nm)), ...userFns.filter(([nm]) => helper(nm))];
+    for (const [nm, v] of order) {
+      if (v.params.every((p) => p.default !== undefined || p.star) && mentionsAssembly(v.body)) {
+        entriesRun.add(nm);
         let stopped = false;
         try { callFn(v, [], {}, 0); } catch (e) { if (e instanceof Skip) { stopped = true; skip(e.line || curLine, `${nm}(): ${e.message}`); } else if (!(e instanceof Return)) throw e; }
         if (asm) break;
@@ -2123,6 +3263,43 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       }
     }
   }
+  // nothing is made at the top of the program and no function makes an assembly: the program is a library of parts (a spoon(), a fork()).
+  // Each function that takes no arguments it lacks a default for, that no other function calls (those are its helpers) and that gives back
+  // a shape or a group is run with its defaults; each result is one part, side by side along Y.
+  if (!asm && !madeAtTop && !entriesRun.size) {
+    const fns = [...globals.vars].filter(([, v]) => isFn(v) && 'body' in v) as Array<[string, Extract<Fn, { body: Stmt[] }>]>;
+    const calledByOthers = new Set<string>();
+    for (const [nm, f] of fns) for (const [other] of fns) if (other !== nm && mentionsCall(f.body, other)) calledByOthers.add(other);
+    const results: Array<[string, Solid | Group]> = [];
+    for (const [nm, f] of fns) {
+      if (calledByOthers.has(nm) || !f.params.every((p) => p.default !== undefined || p.star)) continue;
+      let r: V = null;
+      try { r = callFn(f, [], {}, 0); } catch (e) { if (e instanceof Skip) { skip(e.line || curLine, `${nm}(): ${e.message}`); continue; } throw e; }
+      if (isSolid(r) || isGrp(r)) results.push([nm, r]);
+    }
+    if (results.length > 1) {
+      let y = 0;
+      const items: Group[] = [];
+      for (const [nm, r] of results) {
+        const bb = boundsOf(r);
+        const lo = bb ? bb[0][1] : 0, hi = bb ? bb[1][1] : 0;
+        const at = items.length ? y - lo : 0;
+        items.push({ kind: 'group', name: nm, members: [r], tr: [C(0), C(at), C(0)], rot: [0, 0, 0], base: worldFrame(), line: r.line });
+        y = at + hi + Math.max(10, 0.25 * (hi - lo));
+      }
+      const root: Group = { kind: 'group', name, members: items, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() };
+      asm = { name, items: root.members, root };
+    }
+    if (results.length) report.notes.push(`the program builds nothing itself (no assembly(), no shape at its top level): ${results.map(([nm]) => `${nm}()`).join(', ')} ${results.length > 1 ? 'are each run with their default values and shown as one part each, side by side along Y' : 'is run with its default values and shown'}`);
+  }
+  // assemblies made inside others (a seat, then the chair it sits in, then a back attached to the chair): the whole is the one no other holds
+  if (asm && grpAttrs.size > 1) {
+    const inner = new Set<Group>();
+    const walk = (g: Group, seen: Set<Group>): void => { for (const m of g.members) if (isGrp(m) && !seen.has(m)) { seen.add(m); inner.add(m); walk(m, seen); } };
+    for (const r of grpAttrs.keys()) walk(r, new Set());
+    const cur = (asm as { root: Group }).root;
+    if (inner.has(cur)) { const outer = [...grpAttrs.keys()].filter((r) => !inner.has(r)).pop(); if (outer) asm = { name: outer.name, items: outer.members, root: outer }; }
+  }
   const varList = vars.map((x) => ({ name: x.name, expr: x.expr }));
   if (asm) {
     // the assembly itself was moved or turned after it was made: every part goes with it
@@ -2130,7 +3307,36 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     const RF = solidFrame(A.root);
     if (!isWorld(RF)) {
       for (const it of A.items) { it.base = compose(RF, solidFrame(it)); it.tr = [C(0), C(0), C(0)]; it.rot = [0, 0, 0]; }
-      if (joints.length) report.notes.push('the assembly was moved after its joints were made: the joints are where they were before the move');
+    }
+    if (joints.length) {
+      // where everything stands now, and what holds what
+      const world = new Map<Solid | Group, Frame>(), parentOf = new Map<Solid | Group, Group>();
+      const walk = (x: Solid | Group, F: Frame): void => { const W = compose(F, solidFrame(x)); world.set(x, W); if (isGrp(x)) for (const m of x.members) { parentOf.set(m, x); walk(m, W); } };
+      for (const it of A.items) walk(it, worldFrame());
+      // a joint read on a part that was moved after the joint was made moves with it
+      let stale = 0;
+      for (const j of joints) {
+        const host = j.frame.part as Solid | Group | undefined;
+        if (j.rel && host && world.has(host)) { const f = compose(world.get(host)!, j.rel); f.part = host; j.frame = f; } else if (!isWorld(RF)) stale += 1;
+      }
+      if (stale) report.notes.push('the assembly was moved after its joints were made: the joints are where they were before the move');
+      // a joint that moves a piece inside another part (a wheel in its caster): the piece becomes a part of its own, where it stands.
+      // Not inside a part that slides (a hook in a sliding boom): a hinge hung on a slider makes the slide's motion study fail to solve, so
+      // the piece stays fixed in that part, as it was, and its joint is not made live (the note names the slider)
+      const tops = new Set<Solid | Group>(A.items);
+      const slidBy = new Map<Solid | Group, string>();
+      for (const j of joints) if (j.kind === 'prismatic') slidBy.set(j.child, j.name);
+      for (const j of joints) {
+        const c = j.child, par = parentOf.get(c);
+        if (tops.has(c) || !par || !world.has(c)) continue;
+        let up: Solid | Group | undefined = par, slider: string | undefined, top: Solid | Group = par;
+        for (; up; up = parentOf.get(up)) { top = up; slider ??= slidBy.get(up); }
+        if (slider) { j.held = `${c.name} stays fixed inside ${top.name}, which slides on ${slider} (a joint on a sliding part does not solve in a motion study yet)`; continue; }
+        par.members.splice(par.members.indexOf(c), 1);
+        c.base = world.get(c)!; c.tr = [C(0), C(0), C(0)]; c.rot = [0, 0, 0];
+        A.items.push(c); tops.add(c);
+        report.notes.push(`joint ${j.name}: ${c.name} moves inside ${par.name}, so it is made a part of its own`);
+      }
     }
     // a part of very many bodies is slow in the kernel (each new body costs more than the last) and can run it out of memory: a group of more
     // than PART_SHAPES shapes becomes several parts, cut between its members. Not when the program has joints (they name whole parts).
@@ -2179,16 +3385,29 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   return { part, report, lines: { ...bld.lines } };
 
   // ---- part building: expansion of shapes into placed members, and running the deferred holes, pockets and bevels --------------------------
-  function mentionsAssembly(body: Stmt[]): boolean {
+  function mentionsName(x: unknown, id: string): boolean {
+    if (!x || typeof x !== 'object') return false;
+    if (Array.isArray(x)) return x.some((y) => mentionsName(y, id));
+    const o = x as Record<string, unknown>;
+    if (o.k === 'name' && o.id === id) return true;
+    return Object.values(o).some((y) => mentionsName(y, id));
+  }
+  /** the function's body calls assembly(), itself or through the program's own functions it calls by name */
+  function mentionsAssembly(body: Stmt[], seen = new Set<Stmt[]>()): boolean {
+    if (seen.has(body)) return false;
+    seen.add(body);
     const hit = (e: unknown): boolean => {
       if (!e || typeof e !== 'object') return false;
       if (Array.isArray(e)) return e.some(hit);
       const o = e as Record<string, unknown>;
       if (o.k === 'attr' && o.name === 'assembly') return true;
+      if (o.k === 'call' && (o.fn as Expr).k === 'name') { const g = globals.get((o.fn as Extract<Expr, { k: 'name' }>).id); if (g && isFn(g) && 'body' in g && mentionsAssembly(g.body, seen)) return true; }
       return Object.values(o).some(hit);
     };
     return hit(body);
   }
+  /** the body calls (or names) the function `id` */
+  function mentionsCall(body: Stmt[], id: string): boolean { return mentionsName(body, id); }
   function composeSolid(inner: Frame, s: Solid): Solid {
     const c = cloneSolid(s);
     c.attached = undefined;
@@ -2211,7 +3430,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           const c = composeSolid(inner, it.s);
           if (it.op === 'add' && !it.root) moved.set(it.s, c);
           const root = it.root ? moved.get(it.root) : undefined;
-          out.push({ s: c, op: it.op, ...(it.s.kind === 'poly' && it.op === 'cut' && root ? { root } : {}) });
+          out.push({ s: c, op: it.op, ...(((it.s.kind === 'poly' && it.op === 'cut') || it.batch) && root ? { root } : {}), ...(it.batch && root ? { batch: it.batch } : {}), ...(it.ops?.length ? { ops: it.ops.map((o): BevelItem => ({ ...o, target: c })) } : {}), ...(it.ops?.length && it.root && moved.get(it.root) ? { root: moved.get(it.root) } : {}) });
         }
         continue;
       }
@@ -2220,22 +3439,30 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       for (const e of m.attached ?? []) {
         if ('verb' in e) { out.push({ ...e, target: m }); continue; }
         const placed = (x: Solid, rel: Frame): Solid => { const c = cloneSolid(x); c.base = compose(F, rel); c.tr = [C(0), C(0), C(0)]; c.rot = [0, 0, 0]; c.fid = undefined; c.attached = undefined; return c; };
-        out.push({ s: placed(e.s, e.rel), op: e.kind, root: m, ...(e.with ? { with: e.with.map((w) => placed(w.s, w.rel)) } : {}) });
+        const sp = placed(e.s, e.rel);
+        out.push({ s: sp, op: e.kind, root: m, ...(e.with ? { with: e.with.map((w) => placed(w.s, w.rel)) } : {}), ...(e.ops?.length ? { ops: e.ops.map((o): BevelItem => ({ ...o, target: sp })) } : {}), ...(e.batch ? { batch: e.batch } : {}) });
       }
     }
     return out;
   }
-  function runOp(bld: Builder, it: Extract<Item, { verb: string }>, rep0: Report = report): void {
+  /** `own`: the shape is a body of its own that is then joined into another (a hole or pocket is cut from that body alone) */
+  function runOp(bld: Builder, it: Extract<Item, { verb: string }>, rep0: Report = report, own = false): void {
     const t = it.target, a = it.a as V[], kw = it.kw as Record<string, V>;
     switch (it.verb) {
       case 'hole': {
-        const d = num(a[1]), on = kw.on ?? a[2];
+        const d = num(a[1] ?? kw.d), on = kw.on ?? a[2];
         const pointLike = on === undefined || (Array.isArray(on) && (on.length === 0 || on.every((x) => isN(x) || (Array.isArray(x) && x.every(isN)))));
         const frames0 = frameList(on === undefined ? [C(0), C(0)] : on) ?? [];
         // the places were given where the shape was at the call; if it was moved afterwards the hole moved with it
         const F1 = solidFrame(t), moved = it.f0 && !(it.f0.o.every((c, i) => Math.abs(c.v - F1.o[i].v) < 1e-9) && it.f0.x.every((c, i) => Math.abs(c - F1.x[i]) < 1e-9) && it.f0.y.every((c, i) => Math.abs(c - F1.y[i]) < 1e-9));
         const frames = moved ? frames0.map((fr) => compose(compose(F1, inverse(it.f0!)), fr)) : frames0;
         const csk = kw.csk, cb = kw.cbore;
+        if (own) {
+          if (csk || cb) throw new Skip('a counterbored or countersunk hole in a shape that is joined into another');
+          bld.cutTools(t, null, d, frames, pointLike, kw.depth !== undefined ? num(kw.depth) : null);
+          built(`hole of diameter ${d.v} in ${t.name}${frames.length > 1 ? ` (${frames.length} places)` : ''} (cut from its own body before the join)`);
+          return;
+        }
         bld.hole(t, d, frames, pointLike, {
           depth: kw.depth !== undefined ? num(kw.depth) : undefined,
           cbore: cb ? [num(vec(cb)[0]), num(vec(cb)[1])] : undefined,
@@ -2255,14 +3482,25 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       }
       case 'pocket': {
         const prof = a[1]; if (!prof || !isProfile(prof)) throw new Skip('a pocket of something that is not an outline');
-        bld.pocket(t, prof, frameList(kw.on), kw.depth !== undefined ? num(kw.depth) : a[2] !== undefined ? num(a[2]) : null);
+        if (prof.cutouts?.length) throw new Skip('a pocket of an outline with cut-outs across its edge');
+        const pd = kw.depth !== undefined ? num(kw.depth) : a[2] !== undefined ? num(a[2]) : null;
+        const F1 = solidFrame(t), moved = it.f0 && !(it.f0.o.every((c, i) => Math.abs(c.v - F1.o[i].v) < 1e-9) && it.f0.x.every((c, i) => Math.abs(c - F1.x[i]) < 1e-9) && it.f0.y.every((c, i) => Math.abs(c - F1.y[i]) < 1e-9));
+        const rawFrames = frameList(kw.on);
+        const frames = rawFrames && moved ? rawFrames.map((fr) => compose(compose(F1, inverse(it.f0!)), fr)) : rawFrames;
+        if (own) {
+          bld.emit(t, 'newBody', true);
+          bld.cutTools(t, prof, null, frames ?? [new Frame([0, 0, C(t.bb ? t.bb[1][2] : 0)], [0, 0, 1])], false, pd);
+          built(`pocket in ${t.name} (cut from its own body before the join)`);
+          return;
+        }
+        bld.pocket(t, prof, frames, pd);
         built(`pocket in ${t.name}`);
         return;
       }
       default: {
         // soften(ob, r): every sharp edge rounded, which for a shape as its maker left it is the fillet of all its edges
         const soft = it.verb === 'soften';
-        const verb = (soft ? 'fillet' : it.verb) as 'chamfer' | 'fillet', d = num(a[1]);
+        const verb = (soft ? 'fillet' : it.verb) as 'chamfer' | 'fillet', d = num(a[1] ?? kw.r ?? kw.d ?? kw.radius);
         const edges = soft ? 'all' : kw.edges ?? a[2] ?? 'all';
         const names = typeof edges === 'string' ? edges.split(/[\s,]+/).filter(Boolean) : Array.isArray(edges) ? edges.map((x) => String(x)) : [];
         // the importer has no kernel to check the result with, so a loft is rounded only where the kernel is known to do it right: as its maker left it. After a
@@ -2292,8 +3530,9 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     let acc: [number[], number[]] | null = null;
     let missed = 0, first = true;
     const polyCut = (x: Item): boolean => 's' in x && x.s.kind === 'poly' && x.op === 'cut';
-    const named = new Set<Solid>(items.flatMap((x) => ('s' in x && x.root && (x.op === 'intersect' || x.with || polyCut(x)) ? [x.root] : 'verb' in x && x.verb === 'split' ? [x.target] : [])));   // shapes a boolean of bodies refers to
+    const named = new Set<Solid>(items.flatMap((x) => ('s' in x && x.root && (x.op === 'intersect' || x.with || x.ops?.length || x.batch || polyCut(x)) ? [x.root] : 'verb' in x && x.verb === 'split' ? [x.target] : [])));   // shapes a boolean of bodies refers to
     cutInto = new Set<Solid>();
+    const batchDone = new Set<number>();
     for (const it of items) {
       if ('verb' in it) {
         try { runOp(bld, it, rep); } catch (e) { if (e instanceof Skip) rep.skipped.push(`line ${it.line}: ${e.message}`); else throw e; }
@@ -2317,6 +3556,31 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         bld.combine(op === 'cut' ? 'cut' : 'union', root.bodyName, [s.bodyName!]);
         if (op === 'add' && s.bb && root.bb) root.bb = [root.bb[0].map((v, i) => Math.min(v, s.bb![0][i])), root.bb[1].map((v, i) => Math.max(v, s.bb![1][i]))];
         rep.built.push(`${op === 'cut' ? 'cut' : 'join'} of the intersection of ${[s, ...(it.with ?? [])].map((x) => x.name).join(', ')}`);
+        continue;
+      }
+      if (it.ops?.length) {
+        // a shape with fillets or chamfers, joined or cut: a body of its own, rounded, then joined to or cut from the body of the shape it belongs to
+        const root = it.root;
+        if (!root?.bodyName) { rep.skipped.push(`${s.name}: a joined shape with bevels, joined to a shape that was not built`); continue; }
+        try { bld.emit(s, 'newBody', true); } catch (e) { if (e instanceof Skip) { rep.skipped.push(`${s.name}: ${e.message}`); continue; } throw e; }
+        for (const o of it.ops) { try { runOp(bld, o, rep, true); } catch (e) { if (e instanceof Skip) rep.skipped.push(`line ${o.line}: ${e.message}`); else throw e; } }
+        bld.combine(op === 'cut' ? 'cut' : 'union', root.bodyName, [s.bodyName!]);
+        if (op === 'add' && s.bb && root.bb) root.bb = [root.bb[0].map((v, i) => Math.min(v, s.bb![0][i])), root.bb[1].map((v, i) => Math.max(v, s.bb![1][i]))];
+        rep.built.push(`${op === 'cut' ? 'cut' : 'join'} of ${s.name} with its ${it.ops.map((o) => o.verb).join(', ')}`);
+        if (op === 'add') first = false;
+        continue;
+      }
+      if (it.batch && (op === 'cut' || op === 'add')) {
+        // the tools of one call cut as one boolean (dent()), or a shape joined to its own root alone (the second half of a ring loft): each
+        // its own body, then one cut or join of all of them
+        if (batchDone.has(it.batch)) continue;
+        batchDone.add(it.batch);
+        const root = it.root, tools = items.filter((x): x is Extract<Item, { s: Solid }> => 's' in x && x.batch === it.batch && x.op === op).map((x) => x.s);
+        if (!root?.bodyName) { rep.skipped.push(`${s.name}: a cut from a shape that was not built`); continue; }
+        try { for (const t of tools) bld.emit(t, 'newBody', true); } catch (e) { if (e instanceof Skip) { rep.skipped.push(`${s.name}: ${e.message}`); continue; } throw e; }
+        bld.combine(op === 'cut' ? 'cut' : 'union', root.bodyName, tools.map((t) => t.bodyName!));
+        if (op === 'add' && root.bb) for (const t of tools) if (t.bb) root.bb = [root.bb[0].map((v, i) => Math.min(v, t.bb![0][i])), root.bb[1].map((v, i) => Math.max(v, t.bb![1][i]))];
+        rep.built.push(op === 'cut' ? `cut of ${tools.length} ${s.name} at once` : `join of ${tools.map((t) => t.name).join(', ')}`);
         continue;
       }
       if (polyCut(it)) {
@@ -2351,7 +3615,8 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   }
 }
 
-export type Item = { s: Solid; op: 'add' | 'cut' | 'intersect'; root?: Solid; with?: Solid[] } | { verb: string; a: unknown[]; kw: Record<string, unknown>; line: number; target: Solid; f0?: Frame };
+type BevelItem = BevelOp & { target: Solid };
+export type Item = { s: Solid; op: 'add' | 'cut' | 'intersect'; root?: Solid; with?: Solid[]; /** the fillets and chamfers of a shape joined or cut as a body of its own */ ops?: BevelItem[]; batch?: number } | { verb: string; a: unknown[]; kw: Record<string, unknown>; line: number; target: Solid; f0?: Frame };
 
 /** (r, g, b) from 0 to 1 (or 0 to 255) as #rrggbb */
 const rgbHex = (c: number[]): string => { const big = c.some((x) => x > 1); return '#' + c.map((x) => Math.round(Math.min(Math.max(big ? x : x * 255, 0), 255)).toString(16).padStart(2, '0')).join(''); };

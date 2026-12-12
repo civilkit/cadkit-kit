@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/preact';
 import { FeatureEditor } from '@kit/ui';
 import { optionsFor } from './FeatureOptions';
+import { commonPickFace } from './optionRules';
 import { rememberRoundPick, tangentChainOn } from './roundChain';
 import './i18n';
 
@@ -179,6 +180,15 @@ describe('revolve options', () => {
 });
 
 describe('chamfer options', () => {
+  it('two distances on a ring of edges that list their faces in a mixed order measure distance 1 on the face they all border', () => {
+    const ring = [['R', 'A'], ['B', 'R'], ['R', 'C'], ['D', 'R']].map((faces, i) => ({ faces, at: [i, 0, 0] }));
+    const m = mount({ type: 'chamfer', id: 'F3', chamferType: 'equal', distance: 2, edges: ring });
+    fireEvent.change(m.sel('chamferType'), { target: { value: 'distances' } });
+    expect(m.drafts.at(-1)).toMatchObject({ chamferType: 'distances', face: 'R' });
+    fireEvent.change(m.sel('chamferType'), { target: { value: 'equal' } });
+    expect(m.drafts.at(-1)).toMatchObject({ chamferType: 'equal', face: null });
+    expect(commonPickFace({ edges: [{ faces: ['R', 'A'] }, { faces: ['X', 'Y'] }] })).toBeNull();
+  });
   const CH = { type: 'chamfer', id: 'F3', chamferType: 'equal', distance: 2, edges: [] };
   it('shows the fields of each type', () => {
     const m = mount(CH);
@@ -434,6 +444,27 @@ describe('loft centre line and connectors', () => {
     fireEvent.change(sel, { target: { value: '' } });
     expect(m.drafts.at(-1)).toMatchObject({ centreLine: null });
   });
+  it('curve features and 3D sketches are offered as guides and centre line, and are written {curve: id}', () => {
+    const d3 = { type: 'sketch3d', id: 'P3', name: 'Path', points: [], entities: [] };
+    const cc = { type: 'compositeCurve', id: 'C1', name: 'Rail', curves: [] };
+    const hx = { type: 'helix', id: 'H1', sketch: 'S3' };
+    const doc2 = { features: [sk('S1', true), sk('S2', true), sk('S3', false), d3, cc, hx, { type: 'loft', id: 'F9', sketches: ['S1', 'S2'] }] } as never;
+    const m = mount({ type: 'loft', id: 'F9', sketches: ['S1', 'S2'] }, { options: (a: never) => optionsFor(a, doc2) });
+    const sel = m.container.querySelector('select[data-path="centreLine"]') as HTMLSelectElement;
+    expect([...sel.options].map((o) => o.value)).toEqual(['', 'S3', 'curve:P3', 'curve:C1', 'curve:H1']);
+    fireEvent.change(sel, { target: { value: 'curve:C1' } });
+    expect(m.drafts.at(-1)).toMatchObject({ centreLine: { curve: 'C1' } });
+    fireEvent.click(m.container.querySelector('[data-path="guides"] [data-act="add"]')!);
+    expect(m.drafts.at(-1)).toMatchObject({ guides: [{ sketch: 'S3' }] });
+  });
+  it('the joined-curve editor has a Blend curve checkbox that sets bridge', () => {
+    const m = mount({ type: 'compositeCurve', id: 'C1', curves: [] }, { options: (a: never) => optionsFor(a, { features: [] } as never) });
+    const box = m.container.querySelector('[data-path="bridge"] input') as HTMLInputElement;
+    fireEvent.click(box);
+    expect(m.drafts.at(-1)).toMatchObject({ bridge: true });
+    fireEvent.click(box);
+    expect(m.drafts.at(-1)).toMatchObject({ bridge: null });
+  });
   it('twist: Auto and Degrees set it, None removes it; face sections are kept and not listed for editing', () => {
     const m = mountLoft(LOFT);
     const sel = m.container.querySelector('[data-path="twistMode"] select') as HTMLSelectElement;
@@ -523,14 +554,14 @@ describe('tangent chain toggle (fillet and chamfer)', () => {
     const own = [{ faces: ['T', 'P'], at: [7, 0, 0] }];
     const more = [...own, { faces: ['T', 'Q'], at: [8, 0, 0] }];
     const asked: Wire[] = [];
-    const m = mount({ type: 'fillet', id: 'F7', radius: 1, edges: own }, { options: (a: never) => optionsFor(a, null, { closeWithLine() {}, asSurface() {}, chainEdges: async (eff) => { asked.push(eff); return more; } }) });
+    const m = mount({ type: 'fillet', id: 'F7', radius: 1, edges: own }, { options: (a: never) => optionsFor(a, null, { closeWithLine() {}, joinGaps() {}, asSurface() {}, chainEdges: async (eff) => { asked.push(eff); return more; } }) });
     expect(m.box('tangentChain').checked).toBe(false);
     fireEvent.click(m.box('tangentChain'));
     await new Promise((r) => setTimeout(r, 0));
     expect(asked.at(-1)).toMatchObject({ id: 'F7', edges: own });
     expect(m.drafts.at(-1)).toMatchObject({ edges: more });
     expect(tangentChainOn()).toBe(true);
-    m.rerender(<FeatureEditor feature={{ type: 'fillet', id: 'F7', radius: 1, edges: more }} onDraft={(d) => m.drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} options={(a: never) => optionsFor(a, null, { closeWithLine() {}, asSurface() {}, chainEdges: async () => null })} />);
+    m.rerender(<FeatureEditor feature={{ type: 'fillet', id: 'F7', radius: 1, edges: more }} onDraft={(d) => m.drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} options={(a: never) => optionsFor(a, null, { closeWithLine() {}, joinGaps() {}, asSurface() {}, chainEdges: async () => null })} />);
     fireEvent.click(m.box('tangentChain'));
     expect(m.drafts.at(-1)).toMatchObject({ edges: own });
   });
@@ -549,7 +580,7 @@ describe('the editors of the body features', () => {
   it('combine: Join, Cut, Intersect and Split (Cut chosen), the bodies in words, and keep tools', () => {
     const m = mount(COMBINE);
     const seg = [...m.q('op')!.querySelectorAll('button')];
-    expect(seg.map((b) => b.textContent)).toEqual(['Join', 'Cut', 'Intersect', 'Split']);
+    expect(seg.map((b) => b.textContent)).toEqual(['Join', 'Cut', 'Intersect', 'Split', 'Exclude', 'Divide']);
     expect(seg.find((b) => b.getAttribute('aria-checked') === 'true')!.textContent).toBe('Cut');
     expect((m.q('target')!.querySelector('input') as HTMLInputElement).value).toBe('Block');
     expect((m.q('tools')!.querySelector('input') as HTMLInputElement).value).toBe('Peg, the body with face F4.C0');
@@ -560,6 +591,16 @@ describe('the editors of the body features', () => {
     expect(m.drafts.at(-1)).toMatchObject({ op: 'split' });
     fireEvent.click(m.box('keepTools'));
     expect(m.drafts.at(-1)).toMatchObject({ keepTools: null });
+    // Divide always uses up its tools: choosing it clears keepTools; its pieces are three checkboxes
+    fireEvent.click(seg[5]);
+    expect(m.drafts.at(-1)).toMatchObject({ op: 'divide', keepTools: null });
+  });
+  it('combine Divide: no keep-tools box, three piece boxes that write pieces', () => {
+    const m = mount({ type: 'combine', id: 'F6', op: 'divide', target: { body: 'A' }, tools: [{ body: 'B' }] });
+    expect(m.q('keepTools')).toBeNull();
+    expect(m.box('pieces.inside').checked).toBe(true);
+    fireEvent.click(m.box('pieces.tool'));
+    expect(m.drafts.at(-1)).toMatchObject({ pieces: ['outside', 'inside'] });
   });
   it('move or copy: the bodies, how far, and a copy with its name', () => {
     const m = mount({ type: 'moveBody', id: 'F7', bodies: [{ body: 'Battery' }], translate: [0, 0, 5], rotate: { axis: [0, 1, 0], origin: [0, 0, 0], angle: 90 }, copy: true, body: 'Case' });

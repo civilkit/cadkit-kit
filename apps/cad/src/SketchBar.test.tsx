@@ -207,7 +207,7 @@ describe('constraint glyph chips and value chips', () => {
     rerender(<SketchAnnotations items={marks} hot={null} touch inert onEdit={() => {}} onHover={() => {}} />);
     expect(container.querySelector('.sketch-annots.touch')).not.toBeNull();
     expect(container.querySelector('.annot.mark.inert')).not.toBeNull();
-    expect(container.querySelector('.annot.dimension.inert')).toBeNull();   // a value chip stays editable while a tool runs
+    expect(container.querySelector('.annot.dimension.inert')).not.toBeNull();   // value chips also pass clicks through while a tool runs
   });
   it('a value chip keeps its text and still edits on double-click', () => {
     const onEdit = vi.fn();

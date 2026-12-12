@@ -8,7 +8,7 @@ import type { AnalysisStore } from './analysisState';
 
 export const BODY_SHADERS = ['standard', 'metallic', 'edges', 'piano', 'zebra'] as const;
 export type BodyShader = (typeof BODY_SHADERS)[number];
-export const SKIES = [{ id: 'dawn', hour: 6.5 }, { id: 'noon', hour: 12 }, { id: 'dusk', hour: 18 }, { id: 'night', hour: 22 }] as const;
+export const SKIES = [{ id: 'dawn', hour: 6.5 }, { id: 'noon', hour: 12 }, { id: 'dusk', hour: 18 }, { id: 'night', hour: 22 }, { id: 'catia', hour: 100 }] as const;
 export type SkyId = (typeof SKIES)[number]['id'];
 
 interface Effect { style?: DisplayStyle; light?: LightPreset; appearance?: Appearance; zebra?: boolean }

@@ -124,7 +124,7 @@ export function HoleEditor(p: HoleEditorProps): JSX.Element {
   const dia = holeDiameter(eff);
   const sizes: Array<[string, string]> = ISO_SIZES.map((s) => [s, s]);
   if (!ISO_SIZES.includes(choice) && choice !== CUSTOM) sizes.unshift([choice, choice]);   // keep an unknown size visible (the kernel reports it)
-  if (kind === 'simple') sizes.push([CUSTOM, t('hole.size.custom')]);
+  sizes.push([CUSTOM, t('hole.size.custom')]);
   const fits = HOLE_FITS.filter((f) => f !== 'tap' || kind === 'simple');
   const thread = typeof p.threadSection === 'function' ? p.threadSection(eff) : p.threadSection;
   const title = t('feature.hole') + (p.feature.name ? ` — ${String(p.feature.name)}` : '');

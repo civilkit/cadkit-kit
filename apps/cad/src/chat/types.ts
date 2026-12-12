@@ -23,12 +23,16 @@ export interface ChatProvider {
   id: string;
   /** The model choices (ids the provider understands). */
   models: string[];
+  /** Asks where the choices come from (the local service lists the other providers that have a key there) and updates `models`. Best effort. */
+  refreshModels?(): Promise<void>;
+  /** A readable name for a model id the app has no translation for, such as `deepseek:deepseek-chat`. */
+  modelLabel?(id: string): string;
   /** Run one turn. Resolves after `done`; throws ChatError. A pressed Stop (signal) resolves quietly or throws code `aborted`. */
   send(turn: ChatTurn, onEvent: (e: ChatEvent) => void): Promise<void>;
 }
 
 /** Why a turn failed; the panel shows `chat.err.<code>` in plain words. Never carries a secret. */
-export type ChatErrorCode = 'not_linked' | 'service_unreachable' | 'claude_missing' | 'not_logged_in' | 'rate_limit' | 'overloaded' | 'cap' | 'busy' | 'bad_request' | 'aborted' | 'failed';
+export type ChatErrorCode = 'not_linked' | 'service_unreachable' | 'claude_missing' | 'not_logged_in' | 'rate_limit' | 'overloaded' | 'cap' | 'busy' | 'bad_request' | 'aborted' | 'failed' | 'key_missing' | 'key_rejected' | 'model_unsupported';
 export class ChatError extends Error {
   constructor(readonly code: ChatErrorCode, readonly detail?: string) { super(code); this.name = 'ChatError'; }
 }

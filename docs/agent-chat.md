@@ -27,6 +27,21 @@ The prompt goes on stdin. There are no built-in tools (no Bash, no file access),
 
 `{type:'session', id}` (keep it to continue the conversation), `{type:'text', delta}`, `{type:'tool', id, name}`, `{type:'tool_result', id, ok}`, `{type:'done'}`, `{type:'error', code, detail?}` with `code` one of `claude_missing`, `not_logged_in`, `rate_limit`, `overloaded`, `cap` (the 24-step limit), `busy`, `bad_request`, `failed`. Tool inputs and results are not relayed (the scripts and the part stay between the process and the page). **Stop** is closing the request: the daemon sends the process SIGTERM (SIGKILL after 2 s).
 
+## Other models (OpenRouter, DeepSeek, Kimi, Gemini, OpenAI, local servers)
+
+A model id of the form `provider:model` (for example `deepseek:deepseek-chat`) goes to `packages/mcp/src/llm.ts` instead of Claude Code. It speaks the OpenAI-compatible chat API with streaming and tool calls, and runs the tool loop **in the local service**: the model's calls go to the same allow-listed tools Claude Code gets (nothing else is offered, anything else is refused), and the same events go back to the page. A turn is at most 24 steps. Conversations are kept in the service's memory (the last 8), so `resume` works the same way.
+
+**Keys never touch the page.** A provider is on when its key is in the service's environment (`OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `MOONSHOT_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`) or in `llm.json` in the service's state folder. The page asks `GET /bridge/models` (session token) and gets only provider names and model ids, never a key. `llm.json`:
+
+```json
+{ "providers": {
+  "deepseek": { "apiKey": "...", "models": ["deepseek-chat"] },
+  "ollama":   { "baseUrl": "http://localhost:11434/v1", "noKey": true, "models": ["qwen3:14b"] },
+  "mine":     { "label": "My gateway", "baseUrl": "https://example.test/v1", "apiKeyEnv": "MY_GATEWAY_KEY", "models": ["some-model"] } } }
+```
+
+A preset's base URL and default model ids are starting points and **unverified against live accounts**: every id in `LLM_PRESETS` (`llm.ts`) is unverified, namely OpenRouter `anthropic/claude-sonnet-4.5`, `deepseek/deepseek-chat`, `moonshotai/kimi-k2`, `google/gemini-2.5-pro`; DeepSeek `deepseek-chat`; Kimi `kimi-k2-0905-preview`; Gemini `gemini-2.5-pro`, `gemini-2.5-flash`; OpenAI `gpt-4.1`, `gpt-4.1-mini`. List your own models in `llm.json`. The model must support tool calling; the quality of edits depends on it. Images (screenshots) are not sent to these models. Errors: `key_missing` (provider not set up), `key_rejected` (HTTP 401/403), `model_unsupported` (HTTP 400/404/422, with the provider's message), plus `rate_limit`, `overloaded`, `cap`.
+
 ## Starting it
 
 `node <checkout>/packages/mcp/bin/ck-mcp.mjs --pair [--allow-origin <page origin>]` starts the daemon if needed and prints a pairing code; the user enters it in the Chat panel (or Settings, Agent link). Once an agent has the MCP entry (setup step 2) it starts the service itself and gets the code with `bridge_pair`, so the everyday line is just "Pair with CivilKit CAD.". `CK_CLAUDE_BIN` names a different `claude` executable.

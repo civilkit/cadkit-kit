@@ -586,6 +586,13 @@ export function extendOps(c: Ctx): EditOp[] | null {
   const edges = surfaceEdges(c, 'first');
   return edges.length ? [{ op: 'add', feature: { type: 'extend', edges, distance: niceSize(c.box ?? surfaceBox(c), 0.1), shape: 'same' } }] : null;
 }
+/** Match surface: two picked edges, the open edge of the surface to move first and the edge it must meet second (an edge of another surface or of a solid face). G2 to start; the Editor sets the level. */
+export function matchSurfaceOps(c: Ctx): EditOp[] | null {
+  const picked = c.mode === 'edge' ? boundaryRefs(c.selection, c.edges) : [];
+  if (picked.length !== 2 || picked[0].faces.length !== 1) return null;       // the target is an open edge (one face)
+  const [target, reference] = picked;
+  return [{ op: 'add', feature: { type: 'matchSurface', target: { faces: [target.faces[0]], at: target.at }, reference: { faces: reference.faces.slice(0, 2), at: reference.at }, continuity: 'G2' } }];
+}
 /** The size of the model for a default distance when only surfaces exist: from the edge points. */
 function surfaceBox(c: Ctx): Box | null {
   const pts = c.edges.flatMap((e) => e.pts ?? []);
@@ -730,6 +737,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-sweep-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && sweepSurfaceOps(c) !== null, ops: sweepSurfaceOps },
   { id: 'add-blend-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && blendSurfaceOps(c) !== null, ops: blendSurfaceOps },
   { id: 'add-fill', tab: 'Surfaces', group: 'Edit', keys: 'Shift+I', tip: true, enabled: (c) => doc(c) && fillOps(c) !== null, ops: fillOps },
+  { id: 'add-match-surface', tab: 'Surfaces', group: 'Edit', tip: true, enabled: (c) => doc(c) && matchSurfaceOps(c) !== null, ops: matchSurfaceOps, refusal: () => t('why.matchSurface') },
   { id: 'add-extend', tab: 'Surfaces', group: 'Edit', keys: 'Shift+X', tip: true, enabled: (c) => doc(c) && extendOps(c) !== null, ops: extendOps },
   { id: 'add-freeform', tab: 'Surfaces', group: 'Edit', tip: true, enabled: (c) => (hasSolid(c) || hasSurfaceBody(c)) && faceMode(c).length > 0, ops: freeformOps },
   { id: 'add-delete-face', tab: 'Surfaces', group: 'Edit', enabled: (c) => hasSolid(c) && faceMode(c).length > 0, ops: deleteFaceOps },

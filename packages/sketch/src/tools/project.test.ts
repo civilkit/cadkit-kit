@@ -140,3 +140,57 @@ describe('project tool', () => {
     expect(edgeNear({ body: { frame: TOP_AT5, edges: e2 }, tol: 1 }, { x: 20, y: 0 } as Pt)?.key).toBe('near');
   });
 });
+
+describe('tessellated outlines (a converted sheet: every hole is many short pieces)', () => {
+  const noisy = (r: number, amp: number) => circlePts(0, 0, r, 0, 0, Math.PI * 2, 40).map(([x, y, z], i) => { const k = 1 + amp * (i % 2 ? 1 : -1); return [x * k, y * k, z]; });
+  /** every consecutive pair of the points as an edge of its own */
+  const pieces = (pts: number[][], tag = 'e') => pts.slice(0, -1).map((p, i) => edge(`${tag}${i}`, [p, pts[i + 1]]));
+  const kinds = (d: SketchDraft) => d.entities.map((e) => e.type).sort();
+
+  it('a slightly noisy tessellated circle is still a circle', () => {
+    const c = classifyCurve(flatten(FRONT, noisy(6, 5e-5)).pts);
+    expect(c).toMatchObject({ kind: 'circle' });
+    if (c?.kind === 'circle') expect(c.r).toBeCloseTo(6, 2);
+  });
+  it('noise beyond the tolerance, or a tilted circle, is not forced into a circle', () => {
+    expect(classifyCurve(flatten(FRONT, noisy(6, 2e-2)).pts)?.kind).toBe('spline');
+    expect(classifyCurve(flatten(FRONT, circlePts(0, 0, 10).map(([x, y]) => [x, y * 0.9, 0])).pts)?.kind).toBe('spline');
+  });
+  it('a hole of 360 separate short edges becomes one circle', () => {
+    const r = projectEdges(blankDraft(), FRONT, pieces(circlePts(5, 5, 3, 0, 0, Math.PI * 2, 360)), { construction: false });
+    expect(kinds(r.draft)).toEqual(['circle']);
+    expect(r.draft.entities[0].r).toBeCloseTo(3, 6);
+  });
+  it('a slot of short pieces is 2 arcs and 2 lines, wherever the chain starts', () => {
+    const half = (cx: number, a0: number) => circlePts(cx, 0, 5, 0, a0, Math.PI, 40);
+    const slot = [...half(20, -Math.PI / 2), ...half(0, Math.PI / 2)];
+    for (const shift of [0, 13, 40, 57]) {
+      const rotated = [...slot.slice(shift), ...slot.slice(0, shift)];
+      const loop = [...rotated, rotated[0]];
+      const r = projectEdges(blankDraft(), FRONT, pieces(loop), { construction: false });
+      expect(kinds(r.draft)).toEqual(['arc', 'arc', 'line', 'line']);
+    }
+  });
+  it('an arc cut into short edges is one arc; straight pieces on one line are one line', () => {
+    const arc = projectEdges(blankDraft(), FRONT, pieces(circlePts(0, 0, 10, 0, 0, Math.PI / 2, 30)), { construction: false });
+    expect(kinds(arc.draft)).toEqual(['arc']);
+    const line = projectEdges(blankDraft(), FRONT, pieces([[0, 0, 0], [1, 0, 0], [2.5, 0, 0], [4, 0, 0], [10, 0, 0]]), { construction: false });
+    expect(kinds(line.draft)).toEqual(['line']);
+  });
+  it('a rectangle and a polygon with coarse corners stay lines', () => {
+    const rect = projectEdges(blankDraft(), FRONT, pieces([[0, 0, 0], [10, 0, 0], [10, 6, 0], [0, 6, 0], [0, 0, 0]]), { construction: false });
+    expect(kinds(rect.draft)).toEqual(['line', 'line', 'line', 'line']);
+    const hex = projectEdges(blankDraft(), FRONT, pieces(circlePts(0, 0, 5, 0, 0, Math.PI * 2, 6)), { construction: false });
+    expect(kinds(hex.draft)).toEqual(['line', 'line', 'line', 'line', 'line', 'line']);
+  });
+  it('a large part (40 holes of 720 pieces each, plus a long slot) is merged quickly', () => {
+    const edges: BodyEdge[] = [];
+    for (let h = 0; h < 40; h++) edges.push(...pieces(circlePts(h * 20, 0, 4, 0, 0, Math.PI * 2, 720), `h${h}_`));
+    const half = (cx: number, a0: number) => circlePts(cx, 100, 5, 0, a0, Math.PI, 400);
+    edges.push(...pieces([...half(200, -Math.PI / 2), ...half(0, Math.PI / 2), half(200, -Math.PI / 2)[0]], 's'));
+    const t0 = Date.now();
+    const r = projectEdges(blankDraft(), FRONT, edges, { construction: false });
+    expect(r.draft.entities.length).toBe(44);
+    expect(Date.now() - t0).toBeLessThan(5000);
+  });
+});

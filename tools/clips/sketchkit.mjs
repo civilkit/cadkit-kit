@@ -3,7 +3,7 @@ import { openDoc, kit } from './clipkit.mjs';
 import { newDoc } from '../doc_shots_defs.mjs';
 
 export const SLOT = (s) => `(document.querySelector('.slot[data-slot="${s}"] .slot-btn') || document.querySelector('.slot[data-slot="${s}"]'))`;
-export async function sketchTop(rec, ctx, name, { extra = {} } = {}) {
+export async function sketchTop(rec, ctx, name, { extra = {}, probe = [[500, 300], [1500, 700]] } = {}) {
   const { page } = ctx;
   await ctx.openApp();
   await openDoc(ctx, { ...newDoc(name, []), upAxis: 'z' }, { workspace: null, extra });
@@ -16,8 +16,8 @@ export async function sketchTop(rec, ctx, name, { extra = {} } = {}) {
   await k.waitUi(`!!document.querySelector('[data-action="sketch-ok"]')`, 'the sketch');
   await k.settle();
   const readout = async (x, y) => { await page.mouse('mouseMoved', x, y); await k.sleep(350); return (await page.eval(`(document.querySelector('.status')?.textContent.match(/(-?[0-9.]+) mm, (-?[0-9.]+) mm/) || []).slice(1, 3).join(',')`)).split(',').map(Number); };
-  const a = await readout(500, 300), b = await readout(1500, 700);
-  const kk = 1000 / (b[0] - a[0]), ox = 500 - a[0] * kk, oy = 300 + a[1] * kk;
+  const a = await readout(...probe[0]), b = await readout(...probe[1]);
+  const kk = (probe[1][0] - probe[0][0]) / (b[0] - a[0]), ox = probe[0][0] - a[0] * kk, oy = probe[0][1] + a[1] * kk;
   const P = (x, y) => [ox + x * kk, oy - y * kk];
   const clickMm = (x, y, mod = 0) => { const [px, py] = P(x, y); return k.glide(px, py, 3).then(() => k.step(async () => { for (const [t, bt] of [['mousePressed', 1], ['mouseReleased', 0]]) await page.send('Input.dispatchMouseEvent', { type: t, x: px, y: py, button: 'left', buttons: bt, clickCount: 1, modifiers: mod }); await k.sleep(1200); }, 300)); };
   const esc = () => k.step(async () => { await page.key('Escape'); await k.sleep(900); }, 200);

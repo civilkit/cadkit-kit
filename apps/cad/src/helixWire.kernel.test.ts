@@ -27,6 +27,15 @@ const len = (pitch: number, revs: number, r: number) => revs * Math.hypot(2 * Ma
 const vol = async (c: Controller) => (await c.massProps())?.volume as number;
 
 describe('a solid spring from the Helix editor, real kernel', { skip: !process.env.CK_WASM }, () => {
+  it('the wire can be previewed with the helix before Done: the preview builds, and the model is unchanged until it is committed', async () => {
+    const c = await world(base({ kind: 'std', id: 'top' }));
+    const before = c.document()!.features.length;
+    const r = await c.preview([{ op: 'set', id: 'H', path: 'pitch', value: 8 } as EditOp, ...wireFor(c, { result: 'solid' }, 2.4)], 0);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    await c.cancelPreview();
+    expect(c.document()!.features.length).toBe(before);
+  });
+
   for (const hand of [false, true]) for (const at of ['start', 'end'] as const) {
     it(`${hand ? 'left' : 'right'}-handed, wire at the ${at}: valid solid, volume within 1% of the wire`, async () => {
       const d = 2.4;
@@ -110,3 +119,26 @@ describe('a solid spring from the Helix editor, real kernel', { skip: !process.e
   });
 });
 
+
+describe('the Helix curve-only preview, real kernel', { skip: !process.env.CK_WASM }, () => {
+  it('in a part with no solid the live preview draws the edited coil: pitch and revolutions change the curve, and Cancel goes back', async () => {
+    const shown: Array<{ curves?: Array<{ id: string; pts: number[][] }> } | null> = [];
+    const kernel: KernelFactory = { async open(x) { const s = await Session.open(x); sessions.push(s); return s; } };
+    const c = new Controller({ store: createStore(), view: { setBody(b: never) { shown.push(b); }, setHighlight() {}, setSketchEdit() {} }, kernel });
+    await c.load(base({ kind: 'std', id: 'top' }));
+    const last = () => shown.at(-1)?.curves?.find((k) => k.id === 'H')?.pts ?? [];
+    const committed = last().length;
+    expect(committed).toBeGreaterThan(0);
+    const r1 = await c.preview([{ op: 'set', id: 'H', path: 'revolutions', value: 2 } as EditOp], 0);
+    expect(r1.ok, JSON.stringify(r1)).toBe(true);
+    const few = last().length;
+    expect(few).toBeLessThan(committed);                       // 2 coils, not 5
+    await c.preview([{ op: 'set', id: 'H', path: 'revolutions', value: 8 } as EditOp], 0);
+    expect(last().length).toBeGreaterThan(committed);
+    await c.preview([{ op: 'set', id: 'H', path: 'pitch', value: 12 } as EditOp], 0);
+    const top = (pts: number[][]) => Math.max(...[0, 1, 2].map((a) => Math.max(...pts.map((p) => p[a]!)) - Math.min(...pts.map((p) => p[a]!))));   // the longest side of the curve's box: the coil's height
+    expect(top(last())).toBeGreaterThan(50);                    // pitch 12 over the saved 5 coils is 60 high, the saved helix 30 (each preview starts from the saved model)
+    await c.cancelPreview();
+    expect(last().length).toBe(committed);
+  });
+});

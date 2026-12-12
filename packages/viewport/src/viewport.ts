@@ -136,6 +136,8 @@ export interface ViewportOptions {
   onContextMenu?(name: string | null, x: number, y: number, mode: PickMode): void;
   /** A double click on a body face (not while a sketch is open): the name of the face under the pointer. */
   onBodyDouble?(face: string): void;
+  /** A double tap (touch) on empty space: the app fits the view. */
+  onEmptyDouble?(): void;
   /** A box was dragged in the 3D view (Box select mode, or Shift+drag from empty space): the names it picked in the current mode, and whether it adds to the selection. */
   onBoxSelect?(names: string[], additive: boolean, mode: PickMode): void;
   /** Select mode: a rubber band dragged on empty sketch space. `move` while dragging (pixels relative to the viewport element,
@@ -427,6 +429,10 @@ export class Viewport {
     this.dom.addEventListener('dblclick', this.onDouble);
     this.dom.addEventListener('contextmenu', this.onContext);
     this.dom.addEventListener('pointerdown', this.onRightDown);
+    this.dom.addEventListener('pointerdown', this.onTouchGestureDown);
+    this.dom.addEventListener('pointermove', this.onTouchGestureMove);
+    this.dom.addEventListener('pointerup', this.onTouchGestureUp);
+    this.dom.addEventListener('pointercancel', this.clearLongPress);
     this.resize();
     this.requestRender();
   }
@@ -553,8 +559,58 @@ export class Viewport {
     this.sketchDrag = null;
     if (id) this.opts.onSketchDragEnd?.(id);
   }
+  // ---- touch gestures: a long press opens the context menu (a timer of our own: Safari on iOS sends no contextmenu), a double tap on empty space fits the view,
+  // and a double tap on a body face does what a double click does (opens the feature that made it)
+  private press: { id: number; x: number; y: number; t: number; timer: ReturnType<typeof setTimeout> | null; fired: boolean } | null = null;
+  private lastTap: { t: number; x: number; y: number } | null = null;
+  private longPressAt = 0;
+  private touchDoubleAt = 0;
+  private static readonly LONG_PRESS_MS = 550;
+  private static readonly TAP_SLOP = 10;
+  private static readonly DOUBLE_TAP_MS = 350;
+  private onTouchGestureDown = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch' || !e.isPrimary) return;
+    this.clearLongPress();
+    if (this.touch.multi) return;
+    const { clientX: x, clientY: y, pointerId: id } = e;
+    const arm = !(this.sketchEdit && this.sketchTool) && !this.placement;   // a drawing tool owns the finger; a catalog placement owns the tap
+    const timer = arm ? setTimeout(() => {
+      const p = this.press;
+      if (!p || p.id !== id || this.touch.multi) return;
+      p.fired = true; p.timer = null;
+      this.longPressAt = Date.now();
+      this.suppressUp = true;   // lifting the finger is not a pick
+      this.showContext(x, y);
+    }, Viewport.LONG_PRESS_MS) : null;
+    this.press = { id, x, y, t: Date.now(), timer, fired: false };
+  };
+  private onTouchGestureMove = (e: PointerEvent): void => {
+    const p = this.press;
+    if (p && e.pointerId === p.id && p.timer && Math.hypot(e.clientX - p.x, e.clientY - p.y) > Viewport.TAP_SLOP) { clearTimeout(p.timer); p.timer = null; }
+  };
+  private onTouchGestureUp = (e: PointerEvent): void => {
+    const p = this.press;
+    if (!p || e.pointerId !== p.id) return;
+    this.clearLongPress();
+    if (p.fired || this.touch.multi || this.sketchEdit || this.placement) { this.lastTap = null; return; }
+    const now = Date.now();
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > Viewport.TAP_SLOP || now - p.t > Viewport.LONG_PRESS_MS) { this.lastTap = null; return; }   // a drag, not a tap
+    const prev = this.lastTap;
+    if (prev && now - prev.t < Viewport.DOUBLE_TAP_MS && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30) {
+      this.lastTap = null;
+      this.touchDoubleAt = now;
+      const face = this.nameAt(this.hit(e.clientX, e.clientY));
+      if (face) this.opts.onBodyDouble?.(face); else this.opts.onEmptyDouble?.();
+      return;
+    }
+    this.lastTap = { t: now, x: e.clientX, y: e.clientY };
+  };
+  private clearLongPress = (): void => { if (this.press?.timer) clearTimeout(this.press.timer); this.press = null; };
+
   /** Abandon the press in progress: no click, no rubber band, no point drag, no box, and the orbit controls back on. */
   cancelGesture(): void {
+    if (this.press?.timer) clearTimeout(this.press.timer);   // a finger that turns into a pinch is no long press
+    this.press = null;
     this.down = null;
     if (this.touchDraw) { this.touchDraw = null; this.opts.onSketchPointer?.({ type: 'cancel', u: 0, v: 0, x: 0, y: 0, tol: 0, grid: 0, mods: { shift: false, ctrl: false, alt: false } }); }
     if (this.rubber) {
@@ -1192,6 +1248,7 @@ export class Viewport {
   }
 
   private onDouble = (e: MouseEvent): void => {
+    if (Date.now() - this.touchDoubleAt < 600) return;   // the double tap below already handled it (a browser that also sends dblclick)
     if (this.sketchEdit) { if (!this.sketchTool) this.emitSketchPointer('click', e as PointerEvent, this.opts.onSketchDouble); return; }
     const face = this.nameAt(this.hit(e.clientX, e.clientY));
     if (face) this.opts.onBodyDouble?.(face);
@@ -2917,6 +2974,12 @@ export class Viewport {
     this.dom.removeEventListener('dblclick', this.onDouble);
     this.dom.removeEventListener('contextmenu', this.onContext);
     this.dom.removeEventListener('pointerdown', this.onRightDown);
+    this.dom.removeEventListener('pointerdown', this.onTouchGestureDown);
+    this.dom.removeEventListener('pointermove', this.onTouchGestureMove);
+    this.dom.removeEventListener('pointerup', this.onTouchGestureUp);
+    this.dom.removeEventListener('pointercancel', this.clearLongPress);
+    if (this.press?.timer) clearTimeout(this.press.timer);
+    this.press = null;
     this.viewCube?.dispose();
     this.viewCube = null;
     this.cageLayer.dispose();
@@ -3180,6 +3243,7 @@ export class Viewport {
    *  Some platforms send `contextmenu` on the press, so while the button is still down the menu waits for the release. */
   private onContext = (e: MouseEvent): void => {
     e.preventDefault();
+    if (Date.now() - this.longPressAt < 1000) return;   // the long press below already opened the menu (a browser that also sends contextmenu)
     if (this.rightHeld) { this.ctxPending = { x: e.clientX, y: e.clientY }; return; }
     const d = this.rightDown;
     this.rightDown = null;

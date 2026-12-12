@@ -5,3 +5,4 @@ export * from './shim';
 export * from './state';
 export { main } from './cli';
 export * from './chat';
+export * from './llm';

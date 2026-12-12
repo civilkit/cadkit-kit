@@ -9,7 +9,7 @@ import type { Controller } from './controller';
 import { t } from './i18n';
 import { isShapeFeature } from './handles/sizeBox';
 import { blockingFeatures, dependentsOf, faceOwner, nextSelection, renameOps, suppressOps } from './treeActions';
-import { canDetachOnDelete, freezeBeforeSuppressOps } from './frozenPose';
+import { canDetachOnDelete, detachClosure, freezeBeforeSuppressOps } from './frozenPose';
 import { folderToggleOps } from './historyFolder';
 import type { TreeActions } from './treeCommands';
 import type { MenuItem } from './menuModel';
@@ -133,7 +133,25 @@ export function useTreeInteraction(d: TreeInteractionDeps) {
             },
           });
         } else {
-          d.store.notify(t('app.notice.deleteBlocked', { names: list.join(', '), deps: all.join(', ') }), 'warn', { label: t('app.notice.deleteBoth'), run: () => { void deleteIds([...list, ...all]); } });
+          // the dependents are body features (an unfold on a conversion on an import): offer to remove that whole run and keep the sketches below it at their pose
+          const run = typeof d.controller.deleteAndDetach === 'function' ? detachClosure(feats, list, frameOf) : null;
+          if (run) {
+            const kept = [...new Set(run.flatMap((id) => dependentsOf(feats, id)))].filter((x) => !run.includes(x));
+            d.store.notify(t('app.notice.deleteBlocked', { names: list.join(', '), deps: all.join(', ') }), 'warn', {
+              label: t('app.notice.deleteKeepSketches'),
+              run: () => {
+                void d.controller.deleteAndDetach(run).then((dr) => {
+                  d.redraw();
+                  if (dr?.ok) {
+                    setMulti([]); d.setSelectedId(null);
+                    d.store.notify(t('app.notice.deletedDetached', { names: run.join(', '), deps: kept.join(', ') }), 'info', { label: t('app.notice.undo'), run: () => { void d.controller.undo().then(d.redraw); } });
+                  }
+                });
+              },
+            });
+          } else {
+            d.store.notify(t('app.notice.deleteBlocked', { names: list.join(', '), deps: all.join(', ') }), 'warn', { label: t('app.notice.deleteBoth'), run: () => { void deleteIds([...list, ...all]); } });
+          }
         }
       }
     }

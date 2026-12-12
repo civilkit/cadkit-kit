@@ -57,7 +57,7 @@ export function lookCommands(a: LookActions): Command[] {
       piano: [t('cmd.shader-piano'), t('tip.shader-piano')], zebra: [t('cmd.shader-zebra'), t('tip.shader-zebra')],
     };
     for (const id of BODY_SHADERS) cmds.push({ id: `shader-${id}`, label: names[id][0], tip: names[id][1], tab: 'View', group: 'Appearance', pressed: () => sh.body() === id, run: () => sh.setBody(id) });
-    const skies: Record<SkyId, string> = { dawn: t('cmd.sky-dawn'), noon: t('cmd.sky-noon'), dusk: t('cmd.sky-dusk'), night: t('cmd.sky-night') };
+    const skies: Record<SkyId, string> = { dawn: t('cmd.sky-dawn'), noon: t('cmd.sky-noon'), dusk: t('cmd.sky-dusk'), night: t('cmd.sky-night'), catia: t('cmd.sky-catia') };
     for (const s of SKIES) cmds.push({ id: `sky-${s.id}`, label: skies[s.id], tip: t('tip.sky'), tab: 'View', group: 'Appearance', pressed: () => sh.sky() === s.id, run: () => sh.toggleSky(s.id) });
   }
   if (a.faceHistory) {

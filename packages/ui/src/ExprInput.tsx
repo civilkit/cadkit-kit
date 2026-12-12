@@ -2,6 +2,8 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { t } from './i18n';
+import { NumPad } from './PadKeys';
+import { applyPadKey, numpadEnabled, type PadKey } from './numpad';
 import { EMPTY_SCOPE, ERROR_TEXT, completions, evalExpr, isExprValue, parseAssignment, parseFieldText, type ExprCode, type Scope } from './expr';
 
 /** The variables in scope for every expression field below (the app provides it). */
@@ -44,6 +46,15 @@ export function switchKeyboard(el: HTMLInputElement | null, mode: 'text' | 'deci
   el.focus();
 }
 
+/** With the pad open the field must stay in view above it: scroll the panel it is in (the sheet's body) so the field's bottom clears the pad's top. */
+export function keepAbovePad(el: HTMLElement): void {
+  const pad = document.querySelector('.numpad');
+  const host = el.closest('.sheet-body, .fedit') as HTMLElement | null;
+  if (!pad || !host) return;
+  const over = el.getBoundingClientRect().bottom + 12 - pad.getBoundingClientRect().top;
+  if (over > 0) host.scrollTop += over;
+}
+
 export function ExprInput(p: {
   value: number | string;
   onValue(v: number | string): void;
@@ -74,6 +85,9 @@ export function ExprInput(p: {
   const [full, setFull] = useState(() => isExprValue(p.value) && !p.plain);
   const input = useRef<HTMLInputElement>(null);
   const switching = useRef(false);
+  // a phone: the field takes its numbers from the pad below instead of the system keyboard (the sketch's own value fields sit at the bottom edge and keep the keyboard)
+  const padded = !p.grow && !p.disabled && numpadEnabled();
+  const usePad = padded && !full;
   const driven = isExprValue(p.value) && !p.plain;
   const shown = text ?? (typeof p.value === 'number' ? fmt(p.value) : String(p.value));
   const parsed = parseFieldText(shown);
@@ -117,6 +131,22 @@ export function ExprInput(p: {
     input.current?.focus();
   };
   const canNegate = p.min === undefined || p.min < 0;
+  const padKey = (k: PadKey): void => {
+    const el = input.current;
+    if (!el) return;
+    if (k === 'formula') { setFull(true); switching.current = true; switchKeyboard(el, 'text'); switching.current = false; return; }
+    if (k === 'enter') {
+      if (p.enterKeyHint === 'next') {
+        const all = [...document.querySelectorAll<HTMLInputElement>('.expr-field input:not([disabled])')], at = all.indexOf(el), nx = all[at + 1];
+        if (nx) { nx.focus(); return; }
+      }
+      el.blur();
+      return;
+    }
+    const r = applyPadKey(shown, el.selectionStart ?? shown.length, el.selectionEnd ?? shown.length, k);
+    apply(r.text);
+    requestAnimationFrame(() => { try { el.setSelectionRange(r.caret, r.caret); } catch { /* not focusable now */ } });
+  };
   const keep = (e: Event): void => e.preventDefault();   // a key beside the field must not take the focus (the keyboard would close)
   return (
     <span class={'expr-field' + (driven ? ' driven' : '') + (err ? ' bad' : '') + (p.class ? ' ' + p.class : '')}>
@@ -131,13 +161,13 @@ export function ExprInput(p: {
         ) : null}
         <span class="expr-box">
           <input
-            ref={input} type="text" inputMode={full ? 'text' : p.integer ? 'numeric' : 'decimal'} enterKeyHint={p.enterKeyHint ?? 'done'} spellcheck={false} autocomplete="off"
+            ref={input} type="text" inputMode={full ? 'text' : usePad ? 'none' : p.integer ? 'numeric' : 'decimal'} enterKeyHint={p.enterKeyHint ?? 'done'} spellcheck={false} autocomplete="off"
             aria-label={p.label} aria-invalid={err ? 'true' : undefined} disabled={p.disabled}
             value={shown}
             style={p.grow ? { width: growWidth(shown) + 'px' } : undefined}
             onInput={(e) => apply((e.currentTarget as HTMLInputElement).value)}
             onChange={(e) => apply((e.currentTarget as HTMLInputElement).value)}
-            onFocus={() => setOpen(true)}
+            onFocus={(e) => { setOpen(true); if (usePad) { const el = e.currentTarget as HTMLInputElement; setTimeout(() => { el.select(); keepAbovePad(el); }, 0); } }}
             onBlur={() => { if (switching.current) return; setText(null); setOpen(false); }}
             onKeyDown={(e) => {
               if (items.length) {
@@ -150,12 +180,13 @@ export function ExprInput(p: {
           />
           {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
         </span>
-        {p.plain ? null : <button type="button" class={'expr-kb' + (full ? ' on' : '')} tabIndex={-1} disabled={p.disabled} aria-pressed={full} data-testid="expr-kb"
+        {p.plain || (usePad) ? null : <button type="button" class={'expr-kb' + (full ? ' on' : '')} tabIndex={-1} disabled={p.disabled} aria-pressed={full} data-testid="expr-kb"
           aria-label={full ? t('expr.kb.digits', undefined, 'Number keypad') : t('expr.kb.full', undefined, 'Full keyboard (formulas and variables)')}
           onMouseDown={keep} onClick={() => { const next = !full; setFull(next); switching.current = true; switchKeyboard(input.current, next ? 'text' : p.integer ? 'numeric' : 'decimal'); switching.current = false; }}>{full ? '123' : 'ƒ'}</button>}
-        {p.integer || !canNegate || full ? null : <button type="button" class="expr-sign" tabIndex={-1} disabled={p.disabled} data-testid="expr-sign"
+        {p.integer || !canNegate || full || usePad ? null : <button type="button" class="expr-sign" tabIndex={-1} disabled={p.disabled} data-testid="expr-sign"
           aria-label={t('expr.sign', undefined, 'Change sign')} onMouseDown={keep} onClick={flip}>{'±'}</button>}
       </span>
+      {usePad && open ? <NumPad text={shown} label={p.label} mode={{ integer: p.integer, plain: p.plain, canNegate }} next={p.enterKeyHint === 'next'} onKey={padKey} /> : null}
       {items.length ? (
         <ul ref={list} class="expr-ac" role="listbox">
           {items.map((it, i) => (

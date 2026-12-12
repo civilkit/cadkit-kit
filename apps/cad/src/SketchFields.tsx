@@ -6,6 +6,12 @@ import { t } from './i18n';
 /** The characters typed so far while no field had focus: a new one replaces what was there when the field was first filled (a second '-' or '.' is kept as typed). */
 export const appendSeed = (buf: string, ch: string): string => buf + ch;
 
+/** Keys more than this far apart (ms) are separate entries: the buffer only has to bridge the moment before a value box takes the focus, so text left over
+ *  from an earlier entry (a discarded sketch, a cancelled tool, a box that never mounted) is never carried into the next one. */
+export const SEED_STALE_MS = 1200;
+/** The buffer after key `ch` at time `now`, the previous seeded key having come at `last`: a stale buffer is dropped first. */
+export const nextSeed = (buf: string, ch: string, last: number, now: number): string => appendSeed(now - last > SEED_STALE_MS ? '' : buf, ch);
+
 /** The one id of the hidden box that holds the keyboard open between a finger lifting and the value field appearing. */
 export const PRIMER_ID = 'sketch-kb-primer';
 /** How long the hidden box keeps the focus while it waits for a field (the solver answers in a moment). */

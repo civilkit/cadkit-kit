@@ -5,8 +5,8 @@ import { t } from './i18n';
 /** Where a sheet rests: a third of the screen, a little over half, or nearly all of it. */
 export type SheetSnap = 'peek' | 'half' | 'full';
 export const SHEET_SNAPS: SheetSnap[] = ['peek', 'half', 'full'];
-/** Share of the available height each snap takes, and the least a sheet leaves free above it (px). */
-export const SNAP_FRACTION: Record<SheetSnap, number> = { peek: 0.32, half: 0.55, full: 0.9 };
+/** Share of the available height each snap takes (the default, 'half', is a third of the screen on a phone), and the least a sheet leaves free above it (px). */
+export const SNAP_FRACTION: Record<SheetSnap, number> = { peek: 0.18, half: 1 / 3, full: 0.9 };
 const TOP_GAP = 8;
 /** A release faster than this (px per ms) is a flick: it moves to the next snap in its direction, wherever it was let go. */
 const FLICK = 0.5;
@@ -18,8 +18,8 @@ export function snapHeights(avail: number, fr: Record<SheetSnap, number> = SNAP_
 }
 /** Snaps of a sheet that shares the screen with the canvas (docked): it never takes more than 60% while a value is edited, so the model stays in view;
  *  a browse list (tree, diagnostics) may still rise to nearly the whole screen. */
-export const SPLIT_FRACTION: Record<SheetSnap, number> = { peek: 0.18, half: 0.38, full: 0.6 };
-export const BROWSE_FRACTION: Record<SheetSnap, number> = { peek: 0.2, half: 0.45, full: 0.9 };
+export const SPLIT_FRACTION: Record<SheetSnap, number> = { peek: 0.18, half: 1 / 3, full: 0.6 };
+export const BROWSE_FRACTION: Record<SheetSnap, number> = { peek: 0.18, half: 1 / 3, full: 0.9 };
 
 /** Where a dragged sheet settles when let go at height `h` moving at `vy` (px per ms, positive = down): a snap, or 'close' when
  *  it is pulled well under the lowest snap or flicked down from it. */

@@ -337,8 +337,12 @@ s3d.attach(a, "label", s3d.at(s3d.box("tag", 20, 10, 1), z=10))
     expect(f.filter((x) => x.type === 'sweep')).toHaveLength(1);
     expect(f.some((x) => x.type === 'sketch3d')).toBe(true);
     expect(r.report.skipped).toEqual([]);
-    const sk = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (0, 0, 50)]), scale=0.5)\n');
-    expect(sk.report.skipped.join(' ')).toMatch(/section changes size/);
+    const sk = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (20, 0, 30), (0, 0, 50)]), scale=0.5)\n');
+    expect(sk.report.skipped).toEqual([]);
+    expect(feats(sk).filter((x) => x.type === 'loft')).toHaveLength(1);
+    const st = importPyCad('import sand3d as s3d\ns3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (0, 0, 50)]), scale=0.5)\n');
+    expect(st.report.skipped).toEqual([]);
+    expect(feats(st).filter((x) => x.type === 'loft')).toHaveLength(1);
     const tw = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.sweep("bar", s3d.rect(10, 4), s3d.spline([(0, 0, 0), (0, 0, 50)]), twist=90)\n');
     expect(tw.report.skipped.join(' ')).toMatch(/section turns/);
   });
@@ -358,9 +362,10 @@ s3d.attach(a, "label", s3d.at(s3d.box("tag", 20, 10, 1), z=10))
     const big = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.wire("hose", [(0, 0, 0), (0, 0, 50), (40, 0, 50)], 4, fillet=60)\n');
     expect(big.report.skipped.join(' ')).toMatch(/smaller radius fits/);
   });
-  it('a profile minus a profile outside it is named as skipped', () => {
+  it('a profile minus a profile across its edge is extruded and cut through by the second', () => {
     const r = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.extrude("x", s3d.circle(10) - s3d.rect(30, 2), 5)\n');
-    expect(r.report.skipped.join(' ')).toMatch(/not clearly inside/);
+    expect(r.report.skipped).toEqual([]);
+    expect(r.report.notes.join(' ')).toMatch(/cut through by an extrude of the second/);
   });
   it('supports prismatic joints, coupled follows/ratio joints, pose(), bbox(), anchor=, and pure loft/wire assembly parts', () => {
     const src = `import sand3d as s3d
@@ -484,7 +489,7 @@ K = xs[1]
     expect(planes[1].origin).toEqual([-30, 0, 0]);
     expect(planes[1].xDir.map((v: number) => +v.toFixed(6))).toEqual([0.866025, -0.5, 0]);   // the reflected x, turned back so the frame stays right-handed (the outline is flipped instead)
     expect(importPyCad('import sand3d as s3d\na = s3d.box("A", 4, 4, 4)\ns3d.transform(s3d.copy(a), mirror="q")\n').report.skipped.join(' ')).toMatch(/mirror across 'q'/);
-    expect(importPyCad('import sand3d as s3d\na = s3d.revolve("R", s3d.poly([(1, 0), (4, 0), (4, 3)]), 90)\ns3d.transform(s3d.copy(a), mirror="x")\n').report.skipped.join(' ')).toMatch(/less than a full turn/);
+    expect(importPyCad('import sand3d as s3d\na = s3d.revolve("R", s3d.poly([(1, 0), (4, 0), (4, 3)]), 90)\ns3d.transform(s3d.copy(a), mirror="x")\n').report.skipped).toEqual([]);
   });
 });
 
@@ -500,7 +505,7 @@ describe('pycad: the organic verbs', () => {
     expect(sk(loft.sketches[2]).entities.map((e: any) => e.type)).toEqual(['point']);
     expect(r.report.notes.join(' ')).toMatch(/built as ellipses/);
   });
-  it('a superellipse station is a closed spline, a large n a rectangle; a loft that follows its path is skipped', () => {
+  it('a superellipse station is a closed spline, a large n a rectangle; a loft that follows a straight path is as written', () => {
     const r = importPyCad('import sand3d as s3d\ns3d.loft("s", s3d.station(0, 40, 30, n=4), s3d.station(30, 40, 30, n=40))\n');
     const f = feats(r), loft = f.find((x) => x.type === 'loft')!;
     const sk = (id: string) => f.find((x) => x.id === id)!;
@@ -508,7 +513,8 @@ describe('pycad: the organic verbs', () => {
     expect(sk(loft.sketches[0]).entities[0].pts).toHaveLength(24);
     expect(sk(loft.sketches[1]).entities.map((e: any) => e.type)).toEqual(['line', 'line', 'line', 'line']);
     const fo = importPyCad('import sand3d as s3d\ns3d.loft("s", s3d.station(0, 4, 3), s3d.station(30, 4, 3), follow=True)\n');
-    expect(fo.report.skipped.join(' ')).toMatch(/follow=True/);
+    expect(fo.report.skipped).toEqual([]);
+    expect(feats(fo).filter((x) => x.type === 'loft')).toHaveLength(1);
   });
   it('a wire with a diameter law is a loft through circles square to its path, ending in points where the diameter is 0', () => {
     const r = importPyCad('import sand3d as s3d\npath = s3d.spline([(0, 0, 0), (50, 0, 20), (100, 0, 0)])\ns3d.wire("root", path, d=[(0, 0), (0.05, 8), (0.95, 8), (1, 0)], tip="sharp")\n');
@@ -600,7 +606,12 @@ build()
     const rocks = parts[1].part.features.filter((x: any) => x.type === 'sphere');
     expect(rocks.map((x: any) => x.center)).toEqual([[10, 20, 13], [-30, 5, 13]]);
     expect(parts[2].part.features.filter((x: any) => x.type === 'extrude')).toHaveLength(5);
-    expect(importPyCad('import sand3d as s3d\nb = s3d.box("g", 10, 10, 1)\ns3d.snap(b, [(50, 50, 9)])\n').report.skipped.join(' ')).toMatch(/missed the shapes/);
+    expect(importPyCad('import sand3d as s3d\nb = s3d.box("g", 10, 10, 1)\ns3d.snap(b, [(50, 50, 9)], direction="-Z")\n').report.skipped.join(' ')).toMatch(/missed the shapes/);
+    // with no direction, each point goes to the nearest point of the shapes (as Sand3D's snap does): beside the box, its corner; above it, its top
+    const near = importPyCad('import sand3d as s3d\nb = s3d.box("g", 10, 10, 1)\nh = s3d.snap(b, [(50, 50, 9), (0, 0, 9)])\nX = h[0].origin.x\nY = h[0].origin.y\nZ = h[0].origin.z\nZ2 = h[1].origin.z\n');
+    expect(near.report.skipped).toEqual([]);
+    const nv = Object.fromEntries((near.part.variables as Array<{ name: string; expr: string }>).map((v) => [v.name, Number(v.expr)]));
+    expect(nv).toEqual({ X: 5, Y: 5, Z: 1, Z2: 1 });
   });
   it('snap drops points onto a lofted ground, a turned box, a revolved shape and a group of shapes', () => {
     const z = (src: string): number[] => {
@@ -614,13 +625,13 @@ build()
     expect(top).toBeCloseTo(40, 6);
     expect(side).toBeGreaterThan(5);
     expect(side).toBeLessThan(35);
-    // a box turned 45 degrees about y through the middle of its base: straight above that middle is its side, half a diagonal up
-    const [edge] = z('b = s3d.at(s3d.box("b", 20, 20, 20), ry=45)\nhits = s3d.snap(b, [(0, 0, 100)])\n');
+    // a box turned 45 degrees about y through the middle of its base: straight down from above that middle is its side, half a diagonal up
+    const [edge] = z('b = s3d.at(s3d.box("b", 20, 20, 20), ry=45)\nhits = s3d.snap(b, [(0, 0, 100)], direction="-Z")\n');
     expect(edge).toBeCloseTo(10 * Math.SQRT2, 6);
     // a cone, a cylinder in a group lifted by 5, and a list of the two
-    const [cone] = z('c = s3d.cone("c", 40, 30)\nhits = s3d.snap(c, [(10, 0, 100)])\n');
+    const [cone] = z('c = s3d.cone("c", 40, 30)\nhits = s3d.snap(c, [(10, 0, 100)], direction="-Z")\n');
     expect(cone).toBeCloseTo(15, 0);
-    const [a, b2] = z('c = s3d.cone("c", 40, 30)\ng = s3d.at(s3d.group("g", s3d.at(s3d.cylinder("p", 10, 50), x=100)), z=5)\nhits = s3d.snap([c, [g]], [(0, 0, 100), (100, 0, 100)])\n');
+    const [a, b2] = z('c = s3d.cone("c", 40, 30)\ng = s3d.at(s3d.group("g", s3d.at(s3d.cylinder("p", 10, 50), x=100)), z=5)\nhits = s3d.snap([c, [g]], [(0, 0, 100), (100, 0, 100)], direction="-Z")\n');
     expect(a).toBeCloseTo(30, 0);
     expect(b2).toBeCloseTo(55, 6);
     // from the side, along a vector
@@ -635,7 +646,7 @@ def build():
     ground = s3d.loft("ground", s3d.station(0, 100, 100), s3d.station(10, 90, 90))
     hit = s3d.snap(ground, [(500, 0, 80)], direction="-Z")[0]
     post = s3d.at(s3d.group("post", s3d.cylinder("p", 4, 20)), on=s3d.Frame(hit.origin))
-    hits = s3d.snap(ground, [(500, 0, 80)])
+    hits = s3d.snap(ground, [(500, 0, 80)], direction="-Z")
     extra = s3d.at(s3d.box("extra", 1, 1, 1), on=hits[0]) if hits else s3d.box("none", 2, 2, 2)
     return s3d.assembly("yard", ground, post, extra, s3d.box("after", 5, 5, 5))
 build()
@@ -673,7 +684,7 @@ s3d.join(ring, pair, twins)
     expect(v.Z0).toBeCloseTo(20, 6);
     expect(v.Z2).toBeCloseTo(80, 6);
     expect(v.D).toBeCloseTo(0, 6);   // a quarter turn from one frame to the next
-    expect(r.report.skipped).toEqual(['line 8: scale() by (1, 1, 0.4) was not made (a scale that differs by direction is made for balls, hulls, boxes and lofts through stations only): the shape is built at its own size']);
+    expect(r.report.skipped).toEqual(['line 8: scale() by (1, 1, 0.4) was not made (a scale that differs by direction is made for balls, hulls, boxes, lofts through stations, and turned shapes scaled the same both ways across their axis): the shape is built at its own size']);
     const sk3 = feats(r).find((x) => x.type === 'sketch3d')!;
     const q = sk3.points.filter((p: any) => /^q/.test(p.id));
     expect(q).toHaveLength(13);
@@ -797,8 +808,9 @@ s3d.assembly("a", s3d.group("stones", stones, red), beam)
     expect(q.find((x) => x.type === 'plane')!.offset).toBe('=2');
     expect(q.filter((x) => x.type === 'sketch')[1].points.filter((pt: any) => /^p\d/.test(pt.id)).map((pt: any) => [pt.x, pt.y])).toEqual([[-18, -13], [18, -13], [18, 13], [-18, 13]]);
     const closed = importPyCad(PRE + 'b = s3d.shell(s3d.box("b", 10, 10, 10), 1)\ns3d.assembly("a", b)\n');
-    expect(closed.report.skipped.join(' ')).toMatch(/shell\(\) was not made \(a closed hollow cannot be seen or cut by the importer\): the shape is left solid/);
-    expect((feats(closed)[0].part.features as Array<Record<string, any>>).filter((x) => x.type === 'extrude')).toHaveLength(1);
+    // no opening: a closed hollow, the box minus a box a wall smaller on every side (the kernel keeps it as a void)
+    expect(closed.report.skipped).toEqual([]);
+    expect((feats(closed)[0].part.features as Array<Record<string, any>>).filter((x) => x.type === 'extrude').map((x) => [x.op, x.depth])).toEqual([['add', '=10'], ['cut', '=8']]);
   });
   it('offset grows or shrinks an outline: its sides move, its corners are where they meet', () => {
     const r = importPyCad(PRE + 'p = s3d.poly([(0, 0), (10, 0), (10, 6), (0, 6)])\ns3d.extrude("e", s3d.offset(p, -2), 3)\n');

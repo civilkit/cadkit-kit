@@ -10,10 +10,13 @@
  * COUNTER-CLOCKWISE about `c` from `p1` to `p2` (sweep in (0, 2pi]), and the solver adds its own |c-p1| = |c-p2|
  * equation. With d the unit centre direction and n = d rotated +90 degrees: the end arc at centre 2 runs from
  * (c2 - n h) to (c2 + n h) (bulging along +d) and the end arc at centre 1 from (c1 + n h) to (c1 - n h) (bulging along -d).
- * Tangency between lines and arcs is not constrained (the tangent refs convention was not verified).
+ * Each side is tangent to its end arc at the shared point, the two end arcs are equal, and the width is always a
+ * `distance` between the end points of the first arc (the clicked width when none was typed), so a horizontal or vertical
+ * constraint added later moves the centres, not the end radii.
  */
 import type { SketchDraft } from '../types';
 import { addConstraintOf, addLine, addPoint } from './builders';
+import { addTangent } from './builders-arcs';
 import { segmentEnd } from './geometry';
 import { addArc, applyLock, arcPoints, hasValues, polyline } from './shape-helpers';
 import type { FieldSpec, Modifiers, Pt, PreviewShape, Tool, ToolOutput, ToolSettings } from './types';
@@ -114,7 +117,12 @@ function finish(state: SlotState, draft: SketchDraft, settings: ToolSettings): T
     d = addConstraintOf(d, state.c2.infer, [bottom.id]);
   }
   if (state.c2.lenLock !== undefined) d = addConstraintOf(d, 'distance', [c1, c2], state.c2.lenLock);
-  if (state.locked.w !== undefined) d = addConstraintOf(d, 'distance', [a1, b1], state.locked.w);
+  d = addTangent(d, top.id, cap2.id, a2);
+  d = addTangent(d, cap2.id, bottom.id, b2);
+  d = addTangent(d, bottom.id, cap1.id, b1);
+  d = addTangent(d, cap1.id, top.id, a1);
+  d = addConstraintOf(d, 'equal', [cap1.id, cap2.id]);
+  d = addConstraintOf(d, 'distance', [a1, b1], state.locked.w ?? w);
   return view(fresh(state), d, settings);
 }
 

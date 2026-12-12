@@ -69,7 +69,7 @@ The **Display** button sits on the viewport (and on the View tab). It is the one
 |---|---|
 | Saved views | Your named views (see [Saved views](../getting-started/navigation.md#saved-views)). |
 | Style | A row of five buttons: Shaded, Shaded with edges, Wireframe, Hidden lines and Ghost (an Opacity slider appears for Ghost), then Edge width (Thin, Medium, Bold) and a Silhouette outline switch. |
-| Scene | Round swatches for the Background (Theme, Light, Dark, Gradient), four lighting presets, a Light strength slider (0.3 to 2), round swatches for the Sky (dawn, noon, dusk, night) and the body Shader (Standard, Metallic, Edge only, Piano black, Zebra), and a Reflections switch. |
+| Scene | Round swatches for the Background (Theme, Light, Dark, Gradient), four lighting presets, a Light strength slider (0.3 to 2), round swatches for the Sky (dawn, noon, dusk, night and a CATIA-style plum-to-magenta backdrop) and the body Shader (Standard, Metallic, Edge only, Piano black, Zebra), and a Reflections switch. |
 | Appearance | A line saying what it applies to, then colour, finish and more. See below. |
 | Analysis | Surface analysis modes (zebra stripes, curvature, draft). |
 | Show | Switches for Edges, Sketches, Curves, Planes, Axes, Grid, Relations, Overall size, Threads and Design issues. While a sketch is open the sketch's own show switches appear here too. |

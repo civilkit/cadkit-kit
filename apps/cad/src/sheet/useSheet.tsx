@@ -7,10 +7,13 @@ import type { Controller } from '../controller';
 import type { Ctx } from '../featureCommands';
 import { t } from '../i18n';
 import { FlatPatternView } from './FlatPatternView';
+import { FoldSliderChip } from './FoldSliderChip';
 import { SheetDxfDialog } from './SheetDxfDialog';
 import { BEND_MIME, bendFileName, bendTableRequest, dxfFileName, dxfRequest, loadDxfOptions, saveDxfOptions, type BendFormat, type BendTableReply, type DxfOptions, type DxfReply } from './exportSheet';
-import { hasSheetBase, lastFlat, panelInfo, type SheetEntry } from './model';
+import { hasSheetBase, isPrinted, lastFlat, panelInfo, type SheetEntry } from './model';
 import { setPanels } from './panels';
+import { setIssueSelect } from './foldReport';
+import { issueFaces, type FoldIssue } from './foldCheck';
 import type { SheetActions } from './sheetCommands';
 
 type Notify = (text: string, level?: 'error' | 'warn' | 'info') => void;
@@ -29,6 +32,8 @@ export function withDraft(doc: PartDoc, id: string | null, draft: Record<string,
 export function useSheet(d: {
   controller: Controller; doc: PartDoc | null; editingId: string | null; draft: Record<string, unknown>;
   context(): Ctx; create(ops: EditOp[]): void; startEditing(id: string): void; redraw(): void; notify: Notify;
+  /** Select body faces in the view (a click on a fold check issue that names panels). */
+  selectFaces?(faces: string[]): void;
   save(name: string, data: string, mime: string): Promise<void>;
 }): { actions: SheetActions; nodes: JSX.Element | null; isSheet: boolean; flatOpen: boolean } {
   const [flatOpen, setFlatOpen] = useState(false);
@@ -54,6 +59,20 @@ export function useSheet(d: {
     void d.controller.sheetMetal({ ...d.doc!, features: d.doc!.features.slice(0, at) }).then((e) => { if (!stale) setPanels(panelInfo(lastFlat(e))); }).catch(() => { if (!stale) setPanels(null); });
     return () => { stale = true; };
   }, [d.editingId, d.doc]);
+
+  // a click on a fold check issue that names panels selects their faces (the panels' roles come from the sheet as the draft would build it)
+  const selectFaces = d.selectFaces;
+  const dockey = useRef({ doc: d.doc, editingId: d.editingId, draft: d.draft });
+  dockey.current = { doc: d.doc, editingId: d.editingId, draft: d.draft };
+  useEffect(() => {
+    if (!selectFaces) { setIssueSelect(null); return; }
+    setIssueSelect((issue: FoldIssue) => {
+      const c = dockey.current;
+      if (!c.doc) return;
+      void d.controller.sheetMetal(withDraft(c.doc, c.editingId, c.draft)).then((e) => { const faces = issueFaces(issue, lastFlat(e)?.roles); if (faces.length) selectFaces(faces); }).catch(() => {});
+    });
+    return () => setIssueSelect(null);
+  }, [selectFaces]);
 
   const committedFlat = async (): Promise<SheetEntry | null> => {
     const flat = lastFlat(await d.controller.sheetMetal());
@@ -97,11 +116,14 @@ export function useSheet(d: {
     exportBends: (format) => void writeBends(format),
   };
 
+  // a printed plate with a hinge: the fold slider stays on screen while no editor is open (it shows the committed plate part way folded)
+  const hinged = !d.editingId && !!d.controller.canViewFold?.() && !!d.doc && isPrinted(d.doc) && d.doc.features.some((f) => f.type === 'hingeLine' && !(f as { suppressed?: boolean }).suppressed);
   const nodes = (
     <>
+      {hinged ? <FoldSliderChip /> : null}
       {flatOpen && d.doc ? <FlatPatternView entry={lastFlat(entries)} onClose={() => setFlatOpen(false)} onDxf={actions.exportDxf} onBends={(f) => void writeBends(f)} /> : null}
       {dxf ? <SheetDxfDialog initial={loadDxfOptions()} bends={dxf.flat.flatPattern.bends.length} onCancel={() => setDxf(null)} onWrite={(o) => { const f = dxf.flat; setDxf(null); void writeDxf(f, o); }} /> : null}
     </>
   );
-  return { actions, nodes: flatOpen || dxf ? nodes : null, isSheet, flatOpen };
+  return { actions, nodes: flatOpen || dxf || hinged ? nodes : null, isSheet, flatOpen };
 }

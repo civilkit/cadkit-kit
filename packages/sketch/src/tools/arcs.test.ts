@@ -258,6 +258,30 @@ describe('tangent arc tool', () => {
     expect(o.draft.constraints).toEqual([{ id: 'k1', type: 'tangent', refs: ['e1', 'e2'], at: 'p2' }]);
   });
 
+  it('a typed radius is applied on Enter: the arc has that radius, ends toward the pointer, and carries a radius constraint', () => {
+    let o = run(tangentArcTool, [click(10, 0, 'p2'), move(20, 10)], lineDraft());
+    expect(o.fields[0]).toMatchObject({ id: 'radius', locked: false });
+    o = tangentArcTool.step(o.state, field('radius', 5), o.draft, DEFAULT_SETTINGS);
+    expect(o.draft.entities).toHaveLength(1);                         // typing alone only previews
+    o = tangentArcTool.step(o.state, field('radius', 5, true), o.draft, DEFAULT_SETTINGS);
+    expect(o.draft.entities).toHaveLength(2);
+    const arc = o.draft.entities[1];
+    const c = pt(o.draft, arc.c as string), e = pt(o.draft, arc.p2 as string);
+    expect(c).toMatchObject({ x: 10 });
+    expect(c.y).toBeCloseTo(5, 9);                                    // centre on the normal, 5 from the start
+    expect(Math.hypot(e.x - c.x, e.y - c.y)).toBeCloseTo(5, 9);
+    expect(o.draft.constraints.map((k) => k.type)).toEqual(['tangent', 'radius']);
+    expect(o.draft.constraints[1].value).toBe(5);
+  });
+
+  it('Escape clears a typed radius before it ends the tool', () => {
+    let o = run(tangentArcTool, [click(10, 0, 'p2'), move(20, 10)], lineDraft());
+    o = tangentArcTool.step(o.state, field('radius', 5), o.draft, DEFAULT_SETTINGS);
+    o = tangentArcTool.step(o.state, { type: 'key', key: 'Escape' }, o.draft, DEFAULT_SETTINGS);
+    expect(o.state.from).toBeDefined();
+    expect(o.state.rLive).toBeUndefined();
+  });
+
   it('turning right stores the ends swapped so the arc stays counter-clockwise', () => {
     const o = run(tangentArcTool, [click(10, 0, 'p2'), click(20, -10)], lineDraft());
     expect(pt(o.draft, 'p4').y).toBeCloseTo(-10, 9);

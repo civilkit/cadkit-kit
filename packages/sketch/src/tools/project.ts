@@ -81,12 +81,219 @@ export function classifyCurve(pts: Pt[], maxSplinePts = 32): Projected | null {
       if (Math.abs(sweep) >= TAU - 1.5 * maxStep - 1e-9) return { kind: 'circle', c: cc.c, r: cc.r };
       return sweep > 0 ? { kind: 'arc', c: cc.c, r: cc.r, p1: first, p2: last } : { kind: 'arc', c: cc.c, r: cc.r, p1: last, p2: first };
     }
+    // not exact: a noisy tessellation (float32 vertices, a coarse mesh) still reads as a circle or arc when a least-squares fit holds it
+    const lsq = n >= 5 ? fitArc(pts) : null;
+    if (lsq) {
+      if (closed) { if (Math.abs(lsq.sweep) >= TAU - 1e-6) return { kind: 'circle', c: lsq.c, r: lsq.r }; }
+      else return arcOf(pts, lsq);
+    }
   }
   const keep = Math.min(n - (closed ? 1 : 0), maxSplinePts);
   const src = closed ? pts.slice(0, n - 1) : pts;
   const out: Pt[] = [];
   for (let i = 0; i < keep; i++) out.push(src[Math.round((i * (src.length - 1)) / Math.max(1, keep - 1))]);
   return out.length >= 2 && !(closed && out.length < 3) ? { kind: 'spline', pts: out, closed } : null;
+}
+
+// ---------------------------------------------------------------- least-squares circle fits and runs of short pieces
+
+/** A circle fitted through points: centre, mean radius, the largest distance of a point from it, and the signed angle swept walking the points. */
+type CircleFit = { c: Pt; r: number; sweep: number };
+const MAX_STEP = Math.PI / 6;   // a polygon whose corners turn more than this is a polygon, not a tessellated curve
+
+/** Least-squares (Kasa) circle through `pts`, accepted only when every point is within the tolerance of it (a part of the radius, with a floor for
+ *  float32 noise at the points' magnitude), every step walks the same way, no step subtends more than 30 degrees and no piece is over three times the shortest. Null otherwise. */
+export function fitArc(pts: Pt[]): CircleFit | null {
+  const n = pts.length;
+  if (n < 4) return null;
+  let mx = 0, my = 0, mag = 0;
+  for (const p of pts) { mx += p.x; my += p.y; mag = Math.max(mag, Math.abs(p.x), Math.abs(p.y)); }
+  mx /= n; my /= n;
+  let suu = 0, suv = 0, svv = 0, suuu = 0, svvv = 0, suvv = 0, svuu = 0, ext = 0;
+  for (const p of pts) {
+    const u = p.x - mx, v = p.y - my;
+    suu += u * u; suv += u * v; svv += v * v; suuu += u * u * u; svvv += v * v * v; suvv += u * v * v; svuu += v * u * u;
+    ext = Math.max(ext, Math.hypot(u, v));
+  }
+  const det = suu * svv - suv * suv;
+  if (!(Math.abs(det) > 1e-12 * Math.max(1e-30, suu * svv))) return null;   // collinear
+  const b1 = 0.5 * (suuu + suvv), b2 = 0.5 * (svvv + svuu);
+  const uc = (b1 * svv - b2 * suv) / det, vc = (b2 * suu - b1 * suv) / det;
+  const c = { x: mx + uc, y: my + vc };
+  let r = 0;
+  for (const p of pts) r += dist(p, c);
+  r /= n;
+  if (!(r > 1e-9) || r > ext * 1e4) return null;
+  const tol = Math.max(2e-4 * r, 2e-6 * mag, 1e-9);
+  let sweep = 0, sign = 0, shortest = Infinity, longest = 0;
+  for (let i = 0; i < n; i++) {
+    if (Math.abs(dist(pts[i], c) - r) > tol) return null;
+    if (i === 0) continue;
+    const seg = dist(pts[i], pts[i - 1]);
+    shortest = Math.min(shortest, seg); longest = Math.max(longest, seg);
+    let da = angleOf({ x: pts[i].x - c.x, y: pts[i].y - c.y }) - angleOf({ x: pts[i - 1].x - c.x, y: pts[i - 1].y - c.y });
+    if (da > Math.PI) da -= TAU; else if (da < -Math.PI) da += TAU;
+    if (Math.abs(da) > MAX_STEP || Math.abs(da) < 1e-12) return null;
+    if (sign === 0) sign = Math.sign(da); else if (Math.sign(da) !== sign) return null;
+    sweep += da;
+  }
+  if (longest > 3 * shortest) return null;   // a tessellated curve is cut in even steps: a long piece beside short ones is a straight edge between curves
+  return { c, r, sweep };
+}
+
+/** The arc through a run of points, counter-clockwise from p1 to p2. Its centre is moved onto the bisector of the ends, so both ends sit exactly on it. */
+function arcOf(run: Pt[], f: CircleFit): Projected {
+  const a = run[0], b = run[run.length - 1];
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+  let c = f.c;
+  if (len > 1e-12) {
+    const nx = -dy / len, ny = dx / len, mxp = (a.x + b.x) / 2, myp = (a.y + b.y) / 2;
+    const t = (f.c.x - mxp) * nx + (f.c.y - myp) * ny;
+    c = { x: mxp + nx * t, y: myp + ny * t };
+  }
+  const r = dist(a, c);
+  return f.sweep > 0 ? { kind: 'arc', c, r, p1: a, p2: b } : { kind: 'arc', c, r, p1: b, p2: a };
+}
+
+/** How far (index of the last point) a straight run from point `i` reaches: every point within a sliver of the chord first to last. At least i + 1. */
+function lineEnd(v: Pt[], i: number, mag: number): number {
+  let best = i + 1;
+  for (let j = i + 2; j < v.length; j++) {
+    const a = v[i], b = v[j], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy);
+    if (l < 1e-12) break;
+    const tol = 2e-5 * l + 2e-6 * mag;
+    let ok = true;
+    for (let k = i + 1; k < j && ok; k++) ok = Math.abs((v[k].x - a.x) * dy - (v[k].y - a.y) * dx) / l <= tol;
+    if (!ok) break;
+    best = j;
+  }
+  return best;
+}
+
+/** How far a circular run from point `i` reaches (at least 4 points), or -1. */
+function arcEnd(v: Pt[], i: number): number {
+  let best = -1;
+  for (let j = i + 3; j < v.length; j++) {
+    if (!fitArc(v.slice(i, j + 1))) break;
+    best = j;
+  }
+  return best;
+}
+
+type Run = { kind: 'line' | 'arc'; pts: Pt[] };
+const runCurve = (r: Run): Projected => {
+  if (r.kind === 'line') return { kind: 'line', a: r.pts[0], b: r.pts[r.pts.length - 1] };
+  return arcOf(r.pts, fitArc(r.pts)!);
+};
+/** The one run two neighbours make together, if they fit as one (two straight runs on one line, two arcs of one circle). */
+function joinRuns(a: Run, b: Run, mag: number): Run | null {
+  if (a.kind !== b.kind) return null;
+  const pts = [...a.pts, ...b.pts.slice(1)];
+  if (a.kind === 'line') return lineEnd(pts, 0, mag) === pts.length - 1 ? { kind: 'line', pts } : null;
+  return fitArc(pts) ? { kind: 'arc', pts } : null;
+}
+
+/**
+ * A polyline of many short pieces (what a tessellated hole or slot outline comes as) as the fewest lines, arcs and circles that hold it: runs of
+ * collinear pieces become one line, runs on one circle one arc, a loop that is all one circle a circle. Pieces that are neither stay lines.
+ * `closed`: the points go round a loop and the last one is not repeated.
+ */
+export function segmentPolyline(pts: Pt[], closed: boolean): Projected[] {
+  const v = pts;
+  const mag = Math.max(1e-12, ...v.flatMap((p) => [Math.abs(p.x), Math.abs(p.y)]));
+  if (closed) {
+    const f = v.length >= 5 ? fitArc([...v, v[0]]) : null;
+    if (f && Math.abs(f.sweep) >= TAU - 1e-6) return [{ kind: 'circle', c: f.c, r: f.r }];
+    // start where the outline turns most, so a run is less likely to be cut by the start
+    let at = 0, most = -1;
+    for (let i = 0; i < v.length; i++) {
+      const a = v[(i + v.length - 1) % v.length], b = v[i], c = v[(i + 1) % v.length];
+      const t = Math.abs(wrap(angleOf({ x: c.x - b.x, y: c.y - b.y }) - angleOf({ x: b.x - a.x, y: b.y - a.y })));
+      if (t > most + 1e-9) { most = t; at = i; }
+    }
+    const rot = (k: number) => [...pts.slice(k), ...pts.slice(0, k), pts[k]];
+    const first = greedy(rot(at), mag);
+    // a second pass from the start of the longest run: that is a true junction, so no run is left cut in two by the start
+    let k = at, longest = -1, off = 0;
+    for (const r of first) { if (r.pts.length > longest) { longest = r.pts.length; k = (at + off) % pts.length; } off += r.pts.length - 1; }
+    let runs = greedy(rot(k), mag);
+    if (runs.length >= 2) {
+      const j = joinRuns(runs[runs.length - 1], runs[0], mag);
+      if (j) { runs = [j, ...runs.slice(1, -1)]; }
+    }
+    return runs.map(runCurve);
+  }
+  return greedy(v, mag).map(runCurve);
+}
+
+function greedy(v: Pt[], mag: number): Run[] {
+  const runs: Run[] = [];
+  for (let i = 0; i < v.length - 1;) {
+    const jl = lineEnd(v, i, mag), ja = arcEnd(v, i);
+    if (ja > jl) { runs.push({ kind: 'arc', pts: v.slice(i, ja + 1) }); i = ja; }
+    else { runs.push({ kind: 'line', pts: v.slice(i, jl + 1) }); i = jl; }
+  }
+  return runs;
+}
+
+/**
+ * The curves for body edges, with the short pieces of one outline merged: edges that are single straight pieces and meet end to end (a vertex with
+ * exactly two of them continues the outline) are fitted as lines, arcs and circles by `segmentPolyline`. Every other edge is classified on its own.
+ * Same order as `edges` is not kept: merged outlines come where their first edge was.
+ */
+export function curvesOfEdges(frame: PlaneFrame3, edges: BodyEdge[]): Array<Projected | null> {
+  type P = { i: number; a: Pt; b: Pt; ka: string; kb: string };
+  const pieces: P[] = [];
+  const out: Array<Array<Projected | null>> = edges.map(() => []);
+  const grid = new Map<string, string>();   // a vertex's cell to the key of the first vertex seen there, so near-equal ends share one key
+  const keyOf = (p: Pt): string => {
+    const cx = Math.round(p.x / 1e-5), cy = Math.round(p.y / 1e-5);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const k = grid.get(`${cx + dx}:${cy + dy}`); if (k) return k; }
+    const k = `${cx}:${cy}`;
+    grid.set(k, k);
+    return k;
+  };
+  edges.forEach((e, i) => {
+    const c = edgeCurve(frame, e);
+    if (c?.kind === 'line' && !e.exact) { const a = c.a, b = c.b; pieces.push({ i, a, b, ka: keyOf(a), kb: keyOf(b) }); }
+    else out[i] = [c];
+  });
+  const at = new Map<string, P[]>();
+  for (const p of pieces) for (const k of new Set([p.ka, p.kb])) at.set(k, [...(at.get(k) ?? []), p]);
+  const done = new Set<P>();
+  const walk = (start: P, fromKey: string): { pts: Pt[]; members: P[]; closed: boolean } => {
+    const members = [start];
+    done.add(start);
+    const pts: Pt[] = [fromKey === start.ka ? start.a : start.b];
+    let cur = start, key = fromKey;
+    for (;;) {
+      const far = key === cur.ka ? cur.kb : cur.ka;
+      pts.push(far === cur.ka ? cur.a : cur.b);
+      const here = at.get(far) ?? [];
+      const nxt = here.length === 2 ? here.find((q) => q !== cur) : undefined;
+      if (!nxt || nxt.ka === nxt.kb) return { pts, members, closed: false };
+      if (nxt === start) { pts.pop(); return { pts, members, closed: true }; }
+      if (done.has(nxt)) return { pts, members, closed: false };
+      done.add(nxt); members.push(nxt);
+      cur = nxt; key = far;
+    }
+  };
+  const loose = pieces.filter((p) => (at.get(p.ka) ?? []).length !== 2 || (at.get(p.kb) ?? []).length !== 2 || p.ka === p.kb);
+  const chains: Array<{ pts: Pt[]; members: P[]; closed: boolean }> = [];
+  for (const p of loose) {
+    if (done.has(p)) continue;
+    const endKey = (at.get(p.ka) ?? []).length !== 2 ? p.ka : p.kb;
+    chains.push(walk(p, endKey));
+  }
+  for (const p of pieces) if (!done.has(p)) chains.push(walk(p, p.ka));
+  for (const ch of chains) {
+    const first = ch.members.reduce((m, q) => Math.min(m, q.i), Infinity);
+    if (ch.members.length < 3) { for (const q of ch.members) out[q.i] = [{ kind: 'line', a: q.a, b: q.b }]; continue; }
+    const curves = segmentPolyline(ch.pts, ch.closed);
+    for (const q of ch.members) out[q.i] = [];
+    out[first] = curves;
+  }
+  return out.flat();
 }
 
 /** The edges chosen by `selection`: keys of edges, plus the boundary edges of any face named in it. */
@@ -129,8 +336,7 @@ export function edgeCurve(frame: PlaneFrame3, edge: BodyEdge): Projected | null 
 
 /** Add the projection of `edges` onto the plane of `frame` to the draft. */
 export function projectEdges(draft: SketchDraft, frame: PlaneFrame3, edges: BodyEdge[], opts: { construction?: boolean } = {}): ProjectRes {
-  const curves: Array<Projected | null> = edges.map((edge) => edgeCurve(frame, edge));
-  return projectCurves(draft, curves, opts);
+  return projectCurves(draft, curvesOfEdges(frame, edges), opts);
 }
 
 /** Add reference curves (already flattened; null = nothing to project) as fixed geometry: construction unless `opts.construction` is false (then a real outline that an extrude can use). */
@@ -238,6 +444,13 @@ export function referenceChain(env: ToolEnv, edge: BodyEdge): Array<{ edge: Body
 export function chainCurves(chain: Array<{ pts: Pt[]; exact?: Pt[]; closed?: boolean; whole?: boolean }>): Array<Projected | null> {
   if (chain.length >= 2 && chain[0].exact && chain.every((c) => c.whole)) return [{ kind: 'spline', pts: chain[0].exact, closed: chain[0].closed === true }];
   const each = chain.map((c) => (c.exact ? { kind: 'spline' as const, pts: c.exact, closed: c.closed === true } : classifyCurve(c.pts)));
+  // consecutive straight pieces (a tessellated outline) are fitted as lines, arcs and a circle
+  if (chain.length >= 3 && each.every((c) => c?.kind === 'line')) {
+    const pts = chain.map((c) => c.pts[0]);
+    const lastP = chain[chain.length - 1].pts[chain[chain.length - 1].pts.length - 1];
+    const closedLoop = dist(lastP, pts[0]) <= 1e-6;
+    return segmentPolyline(closedLoop ? pts : [...pts, lastP], closedLoop);
+  }
   if (chain.length < 2 || !each.every((c) => c?.kind === 'spline')) return each;
   const merged: Pt[] = [];
   for (const c of chain) for (const p of c.pts) if (!merged.length || dist(p, merged[merged.length - 1]) > 1e-9) merged.push(p);

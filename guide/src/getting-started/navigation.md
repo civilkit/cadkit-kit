@@ -29,6 +29,19 @@ While a sketch is open the left button is used for drawing and picking, so the o
 | Zoom | Scroll the wheel. The view zooms towards the pointer, so you can reach a small detail without panning first. |
 | Square the view to the sketch plane | Press `N`, or click **Look normal**. |
 
+## On a phone or tablet
+
+| To do this | Do this |
+| --- | --- |
+| Orbit | Drag with one finger. |
+| Pan and zoom | Drag and pinch with two fingers. |
+| Roll the view | Tap the curved roll arrows beside the view cube. |
+| Open the context menu for what is under your finger | Press and hold for half a second. |
+| Fit the whole model in view | Double-tap empty space. |
+| Open the feature that made a face | Double-tap the face. |
+
+The six buttons along the bottom are the tool categories; tap one to open a grid of its tools. Tree, Properties and Diagnostics are the buttons in the top bar, and Undo and Redo are the pad at the bottom left.
+
 ## Saved views
 
 Name the views you keep coming back to. A row of small chips sits under the view cube, and the same list is the first section of the **Display** panel.

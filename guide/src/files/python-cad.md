@@ -30,6 +30,13 @@ Use the same routes as any other file:
 
 If a line of the program is not valid in the Python subset the app reads, the import stops with "Could not import FILE" and the line number. If nothing at all can be built, you get that message too.
 
+Programs as you download them usually work as they are:
+
+- The `if __name__ == "__main__":` block at the end (the program's own command line: reading arguments, exporting a file) is not run, and the import notes say so.
+- When nothing is made at the top of the program, the app runs the function that makes the assembly (one that calls `assembly()`, itself or through a function it calls). When no function makes an assembly, each function that needs no arguments, gives back a shape or a group and is not called by another function (a `spoon()` and a `fork()`, not their shared `handle()`) is run, and each result is one part, side by side along Y.
+- `**` arguments in a call are read when they are a dictionary the app can work out (a dictionary written in the program, or `json.loads` of a text). Otherwise only that call is skipped.
+- Sizes can be given by name as well as in order, for example `s3d.rect(w=60, d=200, r=10)` or `s3d.hole(plate, d=7, on=...)`.
+
 ## The code editor
 
 You can also write or change a program inside the app. Open the **Script** tab (the `</>` icon in the left panel), or choose **Code editor beside the model (split)** or **Code editor over the model (full)** from the command search or the **View** tab.
@@ -49,6 +56,8 @@ Edits you make by hand in the tree (dragging a face, changing a dimension) are n
 - **Materials.** `material(shape, kind, color=, roughness=, metallic=, opacity=)` sets the look of the body: its colour, how rough or shiny it is, whether it is metal, and how see-through. Each of Sand3D's 22 kinds (oak, steel, chrome, glossy_plastic, rubber, glass and so on) has its own colour and finish; `glossy_plastic` has a clear coat. The colours are also written into a STEP file when you export one.
 - **Hinges.** Each revolute (turning) joint becomes a hinge mate between the two parts, with the joint's range as the limits. Each of the two parts gets a tiny marker pin that carries the hinge; it shows up in the Bodies list as "joint pin", and the import notes say so. The pins are 1 mm bodies and are counted in the mass.
 - **Slides.** Each prismatic (sliding) joint becomes a rail: two coincident mates that leave one freedom, along the joint's axis, and a distance mate that is its Motion driver, with the joint's range in mm as its limits. Each of the two parts gets a 1 mm "slider rail" body.
+- **Joints inside a part.** A joint keeps its place on the part it was read on (with `local()`, `face()` or `bbox()`), so a caster made with its wheel's joint and then placed on a stand takes the joint along. When a joint moves a piece inside another part (a wheel inside its caster's group), that piece becomes a part of its own, where it stands, and the import notes say so. The exception is a piece inside a part that slides (a hook in a sliding boom): it stays fixed in that part and its joint is not made live, because a hinge hung on a slider does not solve in a motion study yet. The import notes name each joint left fixed this way.
+- **snap() and dent().** `snap()` with no direction puts each point on the nearest point of the shapes, as Sand3D does; with `direction=` it goes where the line from the point first meets them, and a point whose line misses is left out. `dent(shape, points, r, depth)` presses a round hollow into the skin at each point: it is cut as a ball at the nearest point of the skin, as deep as asked and as curved as the middle of Sand3D's hollow, all the balls of one call in one cut. Sand3D's hollow fades out softly to nothing at `r`; here it is narrower and has a sharp edge. A later `snap()` onto the shape lands in the hollows.
 - **Joints that follow another.** A joint written with `follows=` (the other joint's name, or the part it moves) and `ratio=` keeps its own hinge or slide and is coupled to the joint it follows: two hinges by a gear mate (a negative ratio turns the other way), a hinge and a slide by a rack and pinion mate. You drive the joint at the head of the chain and the others move with it. When a slide leads and hinges follow it, the app drives the first of those hinges (over the slide's range times the ratio) and the slide moves with it: the motion is the same, and the rack and pinion mate carries the slide's name. A slide that follows another slide has no such mate: it keeps its own driver, with the leader's range times the ratio, and the Motion studies move the two together. The relation is also kept on the joint's mate (`follows`, `followRatio`).
 - **Motion studies.** The program's joints are stored as Motion studies, so you can press Play in the Motion tab at once: "Move all joints" runs every driven joint over its whole range, and when joints hang off or follow each other there is also one study for each joint that leads. `pose(part, value)` sets the value of that joint's driver and adds a "Posed" study that moves the mechanism there; the parts themselves are built at rest. See [Motion studies](../assemblies/motion.md).
 
@@ -58,12 +67,11 @@ One short notice says what was built, for example "bridge.py: 11 parts, 272 bodi
 
 Anything the app does not understand is left out and counted, and the rest is still built. Left out today:
 
-- shapes and calls the app cannot build yet: for example an extrude up to another shape, a twisted extrude, a loft that follows its path or closes into a ring, a closed hollow of a turned or straight shape (`shell` without `open="top"`; a loft can be hollowed closed);
+- shapes and calls the app cannot build yet: for example an extrude up to another shape, a twisted extrude, a closed hollow of a turned or straight shape (`shell` without `open="top"`; a loft can be hollowed closed, and a ball that was split can be hollowed with `open="cut"`);
 - shapes the program never joins to the rest: only the last shape made, or the shapes joined, cut or attached to each other, are in the part, and the notice names the others;
 - holes and bevels on shapes whose size or direction it cannot work out, and bevels (chamfer or fillet) of edges other than the top, bottom or sides of a plain extruded, turned or lofted shape (see below);
 - joints that are not hinges or slides: they are listed in the report and do not move;
 - a joint that is not placed on a frame made with `local()`, `bbox()` or `face()`, and the coupling of a joint that follows one the program does not have: the parts are all still built, the joint or the coupling is left out and the report says which;
-- `seat()` does not cut its cavity;
 - a `range()` of more than 100,000 numbers, a `range()` with a step of 0, and loops that run more than 1,000,000 steps in all: that statement is skipped with a plain message instead of freezing the app, and the rest is still built;
 - a function that calls itself without end (more than 200 calls deep): the part that calls it is skipped, and the rest of the program still imports. The Python import notes (Details in the notice) list it with its line.
 
@@ -73,7 +81,13 @@ The notice only says that something was left out; the Python import notes list e
 
 These build like the other shapes:
 
-- `s3d.loft(name, section, section, ...)` makes one solid through two or more outlines. Each section is a `rect`, `circle` or `ellipse` outline placed with `s3d.at(outline, z=...)`. A loft with options, or through anything that is not a placed outline, is skipped with a reason.
+- `s3d.loft(name, section, section, ...)` makes one solid through two or more outlines. Each section is a `rect`, `circle`, `ellipse` or `superellipse` outline placed with `s3d.at(outline, z=...)`. With `follow=True` each section is turned square to the line through the sections' middles; a section that faces against the line (a skirt whose sections were all placed facing one way, running back along its far side) keeps its own upright and turns about it. With `loop=True` the loft closes into a ring: it is made as two lofts that meet at two sections and are joined to each other only, so the skin has a crease there. A loft through anything that is not a placed outline is skipped with a reason.
+- `superellipse(w, d, n, taper)` with a taper is an egg: narrower by the taper at its +Y side and wider at its -Y side. Its points can be read as `outline.loops[0].pts`.
+- An outline minus another that crosses its edge (the slots between a fork's tines) can be extruded: the extrude is cut through by each of them.
+- `stroke(curve, t)` is the outline of an open 2D spline or a list of points drawn `t` thick, with square ends.
+- `sweep(name, profile, path, scale=k)` along a straight path is a loft from the profile at the start to the profile scaled by `k` at the end. Along a bent path it is skipped with a reason.
+- A 3D `spline(points, tangents=(start, end))` is followed through points close along the curve that leaves and arrives along those directions.
+- `gear(name, teeth, module, width, bore=)` is a spur gear: involute teeth with a 20 degree pressure angle, drawn through points, extruded, with its bore. There is no backlash.
 - `s3d.spline([(x, y, z), ...])` is a smooth path through points in 3D, and `s3d.wire(name, path, diameter)` sweeps a round wire of that diameter along it. A spline with tangents, a closed spline, or a wire with a fillet is skipped with a reason.
 - A 2D spline works inside a `poly()` outline, through its points and from its first point to its last.
 
@@ -94,6 +108,10 @@ As with the other shapes, the kernel can still refuse a part that uses one of th
 
 - `split(shape, frame, keep="above")` cuts the shape by the plane of the frame and keeps the side its normal points to (`"above"`), the other side (`"below"`), or both. With `keep="both"` you get the two halves as a group.
 - `fillet(shape, r, edges=...)` and `chamfer` work on a box, on any straight extruded shape (a cylinder's rims, a slot), on a turned shape and on a loft. On a turned shape `"top"` and `"bottom"` are the edges at the highest and lowest level of its outline and `"side"` the ones between. On a loft `"bottom"` is the rim of its first section and `"top"` the rim of its last. `soften(shape, r)` rounds every edge.
+- `shell(shape, wall, open="top")` or `open="bottom"` of a straight shape (an extrude, a box, a cylinder) is the shape minus its inside, open at that end.
+- `transform(shape, mirror="x", x=...)` mirrors the shape across the world plane first, then moves or turns the image.
+- `seat(host, part)` cuts the part out of the host where it sits (a drawer's bay, a groove for a glass); the part stays. If the part does not reach the host, the import notes say so.
+- `shell(ball, wall, open="cut")` of a ball that was split (round, or stretched by `scale()`) is the ball minus a smaller one inside it, so it opens where it was cut. For a stretched ball the wall is exact along its axes and a little thinner between them.
 - `shell(shape, wall)` of a loft through stations hollows it, closed or open at `"top"`, `"bottom"` or both. The hollow is a smaller loft through the same stations, so **the wall is approximate**: it is measured in the planes of the stations, not square to the surface, and is thinner where the skin leans. The import report says so for each such shell.
 - Round a loft **before** you cut or split it. A fillet of a loft that was already cut or split is left out, with the reason in the report, because the result would not be a valid solid. The chamfer of a smooth loft's rim is left out for the same kind of reason.
 - `at()` after `transform()` sets its values in the frame the shape was placed in, as Sand3D's guide describes it: a wheel turned with `transform(wheel, ry=90)` and then placed with `at(wheel, y=, z=)` goes to that y and z. Earlier it went along its turned axes.
@@ -133,7 +151,7 @@ Different from the program, each said in the report:
 - Inside `facets(n)` with n of 12 or fewer, round and smooth shapes (loft sections, cylinders, cones, balls, wires along a curve) are drawn with n flat sides, as Sand3D draws them.
 - A blade of `tufts` is a thin three-sided spike with a volume. Sand3D's blades are flat ribbons.
 - `lay` moves a piece as a whole onto the surface. It is not draped over it.
-- A scale that differs by direction is made for balls, hulls, boxes and lofts through stations. For other shapes it is skipped.
+- A scale that differs by direction is made for balls, hulls, boxes and lofts through stations. A turned shape stretched by different amounts across its axis is drawn with flat sides around the axis and its outline through points, and the import notes say it is approximate. For other shapes it is skipped.
 - A wire through points with sharp corners is built as one straight piece between each two points, with a ball in each corner. `wire(fillet=)` does not round the corners to the radius asked for.
 - Random values (`vary`, `jitter`, `scatter`, `noise`, numpy's generators) come from the importer's own generators: the counts and the spreads are the program's, the single values are not Sand3D's.
 - A colour given as a function is read once, at the middle of the shape, so the shape has one flat colour.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PartDoc } from '@ck/part-model';
-import { MAX_THEN, addThen, contourCurves, foldLineOf, patchContourCurve, patchFoldCurve, patchFoldSketch, patchThen, removeThen, ruleNames, sheetManagedPaths, sketchLines, thenOf, RING, wallChoices, addEdgePick, applyCornerPick, cornerPoints, cornerSelectionKeep, cornerSize, cornerText, panelEdge, patchCornerMode } from './options';
+import { hingePlacement, hingePointsOf, patchHingePlacement, patchHingePoint, sketchCurves, patchProcess, patchHingeSketch, patchHingeCurve, patchFixed, fixedOf, MAX_THEN, addThen, contourCurves, foldLineOf, patchContourCurve, patchFoldCurve, patchFoldSketch, patchThen, removeThen, ruleNames, sheetManagedPaths, sketchLines, thenOf, RING, wallChoices, addEdgePick, applyCornerPick, cornerPoints, cornerSelectionKeep, cornerSize, cornerText, panelEdge, patchCornerMode } from './options';
 
 const doc = { features: [
   { type: 'sheetRules', id: 'R1', name: 'Steel2' }, { type: 'sheetRules', id: 'R2' },
@@ -88,5 +88,32 @@ describe('sheet option rules', () => {
     expect(applyCornerPick([[1, 2, 3]], ['v:1,2,3'], ['v:1,2,3'])).toBeNull();                 // nothing changed
     expect(applyCornerPick([[1, 2, 3]], [], ['v:1,2,3'])).toBeNull();                          // already in
     expect(cornerSelectionKeep(['v:1,2,3', 'v:4,5,6', 'A|B#0'], [[1, 2, 3]])).toEqual(['v:1,2,3', 'A|B#0']);
+  });
+
+  it('the rule\'s process: printed hinge clears the metal settings, metal clears the hinge ones', () => {
+    expect(patchProcess('printedHinge')).toEqual({ kind: 'printedHinge', kFactor: null, bendRadius: null, reliefWidth: null, reliefDepth: null, cornerRelief: null, cornerReliefShape: null, hemGap: null, gap: null });
+    expect(patchProcess('metal')).toEqual({ kind: null, layerHeight: null, hingeThickness: null, hingeShape: null, hingeRadius: null, minHinge: null });
+    for (const f of ['kind', 'layerHeight', 'hingeThickness', 'hingeShape', 'hingeRadius', 'minHinge']) expect(sheetManagedPaths('sheetRules').has(f), f).toBe(true);
+  });
+  it('a hinge line follows a sketch line like a fold, without the fold\'s two-point field, and holds a fixed point', () => {
+    expect(patchHingeSketch(doc, 'S2')).toEqual({ line: { sketch: 'S2', curve: 'f1' } });
+    expect(patchHingeCurve({ line: { sketch: 'S2', curve: 'f1' } }, 'f2')).toEqual({ line: { sketch: 'S2', curve: 'f2' } });
+    expect(patchFixed({}, 0, 12)).toEqual({ fixed: [12, 0] });
+    expect(patchFixed({ fixed: [12, 0] }, 1, 7)).toEqual({ fixed: [12, 7] });
+    expect(patchFixed({ fixed: [12, 7] }, 0, null)).toEqual({ fixed: null });
+    expect(fixedOf({})).toEqual([]);
+    for (const f of ['line', 'angle', 'direction', 'position', 'fixed']) expect(sheetManagedPaths('hingeLine').has(f), f).toBe(true);
+    expect(sheetManagedPaths('foldCheck').has('strict')).toBe(true);
+  });
+  it('hinge placement: by a sketch curve or two points, with the points typed one coordinate at a time', () => {
+    expect(hingePlacement({ line: { sketch: 'S2', curve: 'f1' } })).toBe('sketch');
+    expect(hingePlacement({ line: [[0, 0], [1, 0]] })).toBe('points');
+    expect(patchHingePlacement(doc, 'points')).toEqual({ line: [[0, 0], [50, 0]] });
+    expect(patchHingePlacement(doc, 'sketch')).toEqual({ line: { sketch: 'S2', curve: 'f1' } });
+    expect(patchHingePlacement({ features: [] } as unknown as PartDoc, 'sketch')).toEqual({ line: null });
+    expect(hingePointsOf({ line: [[0, 30], [100, 30]] })).toEqual([[0, 30], [100, 30]]);
+    expect(patchHingePoint({ line: [[0, 30], [100, 30]] }, 1, 0, 80)).toEqual({ line: [[0, 30], [80, 30]] });
+    expect(patchHingePoint({}, 0, 1, '=H/2')).toEqual({ line: [[0, '=H/2'], [0, 0]] });
+    expect(sketchCurves(doc, 'S2').map((c) => c.id)).toEqual(['f1', 'f2']);
   });
 });

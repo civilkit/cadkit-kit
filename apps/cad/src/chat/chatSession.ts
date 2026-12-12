@@ -2,6 +2,7 @@
 // panel and the tests use it with a fake provider. Nothing here is saved with the document.
 import { signal } from '@preact/signals-core';
 import { t } from '../i18n';
+import { lastAgent } from './connectModel';
 import { ChatError, type ChatEvent, type ChatProvider } from './types';
 import type { TurnCard, TurnMark } from './turnCard';
 
@@ -49,6 +50,8 @@ export function createChatSession(d: ChatSessionDeps) {
 
   const items = signal<ChatItem[]>([]);
   const busy = signal(false);
+  let chosen = false;
+  const modelList = signal<string[]>([...d.provider.models]);
   const model = signal(savedModel && d.provider.models.includes(savedModel) ? savedModel : d.provider.models[0]);
   const context = signal<ChatContextOpts>({ selection: ctxSaved.selection === true, view: ctxSaved.view === true, comments: ctxSaved.comments === true });
   let seq = 1, resume: string | null = null, ctl: AbortController | null = null;
@@ -83,7 +86,7 @@ export function createChatSession(d: ChatSessionDeps) {
     } catch (e) {
       const code = e instanceof ChatError ? e.code : 'failed';
       if (code === 'aborted' || c.signal.aborted) push({ kind: 'note', text: t('chat.stopped') });
-      else push({ kind: 'error', text: t(`chat.err.${code}`) + (e instanceof ChatError && e.detail && code === 'failed' ? ' ' + t('chat.err.detail', { detail: e.detail }) : '') });
+      else push({ kind: 'error', text: ((code === 'not_logged_in' || code === 'claude_missing') && lastAgent() === 'codex' ? t('chat.err.codex') : t(`chat.err.${code}`)) + (e instanceof ChatError && e.detail && (code === 'failed' || code === 'key_rejected' || code === 'model_unsupported') ? ' ' + t('chat.err.detail', { detail: e.detail }) : '') });
     } finally {
       // a tool still marked running never finished (Stop, or an error)
       items.value = items.value.map((i) => (i.kind === 'tool' && i.state === 'running' ? { ...i, state: 'failed' } : i));
@@ -101,11 +104,21 @@ export function createChatSession(d: ChatSessionDeps) {
     else push({ kind: 'note', text: t('chat.changes.moved') });
   }
   return {
-    items, busy, model, context, models: d.provider.models,
+    items, busy, model, context, modelList,
+    get models(): string[] { return modelList.value; },
+    modelName: (m: string): string => t(`chat.model.${m}`, undefined, d.provider.modelLabel?.(m) ?? m),
+    /** Ask the provider for its current choices (the other providers set up in the local service) and keep the saved choice when it is back. */
+    async refreshModels(): Promise<void> {
+      if (!d.provider.refreshModels) return;
+      await d.provider.refreshModels();
+      modelList.value = [...d.provider.models];
+      if (!chosen && savedModel && modelList.value.includes(savedModel)) model.value = savedModel;   // the saved choice was a provider's model that was not listed yet
+      else if (!modelList.value.includes(model.value)) model.value = modelList.value[0];
+    },
     send, undoTurn,
     stop: () => ctl?.abort(),
     newChat: () => { ctl?.abort(); items.value = []; marks.clear(); resume = null; },
-    setModel: (m: string) => { if (d.provider.models.includes(m)) { model.value = m; write(KEY_MODEL, m); } },
+    setModel: (m: string) => { if (modelList.value.includes(m)) { model.value = m; chosen = true; write(KEY_MODEL, m); } },
     setContext: (patchOpts: Partial<ChatContextOpts>) => { context.value = { ...context.value, ...patchOpts }; write(KEY_CTX, JSON.stringify(context.value)); },
   };
 }

@@ -11,7 +11,7 @@
 # Everything on the box lives under ~/ci/remote-vitest/<name>; nothing outside it is written or deleted. Results print here.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd -P)
-WT="$HERE"; KERNEL=""; WASM=""; TMO=1500; WORKERS=1; TC=0; NODEDIR=""
+WT="$HERE"; KERNEL=""; WASM=""; TMO=1500; WORKERS=4; TC=0; NODEDIR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --worktree) WT=$(cd "$2" && pwd -P) || exit 64; shift 2 ;;

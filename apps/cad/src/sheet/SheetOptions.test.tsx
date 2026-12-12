@@ -8,6 +8,8 @@ import { SheetDxfDialog } from './SheetDxfDialog';
 import { DEFAULT_DXF } from './exportSheet';
 import type { FlatPattern, SheetEntry } from './model';
 import { setPanelCount, setPanels } from './panels';
+import { getFoldFraction, setFoldFraction } from './foldFraction';
+import { setFoldIssues, setIssueSelect } from './foldReport';
 import '../i18n';
 
 afterEach(cleanup);
@@ -461,5 +463,116 @@ describe('edge flange and hem: width, leg shape, holes and relief', () => {
   it('the chip of an edge named by a point shows the point', () => {
     const m = mount2({ ...FL, edges: [{ at: [-2.25, 0.123456, 36], from: [0, 0, 0], to: [1, 0, 0] }] });
     expect([...m.container.querySelectorAll('.chip-text')].map((x) => x.textContent)).toEqual(['-2.25, 0.12, 36']);
+  });
+});
+
+describe('printed hinges: the rule\'s process and the hinge editors', () => {
+  const RULE = { type: 'sheetRules', id: 'R1', name: 'Box', thickness: 2, kFactor: 0.44, bendRadius: 2, active: true };
+  it('the Process switch turns the metal fields into the hinge fields and clears the metal settings', () => {
+    const m = mount(RULE);
+    expect(m.texts(m.sel('kind'))).toEqual(['Metal (bent)', 'Printed hinge']);
+    expect(m.q('layerHeight')).toBeNull();
+    fireEvent.change(m.sel('kind'), { target: { value: 'printedHinge' } });
+    expect(m.last()).toMatchObject({ kind: 'printedHinge', kFactor: null, bendRadius: null });
+  });
+  it('a printed rule shows the layer height, hinge web, shape and thinnest web and no k-factor or relief', () => {
+    const m = mount({ ...RULE, kind: 'printedHinge', kFactor: undefined, bendRadius: undefined, layerHeight: 0.2, hingeThickness: 0.4 });
+    for (const p of ['layerHeight', 'hingeThickness', 'hingeShape', 'minHinge', 'thickness']) expect(m.q(p), p).not.toBeNull();
+    for (const p of ['kFactor', 'bendRadius', 'reliefWidth', 'cornerReliefShape', 'gap', 'hemGap']) expect(m.q(p), p).toBeNull();
+    expect(m.q('hingeRadius')).toBeNull();                                       // only a round hinge has a radius
+    expect(m.texts(m.sel('hingeShape'))).toEqual(['V-groove', 'Round']);
+    fireEvent.change(m.sel('hingeShape'), { target: { value: 'round' } });
+    expect(m.last().hingeShape).toBe('round');
+    expect(m.q('hingeRadius')).not.toBeNull();
+    fireEvent.change(m.num('layerHeight'), { target: { value: '0.16' } });
+    expect(m.last().layerHeight).toBe(0.16);
+  });
+  it('switching back to metal clears the hinge settings', () => {
+    const m = mount({ type: 'sheetRules', id: 'R1', name: 'Box', thickness: 2, kind: 'printedHinge', layerHeight: 0.2, hingeShape: 'round' });
+    fireEvent.change(m.sel('kind'), { target: { value: 'metal' } });
+    expect(m.last()).toMatchObject({ kind: null, layerHeight: null, hingeShape: null, hingeRadius: null, minHinge: null, hingeThickness: null });
+  });
+  it('the hinge line editor picks the sketch line, the angle, valley or mountain, the web position and the side that stays', () => {
+    const m = mount({ type: 'hingeLine', id: 'H1', line: { sketch: 'S2', curve: 'f1' }, angle: 90, direction: 'valley' });
+    expect(m.sel('hingeSketch').value).toBe('S2');
+    expect(m.sel('hingeCurve').value).toBe('f1');
+    fireEvent.change(m.sel('hingeCurve'), { target: { value: 'f2' } });
+    expect(m.last().line).toEqual({ sketch: 'S2', curve: 'f2' });
+    expect(m.texts(m.sel('direction'))).toEqual(['Valley (towards the back)', 'Mountain (towards the front)']);
+    fireEvent.change(m.sel('direction'), { target: { value: 'mountain' } });
+    expect(m.last().direction).toBe('mountain');
+    expect(m.texts(m.sel('position'))).toEqual(['Starts at the line', 'Centred on the line', 'Ends at the line']);
+    fireEvent.change(m.sel('position'), { target: { value: 'end' } });
+    expect(m.last().position).toBe('end');
+    fireEvent.change(m.num('angle'), { target: { value: '120' } });
+    expect(m.last().angle).toBe(120);
+    fireEvent.change(m.num('fixedX'), { target: { value: '50' } });
+    expect(m.last().fixed).toEqual([50, 0]);
+  });
+  it('a hinge can be placed by two points: switching keeps the sketch out of the draft and typed coordinates make the line', () => {
+    const m = mount({ type: 'hingeLine', id: 'H1', line: { sketch: 'S2', curve: 'f1' }, angle: 90 });
+    expect(m.texts(m.sel('hingePlacement'))).toEqual(['A sketch curve', 'Two points']);
+    fireEvent.change(m.sel('hingePlacement'), { target: { value: 'points' } });
+    expect(m.last().line).toEqual([[0, 0], [50, 0]]);
+    const p = mount({ type: 'hingeLine', id: 'H1', line: [[0, 30], [100, 30]], angle: 90 });
+    expect(p.q('hingeSketch')).toBeNull();
+    expect(p.num('hingeP0y').value).toBe('30');
+    fireEvent.change(p.num('hingeP1x'), { target: { value: '80' } });
+    expect(p.last().line).toEqual([[0, 30], [80, 30]]);
+    fireEvent.change(p.sel('hingePlacement'), { target: { value: 'sketch' } });
+    expect(p.last().line).toMatchObject({ sketch: expect.any(String), curve: expect.any(String) });
+  });
+  it('a hinge can follow an arc or spline of the sketch as well as a line', () => {
+    const doc = { features: [{ type: 'sketch', id: 'S9', entities: [{ id: 'a1', type: 'arc' }, { id: 'c1', type: 'circle' }, { id: 'l1', type: 'line' }, { id: 'p1', type: 'point' }] }] } as unknown as PartDoc;
+    const r = render(<FeatureEditor feature={{ type: 'hingeLine', id: 'H1', line: { sketch: 'S9', curve: 'a1' }, angle: 90 }} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, doc)} />);
+    const sel = r.container.querySelector('[data-path="hingeCurve"] select') as HTMLSelectElement;
+    expect([...sel.options].map((o) => o.textContent)).toEqual(['a1 (arc)', 'l1']);
+  });
+  it('the Fold slider sets the preview fraction (a view setting, not part of the feature)', () => {
+    setFoldFraction(1);
+    const m = mount({ type: 'hingeLine', id: 'H1', line: { sketch: 'S2', curve: 'f1' }, angle: 90 });
+    const slider = m.container.querySelector('[data-testid="fold-fraction"]') as HTMLInputElement;
+    fireEvent.input(slider, { target: { value: '0.4' } });
+    expect(getFoldFraction()).toBe(0.4);
+    expect(m.container.querySelector('[data-testid="fold-fraction-value"]')!.textContent).toBe('40%');
+    expect(m.drafts).toEqual([]);        // the slider writes no draft: the fraction is not part of the feature
+    setFoldFraction(1);
+  });
+  it('the fold check has Stop at the first error and the slider', () => {
+    const m = mount({ type: 'foldCheck', id: 'C1' });
+    fireEvent.click(m.box('strict'));
+    expect(m.last().strict).toBe(true);
+    expect(m.container.querySelector('[data-testid="fold-fraction"]')).not.toBeNull();
+  });
+});
+
+describe('fold check issues in the editor', () => {
+  const ISSUES = [
+    { feature: 'C1', code: 'hingeWebThin', severity: 'warning' },
+    { feature: 'C1', code: 'foldCollision', severity: 'error', detail: 'P0 and P1 overlap', panels: ['P0', 'P1'], fraction: 0.5 },
+    { feature: 'C2', code: 'panelThin', severity: 'warning' },
+  ];
+  it('lists this check\'s issues worst first; one that names panels asks the app to select them when clicked', () => {
+    const picked: string[] = [];
+    setIssueSelect((i) => picked.push(i.code));
+    setFoldIssues(ISSUES);
+    const m = mount({ type: 'foldCheck', id: 'C1' });
+    const rows = [...m.container.querySelectorAll('[data-testid="fold-issues"] li')];
+    expect(rows.map((r) => r.getAttribute('data-code'))).toEqual(['foldCollision', 'hingeWebThin']);   // C2's issue is not listed
+    expect(rows[0].textContent).toContain('Panels run into each other');
+    expect(rows[0].textContent).toContain('from 50% folded');
+    fireEvent.click(rows[0].querySelector('[data-act="select-issue"]')!);
+    expect(picked).toEqual(['foldCollision']);
+    expect(rows[1].querySelector('[data-act="select-issue"]')).toBeNull();          // names no panel: nothing to select
+    setFoldIssues(null); setIssueSelect(null);
+  });
+  it('says when the check is clean or the plate does not build', () => {
+    setFoldIssues([{ feature: 'C2', code: 'panelThin', severity: 'warning' }]);
+    let m = mount({ type: 'foldCheck', id: 'C1' });
+    expect(m.container.querySelector('[data-note="clean"]')).not.toBeNull();
+    cleanup();
+    setFoldIssues(null);
+    m = mount({ type: 'foldCheck', id: 'C1' });
+    expect(m.container.querySelector('[data-note="noReport"]')).not.toBeNull();
   });
 });

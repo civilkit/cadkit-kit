@@ -99,7 +99,7 @@ export function managedPaths(type: string): Set<string> {
   switch (type) {
     case 'extrude': return new Set(['end', 'depth', 'flip', 'draft', 'draftOut', 'endRef', 'endOffset', 'start', 'startRef', 'startOffset', 'twist', 'twistCentre', 'endScale', 'thin', 'op', 'body', 'target']);
     case 'revolve': return new Set(['end', 'angle', 'flip', 'thin', 'op', 'body', 'target']);
-    case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle']);
+    case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle', 'face', 'flip']);
     case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
     case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
     case 'rib': return new Set(['side', 'fillet', 'draft', 'target']);
@@ -107,7 +107,7 @@ export function managedPaths(type: string): Set<string> {
     case 'sweep': return new Set(['sketch', 'path', 'guides', 'twist', 'op', 'body', 'target']);
     case 'sphere': return new Set(['center', 'radius', 'op', 'body']);
     case 'cellGrid': return new Set(['shape', 'size', 'web', 'pitch', 'stagger', 'margin', 'angle', 'rows', 'columns', 'area', 'depth', 'keepPartial']);
-    case 'combine': return new Set(['op', 'keepTools']);
+    case 'combine': return new Set(['op', 'keepTools', 'pieces']);
     case 'moveFace': return new Set(['continue', 'taper']);   // the Continue choice (and, once Straight, the taper) sit in the Press Pull form; Offset keeps the generic fields
     case 'pressPull': return new Set(['continue', 'distance', 'taper', 'mode', 'translate', 'flip']);
     case 'moveBody': return new Set(['copy', 'body']);
@@ -171,9 +171,20 @@ export type ChamferType = 'equal' | 'distances' | 'angle';
 export const CHAMFER_TYPES: ChamferType[] = ['equal', 'distances', 'angle'];
 export const chamferTypeOf = (eff: Wire): ChamferType => (eff.chamferType === 'distances' || eff.chamferType === 'angle' ? eff.chamferType : 'equal');
 
+/** The one face every picked edge borders (a ring of edges round a rim, a loop on a face), or null when there is none or more than one. The two-distance and distance-and-angle chamfers measure the first distance on it, so a ring whose edges list their faces in a mixed order still agrees. */
+export function commonPickFace(eff: Wire): string | null {
+  const picks = Array.isArray(eff.edges) ? eff.edges.filter((e): e is { faces: unknown[] } => !!e && typeof e === 'object' && Array.isArray((e as { faces?: unknown }).faces)) : [];
+  if (picks.length < 2) return null;
+  let common = new Set(picks[0].faces.filter((f): f is string => typeof f === 'string'));
+  for (const e of picks.slice(1)) common = new Set([...common].filter((f) => e.faces.includes(f)));
+  return common.size === 1 ? [...common][0] : null;
+}
+
 export function patchChamferType(eff: Wire, type: ChamferType): Wire {
   const d = typeof eff.distance === 'number' ? eff.distance : 1;
+  const face = type === 'equal' ? null : commonPickFace(eff);
   return {
+    ...(type === 'equal' ? { face: null, flip: null } : face ? { face } : {}),
     chamferType: type,
     distance2: type === 'distances' ? (typeof eff.distance2 === 'number' ? eff.distance2 : d) : null,
     angle: type === 'angle' ? (typeof eff.angle === 'number' ? eff.angle : 45) : null,

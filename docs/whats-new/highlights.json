@@ -1,4 +1,64 @@
 {
+  "0.8.42": [
+    {
+      "id": "sketch-join-loose-ends",
+      "title": "Join loose ends closes an open profile",
+      "blurb": "When Extrude says the profile is open, Join loose ends closes gaps of up to half a millimetre between line ends and removes lines drawn twice, so the profile closes and the extrude previews without redrawing anything.",
+      "guide": "/docs/cad/sketching/troubleshooting.html",
+      "guideText": "Troubleshooting sketches"
+    },
+    {
+      "id": "sketch-slot-and-line",
+      "title": "A slot keeps its ends, and a typed line length is the one you get",
+      "blurb": "A drawn slot keeps its two end radii when you add horizontal or vertical. Type 15 and Enter for a 15 mm line and pick the angle with the pointer, or Tab to type both; a chained line measures its angle from the line before it.",
+      "guide": "/docs/cad/sketching/tools.html#typing-values-while-you-draw",
+      "guideText": "Typing values while you draw"
+    },
+    {
+      "id": "sketch-ribbon-polish",
+      "title": "A tidier sketch ribbon",
+      "blurb": "The sketch ribbon now lists Draw, Dimension, Constrain, Modify and Make in that order. A click on a dimension pill reaches the sketch under it, and a toast such as the clashing-constraint Replace offer stays on screen long enough to read.",
+      "guide": "/docs/cad/sketching/tools.html#choosing-a-tool",
+      "guideText": "Choosing a tool"
+    },
+    {
+      "id": "sheet-arcs",
+      "title": "Holes and slots convert as circles and arcs",
+      "blurb": "Convert edges on a sheet turns each hole into one circle and each slot into a few arcs and lines, so a hole takes a single dimension and the sketch stays fast.",
+      "guide": "/docs/cad/sketching/tools.html#importing-a-drawing",
+      "guideText": "Importing a drawing"
+    }
+  ],
+  "0.8.41": [
+    {
+      "id": "catia-sky",
+      "title": "A CATIA-style sky",
+      "blurb": "Display > Scene > Sky has a new plum-to-magenta swatch, the backdrop CATIA users know, next to dawn, noon, dusk and night.",
+      "guide": "/docs/cad/assemblies/appearance.html",
+      "guideText": "Appearance"
+    },
+    {
+      "id": "combine-exclude-divide",
+      "title": "Exclude and Divide in Combine",
+      "blurb": "Select two overlapping bodies and click Exclude to keep what they do not share, or Divide to cut them into every piece: only the target, the shared part and only the tool.",
+      "guide": "/docs/cad/modelling/bodies.html",
+      "guideText": "Bodies"
+    },
+    {
+      "id": "phone-polish",
+      "title": "A tidier phone layout",
+      "blurb": "The Start card fits on one line, the Layers flyout is a column of labelled buttons beside the rail, and a command's hint card stays clear of the view cube.",
+      "guide": "/docs/cad/getting-started/interface.html#on-a-phone-or-tablet",
+      "guideText": "On a phone or tablet"
+    },
+    {
+      "id": "sand3d-turned",
+      "title": "Complex Sand3D programs open as parametric parts",
+      "blurb": "Drop a Sand3D program on the window and larger programs now open as parametric assemblies: a roller conveyor, a rolling tool cabinet, a drum fan, a pallet jack and a wheel dolly, each with its parts, and its joints as mates in the tree. A turned shape stretched by different amounts across its axis is built with flat sides, and the import notes say so. Programs from the NVIDIA SimReady assets, CC BY 4.0.",
+      "guide": "/docs/cad/files/python-cad.html#what-you-get",
+      "guideText": "Sand3D programs"
+    }
+  ],
   "0.8.39": [
     {
       "id": "twisted-loft",
@@ -1479,6 +1539,36 @@
       "blurb": "A category menu and tags with counts narrow the Library cards, and Clear brings everything back.",
       "guide": "/docs/cad/library/library.html#the-filter-bar",
       "guideText": "The filter bar"
+    }
+  ],
+  "0.8.40": [
+    {
+      "id": "loft-rail",
+      "title": "Loft along a curve",
+      "blurb": "In the Loft editor the guide curves and the centre line can be composite curves, helixes, curve features or 3D sketches, including paths that bend in three dimensions. A Blend curve option on a composite curve bridges the gaps between its pieces, and the sections line up at every profile.",
+      "guide": "/docs/cad/modelling/solids.html#loft",
+      "guideText": "Loft"
+    },
+    {
+      "id": "printed-hinge",
+      "title": "Printed hinges that fold, with a fold check",
+      "blurb": "Set a sheet's process to Printed hinge, draw a hinge line, and drag the Fold amount from flat to folded. Check the fold lists every collision, thin web and layer problem with a hint for each.",
+      "guide": "/docs/cad/modelling/sheet-metal.html#printed-hinges",
+      "guideText": "Printed hinges"
+    },
+    {
+      "id": "shelled-tray",
+      "title": "Shelled trays with big inner rounds",
+      "blurb": "Shell a box to a thin wall and round the inside edges at 5 mm: the corners build clean, with no lump outside. Chamfer on the rim now takes two distances and a Swap, so it no longer refuses.",
+      "guide": "/docs/cad/modelling/edges.html#shell",
+      "guideText": "Shell"
+    },
+    {
+      "id": "phone-layout",
+      "title": "A phone layout built for fingers",
+      "blurb": "Six tool categories along the bottom, each opening a grid of every tool in it. Edits get big OK and Cancel buttons and a number pad, and Undo and Redo sit on the pad.",
+      "guide": "/docs/cad/getting-started/interface.html#on-a-phone-or-tablet",
+      "guideText": "On a phone or tablet"
     }
   ]
 }

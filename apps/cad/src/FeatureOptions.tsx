@@ -13,7 +13,7 @@ import { t } from './i18n';
 import { FieldWarn, InfoTip, Readout } from './FieldNotes';
 import { featureMemory, remembersType } from './featureMemory';
 import {
-  CHAMFER_TYPES, FILLET_PROFILES, chamferTypeOf, endAllowsDraft, endNeedsDepth, endAllowsTwist, endAllowsEndScale, endScaleOf, patchEndScale, endNeedsObject, endOf, endsFor, filletFullRound, filletProfileOf, filletVariable, FULL_ROUND_FACES, managedPaths, patchFilletFullRound, patchTwist, patchTwistCentre, twistCentreOf, twistOf,
+  CHAMFER_TYPES, FILLET_PROFILES, chamferTypeOf, commonPickFace, endAllowsDraft, endNeedsDepth, endAllowsTwist, endAllowsEndScale, endScaleOf, patchEndScale, endNeedsObject, endOf, endsFor, filletFullRound, filletProfileOf, filletVariable, FULL_ROUND_FACES, managedPaths, patchFilletFullRound, patchTwist, patchTwistCentre, twistCentreOf, twistOf,
   PRESS_CONTINUES, TAPER_TYPES, patchContinue, patchTaperAngle, patchTaperScale, patchTaperType, pressContinueEnabled, pressContinueOf, pressHasContinue, scaleTaperAngle, taperAngleOf, taperScaleOf, taperTypeOf, type PressContinue, type TaperType,
   objectRefChoices, objectRefPatch, objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchRadii, patchRadiusLaw, radiusLawOf, RADIUS_LAWS, patchStart,
   planeAxisChoices, planeAxisPatch, planeAxisValue, planeBaseChoices, planeBasePatch, planeBaseValue, planeNeeds, radiiOf, startAllowed, startOf,
@@ -23,7 +23,7 @@ import {
   CORNER_STYLES, chamferRefusal, cornerStyleOf, cornerStyleRefusal, cornerStylePatch, filletRefusal, profileRefusal, type BlendOptionsReply,
 } from './optionRules';
 import {
-  THIN_CORNERS, THIN_ENDS, THIN_SIDES, openProfile, patchThin, patchThinOn, thinOf, type OpenProfile, type ThinCorner, type ThinEnds, type ThinSide,
+  THIN_CORNERS, THIN_ENDS, THIN_SIDES, gapSummary, openProfile, patchThin, patchThinOn, thinOf, type OpenProfile, type ThinCorner, type ThinEnds, type ThinSide,
 } from './thinRules';
 import { sketchOpenChains } from '@kit/sketch';
 import { axisChoices } from './revolveAxis';
@@ -40,7 +40,7 @@ import {
 import {
   DEGREE_RANGE, EDIT_METHODS, FREEFORM_FRAMES, OFFSET_IN, PROJECT_ALONG, PROJECT_DIRECTIONS, addableCurves, alongPatch, projectAlongOf, distanceIsZero, hasCurveList, isVec3, normalPatch, offsetInOf, offsetNeedsFace, patchAlong, patchOffsetIn, proceduralNeedsOneFace, proceduralOn, proceduralPatch, curveRefLabel, curveRefs, curvesPatch, degreeOf, degreeOutOfRange, directionOf, edits as ffEdits, editsNeedOneFace,
   entries as curveEntries, entriesPatch, entryFrameOf, faceList, frameOf, keepEndsOn, keepEndsPatch, methodOf, netSize, newEdit, newEntry, parsePoints, patchEntry, patchFrame, patchMethod,
-  planarOn, planarPatch, planeChoices, planeRef, planeValue, pointsText, retargetSketchCurve, sourceChoices, sourcePatch, sourceValue,
+  loftCurveRails, planarOn, planarPatch, planeChoices, planeRef, planeValue, pointsText, retargetSketchCurve, sourceChoices, sourcePatch, sourceValue,
 } from './curveRules';
 import {
   SPANS, SWEEP_FRAMES, UP_CHOICES, atOn, atPatch, autoSidesPatch, blendNeedsTwoFaces, blendSameFace, capsOffered, capsPatch, flipSide, inputChoices, inputId, inputIsCustom, inputMissing, inputSummary, radiusEnd, radiusEndPatch,
@@ -170,16 +170,22 @@ function RefText(p: { name: string; label: string; text: string }): JSX.Element 
 function CombineOptions(p: { eff: Wire; change: Change }): JSX.Element {
   const { eff, change } = p;
   const op = typeof eff.op === 'string' ? eff.op : 'union';
-  const choices = ['union', 'cut', 'intersect', 'split'];
+  const choices = ['union', 'cut', 'intersect', 'split', 'exclude', 'divide'];
+  const always = op === 'exclude' || op === 'divide';   // these always use up their tools (keepTools is refused)
+  const pieces = Array.isArray(eff.pieces) ? (eff.pieces as unknown[]).map(String) : ['outside', 'inside', 'tool'];
   const tools = Array.isArray(eff.tools) ? eff.tools : [];
   return (
     <Section id="combine" title={t('opt.op')}>
-      <Segmented<string> name="op" label={t('opt.op')} value={op} choices={choices} text={(c) => t('opt.op.' + c)} onChange={(v) => change({ op: v })} />
+      <Segmented<string> name="op" label={t('opt.op')} value={op} choices={choices} text={(c) => t('opt.op.' + c)} onChange={(v) => change(v === 'exclude' || v === 'divide' ? { op: v, keepTools: null } : { op: v, pieces: null })} />
       <InfoTip testid="info-combine-op" text={t('opt.combine.explain.' + (choices.includes(op) ? op : 'union'), { keep: eff.keepTools === true ? t('opt.combine.explain.kept') : t('opt.combine.explain.used') })} />
       {tools.length === 0 ? <FieldWarn testid="combine-no-tools" text={t('opt.combine.noTools')} /> : null}
       <RefText name="target" label={t('opt.combine.target')} text={bodyRefText(eff.target)} />
       <RefText name="tools" label={t('opt.combine.tools')} text={tools.map(bodyRefText).join(', ')} />
-      <Check name="keepTools" label={t('opt.combine.keepTools')} value={eff.keepTools} onChange={(v) => change({ keepTools: v ? true : null })} />
+      {always ? null : <Check name="keepTools" label={t('opt.combine.keepTools')} value={eff.keepTools} onChange={(v) => change({ keepTools: v ? true : null })} />}
+      {op === 'divide' ? ['outside', 'inside', 'tool'].map((k) => (
+        <Check key={k} name={'pieces.' + k} label={t('opt.combine.piece.' + k)} value={pieces.includes(k)}
+          onChange={(v) => { const next = ['outside', 'inside', 'tool'].filter((x) => (x === k ? v : pieces.includes(x))); change({ pieces: next.length === 3 || next.length === 0 ? null : next }); }} />
+      )) : null}
     </Section>
   );
 }
@@ -580,6 +586,8 @@ function ExtrudeOptions(p: { eff: Wire; change: Change; pickingPath?: string | n
 export interface ThinActions {
   /** Add the closing line to the sketch. */
   closeWithLine(sketchId: string): void;
+  /** Join near loose ends and drop duplicate lines in the sketch. */
+  joinGaps(sketchId: string): void;
   /** Turn the extrude into a surface extrude. */
   asSurface(): void;
   /** The cut in the editor removed nothing: no body under the sketch (`nothing`) or a body it does not reach (`miss`). */
@@ -638,6 +646,8 @@ function OpenProfileCard(p: { info: OpenProfile; eff: Wire; change: Change; revo
   const { info, eff, change } = p;
   const g = info.gap;
   const d = g ? String(Math.round(g.distance * 100) / 100) : '';
+  const fix = gapSummary(p.doc, info.sketchId);
+  const fixable = fix.joined + fix.duplicates > 0;
   return (
     <div class="fedit-card open-profile" role="status" data-card="open-profile">
       <div class="fedit-card-title">{t('opt.open.title')}</div>
@@ -645,6 +655,7 @@ function OpenProfileCard(p: { info: OpenProfile; eff: Wire; change: Change; revo
       {info.chains.length === 1 && !p.revolve ? <div class="fedit-card-body" data-note="rib">{t('opt.open.rib')}</div> : null}
       <div class="fedit-card-actions">
         <button type="button" class="fedit-card-btn" data-act="thin" onClick={() => change(patchThinOn(eff, p.doc, true))}>{t('opt.open.thin')}</button>
+        <button type="button" class="fedit-card-btn" data-act="join" disabled={!fixable || !p.actions} title={fixable ? t('opt.open.joinTip', { j: fix.joined, d: fix.duplicates }) : t('opt.open.noJoin')} onClick={() => p.actions?.joinGaps(info.sketchId)}>{t('opt.open.join')}</button>
         <button type="button" class="fedit-card-btn" data-act="close" disabled={!g || !p.actions} title={g ? undefined : t('opt.open.noGap')} onClick={() => p.actions?.closeWithLine(info.sketchId)}>{t('opt.open.close')}</button>
         {!p.revolve ? <button type="button" class="fedit-card-btn" data-act="surface" disabled={!p.actions} onClick={() => p.actions?.asSurface()}>{t('opt.open.surface')}</button> : null}
       </div>
@@ -707,6 +718,9 @@ function ChamferOptions(p: { eff: Wire; change: Change; actions?: ThinActions })
   const first = type === 'equal' ? t('opt.chamfer.distance') : t('opt.chamfer.distance1');
   const blend = useBlendOptions(eff, 'chamfer', p.actions);
   const why = chamferRefusal(blend, type);
+  // the edges of a ring may list their two faces in a mixed order: measure distance 1 on the face they all border, kept up to date as picks change
+  const common = type === 'equal' ? null : commonPickFace(eff);
+  useEffect(() => { if (common && eff.face !== common) change({ face: common }); }, [common, eff.face]);
   return (
     <Section id="chamfer" title={t('opt.section.chamfer')}>
       <Select name="chamferType" label={t('opt.chamfer.type')} value={type} options={CHAMFER_TYPES.map((c): [string, string] | [string, string, string] => { const r = chamferRefusal(blend, c); return r ? [c, t('opt.chamfer.type.' + c), r] : [c, t('opt.chamfer.type.' + c)]; })} onChange={(v) => change(patchChamferType(eff, v as ChamferType))} />
@@ -714,6 +728,7 @@ function ChamferOptions(p: { eff: Wire; change: Change; actions?: ThinActions })
       <Num name="distance" label={first} value={eff.distance} unit="mm" onChange={(v) => change({ distance: v })} />
       {type === 'distances' ? <Num name="distance2" label={t('opt.chamfer.distance2')} value={eff.distance2} unit="mm" onChange={(v) => change({ distance2: v })} /> : null}
       {type === 'angle' ? <Num name="angle" label={t('opt.chamfer.angle')} value={eff.angle} unit="°" onChange={(v) => change({ angle: v })} /> : null}
+      {type !== 'equal' ? <Check name="flip" label={t('opt.chamfer.flip')} value={eff.flip === true} onChange={(v) => change({ flip: v ? true : null })} /> : null}
       <TangentChain eff={eff} change={change} actions={p.actions} />
     </Section>
   );
@@ -921,9 +936,10 @@ function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; pickin
   const isPoint = (id: string) => all.some((s) => s.id === id && s.point);
   const issue = surface ? (profiles.some(isPoint) ? 'loftPointSurface' : null) : loftPointIssue(profiles, isPoint) ?? (guides.length && profiles.some(isPoint) ? 'loftPointGuides' : null);
   const autoOrder = surface ? null : loftAutoOrder(p.doc, profiles);
-  const guideChoices = all.filter((s) => !s.d3 && s.open && !profiles.includes(s.id));
+  const rails = loftCurveRails(p.doc, typeof eff.id === 'string' ? eff.id : undefined).map((c) => ({ ...c, closed: false, open: true, point: false }));   // curve features and 3D sketches: `{curve: id}`
+  const guideChoices = [...all.filter((s) => !s.d3 && s.open && !profiles.includes(s.id)), ...rails];
   const centre = centreLineOf(eff);
-  const centreChoices = all.filter((s) => !s.d3 && ((s.open && !profiles.includes(s.id) && !guides.includes(s.id)) || s.id === centre));
+  const centreChoices = [...all.filter((s) => !s.d3 && ((s.open && !profiles.includes(s.id) && !guides.includes(s.id)) || s.id === centre)), ...rails.filter((r) => !guides.includes(r.id))];
   const connectors = connectorsOf(eff, profiles.length);
   return (
     <>
@@ -1614,6 +1630,8 @@ function CompositeCurveOptions(p: { eff: Wire; change: Change; doc: PartDoc | nu
       <Section id="compositeCurve" title={t('opt.section.compositeCurve')}>
         <Num name="gapTolerance" label={t('opt.curve.gapTolerance')} value={eff.gapTolerance ?? 1e-5} unit="mm" plain onChange={(v) => change({ gapTolerance: v })} />
         <Num name="tolerance" label={t('opt.curve.splineTolerance')} value={eff.tolerance ?? 0.001} unit="mm" plain onChange={(v) => change({ tolerance: v })} />
+        <Check name="bridge" label={t('opt.compositeCurve.bridge')} value={eff.bridge === true} onChange={(v) => change({ bridge: v ? true : null })} />
+        <div class="fedit-hint-line">{t('opt.compositeCurve.bridgeNote')}</div>
         <div class="fedit-hint-line">{t('opt.compositeCurve.note')}</div>
       </Section>
     </>
@@ -1868,7 +1886,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'lpattern': case 'cpattern': case 'mirror': case 'curvepattern': return { hide, node: <PatternOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'knit': return { hide, node: <KnitOptions {...common} doc={doc} /> };
     case 'thicken': return { hide, node: <ThickenOptions {...common} /> };
-    case 'sheetRules': case 'baseFlange': case 'contourFlange': case 'edgeFlange': case 'hem': case 'fold': case 'sheetConvert': case 'sheetCut': case 'sheetCorner':
+    case 'sheetRules': case 'baseFlange': case 'contourFlange': case 'edgeFlange': case 'hem': case 'fold': case 'sheetConvert': case 'sheetCut': case 'sheetCorner': case 'hingeLine': case 'foldCheck':
       return sheetOptionsFor(type, { ...common, doc, pickingPath: a.pickingPath, onPick: a.onPickRequest });
     case 'plane': return { hide, node: <PlaneOptions {...common} doc={doc} /> };
     case 'connector': return { hide, node: <ConnectorOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };

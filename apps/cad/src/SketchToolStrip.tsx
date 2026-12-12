@@ -156,20 +156,20 @@ export function sketchRibbonGroups(p: {
       tile('sketch-construction', 'sketch-construction', t('app.sketch.constructionMode'), t('app.sketch.constructionMode.tip'), c.onConstruction, () => c.construction),
       ...(c.onToggleSelected ? [tile('sketch-make-construction', 'sketch-make-construction', t('app.sketch.toggleConstruction'), t('app.sketch.toggleConstruction.tip'), c.onToggleSelected)] : []),
     ] : [] },
+    { id: 'Draw', entries: slotsFor('draw', tools).map(cell) },
+    { id: 'Dimension', entries: slotsFor('dimension', tools).map(cell) },
+    { id: 'Constrain', entries: slotsFor('constrain', tools).map(cell) },
+    { id: 'Modify', entries: edit.filter((sl) => !isRef(sl)).map(cell) },
     { id: 'Make', entries: c ? [
       c.onExtrude ? tile('sketch-extrude', 'add-extrude', t('cmd.add-extrude'), t('app.sketch.extrude.tip'), c.onExtrude) : null,
       c.onRevolve ? tile('sketch-revolve', 'add-revolve', t('cmd.add-revolve'), t('app.sketch.revolve.tip'), c.onRevolve) : null,
     ].filter((e): e is { key: string; node: preact.JSX.Element } => e !== null) : [] },
+    { id: 'Reference', entries: [...edit.filter(isRef).map(cell), ...(c?.onPlugins ? [tile('sketch-plugins', 'add-plugin', t('cmd.add-plugin'), t('tip.sketch-plugins'), c.onPlugins)] : []) ] },
     { id: 'Import', entries: c?.onImportDxf && c.onImportSvg ? [
       tile('sketch-import-dxf', 'sketch-import-dxf', t('rb.sketch-import-dxf'), t('cmd.sketch-import-dxf'), c.onImportDxf),
       tile('sketch-import-svg', 'sketch-import-svg', t('rb.sketch-import-svg'), t('cmd.sketch-import-svg'), c.onImportSvg),
       ...(c.onUnderlay ? [tile('sketch-underlay', 'sketch-underlay', t('rb.sketch-underlay'), t('tip.sketch-underlay'), c.onUnderlay)] : []),
     ] : [] },
-    { id: 'Draw', entries: slotsFor('draw', tools).map(cell) },
-    { id: 'Dimension', entries: slotsFor('dimension', tools).map(cell) },
-    { id: 'Constrain', entries: slotsFor('constrain', tools).map(cell) },
-    { id: 'Modify', entries: edit.filter((sl) => !isRef(sl)).map(cell) },
-    { id: 'Reference', entries: [...edit.filter(isRef).map(cell), ...(c?.onPlugins ? [tile('sketch-plugins', 'add-plugin', t('cmd.add-plugin'), t('tip.sketch-plugins'), c.onPlugins)] : []) ] },
     { id: 'Status', pinned: 'end', entries: c ? [node('sk-status', <SketchStatus status={c.status} empty={c.empty} busy={c.busy} prefs={c.prefs} onPrefs={c.onPrefs} onFullyDefine={c.onFullyDefine} list={c.list} showFree={c.showFree} onShowFree={c.onShowFree} showConstraints={c.showConstraints} onShowConstraints={c.onShowConstraints} onLookNormal={c.onLookNormal} lookChip={c.lookChip} onReport={c.onReport} reportOpen={c.reportOpen} />)] : [] },
   ];
   return groups.filter((g) => g.entries.length);

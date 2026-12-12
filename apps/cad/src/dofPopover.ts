@@ -13,9 +13,9 @@ export const constraintsStartFolded = (freeCount: number): boolean => freeCount 
 export interface PopoverLayout { top: number; right: number; left: number | null; maxWidth: number; maxHeight: number; sheet: boolean }
 
 /** Fixed placement under the badge (`anchorBottom` = its bottom edge): right-aligned to the window with an 8 px margin, never wider than the
- *  window less 16 px, as tall as the space below it less 16 px; a full-width sheet on a narrow window. */
+ *  window less 16 px, as tall as the space below it less 48 px (clearing the bottom status bar); a full-width sheet on a narrow window. */
 export function popoverLayout(anchorBottom: number, winW: number, winH: number): PopoverLayout {
   const top = Math.round(anchorBottom + 6);
   const sheet = winW <= SHEET_MAX_WIDTH;
-  return { top, right: 8, left: sheet ? 8 : null, maxWidth: Math.max(0, winW - 16), maxHeight: Math.max(120, Math.round(winH - top - 16)), sheet };
+  return { top, right: 8, left: sheet ? 8 : null, maxWidth: Math.max(0, winW - 16), maxHeight: Math.max(120, Math.round(winH - top - 48)), sheet };
 }

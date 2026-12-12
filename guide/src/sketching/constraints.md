@@ -18,7 +18,7 @@ Geometric constraints are in the **Constrain** group of the **Editing** tab. Cho
 | --- | --- | --- |
 | <a id="tool-horizontal"></a>**Horizontal** (`H`) | A line, or two points | Makes the line horizontal, or the two points level. |
 | <a id="tool-vertical"></a>**Vertical** (`V`) | A line, or two points | Makes the line vertical, or the two points one above the other. |
-| <a id="tool-coincident"></a>**Coincident** | Two points | Makes the points the same point. A circle or arc stands for its centre. |
+| <a id="tool-coincident"></a>**Coincident** | Two points, or a point and a line, circle or arc | Two points become the same point (a circle or arc stands for its centre). A point and a line, circle or arc, in either order, puts the point on it, so a point can slide along a line or an axis without leaving it. Picking a line's own end point is refused, because it is already on the line. |
 | <a id="tool-midpoint"></a>**Midpoint** | A point and a line, in either order | Puts the point at the middle of the line. |
 | <a id="tool-fix"></a>**Fix** | A point | Pins the point where it is now. |
 | <a id="tool-equal"></a>**Equal** | Two lines, or two circles or arcs | Makes the lengths equal, or the radii equal. |

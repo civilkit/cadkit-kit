@@ -24,11 +24,11 @@ const actions = (c: Ctx): SheetActions & { calls: Record<string, unknown[][]> } 
 const make = (c: Ctx) => { const a = actions(c); const cmds = sheetCommands(a); return { a, cmd: (id: string) => cmds.find((x) => x.id === id)! }; };
 
 describe('sheet commands', () => {
-  it('are on the Sheet tab in the four groups of the ribbon', () => {
+  it('are on the Sheet tab in the five groups of the ribbon', () => {
     const cmds = sheetCommands(actions(ctx([])));
     expect(new Set(cmds.map((c) => c.tab))).toEqual(new Set([SHEET_TAB]));
     expect(new Set(cmds.map((c) => c.id)).size).toBe(cmds.length);
-    expect(RIBBON_LAYOUT.Sheet.map((g) => g.id)).toEqual(['Rules', 'Create', 'Flatten', 'FlatExport']);
+    expect(RIBBON_LAYOUT.Sheet.map((g) => g.id)).toEqual(['Rules', 'Create', 'Hinges', 'Flatten', 'FlatExport']);
     const placed = RIBBON_LAYOUT.Sheet.flatMap((g) => g.entries).map(String);
     for (const c of cmds) expect(placed).toContain(c.id);                      // nothing falls back to an unplaced slot
     expect(RIBBON_LAYOUT.Sheet.find((g) => g.id === 'Create')!.entries).toEqual(['add-base-flange', 'add-edge-flange', 'add-contour-flange', 'add-sheet-convert', 'add-hem', 'add-fold', 'add-sheet-cut', 'add-sheet-corner']);
@@ -36,7 +36,7 @@ describe('sheet commands', () => {
   });
   it('are in the command search with translated names', () => {
     const all = buildCommands(fullActions());
-    for (const id of ['sheet-rules', 'add-base-flange', 'add-edge-flange', 'add-contour-flange', 'add-sheet-convert', 'add-sheet-cut', 'add-sheet-corner', 'add-hem', 'add-fold', 'sheet-unfold', 'sheet-refold', 'sheet-flat', 'sheet-dxf', 'sheet-bends-csv', 'sheet-bends-json']) {
+    for (const id of ['sheet-rules', 'add-base-flange', 'add-edge-flange', 'add-contour-flange', 'add-sheet-convert', 'add-sheet-cut', 'add-sheet-corner', 'add-hem', 'add-fold', 'add-hinge-line', 'add-fold-check', 'sheet-unfold', 'sheet-refold', 'sheet-flat', 'sheet-dxf', 'sheet-bends-csv', 'sheet-bends-json']) {
       const c = all.find((x) => x.id === id);
       expect(c, id).toBeTruthy();
       expect(c!.label).not.toMatch(/^cmd\./);
@@ -205,5 +205,41 @@ describe('sheet commands that the kernel would refuse (audit)', () => {
     const mixed = { type: 'sketch', id: 'S7', entities: [{ id: 'l1', type: 'line', p1: 'a', p2: 'b' }, { id: 'a1', type: 'arc', c: 'o', p1: 'b', p2: 'c' }] };
     expect(make(ctx([mixed])).cmd('add-contour-flange').enabled?.()).toBe(true);
   });
-});
 
+  describe('printed hinges', () => {
+    const printed = [closed, fold, { type: 'sheetRules', id: 'R1', name: 'Box', kind: 'printedHinge', thickness: 2 }, { type: 'baseFlange', id: 'B1', sketch: 'S1' }];
+    it('Hinge line and Check the fold need a plate made with a printed-hinge rule, and say what is missing', () => {
+      const none = make(ctx([closed, fold]));
+      expect(none.cmd('add-hinge-line').enabled?.()).toBe(false);
+      expect(none.cmd('add-hinge-line').why?.()).toMatch(/base flange/i);
+      const metal = make(ctx([...sheet, fold]));
+      expect(metal.cmd('add-hinge-line').enabled?.()).toBe(false);
+      expect(metal.cmd('add-hinge-line').why?.()).toMatch(/printed hinge/i);
+      expect(metal.cmd('add-fold-check').enabled?.()).toBe(false);
+      const m = make(ctx(printed));
+      expect(m.cmd('add-hinge-line').enabled?.()).toBe(true);
+      expect(m.cmd('add-fold-check').enabled?.()).toBe(true);
+    });
+    it('Hinge line adds a 90 degree valley fold along the sketch line; Check the fold adds the check', () => {
+      const m = make(ctx(printed));
+      m.cmd('add-hinge-line').run();
+      expect((m.a.calls.create[0][0] as EditOp[])[0]).toEqual({ op: 'add', feature: { type: 'hingeLine', line: { sketch: 'S2', curve: 'f1' }, angle: 90, direction: 'valley' } });
+      m.cmd('add-fold-check').run();
+      expect((m.a.calls.create[1][0] as EditOp[])[0]).toEqual({ op: 'add', feature: { type: 'foldCheck' } });
+    });
+    it('Hinge line needs a line to fold along', () => {
+      const m = make(ctx([closed, { type: 'sheetRules', id: 'R1', kind: 'printedHinge', thickness: 2 }, { type: 'baseFlange', id: 'B1', sketch: 'S1' }]));
+      expect(m.cmd('add-hinge-line').enabled?.()).toBe(false);
+      expect(m.cmd('add-hinge-line').why?.()).toMatch(/line/i);
+    });
+    it('the metal tools are off on a printed plate and point to Hinge line', () => {
+      const m = make(ctx(printed));
+      for (const id of ['add-edge-flange', 'add-hem', 'add-fold', 'sheet-unfold']) {
+        expect(m.cmd(id).enabled?.(), id).toBe(false);
+        expect(m.cmd(id).why?.(), id).toMatch(/hinge line/i);
+      }
+      const metal = make(ctx([...sheet, fold]));
+      expect(metal.cmd('add-fold').enabled?.()).toBe(true);
+    });
+  });
+});

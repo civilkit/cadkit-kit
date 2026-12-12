@@ -49,7 +49,9 @@ const Curve = () => (
 );
 
 export function ViewNav(p: ViewNavProps) {
-  const step = useSig(navStep), size = useSig(cubeSize), roll = useSig(rollArrows);
+  const step = useSig(navStep), pickedSize = useSig(cubeSize), pickedRoll = useSig(rollArrows);
+  const size = pickedSize;   // the cube's size and roll arrows follow the settings on every layout (a finger has no other way to roll)
+  const roll = pickedRoll;
   const box = useRef<HTMLDivElement>(null);
   // the cube canvas and the arrows' reserved width follow the arrows in play and --vn-scale (see the --vn rules in app.css)
   useLayoutEffect(() => {

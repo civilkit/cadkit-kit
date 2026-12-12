@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canDetachOnDelete, detachDeleteOps, freezeBeforeSuppressOps, isDetachableFeature, makeIndependentConnectorPatch, makeIndependentPlanePatch, reattachPatch } from './frozenPose';
+import { canDetachOnDelete, detachClosure, detachDeleteOps, freezeBeforeSuppressOps, isDetachableFeature, makeIndependentConnectorPatch, makeIndependentPlanePatch, reattachPatch } from './frozenPose';
 
 const F = { o: [0, 10, 0], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0] };
 
@@ -67,5 +67,24 @@ describe('frozenPose', () => {
       rotateZ: null,
       frozenFrame: null,
     });
+  });
+
+  it('a run of body features is removed together and the sketch below it is detached (import, conversion, unfold, sketch, extrude)', () => {
+    const run = [
+      { id: 'F1', type: 'importStep', file: 'plate' },
+      { id: 'F2', type: 'convertToSheet', body: 'F1' },
+      { id: 'F3', type: 'unfold', sheet: 'F2' },
+      { id: 'F4', type: 'sketch', plane: { kind: 'face', id: 'F3.C1' } },
+      { id: 'F5', type: 'extrude', sketch: 'F4', depth: 3 },
+    ];
+    const frames = new Map([['F4', F]]);
+    expect(canDetachOnDelete(run, ['F1'], (id) => frames.get(id))).toBe(false);   // its dependent is a body feature
+    expect(detachClosure(run, ['F1'], (id) => frames.get(id))).toEqual(['F1', 'F2', 'F3']);
+    expect(detachClosure(run, ['F2'], (id) => frames.get(id))).toEqual(['F2', 'F3']);
+    const ops = detachDeleteOps(run, detachClosure(run, ['F1'], (id) => frames.get(id))!, (id) => frames.get(id));
+    expect(ops[0]).toMatchObject({ op: 'set', id: 'F4', path: 'frozenFrame' });
+    expect(ops.filter((o) => o.op === 'remove').map((o) => (o as { id: string }).id)).toEqual(['F1', 'F2', 'F3']);
+    expect(detachClosure(run, ['F1'], () => null)).toBeNull();                      // no known frame: nothing is offered
+    expect(detachClosure(features, ['F2'], (id) => new Map([['F3', F], ['P1', F]]).get(id))).toBeNull();   // nothing blocks beyond sketches: the plain detach offer applies
   });
 });

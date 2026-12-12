@@ -204,7 +204,9 @@ export function sectionsOf(feature: FeatureLike | null): Section[] {
   if (!feature) return [];
   const wrapping = feature.type === 'projectCurve' && feature.method === 'wrap';
   // Project curve: the wrap-only fields show for the wrap method, and the projection-only ones are left out of it (the kernel does not read them)
-  const hidden = [...(HIDDEN[feature.type ?? ''] ?? []), ...(wrapping ? ['direction', 'procedural', 'along', 'curves', 'gapTolerance', 'curve'] : [])];
+  // Helix: of pitch, revolutions and height only the two the "Defined by" choice uses are shown (the third is not read, so editing it would do nothing)
+  const helixUnused = feature.type === 'helix' ? ({ pitchRevs: 'height', heightRevs: 'pitch', heightPitch: 'revolutions', pitchHeight: 'revolutions', revsHeight: 'pitch' } as Record<string, string>)[String(feature.definedBy ?? 'pitchRevs')] : undefined;
+  const hidden = [...(HIDDEN[feature.type ?? ''] ?? []), ...(wrapping ? ['direction', 'procedural', 'along', 'curves', 'gapTolerance', 'curve'] : []), ...(helixUnused ? [helixUnused] : [])];
   const all = fieldsOf(feature as Record<string, unknown>).filter((f) => !hidden.includes(f.path));
   if (feature.type === 'projectCurve' && feature.method === undefined) all.push({ path: 'method', label: 'method', kind: 'text', value: 'project' });
   // a Pipe is made solid (no wall key): the Wall field is there to make it hollow, empty meaning solid
@@ -284,6 +286,8 @@ export function FeatureEditor(p: {
   hintTone?: 'neutral' | 'error';
   /** The draft breaks the model: Confirm is greyed with this tooltip and only applies while Shift is held. */
   okBlocked?: string | null;
+  /** A phone: the values (Depth, Cut or Add ...) come first, and a section that only picks things already picked (the profile, the edges) folds into one line after them. */
+  compact?: boolean;
   /** The closed shapes of the feature's sketch (extrude, revolve): checkboxes choose which ones are used. Fewer than two: no list.
    *  `byDefault: false` marks a shape the kernel leaves out when the feature names no `regions` (a hole): it shows unticked then. */
   shapes?: Array<{ id: string; label: string; byDefault?: boolean }>;
@@ -326,7 +330,15 @@ export function FeatureEditor(p: {
   const eff: Record<string, unknown> = { ...feature, ...draft };
   for (const k of Object.keys(eff)) if (eff[k] === null) delete eff[k];
   const opts = p.options?.({ eff, change: (patch) => apply2(patch), pickingPath: p.pickingPath, onPickRequest: p.onPickRequest }) ?? null;
-  const sections = sectionsOf(feature.type === 'projectCurve' ? (eff as FeatureLike) : feature).map((sec) => ({ ...sec, fields: sec.fields.filter((f) => !opts?.hide.has(f.path)) })).filter((sec) => sec.fields.length > 0);
+  // a helix: which of pitch / revolutions / height show follows the draft's "Defined by", not the saved one
+  const sections = sectionsOf(feature.type === 'projectCurve' || feature.type === 'helix' ? (eff as FeatureLike) : feature).map((sec) => ({ ...sec, fields: sec.fields.filter((f) => !opts?.hide.has(f.path)) })).filter((sec) => sec.fields.length > 0);
+  const PICK_PATHS = new Set(['face', 'body', 'surface', 'surfaces']);
+  const filled = (f: Field): boolean => { const v = draft[f.path] ?? f.value; return Array.isArray(v) ? v.length > 0 : v !== '' && v !== undefined && v !== null; };
+  /** Folded on a phone: it only picks, everything in it is picked, and the pick is not what is being asked for right now. */
+  const folded = (sec: { id: string; fields: Field[] }): boolean => !!p.compact && sec.id !== 'operation' && sec.fields.every((f) => (REFERENCE_FIELDS.has(f.path) || PICK_PATHS.has(f.path) || f.kind === 'list') && filled(f) && p.pickingPath !== f.path);
+  const ordered = p.compact ? [...sections.filter((s) => !folded(s)), ...sections.filter(folded)] : sections;
+  const isClosed = (sec: { id: string; fields: Field[] }): boolean => collapsed[sec.id] ?? folded(sec);
+  const summary = (sec: { fields: Field[] }): string => sec.fields.map((f) => { const v = draft[f.path] ?? f.value; return Array.isArray(v) ? String(v.length) : String(v); }).filter(Boolean).join(', ');
   const shownType = typeof eff.type === 'string' ? eff.type : feature.type;   // a draft that converts the feature (Press Pull: Offset <-> Straight) is titled by what it will be
   const title = t('feature.' + shownType, undefined, shownType ?? '') + (feature.name ? ` — ${feature.name}` : '');
 
@@ -405,16 +417,17 @@ export function FeatureEditor(p: {
         <button type="button" data-testid="feature-ok" class={'fedit-confirm' + (p.okBlocked ? ' blocked' : '')} aria-disabled={p.okBlocked ? true : undefined} onClick={confirm} title={p.okBlocked ?? t('ui.editor.confirm', undefined, 'Confirm')} aria-label={t('ui.editor.confirm', undefined, 'Confirm')}><Icon name="check" size={20} /></button>
         <button type="button" data-testid="feature-cancel" class="fedit-cancel" onClick={cancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
-      {sections.map((sec) => (
-        <div class={'fedit-sec' + (collapsed[sec.id] ? ' closed' : '')} key={sec.id}>
+      {ordered.map((sec) => (
+        <div class={'fedit-sec' + (isClosed(sec) ? ' closed' : '')} key={sec.id}>
           <div
             class="fedit-sec-head"
-            onClick={() => { rememberCollapsed(sec.id, !collapsed[sec.id]); setCollapsed((c) => ({ ...c, [sec.id]: !c[sec.id] })); }}
+            onClick={() => { const next = !isClosed(sec); rememberCollapsed(sec.id, next); setCollapsed((c) => ({ ...c, [sec.id]: next })); }}
           >
             <span class="fedit-sec-title">{sec.title}</span>
+            {isClosed(sec) && p.compact ? <span class="fedit-sec-sum">{summary(sec)}</span> : null}
             <Icon name="chevron" size={14} class="fedit-chev" />
           </div>
-          {collapsed[sec.id] ? null : (
+          {isClosed(sec) ? null : (
             <div class="fedit-sec-fields">
               {sec.fields.map((f) => {
                 const value = draft[f.path] ?? f.value;

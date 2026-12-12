@@ -1,4 +1,4 @@
-import { planeName, planeRole, viewPlaneIds, type PlaneId } from './planeNames';
+import { planeName, planeRole, planeShort, viewPlaneIds, type PlaneId } from './planeNames';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon } from '@kit/ui';
 import { t } from './i18n';
@@ -32,7 +32,7 @@ export function StartCard(p: { centerX?: number | null; active: string | null; o
       <div class="start-planes">
         {viewPlaneIds().map((id) => (
           <button key={id} class={'rb-btn' + (p.active === id ? ' on' : '')} onMouseEnter={() => p.onHover(id)} onMouseLeave={() => p.onHover(null)} onClick={() => p.onSketch(id)}>
-            <Icon name={'sketch-new-' + planeRole(id)} size={18} /> {t('app.start.sketchOn', { plane: planeName(id) })}
+            <Icon name={'sketch-new-' + planeRole(id)} size={18} /> <span class="sp-long">{t('app.start.sketchOn', { plane: planeName(id) })}</span><span class="sp-short">{planeShort(id)}</span>
           </button>
         ))}
       </div>

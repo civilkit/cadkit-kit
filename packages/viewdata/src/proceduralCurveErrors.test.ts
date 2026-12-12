@@ -10,6 +10,7 @@ const CODES = [
   'projectCurveGap', 'offsetCurveGap', 'compositeCurveGap', 'projectCurveNotChain', 'offsetCurveNotChain', 'compositeCurveNotChain', 'projectCurveMisses', 'projectCurveSeveral', 'projectCurveFailed',
   'fillNotClosed', 'fillContinuity', 'fillFailed', 'fillInvalid',
   'sweepSurfaceNoInput', 'sweepSurfaceFrame', 'sweepSurfaceDegenerate', 'sweepSurfaceFold', 'sweepSurfaceCaps', 'sweepSurfaceFailed', 'sweepSurfaceGap', 'sweepSurfaceNotChain',
+  'loftGuideInvalid', 'loftCentreLineInvalid', 'loftCentreLineKink', 'loftCentreLineTight', 'loftCentreLineGuides',
   'blendSurfaceNoInput', 'blendSurfaceSpan', 'blendSurfaceSides', 'blendSurfaceNoContact', 'blendSurfaceRadius', 'blendSurfaceFailed',
 ];
 

@@ -44,6 +44,8 @@ import { setDocFields, type DocPatch } from './docFields';
 import { cosmeticOnly, LABEL_BUSY_MS } from './cosmeticOps';
 import { editSummaries, featureSigs, laterIds, summarize, type RefWarn } from './timelineDiff';
 import { isSheetFeature, type SheetEntry } from './sheet/model';
+import { onFoldFraction, setFoldFraction } from './sheet/foldFraction';
+import { setFoldIssues } from './sheet/foldReport';
 import './sheet/register';
 import './pressPullType';
 import { watchComponents, partMassProps, urdfKernelData, type AsmComponent, type AsmExtra, type UrdfKernelData } from './assembly/kernel';
@@ -190,6 +192,10 @@ export class Controller {
     this.store = deps.store;
     this.view = deps.view;
     this.kernel = deps.kernel;
+    // the fold slider of the hinge editors: build the open editor's preview again at the new fraction
+    onFoldFraction((f) => {
+      void this.viewFoldFraction(f);
+    });
     this.fontPool = new DocFontPool({ request: () => { const k = this.transport(); return k ? (m) => k.request(m) : null; }, source: deps.fonts ?? null, embedMax: deps.fontEmbedMax });
   }
 
@@ -232,6 +238,7 @@ export class Controller {
   async load(doc: PartDoc, opts: { cached?: ViewData; /** no "Opened N features in s" timing notice: the caller gives its own (an import) */ quiet?: boolean;
     /** `cached` is a picture made without the kernel (a Python CAD import's preview), not a stored view of this part: when the real build fails it stays on screen and the caller says it is only a picture */ picture?: boolean } = {}): Promise<void> {
     this.store.busy.value = true;
+    setFoldFraction(1);   // a new session builds folded; the fold slider follows
     try {
       normalizePartFormat(doc);
       if (isNewerPart(doc)) this.store.notify(t('app.notice.newerPart', { version: String((doc as { version?: unknown }).version) }), 'warn');
@@ -849,6 +856,26 @@ export class Controller {
   /** The preview now running in the kernel worker, and how long the last one took (a slow one widens the wait before the next, so a run of picks does not post one each). */
   private previewInflight: Promise<void> | null = null;
   private lastPreviewMs = 0;
+  /** The part shown at a fold fraction (0 the printed plate .. 1 the target angles): the session builds every regen at it (`Session.setFold`: previews and the committed
+   *  part), so the open editor's preview is built again, or with no editor the main body. The document itself is unchanged. */
+  private async viewFoldFraction(f: number): Promise<void> {
+    const s = this.session;
+    if (!s || !this.hasDoc()) return;
+    s.setFold({ foldFraction: f });
+    const seq = ++this.foldViewSeq;
+    if (this.previewView && this.lastPreviewOps) { void this.preview(this.lastPreviewOps, 0); return; }
+    const body = await this.bodyNow(s).catch(() => null);
+    if (seq !== this.foldViewSeq || this.previewView) return;
+    this.revision++;
+    this.shown = body; bumpViewportContent();
+    this.lastView = body ? withSmoothEdges(mergedView(body)) : null;
+    this.show(body);
+  }
+  private foldViewSeq = 0;
+  /** Whether the kernel session can show the part at a fold fraction (`Session.setFold`); the on-screen fold slider needs it. */
+  canViewFold(): boolean { return !!this.session && typeof this.session.setFold === 'function'; }
+  /** The ops of the latest preview that reached the kernel (the fold slider builds them again). */
+  private lastPreviewOps: EditOp[] | null = null;
   /** A preview of the open editor's draft; `previewChecking` is on while any is in flight (the editor shows "checking", not the last answer). */
   async preview(ops: EditOp[], delayMs = 150): Promise<PreviewResult & { hint?: string; diagnosis?: Diagnosis | null; tip?: Tip }> {
     this.previewPending++; previewChecking.value = true;
@@ -883,6 +910,7 @@ export class Controller {
     await this.ensureFontsFor(featuresOf(ops));
     // a Cell grid preview is one wasm call nobody can cancel: the kernel stops a boolean that runs past this budget and says so, instead of the panel waiting for minutes
     const gridPreview = ops.some((o) => o.op === 'add' ? (o.feature as { type?: string }).type === 'cellGrid' : (this.sdoc().features.find((f) => f.id === o.id) as { type?: string } | undefined)?.type === 'cellGrid');
+    this.lastPreviewOps = ops;
     const popts = { ...(upTo === null ? {} : { upTo }), ...(gridPreview ? { featureTimeMs: CELL_GRID_PREVIEW_MS } : {}) };
     // a preview already posted to the kernel worker cannot be cancelled and the next one would queue behind it: wait for it, and if a newer one was asked for meanwhile, drop this one
     // (clicking eight edges in a row then costs the last preview, not eight)
@@ -901,6 +929,7 @@ export class Controller {
     }
     if (r.stale) return r;
     previewRefused.value = !(r.ok && r.body);
+    setFoldIssues(r.ok && r.body ? (r.foldIssues ?? []) : null);   // the Check the fold editor lists these
     if (r.ok && r.body) previewRefusal.value = '';
     if (r.ok && r.body) {
       // the candidate's features, worked out here (an op it cannot apply, like a move, falls back to the committed ones)
@@ -913,6 +942,18 @@ export class Controller {
       this.previewView = shown ? withSmoothEdges(mergedView(shown)) : null;
       await this.previewExtras(s, ops, seq, r.threads || r.warnings ? { threads: r.threads ?? [], warnings: r.warnings ?? [] } : undefined);
       return lim.tips.length ? { ...r, tip: lim.tips[0] } : r;
+    }
+    // a part with no solid yet (a helix, a plane, a sketch) builds fine and has nothing to mesh: show the candidate's curves, sketches and planes, so the editor's live preview follows each edit
+    if (r.ok && !r.body && r.layers) {
+      previewRefused.value = false;
+      previewRefusal.value = '';
+      // a part of sheets only (two surfaces being matched) has no solid either: its sheets come with the reply and are shown over the curves and planes
+      const cand = applyOpsLocal(this.sdoc().features as unknown as Array<Record<string, unknown>>, ops) ?? this.sdoc().features;
+      const sheets = r.surfaces !== undefined && hasSurfaceFeatures(cand as never) ? toViewSurfaces(r.surfaces) : [];
+      const view = (withSurfaces(r.layers as never, sheets) ?? r.layers) as unknown as ShownBody;
+      this.show(view);
+      this.previewView = withSmoothEdges(mergedView(view));
+      return r;
     }
     // refused: the view goes back to the committed model, not the last value that worked (the panel says the value is refused, the view must not show another)
     if (this.previewView) {
@@ -985,6 +1026,13 @@ export class Controller {
 
   private threadCache: { standards?: ThreadStd[]; sizes: Map<string, ThreadRow[]> } = { sizes: new Map() };
   /** The thread standards (cached: the tables never change within a kernel). Empty when there is no document. */
+  /** The fold check findings of the model as it is, for the Check the fold editor to list when it opens (it lists what a preview found, and opening it previews nothing: the draft equals the model). No result (null) when the model has errors. */
+  async publishFoldIssues(): Promise<void> {
+    const s = this.session;
+    if (!s || typeof s.regenReport !== 'function') return;
+    try { const r = await s.regenReport(); setFoldIssues(r.errors.length ? null : (r.foldIssues ?? [])); } catch { /* the editor keeps saying there is no result */ }
+  }
+
   async threadStandards(): Promise<ThreadStd[]> {
     if (this.threadCache.standards) return this.threadCache.standards;
     const s = this.session;
@@ -1063,7 +1111,7 @@ export class Controller {
     if (this.previewTimer) { clearTimeout(this.previewTimer); this.previewTimer = null; }
     this.previewWake?.();
     this.previewWake = null;
-    this.previewView = null;
+    this.previewView = null; this.lastPreviewOps = null;
     const s = this.session;
     if (!s) return;
     // nothing previewed since the committed body went up: it is still on screen, and showing it again rebuilds the whole view
@@ -2474,7 +2522,7 @@ export class Controller {
     // body, markers and statuses back without asking the kernel again (the worker is shared, so that waited behind the other tabs' work)
     // and without rebuilding what was read from that body (smooth edges, selection model)
     if (this.session && this.published && this.published.revision === this.revision) {
-      this.previewView = null;
+      this.previewView = null; this.lastPreviewOps = null;
       this.show(this.shown);
       this.applyExtras(this.committedExtras);
       this.store.featureStatus.value = this.published.status;
@@ -2498,7 +2546,7 @@ export class Controller {
     this.revision++;
     this.shown = body; bumpViewportContent();
     this.recordFrames(body);
-    this.previewView = null;
+    this.previewView = null; this.lastPreviewOps = null;
     this.lastView = body ? withSmoothEdges(mergedView(body)) : null;   // solid and sheets as one mesh: what picking lists, measure and section read
     this.show(body);
     this.refreshLumps();

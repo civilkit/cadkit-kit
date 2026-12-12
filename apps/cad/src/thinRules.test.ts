@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PartDoc } from '@ck/part-model';
-import { asSurfaceOp, closeWithLineOp, defaultThickness, openProfile, patchThin, patchThinOn, profileSize, thinOf } from './thinRules';
+import { asSurfaceOp, closeWithLineOp, defaultThickness, gapSummary, joinGapsOp, openProfile, patchThin, patchThinOn, profileSize, thinOf } from './thinRules';
 
 type Wire = Record<string, unknown>;
 const doc = (...features: Wire[]): PartDoc => ({ format: 'ck-part', version: 1, name: 't', features, seq: 9 }) as unknown as PartDoc;
@@ -77,5 +77,26 @@ describe('thin option rules', () => {
     expect(asSurfaceOp({ type: 'extrude', id: 'F2', sketch: 'F1', op: 'add', end: 'blind', depth: 7, flip: true, thin: null })).toEqual({
       op: 'replace', id: 'F2', feature: { type: 'surfaceExtrude', id: 'F2', sketch: 'F1', end: 'blind', depth: 7, flip: true },
     });
+  });
+});
+
+describe('join loose ends', () => {
+  it('joins ends that sit apart by a hair, and drops a line drawn twice', () => {
+    const sk = cSketch(0.3) as { points: Array<{ id: string; x: number; y: number }>; entities: Wire[]; constraints: Wire[] };
+    sk.points.push({ id: 'h', x: 20, y: 0.3 });
+    sk.entities.push({ type: 'line', id: 'e5', p1: 'b', p2: 'a' });                   // e1 again, reversed
+    const d = doc(sk as unknown as Wire);
+    expect(gapSummary(d, 'F1')).toEqual({ joined: 1, duplicates: 1 });
+    const fix = joinGapsOp(d, 'F1')!;
+    expect(fix.joined).toBe(1);
+    expect(fix.duplicates).toBe(1);
+    const f = (fix.op as unknown as { feature: { entities: Array<{ id: string }>; constraints: Array<{ type: string }> } }).feature;
+    expect(f.entities.map((e) => e.id)).toEqual(['e1', 'e2', 'e3', 'e4']);
+    expect(f.constraints.map((c) => c.type)).toEqual(['coincident']);
+  });
+  it('does nothing for a gap wider than the tolerance, a closed shape or a missing sketch', () => {
+    expect(joinGapsOp(doc(cSketch(4)), 'F1')).toBeNull();
+    expect(joinGapsOp(doc(circle), 'F1')).toBeNull();
+    expect(joinGapsOp(doc(), 'nope')).toBeNull();
   });
 });

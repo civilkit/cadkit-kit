@@ -4,6 +4,46 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.42 - 2026-12-12
+
+- **Join loose ends in the open-profile card.** When Extrude says the profile is open, a Join loose ends button closes small gaps between line ends and removes duplicate lines, so the profile closes without redrawing it.
+- **A slot keeps its end radii.** A drawn slot now holds its two end arcs equal and tangent to its sides, so adding horizontal or vertical no longer changes the radii.
+- **A typed line length is the length you get.** Type 15 and Enter for a 15 mm line and then choose the angle; Tab to type both. A chained line measures its angle from the line before it, and text typed into one box no longer carries over into the next.
+- **Coincident and tangent arcs take more.** Coincident accepts a point with a line, circle or arc, and a tangent arc applies a radius typed before Enter.
+- **Convert edges keeps circles and arcs.** The holes and slots of a converted or unfolded sheet come in as one circle, or a few arcs and lines, instead of many short pieces, so the sketch stays fast.
+- **Holes take a custom diameter.** Counterbore and countersink holes accept a diameter of your own, and the sketch ribbon lists Make after Modify.
+- **Dimension pills click through.** A click on a dimension pill reaches the sketch under it, and action toasts stay longer.
+- **Delete an import and keep the sketches.** Deleting an import or sheet conversion that an unfold and a sketch build on now offers to delete the run and keep the sketch where it was.
+- **Phone panels open at a third of the screen.** The bottom panels, and the editing sheet for a feature, open at a third of the screen so the model stays in view. Drag the handle for more.
+- **Big SolidWorks parts open about three times faster.** A very large part with a long history reads in a third of the time, with the same result, and older SolidWorks transmits and assembly mates now convert; a STEP read that overruns its time limit is refused rather than returned as an empty part.
+
+## 0.8.41 - 2026-12-11
+
+- **Chat on other models.** The chat panel can talk to OpenRouter, DeepSeek, Kimi, Gemini or OpenAI models, or any OpenAI-compatible server, as well as Claude Code: add a key to the local service's settings and the models appear in the model list. These are untested against the live providers, and a model that cannot call tools may do little.
+- **Exclude and Divide in Combine.** Exclude keeps what two bodies do not share, and Divide cuts them into every piece (only the target, the shared part, only the tool); both are buttons in the Bodies panel and choices in the Combine editor, and Divide can keep just the pieces you tick.
+- **A CATIA-style sky.** Display > Scene > Sky has a new plum-to-magenta swatch next to dawn, noon, dusk and night.
+- **The phone layout is tidier.** The Start card's plane buttons stay on one line, the Layers flyout is a column of labelled buttons beside the rail, a command's hint card stays clear of the view cube, and the busy message no longer clips its Cancel button.
+- **More Sand3D programs open as parametric parts.** A shape turned from its outline, a ring flattened with scale() and a hole build as features you can edit, and a turned shape stretched by different amounts across its axis now builds too, drawn with flat sides, with an import note saying it is approximate.
+- **The chat panel is honest about Codex.** When Codex is the chosen agent, the panel says it answers through Claude Code and that Codex can drive the app from its own window, instead of saying Claude is not signed in.
+
+## 0.8.40 - 2026-12-10
+
+- **Shelled trays with big inner rounds build correctly.** A tray shelled to a thin wall and rounded inside at more than twice the wall used to grow a lump outside each bottom corner and still pass its checks. It now builds clean, and a round that would cut through the wall behind it is refused with a message that names the wall and the radius.
+- **A box's edges can be rounded at half its width.** The eight edges of a box rounded at half its width now give the full round with spherical ends.
+- **Booleans keep thin walls and corner flanges.** A pipe end that sits flush with a flange no longer leaves a hole at the corner, and a cut that leaves a very thin wall gives that wall or a refusal, never an empty body.
+- **Lofts along a centre line line up at every profile.** A loft that follows a sketched centre line used to come out too small around a bend (a quarter-bend tube was about a third short); the sections now line up at each profile, and a centre line can bend in three dimensions.
+- **Chamfer on a shelled rim.** Two distances and Distance and angle measure distance 1 on the face that all the picked edges border, and a Swap option flips the sides, so a chamfer round a tray rim no longer refuses with "mixed face order".
+- **More offset, shell and bored-cylinder cases build.** Offsetting an elliptic cylinder, shelling a turned body open, and boring a cylinder to a wall of a ten-thousandth now work, and fillets near an elliptic cylinder's rim are many times faster.
+- **A phone layout built for fingers.** The bottom bar is six tool categories (Sketch, Create, Modify, Pattern, Inspect, More), each opening a grid of every tool in it; Tree, Properties and Diagnostics sit in the top bar; Undo and Redo are a pad at the bottom left. While a command is open a one-line hint card and big OK and Cancel buttons replace the bars, the panel lists the values first (the profile folds into one line once picked), and value fields take their numbers from an on-screen number pad with a key for the full keyboard. A long press opens the context menu, a double tap on empty space fits the view and a double tap on a face opens the feature that made it. The Start here card is a slim strip, and the view cube follows its size and roll settings on a phone too.
+
+- **A loft can follow composite curves.** In the Loft editor the guide curves and the centre line now also list composite curves, helixes, curve features and 3D sketches (not only open sketches), and the composite-curve editor has a Blend curve option that bridges gaps with a smooth curve. Refusals for a closed rail, a sharp corner between pieces, a too-tight bend, and a centre line combined with guides now say what to change.
+
+- **The Helix editor keeps up with you.** In a part with no solid yet, the live preview now redraws the coil as you change the pitch or the revolutions (it used to wait until the wire was ticked), and choosing "Height and revolutions" shows the Height field at once.
+
+- **Printed hinges and Match surface have an editor.** The Sheet metal Rules editor has a Printed hinge process, the Sheet tab has Hinge line and Check the fold with a Fold amount slider, and Surfaces > Edit has Match surface to meet another edge at G0 to G3.
+
+- **The fold check lists its problems, and a hinge can be placed by two points.** Check the fold names each collision (with how far into the fold it starts), thin web, layer count, groove on the bed and hole in a groove, worst first; click one that names panels to select their faces. Hinge line can follow a sketch curve or two typed points, and the Fold amount slider stays on screen with no editor open.
+
 ## 0.8.39 - 2026-12-09
 
 - **A code editor beside the model, with live Python CAD.** The Script tab can open Split (the left panel grows to half the window, the model beside it) or Full (over the model view), from the View tab or the command search. It reads the language from the import: Sand3D Python builds a part here, and pressing Run again applies only what changed, so the kernel rebuilds from the first changed shape on instead of the whole part. The Examples menu has six short Python samples and a link opens the Sand3D guide.
@@ -14,8 +54,8 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 - **Continuity bar and history dots.** Edges between faces are coloured by how smoothly they meet (G1, G2) with a bar that says how close they are, and per-surface history dots can be shown from the View tab.
 - **The helix editor can add a wire along the helix** to make a solid spring in one step.
 - **Chat connection messages say what to do next,** and the chat tab has a status header, a pairing code you can paste and a Test connection button.
-- **Printed hinges: a flat plate that folds.** A new Hinge line feature cuts a V or round groove along a line so a printed or cut flat plate folds up by hand; the kernel checks the folded shape against its exact volume, finds the first fold where panels would collide, and exports the flat plate as DXF, SVG or a FOLD crease pattern.
-- **Match surface.** A new feature moves the edge of a sheet so it meets another face smoothly, to the continuity you choose (G0 to G3), and says plainly when it cannot reach it.
+- **Printed hinges in the kernel.** The kernel can now build a flat plate that folds along hinge lines (a V or round groove) and check the fold, and export the flat plate as DXF, SVG or a FOLD crease pattern; there is no editor or ribbon button for it yet, so for now it is used from a part file or script.
+- **Match surface in the kernel.** The kernel can now move the edge of a sheet so it meets another face smoothly, to the continuity you choose (G0 to G3), and says plainly when it cannot; the ribbon has no command for it yet, so for now it is used from a part file or script.
 - **More swept, offset and shelled solids build.** The kernel passes 458 of the 609 benchmark corpus cases, up from 419: sweeps along curved and turned paths, offsets and shells of turned bodies, and fillet, thicken and shell cases that used to be refused.
 - **A sweep along a spline path no longer slows down.** Fitting the path to the profile's size keeps a rope-like sweep fast without changing the shape.
 - **More SolidWorks parts open with their feature history,** including sheet-metal flanges and bends, and a SubD surface keeps the same face names when you edit it.

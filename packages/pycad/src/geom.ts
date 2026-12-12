@@ -95,13 +95,15 @@ export class Frame {
     const v = [asN(x), asN(y), asN(z)];
     return [0, 1, 2].map((i) => lin([this.x[i], this.y[i], this.z[i], 1], [v[0], v[1], v[2], this.o[i]])) as NV3;
   }
-  move(x: N | number = 0, y: N | number = 0, z: N | number = 0): Frame { return new Frame(this.point(x, y, z), this.z, this.y); }
+  // (a frame moved, offset or turned from one read on a part still belongs to that part: a joint placed on it hangs from the part)
+  move(x: N | number = 0, y: N | number = 0, z: N | number = 0): Frame { return this.keep(new Frame(this.point(x, y, z), this.z, this.y)); }
   offset(d: N | number): Frame { return this.move(0, 0, d); }
   axes(): M3 { return [0, 1, 2].map((r) => [this.x[r], this.y[r], this.z[r]]); }
   turn(rx: number, ry: number, rz: number): Frame {
     const M = matmul(this.axes(), rotmat(rx, ry, rz));
-    return new Frame(this.o, [M[0][2], M[1][2], M[2][2]], [M[0][1], M[1][1], M[2][1]]);
+    return this.keep(new Frame(this.o, [M[0][2], M[1][2], M[2][2]], [M[0][1], M[1][1], M[2][1]]));
   }
+  private keep(f: Frame): Frame { if (this.part !== undefined) f.part = this.part; return f; }
 }
 export const worldFrame = (): Frame => new Frame([0, 0, 0]);
 export const isWorld = (f: Frame): boolean => f.o.every((c) => Math.abs(c.v) < 1e-12) && f.z.join() === '0,0,1' && f.y.join() === '0,1,0';
@@ -128,8 +130,13 @@ export type Ent =
   | { t: 'ellipse'; c: P2; a: N; b: N }       // semi-axes along the outline's x (a) and y (b)
   // through its points from the first to the last; with end tangents it is a cubic B-spline (control points `cv`, full knot vector `knots`)
   | { t: 'spline'; pts: P2[]; cv?: P2[]; knots?: number[]; closed?: boolean };   // closed: a periodic spline through pts (a whole loop on its own)
-export interface Loop { kind: 'rect' | 'poly' | 'circle' | 'slot' | 'ellipse' | 'text'; ents: Ent[]; corners?: P2[]; /** lettering (text()): the kernel lays it out, `h` is its cap height; `ents` is empty */ text?: { s: string; h: N; font: string } }
-export interface Profile { loops: Loop[] }   // the outer loop first, later loops are holes
+export interface Loop { kind: 'rect' | 'poly' | 'circle' | 'slot' | 'ellipse' | 'text'; ents: Ent[]; corners?: P2[]; /** true when polyProfile() added a closing line from the last point back to the first */ autoClosed?: boolean; /** lettering (text()): the kernel lays it out, `h` is its cap height; `ents` is empty */ text?: { s: string; h: N; font: string } }
+export interface Profile {
+  loops: Loop[];   // the outer loop first, later loops are holes
+  /** outlines taken away that cross the outer loop's edge (the slots between a fork's tines), each placed in the outline's plane: an extrude of
+   *  this outline is cut through by each of them; any other use of the outline is refused */
+  cutouts?: Array<{ loops: Loop[]; base: Frame }>;
+}
 
 const pt = (x: number, y: number): P2 => [C(x), C(y)];
 
@@ -147,7 +154,7 @@ export function polyLoop(pts: P2[], fillet: N | N[] = C(0), chamfer: N | N[] = C
   const n = pts.length;
   const fil = Array.isArray(fillet) ? fillet : Array(n).fill(fillet);
   const cha = Array.isArray(chamfer) ? chamfer : Array(n).fill(chamfer);
-  type Corner = { kind: 'pt' | 'arc' | 'cut'; pin: P2; pout: P2; cen?: P2 };
+  type Corner = { kind: 'pt' | 'arc' | 'cut'; pin: P2; pout: P2; cen?: P2; cw?: boolean };
   const out: Corner[] = [];
   for (let i = 0; i < n; i++) {
     const p = [pts[i][0].v, pts[i][1].v], a = [pts[(i + n - 1) % n][0].v, pts[(i + n - 1) % n][1].v], b = [pts[(i + 1) % n][0].v, pts[(i + 1) % n][1].v];
@@ -166,7 +173,9 @@ export function polyLoop(pts: P2[], fillet: N | N[] = C(0), chamfer: N | N[] = C
       const bis = [ua[0] + ub[0], ua[1] + ub[1]];
       const bl = Math.hypot(bis[0], bis[1]);
       const dist = r / Math.sin(ang / 2);
-      out.push({ kind: 'arc', pin, pout, cen: pt(p[0] + (bis[0] / bl) * dist, p[1] + (bis[1] / bl) * dist) });
+      // the arc is kept counter-clockwise from a to b: at a corner that turns clockwise (a reflex corner of an anticlockwise outline) it runs from pout to pin
+      const left = (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]) > 0;
+      out.push({ kind: 'arc', pin, pout, cen: pt(p[0] + (bis[0] / bl) * dist, p[1] + (bis[1] / bl) * dist), ...(left ? {} : { cw: true }) });
     } else {
       const t = Math.min(c, la / 2, lb / 2);
       out.push({ kind: 'cut', pin: pt(p[0] + ua[0] * t, p[1] + ua[1] * t), pout: pt(p[0] + ub[0] * t, p[1] + ub[1] * t) });
@@ -175,7 +184,7 @@ export function polyLoop(pts: P2[], fillet: N | N[] = C(0), chamfer: N | N[] = C
   const ents: Ent[] = [];
   for (let i = 0; i < n; i++) {
     const c = out[i], nx = out[(i + 1) % n];
-    if (c.kind === 'arc') ents.push({ t: 'arc', c: c.cen!, a: c.pin, b: c.pout });
+    if (c.kind === 'arc') ents.push(c.cw ? { t: 'arc', c: c.cen!, a: c.pout, b: c.pin } : { t: 'arc', c: c.cen!, a: c.pin, b: c.pout });
     else if (c.kind === 'cut') ents.push({ t: 'line', a: c.pin, b: c.pout });
     ents.push({ t: 'line', a: c.pout, b: nx.pin });
   }
@@ -349,7 +358,21 @@ export function pathFrames(curve: ReturnType<typeof pathCurve>, us: number[]): A
  * A superellipse |x/a|^n + |y/b|^n = 1 of full width w and depth d, centred: an ellipse for n = 2, a rectangle for n of 20 or more (its area is
  * then within 0.3% of the rectangle's), a diamond for n = 1, otherwise a closed spline through 24 points on it.
  */
-export function superellipseLoop(w: N, d: N, n: number): Loop {
+export function superellipseLoop(w: N, d: N, n: number, taper = 0): Loop {
+  if (taper) {
+    // an egg: the outline's x scaled by 1 - taper * y / b (narrower at +Y): a closed spline through 24 points of it (a polygon from a rectangle or a diamond)
+    const plain = superellipseLoop(w, d, n);
+    const b = d.v / 2, sq = (x: number, y: number): P2 => pt(x * (1 - (taper * y) / b), y);
+    if (n >= 20) return polyLoop([sq(-w.v / 2, -b), sq(w.v / 2, -b), sq(w.v / 2, b), sq(-w.v / 2, b)]);
+    if (Math.abs(n - 1) < 1e-9) return polyLoop([sq(w.v / 2, 0), sq(0, b), sq(-w.v / 2, 0), sq(0, -b)]);
+    if (n < 1) return plain;
+    const K = 24, e = 2 / n, a = w.v / 2;
+    const pts: P2[] = Array.from({ length: K }, (_, k) => {
+      const t = (2 * Math.PI * k) / K, c = Math.cos(t), s = Math.sin(t);
+      return sq(a * Math.sign(c) * Math.abs(c) ** e, b * Math.sign(s) * Math.abs(s) ** e);
+    });
+    return { kind: 'poly', ents: [{ t: 'spline', pts, closed: true }] };
+  }
   if (Math.abs(n - 2) < 1e-9) return Math.abs(w.v - d.v) < 1e-12 ? circleLoop(w) : ellipseLoop(w, d);
   if (n >= 20) return rectLoop(w, d);
   const a = w.v / 2, b = d.v / 2;
@@ -361,4 +384,71 @@ export function superellipseLoop(w: N, d: N, n: number): Loop {
     return pt(a * Math.sign(c) * Math.abs(c) ** e, b * Math.sign(s) * Math.abs(s) ** e);
   });
   return { kind: 'poly', ents: [{ t: 'spline', pts, closed: true }] };
+}
+
+/**
+ * The curve Sand3D's spline() draws through 3D points: centripetal Catmull-Rom, `steps` points a span (Sand3D's own 12). An end with a
+ * tangent gets the point beyond it that makes the curve leave (or arrive) along it, the inner chord reflected about the tangent's
+ * direction (Sand3D's _phantom); an end without one continues its chord. `loop` closes it smoothly.
+ */
+export function centripetal3(pts: number[][], start: V3 | null, end: V3 | null, loop = false, steps = 12): V3[] {
+  const m = pts.length, vs = pts.map((p) => [p[0], p[1], p[2] ?? 0]);
+  if (m < 2) throw new Skip('a spline through fewer than two points');
+  const sub3 = (a: number[], b: number[]): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = (a: number[]): number => Math.hypot(a[0], a[1], a[2]);
+  const phantom = (e: number[], inner: number[], t: V3 | null): number[] => {
+    const chord = sub3(e, inner);
+    if (!t) return [2 * e[0] - inner[0], 2 * e[1] - inner[1], 2 * e[2] - inner[2]];
+    const l = len(t);
+    if (!(l > 1e-12)) throw new Skip('a spline tangent of length 0');
+    const u = [t[0] / l, t[1] / l, t[2] / l], along = chord[0] * u[0] + chord[1] * u[1] + chord[2] * u[2];
+    if (!(along > 1e-9 * Math.max(len(chord), 1e-3))) throw new Skip('a spline end tangent that points back across the curve');
+    return [0, 1, 2].map((c) => e[c] + 2 * along * u[c] - chord[c]);
+  };
+  const ext = loop ? [vs[m - 1], ...vs, vs[0], vs[1]] : [phantom(vs[0], vs[1], start ? [-start[0], -start[1], -start[2]] : null), ...vs, phantom(vs[m - 1], vs[m - 2], end)];
+  const out: V3[] = [];
+  for (let i = 0; i < (loop ? m : m - 1); i++) {
+    const [p0, p1, p2, p3] = ext.slice(i, i + 4);
+    const t0 = 0, t1 = t0 + Math.sqrt(Math.max(len(sub3(p1, p0)), 1e-9)), t2 = t1 + Math.sqrt(Math.max(len(sub3(p2, p1)), 1e-9)), t3 = t2 + Math.sqrt(Math.max(len(sub3(p3, p2)), 1e-9));
+    const L = (a: number[], b: number[], ta: number, tb: number, t: number): number[] => a.map((c, k) => ((tb - t) / (tb - ta)) * c + ((t - ta) / (tb - ta)) * b[k]);
+    for (let j = 0; j < steps; j++) {
+      const t = t1 + ((t2 - t1) * j) / steps;
+      const a1 = L(p0, p1, t0, t1, t), a2 = L(p1, p2, t1, t2, t), a3 = L(p2, p3, t2, t3, t);
+      const b1 = L(a1, a2, t0, t2, t), b2 = L(a2, a3, t1, t3, t);
+      out.push(L(b1, b2, t1, t2, t) as V3);
+    }
+  }
+  if (!loop) out.push([vs[m - 1][0], vs[m - 1][1], vs[m - 1][2]]);
+  return out;
+}
+
+/**
+ * A cubic spline through 3D points (chord-length parameter) that leaves the first point along `t0` and reaches the last along `t1`
+ * (unit directions; the clamped spline), sampled `per` times a span: the points a path through the samples follows closely.
+ */
+export function clampedSpline3(pts: number[][], t0: V3, t1: V3, per = 8): V3[] {
+  const n = pts.length, s = [0];
+  for (let i = 1; i < n; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]); if (!(l > 1e-9)) throw new Skip('a path with the same point twice in a row'); s.push(s[i - 1] + l); }
+  const u0 = norm3(t0), u1 = norm3(t1);
+  const M = [0, 1, 2].map((c) => {
+    const a = new Array(n).fill(0), b = new Array(n).fill(0), cc = new Array(n).fill(0), d = new Array(n).fill(0);
+    const h = (i: number): number => s[i + 1] - s[i], y = (i: number): number => pts[i][c];
+    b[0] = 2 * h(0); cc[0] = h(0); d[0] = 6 * ((y(1) - y(0)) / h(0) - u0[c]);
+    for (let i = 1; i < n - 1; i++) { a[i] = h(i - 1); b[i] = 2 * (h(i - 1) + h(i)); cc[i] = h(i); d[i] = 6 * ((y(i + 1) - y(i)) / h(i) - (y(i) - y(i - 1)) / h(i - 1)); }
+    a[n - 1] = h(n - 2); b[n - 1] = 2 * h(n - 2); d[n - 1] = 6 * (u1[c] - (y(n - 1) - y(n - 2)) / h(n - 2));
+    for (let i = 1; i < n; i++) { const w = a[i] / b[i - 1]; b[i] -= w * cc[i - 1]; d[i] -= w * d[i - 1]; }
+    const m = new Array(n).fill(0);
+    m[n - 1] = d[n - 1] / b[n - 1];
+    for (let i = n - 2; i >= 0; i--) m[i] = (d[i] - cc[i] * m[i + 1]) / b[i];
+    return m;
+  });
+  const out: V3[] = [];
+  for (let k = 0; k < n - 1; k++) {
+    const h = s[k + 1] - s[k];
+    for (let j = 0; j < per; j++) {
+      const t = (h * j) / per, A = (h - t) / h, B = t / h;
+      out.push([0, 1, 2].map((c) => A * pts[k][c] + B * pts[k + 1][c] + (((A ** 3 - A) * M[c][k] + (B ** 3 - B) * M[c][k + 1]) * h * h) / 6) as V3);
+    }
+  }
+  out.push([pts[n - 1][0], pts[n - 1][1], pts[n - 1][2]]);
+  return out;
 }

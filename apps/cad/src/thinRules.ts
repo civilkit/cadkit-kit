@@ -4,7 +4,7 @@
 // (thinExtrude.kernel.test.ts). A patch value of null means "remove this field" (same protocol as optionRules.ts).
 import type { PartDoc } from '@ck/part-model';
 import type { EditOp } from '@ck/session';
-import { sketchOpenChains, sketchShapes, type SketchChain } from '@kit/sketch';
+import { closeGaps, findGaps, removeDuplicates, sketchOpenChains, sketchShapes, type SketchChain } from '@kit/sketch';
 
 type Wire = Record<string, unknown>;
 type Feat = { id: string; type: string; [k: string]: unknown };
@@ -134,6 +134,34 @@ export function closeWithLineOp(doc: PartDoc | null | undefined, sketchId: unkno
   while (used.has('e' + n)) n++;
   const feature = { ...sk, entities: [...ents, { type: 'line', id: 'e' + n, p1: chain.ends[0], p2: chain.ends[1] }] };
   return { op: 'replace', id: sk.id, feature } as unknown as EditOp;
+}
+
+/** A stored sketch as a draft: the lists the gap finder reads exist even when the saved sketch left them out. */
+const asDraft = (sk: object): never => {
+  const s = sk as { points?: unknown[]; entities?: unknown[]; constraints?: unknown[]; temp?: unknown[] };
+  return { ...sk, points: s.points ?? [], entities: s.entities ?? [], constraints: s.constraints ?? [], temp: s.temp ?? [] } as never;
+};
+
+/** Ends closer than this are joined by "Join loose ends" (mm). */
+export const JOIN_TOLERANCE = 0.5;
+
+/** The edit that joins near loose ends of the sketch (coincident constraints) and drops lines drawn twice, with how many of each; null when there is nothing to do. */
+export function joinGapsOp(doc: PartDoc | null | undefined, sketchId: unknown): { op: EditOp; joined: number; duplicates: number } | null {
+  const sk = sketchOf(doc, sketchId);
+  if (!sk) return null;
+  const nodup = removeDuplicates(asDraft(sk));
+  const joined = closeGaps(nodup.draft, JOIN_TOLERANCE);
+  if (!nodup.removed && !joined.closed) return null;
+  const { points, entities, constraints } = joined.draft;
+  return { op: { op: 'replace', id: sk.id, feature: { ...sk, points, entities, constraints } } as unknown as EditOp, joined: joined.closed, duplicates: nodup.removed };
+}
+
+/** How many near loose ends and duplicate lines the sketch has (for the card text). */
+export function gapSummary(doc: PartDoc | null | undefined, sketchId: unknown): { joined: number; duplicates: number } {
+  const sk = sketchOf(doc, sketchId);
+  if (!sk) return { joined: 0, duplicates: 0 };
+  const r = findGaps(asDraft(sk), JOIN_TOLERANCE);
+  return { joined: r.pairs.length, duplicates: r.duplicates.length };
 }
 
 /** The edit that turns the extrude into a surface extrude of the same sketch (the open profile is what a surface takes). */

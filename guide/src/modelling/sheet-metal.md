@@ -210,24 +210,34 @@ The part is then an ordinary sheet-metal part: the tab, the flat pattern, the be
 
 ## Printed hinges
 
-A plate that is 3D printed flat and folded by hand along thin hinges (a living hinge in PLA or PETG) is built the same way as a metal sheet: panels joined by bends, kept flat. To make one, set the **Process** of the rule to **Printed hinge**. The rule then asks for the plate thickness, the layer height, the hinge web (the thin skin left under the groove) and the hinge shape, and the metal settings (K-factor, bend table, reliefs) are not used. There is no bend allowance: the middle of the web keeps its length.
+A plate that is 3D printed flat and folded by hand along thin hinges (a living hinge in PLA or PETG) is built the same way as a metal sheet: panels joined by bends, kept flat. To make one, open **Rules** and set the **Fabrication process** to **Printed hinge**. The Process section then shows the hinge settings in place of the metal ones: the plate thickness, the **layer height**, the **hinge web** (the thin skin left under the groove), the **hinge shape** (V-groove or round, with an inside radius for round) and the **thinnest web** the printer manages. Left empty they default to a 0.2 mm layer, a web of two layers and a thinnest web of one layer. Switching the process clears the other process's settings, and the Flange, Hem, Fold, Convert and Unfold commands are greyed on a printed plate (their tooltip says so). There is no bend allowance: the middle of the web keeps its length.
 
-**Hinge line** puts one hinge across the plate.
+Make the base flange as usual, then use the **Printed hinges** group of the Sheet metal tab.
 
-1. Pick the line the plate folds along: two points on the plate, or a line from a sketch. The hinge runs across the panel the line crosses and is extended to the outline.
-2. Set the angle the far side turns through (up to 180 degrees) and the direction: **valley** turns the far side towards the back face, **mountain** towards the face on the print bed.
-3. Pick a point on the side that stays still.
-4. Choose where the web lies against the line: at the start, on the centre line or at the end.
+**Hinge line** puts one hinge across the plate. Draw a sketch with a line where the plate folds, then choose **Hinge line**. The editor has:
+
+| Field | What it does |
+| --- | --- |
+| Placed by | **A sketch curve** or **Two points**. |
+| Sketch and Curve | For a sketch curve: the line, arc or spline the plate folds along. The hinge runs across the panel the curve crosses and is extended to the outline. |
+| Point 1, Point 2 | For two points: X and Y of each on the flat plate, in the base sketch's coordinates (numbers or expressions). |
+| Angle | The angle the far side turns through, up to 180 degrees. |
+| Direction | **Valley** turns the far side towards the back face, **mountain** towards the face on the print bed. |
+| Web position | Whether the web starts at the line, is centred on it or ends at it. |
+| Point X, Point Y | A point on the side that stays still, in the sketch's coordinates. Empty: the side with the base stays. |
+| Fold amount | The slider described below. |
+
+The hinge shape and web thickness come from the rule.
 
 The hinge shape is either a **V groove**, whose two faces meet flush at the target angle so the fold stops there, or a **round** groove, where the web simply bends round a radius. A V groove of 180 degrees would be infinitely wide, so use round for a full fold.
 
-The Fold fraction control folds the plate part way: 0 is the printed flat plate, 1 is the target angles. The volume is the same at every fraction. A hole or cut-out that crosses a hinge is refused.
+The **Fold amount** slider in the Hinge line and Check the fold editors shows the plate part way folded while the editor is open: 0 is the printed flat plate, 1 is the target angles. It is a view setting and is not saved with the part (opening a part always shows it folded). With no editor open, a Fold amount slider stays at the bottom of the view while the part has a hinge line, so you can fold and unfold the finished plate. The volume is the same at every fraction. A hole or cut-out that crosses a hinge is refused.
 
 The flat pattern exports as DXF with the hinge lines on their own valley and mountain layers, as SVG, and as a crease pattern in the FOLD format.
 
 ### Check the fold
 
-**Check the fold** folds the plate from flat to its target angles and reports every problem it finds: panels that run into each other (and at what fraction of the fold), a plate or hinge web too thin to print reliably, a web that is not a whole number of layers, mountain hinges whose groove ends up on the bed, and holes that reach into a groove. With Strict on, the first error stops the build.
+**Check the fold** (in the Printed hinges group) folds the plate from flat to its target angles and reports every problem it finds: panels that run into each other (and at what fraction of the fold), a plate or hinge web too thin to print reliably, a web that is not a whole number of layers, mountain hinges whose groove ends up on the bed, and holes that reach into a groove. The editor lists every issue, worst first, with the fraction of the fold where a collision starts. Click an issue that names panels to select their faces in the view. Turn on **Stop at the first error** and the first error becomes the feature's own error and the part stops building there.
 
 ## Known limits
 
@@ -236,7 +246,7 @@ The flat pattern exports as DXF with the hinge lines on their own valley and mou
 - The **Edge flange** editor sets a flange on the whole edge with a straight leg. The kernel also takes a partial width (`start` and `length`, or `from` and `to`), a shaped leg (`profile`), holes in the leg and a `relief` cut at the ends. The editor's Width, Shape, Holes and Relief fields set them (see Edge flange above).
 - A hem on a neighbouring edge is refused, and so is a hem, flange or fold whose flat layout overlaps another. Give the corner a relief.
 - A corner of the panel inside a fold's bend zone, and a fold across the edge a flange hangs on, are refused. A fold line that crosses both arms of a U or V shape is refused too: the pieces would be joined twice, so move the line so that it crosses one arm, or fold each arm with its own line. (A hole in the bend zone is cut through the bend.)
-- The **Fold** editor has no control for which side stays; the kernel's `fixed` side is not in the form.
+- The **Fold** editor has no control for which side stays; the kernel's `fixed` side is not in the form. (The **Hinge line** editor has one.)
 - A contour flange takes lines only. An arc in the chain is refused.
 - A cut across a bend is exact in the flat pattern and the DXF. In the solid, an outline that is not rectangular is a staircase of small wedges; the sketch is not followed onto folded panels (use a plane parallel to the base); and a region that splits a panel or encloses an island is refused.
 - **Convert to sheet** takes constant-thickness bent plates of flat panels and straight round bends, in one connected chain. Sharp corners, cones, tori, free-form bends, reliefs and embossing are refused, and so is a rebuild more than 1 % away from the body's volume.
@@ -256,6 +266,8 @@ The flat pattern exports as DXF with the hinge lines on their own valley and mou
 | **Convert to sheet** | Turns a solid bent plate into a sheet with panels and bends | A solid body; no sheet yet |
 | **Hem** | A 180 degree fold that lays the edge back against the sheet | A sheet, not unfolded; an edge, or an edge of a panel |
 | **Fold** | Bends the plate along a sketch line | A sheet, not unfolded; a sketch with a line |
+| **Hinge line** | A printed-hinge fold along a sketch line, valley or mountain | A sheet with a printed-hinge rule, not unfolded; a sketch with a line |
+| **Check the fold** | Folds the printed plate from flat and reports collisions and thin webs | A sheet with a printed-hinge rule |
 | **Cut** | Cuts closed sketch regions through the flat pattern, across bends too | A sheet, not unfolded; a closed sketch on a plane parallel to the base |
 | **Corner** | Rounds or chamfers free corners of a panel | A sheet, not unfolded; one or more corners (vertices) |
 | **Unfold** | Flattens the sheet; no editor | A sheet that is not unfolded |

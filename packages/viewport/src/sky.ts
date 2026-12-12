@@ -16,8 +16,13 @@ const rgb = (c: string): [number, number, number] => [parseInt(c.slice(1, 3), 16
 const hex = (v: number[]): string => '#' + v.map((x) => Math.round(Math.min(255, Math.max(0, x))).toString(16).padStart(2, '0')).join('');
 const mix = (a: string, b: string, t: number): string => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)); };
 
-/** Clamp an hour to [0, 24); anything that is not a finite number is noon. */
+/** Not an hour: the plum-to-magenta backdrop of the classic CATIA V5 part window. It travels in the same number as the hours so saved views keep it. */
+export const CATIA_SKY = 100;
+const CATIA = { top: '#4e2a5c', bottom: '#a02a82' };
+
+/** Clamp an hour to [0, 24); anything that is not a finite number is noon. CATIA_SKY passes through. */
 export function sanitizeHour(h: unknown): number {
+  if (h === CATIA_SKY) return CATIA_SKY;
   if (typeof h !== 'number' || !Number.isFinite(h)) return 12;
   return ((h % 24) + 24) % 24;
 }
@@ -25,6 +30,7 @@ export function sanitizeHour(h: unknown): number {
 /** The gradient colours at `hour` (0 to 24, wraps). Dark at night, orange at the horizon at dawn and dusk, blue by day. */
 export function skyColors(hour: number): { top: string; bottom: string } {
   const h = sanitizeHour(hour);
+  if (h === CATIA_SKY) return CATIA;
   let i = 0;
   while (i < KEYS.length - 2 && h >= KEYS[i + 1].h) i++;
   const a = KEYS[i], b = KEYS[i + 1];

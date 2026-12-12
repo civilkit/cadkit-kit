@@ -58,6 +58,8 @@ export function radiusOf(d: SketchDraft, id: string): number | undefined {
   return undefined;
 }
 const dist = (a: Pt, b: Pt) => Math.hypot(b.x - a.x, b.y - a.y);
+/** Is `pid` one of the entity's own defining points (ends, centre)? */
+const ownsPoint = (e: DraftEntity, pid: string): boolean => [e.p1, e.p2, e.c].some((v) => v !== undefined && str(v) === pid);
 const isCurve = (p: Pick) => p.kind === 'circle' || p.kind === 'arc';
 
 // ---- the constraint a set of picks makes -----------------------------------------------------------------------
@@ -103,13 +105,20 @@ export function resolve(kind: ConstraintKind, d: SketchDraft, picks: readonly Pi
       const p = xy(d, a.id);
       return p ? { spec: { type: 'fix', refs: [a.id], value: [p.x, p.y] } } : bad;
     }
-    case 'coincident':
-      if (a.kind !== 'point') return bad;
+    case 'coincident': {
+      // a point with a line, circle or arc (either order) puts the point on it: pointOnLine / pointOnCircle
+      if (a.kind !== 'point' && a.kind !== 'line' && !isCurve(a)) return bad;
       if (picks.length === 1) return { more: true };
-      if (b.kind !== 'point') return bad;
+      if (a.kind !== 'point' || b.kind !== 'point') {
+        const [pt, on] = a.kind === 'point' ? [a, b] : [b, a];
+        if (pt.kind !== 'point' || (on.kind !== 'line' && !isCurve(on))) return bad;
+        if (d.entities.some((e) => e.id === on.id && ownsPoint(e, pt.id))) return { hint: HINT.ownEnd };
+        return { spec: { type: on.kind === 'line' ? 'pointOnLine' : 'pointOnCircle', refs: [pt.id, on.id] } };
+      }
       // a line's two ends made coincident would shrink the line to a point (the kernel names it sketchLineEndsCoincident)
       if (d.entities.some((e) => e.type === 'line' && [str(e.p1), str(e.p2)].sort().join('|') === [a.id, b.id].sort().join('|'))) return { hint: HINT.lineEnds };
       return { spec: { type: 'coincident', refs: [a.id, b.id] } };
+    }
     case 'concentric': {
       if (a.kind !== 'point' && !isCurve(a)) return bad;
       if (picks.length === 1) return { more: true };

@@ -198,6 +198,9 @@ const ICONS: Record<string, string> = {
   'add-contour-flange': P('M3 18h4l3-10h4l3 10h4') + T('M3 15h2.4l3-10h7.2l3 10H21'),
   'add-hem': P('M3 9h13a4 4 0 010 8H7') + T('M3 12h12.6a1.2 1.2 0 010 2.4H7') + A('M9.5 14.6 7 17l2.5 2.4'),
   'add-fold': P('M3 18h9l7-7') + C('M12 5v16') + A('M16 8l3 3-3 3') + D(12, 18, 1.6),
+  'add-hinge-line': P('M3 19h7l2-3 2 3h7') + C('M12 5v8') + A('M9 8l3-3 3 3'),
+  'add-fold-check': P('M3 18h9l7-7') + C('M12 5v16') + P('M15 4l2 2 4-4'),
+  'add-match-surface': P('M3 17c4-7 8-7 9 0') + P('M12 17c1-7 5-7 9 0') + C('M12 7v6') + D(12, 17, 1.6),
   'add-sheet-convert': P('M3 3.5h8.5v8.5H3z') + T('M3 3.5l2.5-1.5H14L11.5 3.5M11.5 12 14 10.5V2') + A('M14.5 8h5M17.2 5.6 19.6 8l-2.4 2.4') + P('M3 15.5h18V20H3z') + C('M9 15.5V20M15 15.5V20'),
   'add-sheet-cut': P('M3 5h18v14H3z') + C('M9.2 5v14M14.8 5v14') + A('M6.5 9.7h11a1.3 1.3 0 011.3 1.3v2a1.3 1.3 0 01-1.3 1.3h-11a1.3 1.3 0 01-1.3-1.3v-2a1.3 1.3 0 011.3-1.3z'),
   'add-sheet-corner': P('M3.5 4h17v10.5a5.5 5.5 0 01-5.5 5.5H3.5z') + T('M3.5 4v16') + A('M20.5 14.5A5.5 5.5 0 0115 20') + D(20.5, 20, 1.2),
@@ -245,6 +248,7 @@ const ICONS: Record<string, string> = {
   'sky-dawn': A('M3 17h18M7 17a5 5 0 0110 0') + T('M12 6v3M5 10l2 2M19 10l-2 2'),
   'sky-noon': O(12, 12, 4) + T('M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M5.6 18.4l2-2M16.4 7.6l2-2'),
   'sky-dusk': A('M3 17h18M7 17a5 5 0 0110 0') + T('M3 20h18'),
+  'sky-catia': P('M4 5h16v14H4z') + A('M4 15l16-6', 1.6),
   'sky-night': P('M18 14.5A7 7 0 019.5 6a7 7 0 108.5 8.5z') + D(18, 6, 1.2),
   'view-save-current': P('M7 4h10v16l-5-3.5L7 20z') + A('M12 8v4M10 10h4', 2),
   ...Object.fromEntries(['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => ['view-saved-' + n, P('M7 4h10v16l-5-3.5L7 20z')])),
@@ -483,6 +487,9 @@ export function featureIconName(type: string, op?: string): string {
     case 'contourFlange': return 'add-contour-flange';
     case 'hem': return 'add-hem';
     case 'fold': return 'add-fold';
+    case 'hingeLine': return 'add-hinge-line';
+    case 'foldCheck': return 'add-fold-check';
+    case 'matchSurface': return 'add-match-surface';
     case 'sheetConvert': return 'add-sheet-convert';
     case 'sheetCut': return 'add-sheet-cut';
     case 'sheetCorner': return 'add-sheet-corner';

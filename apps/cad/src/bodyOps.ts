@@ -62,10 +62,12 @@ export function removeBodyOps(bs: readonly BodyTarget[]): EditOp[] {
   return [{ op: 'add', feature: { type: 'deleteBody', mode: 'delete', bodies: bs.map(refOf) } }];
 }
 
-export type CombineOp = 'union' | 'cut' | 'intersect' | 'split';
+export type CombineOp = 'union' | 'cut' | 'intersect' | 'split' | 'exclude' | 'divide';
+/** Exclude and Divide always use up their tools (the kernel refuses keepTools for them); Divide also names the bodies it makes (P, P.2, P.3). */
 /** The first body combined with the others, which are used up (`keepTools` keeps them). */
-export function combineBodyOps(op: CombineOp, target: BodyTarget, tools: readonly BodyTarget[], keepTools = false): EditOp[] {
-  return [{ op: 'add', feature: { type: 'combine', op, target: refOf(target), tools: tools.map(refOf), ...(keepTools ? { keepTools: true } : {}) } }];
+export function combineBodyOps(op: CombineOp, target: BodyTarget, tools: readonly BodyTarget[], keepTools = false, bodyName?: string): EditOp[] {
+  const always = op === 'exclude' || op === 'divide';
+  return [{ op: 'add', feature: { type: 'combine', op, target: refOf(target), tools: tools.map(refOf), ...(keepTools && !always ? { keepTools: true } : {}), ...(op === 'divide' && bodyName ? { body: bodyName } : {}) } }];
 }
 
 /** `value` with the body `from` called `to`: the `{body: from}` selectors at any depth. Returns the same object when nothing changed. */

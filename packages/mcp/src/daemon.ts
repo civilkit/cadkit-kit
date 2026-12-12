@@ -9,7 +9,8 @@ import { Bridge, BridgeError, MAX_REPLY_BYTES } from '@kit/agent-link';
 import { agentBackend, McpProtocol, SERVER_INFO, type Backend } from './protocol';
 import { withBridge } from './bridgeTools';
 import { loadAssetPolicy } from './assetPolicy';
-import { ChatRunner, validateChat, type ChatOptions } from './chat';
+import { ChatRunner, CHAT_MODELS, validateChat, type ChatOptions } from './chat';
+import { LlmRunner, loadLlmProviders, type LlmProvider } from './llm';
 import { clearState, stateDir, writeState } from './state';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +56,8 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
     mcpServer: opts.chat?.mcpServer ?? { command: process.execPath, args: [process.env.CK_MCP_BIN ?? join(dirname(fileURLToPath(import.meta.url)), '../bin/ck-mcp.mjs')], env: { CK_MCP_HOME: dir } },
     env: opts.chat?.env,
   });
+  const llmProviders = (): LlmProvider[] => loadLlmProviders(process.env, dir);
+  const llm = new LlmRunner({ providers: llmProviders, backend });
   const sse = new Set<ServerResponse>();
   let idle: NodeJS.Timeout | null = null;
   let closed = false;
@@ -121,6 +124,10 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'content-length': bytes.length });
         return void res.end(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length));
       }
+      if (req.method === 'GET' && url.pathname === '/bridge/models') {
+        // the chat's model choices: the Claude aliases, and the models of every other provider that has a key here (never the key)
+        return send(res, 200, { claude: CHAT_MODELS, providers: llmProviders().map((p) => ({ id: p.id, label: p.label, models: p.models })) });
+      }
       if (req.method === 'POST' && url.pathname === '/bridge/chat') {
         // the in-app chat: one Claude Code turn, streamed back as newline-delimited JSON (docs/agent-chat.md). Closing the request is Stop.
         const raw = await readBody(req, 256 * 1024);
@@ -131,7 +138,9 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
         const ac = new AbortController();
         res.on('close', () => { if (!res.writableEnded) ac.abort(); });
-        await chat.run(v.req, (e) => { if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(e) + '\n'); }, ac.signal);
+        const runner = v.req.model.includes(':') ? llm : chat;
+        if (chat.busy || llm.busy) { res.write(JSON.stringify({ type: 'error', code: 'busy' }) + '\n'); return void res.end(); }
+        await runner.run(v.req, (e) => { if (!res.writableEnded && !res.destroyed) res.write(JSON.stringify(e) + '\n'); }, ac.signal);
         if (!res.writableEnded) res.end();
         return;
       }
@@ -208,7 +217,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       if (closed) return;
       closed = true;
       bridge.close();
-      chat.close();
+      chat.close(); llm.close();
       if (idle) clearTimeout(idle);
       unsub?.();
       for (const r of sse) r.end();

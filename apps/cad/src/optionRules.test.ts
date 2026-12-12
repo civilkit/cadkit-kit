@@ -5,7 +5,7 @@ import {
   bothWaysOf, endHasBothWays, patchBothWays, cutMissOffers,
 } from './optionRules';
 import {
-  addStop, centreLineOf, centreLinePatch, connectorPatch, connectorsOf, patchStop, patchThickenAxis, patchThickenVariable, removeStop, stopsOf, thickenAxisOf, thickenVariable,
+  addStop, centreLineOf, centreLinePatch, guidesPatch, loftGuides, connectorPatch, connectorsOf, patchStop, patchThickenAxis, patchThickenVariable, removeStop, stopsOf, thickenAxisOf, thickenVariable,
 } from './surfaceRules';
 import './i18n';
 
@@ -70,7 +70,9 @@ describe('chamfer', () => {
     expect(patchChamferType({ distance: 2 }, 'distances')).toEqual({ chamferType: 'distances', distance2: 2, angle: null });
     expect(patchChamferType({ distance: 2, distance2: 5 }, 'distances').distance2).toBe(5);
     expect(patchChamferType({ distance: 2 }, 'angle')).toEqual({ chamferType: 'angle', distance2: null, angle: 45 });
-    expect(patchChamferType({ distance: 2, angle: 30, distance2: 1 }, 'equal')).toEqual({ chamferType: 'equal', distance2: null, angle: null });
+    expect(patchChamferType({ distance: 2, angle: 30, distance2: 1 }, 'equal')).toEqual({ face: null, flip: null, chamferType: 'equal', distance2: null, angle: null });   // the swap and its face only mean something for two distances / angle
+    // a ring of edges round one face measures distance 1 on that face, whichever order each edge lists its faces in
+    expect(patchChamferType({ distance: 2, edges: [{ faces: ['R', 'A'] }, { faces: ['B', 'R'] }] }, 'distances')).toMatchObject({ face: 'R', chamferType: 'distances' });
   });
 });
 
@@ -132,6 +134,11 @@ describe('full round, twist, loft and thicken rules', () => {
     expect(centreLinePatch('F5')).toEqual({ centreLine: { sketch: 'F5' } });
     expect(centreLinePatch('')).toEqual({ centreLine: null });
     expect(centreLineOf({ centreLine: { sketch: 'F5' } })).toBe('F5');
+    // a curve feature is written {curve: id}; its list key is curve:<id>, a sketch keeps its bare id
+    expect(centreLinePatch('curve:F7')).toEqual({ centreLine: { curve: 'F7' } });
+    expect(centreLineOf({ centreLine: { curve: 'F7' } })).toBe('curve:F7');
+    expect(guidesPatch(['F5', 'curve:F7'])).toEqual({ guides: [{ sketch: 'F5' }, { curve: 'F7' }] });
+    expect(loftGuides({ guides: ['F5', { sketch: 'F6' }, { curve: 'F7' }] })).toEqual(['F5', 'F6', 'curve:F7']);
     expect(connectorPatch({}, 3, 1, 0.25)).toEqual({ connectors: [null, 0.25, null] });
     expect(connectorPatch({ connectors: [null, 0.25, null] }, 3, 1, null)).toEqual({ connectors: null });
     expect(connectorPatch({}, 2, 0, 3)).toEqual({ connectors: [1, null] });   // clamped to the profile

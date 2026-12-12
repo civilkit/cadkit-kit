@@ -38,10 +38,17 @@ export const nextFree = (all: string[], list: string[]): string | null => all.fi
 
 /** Loft profile sketch ids. */
 export const loftProfiles = (eff: Wire): string[] => (Array.isArray(eff.sketches) ? (eff.sketches as unknown[]).filter((x): x is string => typeof x === 'string') : []);
-/** Loft guide sketch ids (the kernel takes a bare id or `{sketch}`). */
-export const loftGuides = (eff: Wire): string[] =>
-  (Array.isArray(eff.guides) ? (eff.guides as unknown[]) : []).map((g) => (typeof g === 'string' ? g : (g as { sketch?: string } | null)?.sketch)).filter((x): x is string => !!x);
-export const guidesPatch = (ids: string[]): Wire => ({ guides: ids.length ? ids.map((sketch) => ({ sketch })) : null });
+/** A loft rail (a guide or the centre line) is a sketch, written as its bare id, or a curve feature (a joined curve, a helix, a 3D sketch ...), written as `curve:<id>` here and `{curve: id}` in the document. */
+export const CURVE_PREFIX = 'curve:';
+export const railKey = (g: unknown): string => {
+  if (typeof g === 'string') return g;
+  const o = g as { sketch?: unknown; curve?: unknown } | null | undefined;
+  return typeof o?.curve === 'string' && o.curve ? CURVE_PREFIX + o.curve : typeof o?.sketch === 'string' ? o.sketch : '';
+};
+export const railValue = (key: string): Record<string, string> => (key.startsWith(CURVE_PREFIX) ? { curve: key.slice(CURVE_PREFIX.length) } : { sketch: key });
+/** Loft guide keys (the kernel takes a bare sketch id, `{sketch}` or `{curve}`). */
+export const loftGuides = (eff: Wire): string[] => (Array.isArray(eff.guides) ? (eff.guides as unknown[]) : []).map(railKey).filter(Boolean);
+export const guidesPatch = (ids: string[]): Wire => ({ guides: ids.length ? ids.map(railValue) : null });
 
 /** Loft end tension: the kernel reads `startNormal` / `endNormal` as a number above zero (true is 1). 0 means free. */
 export const tensionOf = (eff: Wire, key: 'startNormal' | 'endNormal'): number => {
@@ -85,8 +92,8 @@ export function loftConditionPatch(eff: Wire, n: number, i: number, c: LoftCond)
 }
 
 /** The loft centre line: the id of the sketch (a planar open chain) the sections follow, or ''. */
-export const centreLineOf = (eff: Wire): string => ((eff.centreLine as { sketch?: unknown } | null | undefined)?.sketch as string | undefined) ?? '';
-export const centreLinePatch = (sketch: string): Wire => ({ centreLine: sketch ? { sketch } : null });
+export const centreLineOf = (eff: Wire): string => railKey(eff.centreLine);
+export const centreLinePatch = (key: string): Wire => ({ centreLine: key ? railValue(key) : null });
 
 /** Loft connectors, one per profile: the fraction (0 to 1) of a closed profile's length where its start point sits, null = chosen by the kernel. */
 export function connectorsOf(eff: Wire, n: number): Array<number | null> {

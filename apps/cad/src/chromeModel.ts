@@ -36,7 +36,7 @@ export function restoreHandles(ws: Pick<Workspace, 'toolRail' | 'ribbon' | 'left
   return out;
 }
 
-/** Where Undo and Redo are always drawn: a tablet has its own card at the top left of the canvas (whatever the panels do, in a sketch too), a phone has them in its top bar, a desktop on the ribbon and in the tool column. */
-export const undoRedoPlace = (layout: Layout): 'card' | 'top-bar' | 'ribbon' => (layout === 'tablet' ? 'card' : layout === 'phone' ? 'top-bar' : 'ribbon');
+/** Where Undo and Redo are always drawn: a touch layout has its own card on the canvas (whatever the panels do, in a sketch too): at the top left on a tablet, at the bottom left, under the thumb, on a phone. A desktop has them on the ribbon and in the tool column. */
+export const undoRedoPlace = (layout: Layout): 'card' | 'ribbon' => (layout === 'desktop' ? 'ribbon' : 'card');
 /** Whether the canvas-left undo card is drawn (a tablet). */
 export const undoRedoVisible = (layout: Layout): boolean => undoRedoPlace(layout) === 'card';

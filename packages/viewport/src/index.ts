@@ -44,4 +44,4 @@ export { MeshLayer, type MeshView } from './meshlayer';
 export * from './textures';
 export * from './hdri';
 export { clampInsets, insetShift, safeCenter, NO_INSETS, type SafeInsets } from './safeArea';
-export { skyColors, sanitizeHour } from './sky';
+export { skyColors, sanitizeHour, CATIA_SKY } from './sky';

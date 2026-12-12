@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// Puts the What's new page and its clips live in about a minute, without rebuilding or smoke-testing the app.
+//   node tools/whats_new_push.mjs [--clips DIR] [--dry-run]
+//
+// For "get the notes and videos up now". It takes the app that is already built in dist-pages-civilkit (the last preview or release build),
+// regenerates the What's new page from the checkout (CHANGELOG entries under "Unreleased" are shown as the next patch version, in the working
+// tree only, and put back afterwards), copies the page, the posters and the clips (--clips DIR holds <id>.mp4 / <id>.webm) into that build, and
+// uploads it: Cloudflare only sends the files that changed. version.json and the app files are not touched, so the live site keeps the version
+// and channel it has. A release still goes through tools/release.mjs and tools/deploy_site.mjs; this is only the page and the videos.
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const a = process.argv.slice(2);
+const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : undefined);
+const die = (m) => { console.error(`whats-new push: ${m}`); process.exit(1); };
+const dist = join(ROOT, 'dist-pages-civilkit', 'cad');
+if (!existsSync(join(dist, 'version.json'))) die('no built app in dist-pages-civilkit: run a preview or release deploy once first');
+
+const files = ['CHANGELOG.md', 'docs/whats-new/highlights.json', 'apps/cad/public/whats-new/index.html'].map((f) => [join(ROOT, f), null]);
+for (const f of files) f[1] = readFileSync(f[0], 'utf8');
+const restore = () => { for (const [p, text] of files) writeFileSync(p, text); };
+process.on('exit', restore);
+try {
+  // entries under "Unreleased" show on the page as the next patch version
+  const [clPath, cl] = files[0];
+  const [hlPath, hl] = files[1];
+  if (/^## Unreleased\s*\n+- \*\*/m.test(cl)) {
+    const v = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version.split('.').map(Number);
+    const next = `${v[0]}.${v[1]}.${v[2] + 1}`;
+    writeFileSync(clPath, cl.replace('## Unreleased\n', `## Unreleased\n\n## ${next} - ${new Date().toISOString().slice(0, 10)}\n`));
+    const h = JSON.parse(hl);
+    if (h.Unreleased && !h[next]) { h[next] = h.Unreleased; delete h.Unreleased; writeFileSync(hlPath, `${JSON.stringify(h, null, 2)}\n`); }
+    console.log(`whats-new push: showing the Unreleased entries as ${next}`);
+  }
+  const g = spawnSync('node', ['tools/make_whats_new.mjs'], { cwd: ROOT, stdio: 'inherit' });
+  if (g.status !== 0) die('the page generator failed');
+  const src = join(ROOT, 'apps', 'cad', 'public', 'whats-new');
+  const dst = join(dist, 'whats-new');
+  mkdirSync(join(dst, 'clips'), { recursive: true });
+  copyFileSync(join(src, 'index.html'), join(dst, 'index.html'));
+  cpSync(join(src, 'posters'), join(dst, 'posters'), { recursive: true });
+  const clipDirs = [join(src, 'clips'), opt('--clips') && resolve(opt('--clips'))].filter((d) => d && existsSync(d));
+  let n = 0;
+  for (const d of clipDirs) for (const f of readdirSync(d)) if (/\.(mp4|webm)$/.test(f)) { copyFileSync(join(d, f), join(dst, 'clips', f)); n++; }
+  console.log(`whats-new push: page, posters and ${n} clip files copied into the build`);
+  if (a.includes('--dry-run')) { console.log('whats-new push: --dry-run, not uploading'); process.exit(0); }
+  const wr = process.env.WRANGLER || `${process.env.HOME}/.npm/_npx/32026684e21afda6/node_modules/.bin/wrangler`;
+  const cmd = existsSync(wr) ? [wr, []] : ['npx', ['wrangler']];
+  const up = spawnSync(cmd[0], [...cmd[1], 'pages', 'deploy', 'dist-pages-civilkit', '--project-name', 'civilkit-cad', '--branch', 'main', '--commit-dirty=true'], { cwd: ROOT, stdio: 'inherit' });
+  if (up.status !== 0) die('the upload failed');
+  const page = spawnSync('curl', ['-s', '-H', 'Cache-Control: no-cache', 'https://civilkit.io/cad/whats-new/'], { encoding: 'utf8' }).stdout || '';
+  const top = /<h2[^>]*>\s*(\d+\.\d+\.\d+)/.exec(page);
+  console.log(`whats-new push: live page's newest release heading: ${top ? top[1] : '(not found: check by hand)'}`);
+} finally { restore(); }

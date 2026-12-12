@@ -102,8 +102,8 @@ A closed blend (a full torus round a circular edge) can be knitted into a solid 
 
 Match surface moves the control rows next to one edge of a sheet so that it meets another face along that face's edge. The face you match to never moves.
 
-1. Pick the edge to move, then the edge to match.
-2. Choose the continuity: G0 touches, G1 is tangent, G2 also matches the curvature, G3 also matches how the curvature changes. The default is G2.
+1. In edge mode pick the edge to move (an open edge of a sheet), then the edge to match.
+2. Choose **Surfaces > Edit > Match surface**. In the Editor choose the continuity: G0 touches, G1 is tangent, G2 also matches the curvature, G3 also matches how the curvature changes. The default is G2.
 3. Optionally set how many rows from the edge may move. By default only as many as the level needs.
 
 The feature reports the measured gap, angle and curvature, so you can see how close it got. If the sheet has too few control points for the level you asked for, the feature stops and says how many it needs. The edge to move must belong to a sheet made from control points and cannot be trimmed or shared with another face.

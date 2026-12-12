@@ -19,7 +19,7 @@ export const faceHistoryStrings: Record<string, string> = {
   'cmd.shader-edges': 'Edge only', 'tip.shader-edges': 'Draws only the edges of the part, no faces. Viewer only, not saved.',
   'cmd.shader-piano': 'Piano black', 'tip.shader-piano': 'Shows the part as glossy black lacquer, good for judging reflections. Viewer only, not saved.',
   'cmd.shader-zebra': 'Zebra', 'tip.shader-zebra': 'Shows zebra stripes, the same as Evaluate > Zebra. Viewer only, not saved.',
-  'cmd.sky-dawn': 'Sky: dawn', 'cmd.sky-noon': 'Sky: noon', 'cmd.sky-dusk': 'Sky: dusk', 'cmd.sky-night': 'Sky: night',
+  'cmd.sky-dawn': 'Sky: dawn', 'cmd.sky-noon': 'Sky: noon', 'cmd.sky-dusk': 'Sky: dusk', 'cmd.sky-night': 'Sky: night', 'cmd.sky-catia': 'Sky: CATIA purple',
   'tip.sky': 'Paints the background as a sky for that time of day; pick it again to turn it off. Viewer only, not saved.',
   'help.shader.name': 'Shaders and sky',
   'help.shader.sum': 'The Shader and Sky menus on the View tab show the part as metal, edges only, piano black or zebra, or paint a sky for a time of day, without changing the part.',

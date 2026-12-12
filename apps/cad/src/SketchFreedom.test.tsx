@@ -92,7 +92,7 @@ describe('popover rules', () => {
     expect([0, 3, 4, 9].map(constraintsStartFolded)).toEqual([false, false, true, true]);
   });
   it('places the panel under the badge, right-aligned, inside the window', () => {
-    expect(popoverLayout(40, 1441, 900)).toEqual({ top: 46, right: 8, left: null, maxWidth: 1425, maxHeight: 838, sheet: false });
+    expect(popoverLayout(40, 1441, 900)).toEqual({ top: 46, right: 8, left: null, maxWidth: 1425, maxHeight: 806, sheet: false });
     const n = popoverLayout(60, 460, 800);
     expect(n.sheet).toBe(true);
     expect(n.left).toBe(8);

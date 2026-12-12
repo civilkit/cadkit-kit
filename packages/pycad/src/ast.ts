@@ -19,7 +19,7 @@ export type Expr = Pos & (
   | { k: 'cmp'; ops: Array<'<' | '>' | '<=' | '>=' | '==' | '!=' | 'in' | 'not in' | 'is' | 'is not'>; items: Expr[] }
   | { k: 'bool'; op: 'and' | 'or'; items: Expr[] }
   | { k: 'ifexp'; test: Expr; body: Expr; orelse: Expr }
-  | { k: 'call'; fn: Expr; args: Expr[]; kwargs: Array<{ name: string; value: Expr }> }   // a `*x` argument is an Expr of kind 'star'
+  | { k: 'call'; fn: Expr; args: Expr[]; kwargs: Array<{ name: string; value: Expr }> }   // a `*x` argument is an Expr of kind 'star'; a `**d` one a kwarg named '**'
   | { k: 'star'; e: Expr }
   | { k: 'attr'; e: Expr; name: string }
   | { k: 'index'; e: Expr; idx: Expr }                                                   // idx may be a 'slice'

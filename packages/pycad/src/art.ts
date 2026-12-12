@@ -10,6 +10,10 @@ export interface JointRec {
   name: string;
   child: Solid | Group;
   frame: Frame;
+  /** the frame in the part it was read on, as that part stood when the joint was made (the joint follows the part when it is moved later) */
+  rel?: Frame;
+  /** why the joint is left fixed inside its part on purpose (set by the importer): said in the note instead of "it joins a part to itself" */
+  held?: string;
   kind: string;
   axis: string;
   range: [number, number] | null;
@@ -142,7 +146,7 @@ export function buildAssembly(ctx: AssemblyCtx): { part: Record<string, unknown>
   for (const r of ordered) {
     const { j } = r;
     const ch = r.child ? byId.get(r.child) : undefined, pa = r.parent ? byId.get(r.parent) : undefined;
-    if (!ch || !pa || r.child === r.parent) { report.notes.push(`joint ${j.name} was not made live: ${!pa ? 'the part it hangs from was not built' : !ch ? 'the part it moves was not built' : 'it joins a part to itself'}`); continue; }
+    if (!ch || !pa || r.child === r.parent) { report.notes.push(`joint ${j.name} was not made live: ${!pa ? 'the part it hangs from was not built' : !ch ? 'the part it moves was not built' : j.held ?? 'it joins a part to itself'}`); continue; }
     const slide = j.kind === 'prismatic';
     if (!slide && j.kind !== 'revolute' && j.kind !== 'continuous') { report.notes.push(`joint ${j.name} (${j.kind}) is listed but not driven: only revolute, continuous and prismatic joints move in the Motion timeline so far`); continue; }
     const f = j.frame;

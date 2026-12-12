@@ -171,9 +171,9 @@ describe('sketchRibbonGroups (the contextual Sketch tab)', () => {
     const groups = sketchRibbonGroups({ active: null, onPick: () => {}, labels: true });
     expect(groups.map((g) => g.id)).toEqual(['SketchSelect', 'Draw', 'Dimension', 'Constrain', 'Modify', 'Reference']);
   });
-  it('with controls: Select, Finish, Construction (pinned, always on screen), Make, tools, Reference, then Status', async () => {
+  it('with controls: Select, Finish, Construction (pinned, always on screen), tools, Make, Reference, then Status', async () => {
     const { groups, container } = await draw();
-    expect(groups.map((g) => g.id)).toEqual(['SketchSelect', 'Finish', 'Construction', 'Make', 'Draw', 'Dimension', 'Constrain', 'Modify', 'Reference', 'Status']);
+    expect(groups.map((g) => g.id)).toEqual(['SketchSelect', 'Finish', 'Construction', 'Draw', 'Dimension', 'Constrain', 'Modify', 'Make', 'Reference', 'Status']);
     expect(container.querySelectorAll('.rb-tab').length).toBe(1);
     expect(container.querySelector('.rb-tab')?.textContent).toBe('Editing S1');
     expect(container.querySelector('[aria-label="Confirm sketch"]')).not.toBeNull();

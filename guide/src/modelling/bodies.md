@@ -89,7 +89,7 @@ Double-click the Combine bodies feature in the tree to open its Editor. The **(i
 
 | Option | What it does | Default |
 |---|---|---|
-| Operation | Join, Cut, Intersect or Split. | The button you clicked |
+| Operation | Join, Cut, Intersect, Split, Exclude or Divide. Exclude keeps what the bodies do not share (the target and the tool, each minus the overlap); Divide cuts them into every piece: the part only the target has, the shared part and the part only the tool has. Both use the tool bodies up. In Divide, tick Outside, Inside or Tool to keep only those pieces. | The button you clicked |
 | Target body | The body that keeps the result. Read-only; shown in words | The first body selected |
 | Tool bodies | The other bodies. Read-only; shown in words | The other selected bodies |
 | Keep the tool bodies | The tools survive instead of being used up | Off |

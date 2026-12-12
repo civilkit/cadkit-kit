@@ -50,8 +50,9 @@ describe('draft patches', () => {
   it('changing to a counterbore keeps the size, drops the plain diameter and sets the ISO 4762 dimensions', () => {
     expect(patchKind({ kind: 'simple', size: 'M8', fit: 'tap' }, 'cbore')).toEqual({ kind: 'cbore', size: 'M8', diameter: null, fit: 'normal', cboreDiameter: 15, cboreDepth: 8.6, cskDiameter: null, cskAngle: null });
   });
-  it('a custom-diameter hole becomes M6 when it turns into a counterbore or countersink', () => {
-    expect(patchKind({ kind: 'simple', diameter: 3 }, 'csink')).toMatchObject({ kind: 'csink', size: 'M6', diameter: null, cskDiameter: 12.4, cskAngle: 90, cboreDiameter: null });
+  it('a custom-diameter hole keeps its diameter and seeds proportional step/cone dims when it turns into a counterbore or countersink', () => {
+    expect(patchKind({ kind: 'simple', diameter: 10 }, 'csink')).toMatchObject({ kind: 'csink', size: null, diameter: 10, cskDiameter: 20, cskAngle: 90, cboreDiameter: null });
+    expect(patchKind({ kind: 'simple', diameter: 10 }, 'cbore')).toMatchObject({ kind: 'cbore', size: null, diameter: 10, cboreDiameter: 17, cboreDepth: 10, cskDiameter: null });
   });
   it('back to simple removes the counterbore and countersink fields', () => {
     expect(patchKind({ kind: 'cbore', size: 'M5' }, 'simple')).toEqual({ kind: 'simple', cboreDiameter: null, cboreDepth: null, cskDiameter: null, cskAngle: null });
@@ -60,7 +61,8 @@ describe('draft patches', () => {
     expect(patchSize({ kind: 'simple', diameter: 4 }, 'M10')).toMatchObject({ size: 'M10', diameter: null, fit: 'normal' });
     expect(patchSize({ kind: 'cbore', size: 'M6' }, 'M10')).toMatchObject({ size: 'M10', cboreDiameter: 18, cboreDepth: 10.6 });
     expect(patchSize({ kind: 'simple', size: 'M6', fit: 'close' }, CUSTOM)).toEqual({ size: null, fit: null, diameter: 6.4 });
-    expect(patchSize({ kind: 'cbore', size: 'M6' }, CUSTOM)).toEqual({});
+    expect(patchSize({ kind: 'cbore', size: 'M6', cboreDiameter: 11, cboreDepth: 6.4 }, CUSTOM)).toEqual({ size: null, fit: null, diameter: 6.6 });
+    expect(patchSize({ kind: 'csink', size: 'M8' }, CUSTOM)).toMatchObject({ size: null, fit: null, diameter: 9, cskDiameter: 18, cskAngle: 90 });
   });
   it('fit and end', () => {
     expect(patchFit({ kind: 'cbore' }, 'tap')).toEqual({ fit: 'normal' });

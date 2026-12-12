@@ -212,14 +212,19 @@ describe('slot tool', () => {
     expect(e[1]).toMatchObject({ c: 'p2', p1: 'p6', p2: 'p5' });            // right cap: bottom -> top, bulging +x
     expect(e[2]).toMatchObject({ p1: 'p6', p2: 'p4' });                     // bottom
     expect(e[3]).toMatchObject({ c: 'p1', p1: 'p3', p2: 'p4' });            // left cap: top -> bottom, bulging -x
-    expect(o.draft.constraints.map((c) => [c.type, c.refs])).toEqual([['horizontal', ['e1']], ['horizontal', ['e3']]]);
+    expect(o.draft.constraints.map((c) => [c.type, c.refs])).toEqual([
+      ['horizontal', ['e1']], ['horizontal', ['e3']],
+      ['tangent', ['e1', 'e2']], ['tangent', ['e2', 'e3']], ['tangent', ['e3', 'e4']], ['tangent', ['e4', 'e1']],
+      ['equal', ['e4', 'e2']], ['distance', ['p3', 'p4']],
+    ]);
+    expect(o.draft.constraints.find((c) => c.type === 'distance')?.value).toBeCloseTo(8, 9);   // the clicked width is locked
   });
 
-  it('a tilted slot has the right width and no H/V constraint', () => {
+  it('a tilted slot has the right width and no H/V constraint, but keeps its end radii fixed and equal', () => {
     const o = run(slotTool, [click(0, 0), click(10, 10), click(-3, 3)]);
     const [, , a1, b1] = o.draft.points;
     expect(Math.hypot(a1.x - b1.x, a1.y - b1.y)).toBeCloseTo(2 * Math.hypot(3, 3), 9);
-    expect(o.draft.constraints).toEqual([]);
+    expect(o.draft.constraints.map((c) => c.type)).toEqual(['tangent', 'tangent', 'tangent', 'tangent', 'equal', 'distance']);
   });
 
   it('typed length, angle and width become constraints', () => {
@@ -230,7 +235,7 @@ describe('slot tool', () => {
     expect(o.draft.entities).toHaveLength(0);
     o = step(slotTool, o, commitField('w', 8));
     expect(o.draft.points[1]).toMatchObject({ x: 30, y: 0 });
-    expect(o.draft.constraints.filter((c) => c.type === 'distance').map((c) => [c.refs, c.value])).toEqual([[['p1', 'p2'], 30], [['p3', 'p4'], 8]]);
+    expect(o.draft.constraints.filter((c) => c.type === 'distance').map((c) => [c.refs, c.value])).toEqual([[['p1', 'p2'], 30], [['p3', 'p4'], 8]]);   // exactly one width constraint
   });
 
   it('zero length or zero width is refused with a hint', () => {

@@ -17,7 +17,7 @@ export function curveManaged(type: string): Set<string> {
   switch (type) {
     case 'projectCurve': return new Set(['sketch', 'curve', 'curves', 'faces', 'degree', 'tolerance', 'direction', 'procedural', 'along', 'gapTolerance']);
     case 'offsetCurve': return new Set(['sketch', 'curve', 'curves', 'distance', 'normal', 'plane', 'face', 'tolerance', 'gapTolerance']);
-    case 'compositeCurve': return new Set(['sketch', 'curve', 'curves', 'tolerance', 'gapTolerance']);
+    case 'compositeCurve': return new Set(['sketch', 'curve', 'curves', 'tolerance', 'gapTolerance', 'bridge']);
     case 'editCurve': return new Set(['curves', 'method', 'degree', 'count', 'tolerance', 'keepEnds', 'keepTangents', 'keepCorners', 'planar', 'plane', 'entries']);
     case 'freeform': return new Set(['faces', 'degreeU', 'degreeV', 'spansU', 'spansV', 'edits']);
     default: return new Set();
@@ -28,6 +28,15 @@ export function curveManaged(type: string): Set<string> {
 
 /** The curve features a later curve feature can take as input (their result is a curve in `curves[]`). */
 export const CURVE_FEATURES = ['editCurve', 'projectCurve', 'offsetCurve', 'compositeCurve'] as const;
+/** The curves a loft can take as a guide or as its centre line besides open 2D sketches: curve features (and helixes) before the loft, and 3D sketches. Their keys are `curve:<id>` (see railKey). */
+export function loftCurveRails(doc: PartDoc | null | undefined, selfId: string | undefined): Array<{ id: string; name: string }> {
+  const out: Array<{ id: string; name: string }> = [];
+  for (const f of feats(doc)) {
+    if (selfId && f.id === selfId) break;
+    if (f.type === 'sketch3d' || f.type === 'helix' || (CURVE_FEATURES as readonly string[]).includes(f.type)) out.push({ id: 'curve:' + f.id, name: `${t('feature.' + f.type, undefined, f.type)}: ${labelOf(f)}` });
+  }
+  return out;
+}
 /** The Plane features before `selfId` (a curve or face edit may reference them), as `[value, label]`; `std:` planes first. */
 export function planeChoices(doc: PartDoc | null | undefined, selfId: string, current: unknown): Array<[string, string]> {
   const out: Array<[string, string]> = viewPlaneIds().map((id): [string, string] => ['std:' + id, planeName(id)]);

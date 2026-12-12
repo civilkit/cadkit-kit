@@ -97,6 +97,18 @@ describe('HoleEditor', () => {
     expect(m.num('cboreDepth').value).toBe('10.6');
   });
 
+  it('counterbore and countersink support Custom diameter', () => {
+    const m = mount({ ...HOLE, kind: 'csink', size: 'M8', cskDiameter: 16.4, cskAngle: 90 });
+    expect([...m.sel('size').options].some((o) => o.value === 'custom')).toBe(true);
+    fireEvent.change(m.sel('size'), { target: { value: 'custom' } });
+    expect(m.drafts.at(-1)).toMatchObject({ size: null, fit: null, diameter: 9 });
+    expect(m.num('diameter').value).toBe('9');
+    expect(m.num('cskDiameter').value).toBe('16.4');
+    fireEvent.change(m.num('diameter'), { target: { value: '10' } });
+    fireEvent.change(m.num('cskDiameter'), { target: { value: '20' } });
+    expect(m.drafts.at(-1)).toMatchObject({ diameter: 10, cskDiameter: 20 });
+  });
+
   it('end condition: blind shows depth (with a default) and the drill tip with its angle', () => {
     const m = mount();
     expect(m.q('tip')).toBeNull();

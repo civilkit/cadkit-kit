@@ -71,18 +71,18 @@ export function ViewRail(p: ViewRailProps): JSX.Element {
             <Icon name="view-iso" size={18} /><span class="rail-cap">{caption}</span>
           </button>
         </Tip>
-        <Tip label={t('rail.home')} keys="7" side="left"><button type="button" class="rail-btn" aria-label={t('rail.home')} onClick={p.onHome}><Icon name="view-home" size={18} /></button></Tip>
-        <Tip label={t('rail.fit')} keys="Z" side="left"><button type="button" class="rail-btn" aria-label={t('rail.fit')} onClick={p.onFit}><Icon name="fit" size={18} /></button></Tip>
+        <Tip label={t('rail.home')} keys="7" side="left"><button type="button" class="rail-btn" aria-label={t('rail.home')} onClick={p.onHome}><Icon name="view-home" size={18} /><span class="rail-lab">{t('rail.homeShort')}</span></button></Tip>
+        <Tip label={t('rail.fit')} keys="Z" side="left"><button type="button" class="rail-btn" aria-label={t('rail.fit')} onClick={p.onFit}><Icon name="fit" size={18} /><span class="rail-lab">{t('rail.fitShort')}</span></button></Tip>
         <div class="rail-sep" role="separator" />
         <Tip label={t('rail.layers')} hint={t('rail.layersCount', { n, total: RAIL_LAYERS.length })} side="left">
           <button type="button" class={'rail-btn rail-layers' + (fly ? ' on' : '')} aria-label={t('rail.layers')} aria-haspopup="true" aria-expanded={fly}
             onClick={() => toggleRailPopup('layers')}>
-            <Icon name="layers" size={18} /><span class="rail-badge" data-testid="layers-badge">{n}</span>
+            <Icon name="layers" size={18} /><span class="rail-lab">{t('rail.layers')}</span><span class="rail-badge" data-testid="layers-badge">{n}</span>
           </button>
         </Tip>
         <div class="rail-sep" role="separator" />
         <Tip label={t('rail.display')} hint={t('rail.displayTip')} side="left">
-          <button type="button" class={'rail-btn display-btn' + (p.displayOpen ? ' on' : '')} aria-label={t('rail.display')} aria-haspopup="true" aria-expanded={p.displayOpen} onClick={p.onDisplay}><Icon name="display" size={18} /></button>
+          <button type="button" class={'rail-btn display-btn' + (p.displayOpen ? ' on' : '')} aria-label={t('rail.display')} aria-haspopup="true" aria-expanded={p.displayOpen} onClick={p.onDisplay}><Icon name="display" size={18} /><span class="rail-lab">{t('rail.displayShort')}</span></button>
         </Tip>
       </div>
       {fly ? (
@@ -90,7 +90,7 @@ export function ViewRail(p: ViewRailProps): JSX.Element {
           {RAIL_LAYERS.map((id) => (
             <Tip key={id} label={t('layer.' + id)} keys={p.layerKey?.(id)} hint={t('rail.layersHint')} side="bottom">
               <button type="button" class={'rail-btn' + (p.layers[id] ? ' on' : '')} data-layer={id} aria-label={t('layer.' + id)} aria-pressed={p.layers[id]}
-                onClick={(e) => toggle(id, e)}><Icon name={'layer-' + id} size={18} /></button>
+                onClick={(e) => toggle(id, e)}><Icon name={'layer-' + id} size={18} /><span class="rail-lab">{t('layer.' + id)}</span></button>
             </Tip>
           ))}
         </div>

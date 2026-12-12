@@ -4,7 +4,7 @@ export const viewRailStrings: Record<string, string> = {
   'rail.view': 'View: {name}',
   'rail.viewTip': 'Standard and named views, projection, display style, navigation',
   'rail.custom': 'Custom',
-  'rail.home': 'Home view',
+  'rail.home': 'Home view', 'rail.homeShort': 'Home', 'rail.fitShort': 'Fit', 'rail.displayShort': 'Show',
   'rail.fit': 'Zoom to fit',
   'rail.layers': 'Layers',
   'rail.layersCount': '{n} of {total} layers shown',

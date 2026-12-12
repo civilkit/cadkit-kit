@@ -34,6 +34,9 @@ import {
 } from '@kit/ui';
 import { setIconSet, SignKey, OverlayHost, ProblemsContext, type Problem, type IconSet } from '@kit/ui';
 import { navHidden, railMode, restoreHandles, undoRedoVisible } from './chromeModel';
+import { CmdHint, PhoneEditBar } from './PhoneEdit';
+import { ToolGrid } from './ToolGrid';
+import { visibleCategories } from './phoneTools';
 import { createWebPlatform, fileText } from '@kit/platform';
 import { Controller, type ViewEdge, type ViewSink } from './controller';
 import { opsFromDraftFor } from './pressPullDraft';
@@ -241,7 +244,7 @@ import { DEFAULT_KNURL, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOps, k
 import { DEFAULT_CORNER, faceOutline, readCornerHoles, withCornerHoles, type CornerRecord, type Pt as HolePt } from './cornerHoles';
 import { holeDiameter, loadHolePrefs, newHole, newHoleOnFace } from './holeData';
 import { optionsFor } from './FeatureOptions';
-import { asSurfaceOp, closeWithLineOp, openProfile, thinOf } from './thinRules';
+import { asSurfaceOp, closeWithLineOp, joinGapsOp, openProfile, thinOf } from './thinRules';
 import { ThreadEditor } from './ThreadEditor';
 import { followedFaces, type ThreadEntry } from './patternThreads';
 import { GearEditor } from './GearEditor';
@@ -280,7 +283,7 @@ import { tabForSheetChange } from './sheet/model';
 import { RIBBON_LAYOUT, pluginCommandId, withGearIds, withPluginSlots, slotGroup, SKETCH_TAB, activeRibbonTab, docKindOf, tabForKindChange, idleDuringEdit, isFileCommand, sketchChrome, type DocKind } from './toolbarModel';
 import { CoordBox } from './CoordBox';
 import { installOpenHook } from './openHook';
-import { SketchFields, KeyboardPrimer, appendSeed, seedsField, armKeyboardPrime, primeSketchKeyboard, tabIntoFields, seedFirstFieldNow } from './SketchFields';
+import { SketchFields, KeyboardPrimer, nextSeed, seedsField, armKeyboardPrime, primeSketchKeyboard, tabIntoFields, seedFirstFieldNow } from './SketchFields';
 import { TextPanel } from './TextPanel';
 import { PatternPanel } from './PatternPanel';
 import { EquationPanel } from './EquationPanel';
@@ -769,6 +772,7 @@ function App() {
   const [navH, setNavH] = useState(56);
   /** Phone: the tool strip (the ribbon's tools in one row above the bottom bar) is open, and the document list of the top bar. */
   const [tray, setTray] = useState(false);
+  const [phoneCat, setPhoneCat] = useState<string | null>(null);   // the open category grid of a phone's bottom bar
   const [docList, setDocList] = useState(false);
   const skpOrient = useRef<SkpOrient>(SKP_DEFAULT_ORIENT);   // the last SketchUp orientation chosen this session
   const skpShown = useRef<{ bytes: Uint8Array; file: string; hidden: boolean; /** set when it went into the part as a reference mesh */ meshId?: string } | null>(null);   // the SketchUp file on screen, for Flip orientation
@@ -929,6 +933,8 @@ function App() {
   const sketchToolRef = useRef<string | null>(null);
   /** Characters typed while no typed-entry field had focus yet (see the digit branch of the sketch keys), and the seed the fields component puts in the first field. */
   const seedBufRef = useRef('');
+  /** When the last seeded key came (ms): a buffer older than SEED_STALE_MS is an earlier entry and is dropped, not extended. */
+  const seedAtRef = useRef(0);
   /** The coordinate box (a first point typed as x,y) and the typed point waiting for the tool to make its point (then it gets its dimensions). */
   const [coordBox, setCoordBox] = useState<{ initial: string } | null>(null);
   // the picture to trace on the open sketch (underlay.ts, UnderlayPanel.tsx) and its calibration (two clicks, then the real distance)
@@ -1114,6 +1120,7 @@ function App() {
       onAnalysisLegend: (l) => { analysisStore.legend.value = l; },
       onContextMenu: (n, x, y, m) => ctxMenuRef.current?.(n, x, y, m),
       onBodyDouble: (face) => bodyDoubleRef.current?.(face),
+      onEmptyDouble: () => viewport?.fit(),
       onBoxSelect: (names, additive, mode) => {
         if (pickBlocked()) return;
         if (autoPickRef.current && mode !== store.mode.value) { store.mode.value = mode; viewport?.setPickMode(mode); additive = false; }
@@ -1674,7 +1681,7 @@ function App() {
     setPlanePick(true);
   };
   /** Open (or, on a phone, raise as a sheet) the bottom drawer; `toggleSheet` is the bottom bar's button. */
-  const toggleSheet = (id: 'tree' | 'props' | 'diag') => { setTray(false); setSheet((cur) => (cur === id ? null : id)); };
+  const toggleSheet = (id: 'tree' | 'props' | 'diag') => { setTray(false); setPhoneCat(null); setSheet((cur) => (cur === id ? null : id)); };
   const openDrawer = () => { if (layout.value === 'phone') setSheet('diag'); else store.setWorkspace({ drawerOpen: true }); };
   const toggleDrawer = () => { if (layout.value === 'phone') toggleSheet('diag'); else store.setWorkspace({ drawerOpen: !store.workspace.value.drawerOpen }); };
   /** The left panel was asked for (a command, a wizard, Variables): unhide it, or open the tree sheet on a phone. */
@@ -2594,6 +2601,7 @@ function App() {
     controller, doc: controller.document(), editingId, draft, context: featureActions.context,
     create: (ops) => void createFeature(ops), startEditing: (id) => startEditing(id), redraw: () => redraw((n) => n + 1),
     notify: (text, level) => store.notify(text, level), save: (name, data, mime) => platform.saveFile(name, data, mime),
+    selectFaces: (faces) => { store.mode.value = 'face'; store.select(faces); },
   });
   const commands = buildCommands({
     pie: { isOn: () => piePrefs.enabled, open: openPie },
@@ -3030,6 +3038,10 @@ function App() {
       const op = closeWithLineOp(doc, sketchId);
       if (op) void timed(() => controller.commit([op], 'closeProfile')).then(() => { redraw((n) => n + 1); if (editingId) { const ops = opsFromDraft(draft); if (ops.length) void controller.preview(ops).then((r) => setPreviewHint(r.ok ? null : (r.hint ?? null))); } });
     },
+    joinGaps: (sketchId: string) => {
+      const fix = joinGapsOp(doc, sketchId);
+      if (fix) void timed(() => controller.commit([fix.op], 'joinGaps')).then(() => { redraw((n) => n + 1); if (editingId) { const ops = opsFromDraft(draft); if (ops.length) void controller.preview(ops).then((r) => setPreviewHint(r.ok ? null : (r.hint ?? null))); } });
+    },
     asSurface: () => {
       if (!editingFeature) return;
       void timed(() => controller.commit([asSurfaceOp({ ...editingFeature, ...draft })], 'surfaceExtrude')).then(() => { setDraft({}); setPreviewHint(null); redraw((n) => n + 1); });
@@ -3068,7 +3080,7 @@ function App() {
   // Helix editor: "Add a wire along the helix" (HelixWirePanel). The options live per editor session; the ops are made on Done, in the helix's own add step.
   const hwRef = useRef<{ id: string | null; opts: WireOptions }>({ id: null, opts: DEFAULT_WIRE });
   const hwOpts: WireOptions = hwRef.current.id === editingId ? hwRef.current.opts : DEFAULT_WIRE;
-  const setHw = (patch: Partial<WireOptions>): void => { hwRef.current = { id: editingId, opts: { ...hwOpts, ...patch } }; redraw((n) => n + 1); };
+  const setHw = (patch: Partial<WireOptions>): void => { hwRef.current = { id: editingId, opts: { ...hwOpts, ...patch } }; redraw((n) => n + 1); if (draftRef.current) onDraft(draftRef.current); };   // the preview follows the wire options too
   const isNewHelixNow = (): boolean => editingFeature?.type === 'helix' && !!editingId && (newFeatureRef.current === editingId || !!(editingFeature as { draftNew?: boolean }).draftNew);
   /** The radius and centre of the circle a helix is wound on, from its sketch in the document. */
   const helixCircle = (sketchId: unknown): { r: number; c: [number, number] } | null => {
@@ -3079,6 +3091,7 @@ function App() {
   /** The ops of the wire for the helix being edited, or why there are none. */
   const helixWireFor = (next: Record<string, unknown>): { ops: EditOp[] } | { error: string } => {
     const eff = { ...(editingFeature ?? {}), ...next } as Record<string, unknown>;
+    const hwOpts: WireOptions = hwRef.current.id === editingId ? hwRef.current.opts : DEFAULT_WIRE;   // the latest choice, also right after a change
     const circ = helixCircle(eff.sketch);
     const shape = circ ? helixShape(eff, circ.r) : null;
     if (!circ || !shape) return { error: t('helixWire.warn.unknown') };
@@ -3104,7 +3117,10 @@ function App() {
       void controller.cancelPreview(); setPreviewHint(null); setPreviewDiag(null); redraw((n) => n + 1);
       return;
     }
-    const ops = opsFromDraft(next, thread);
+    const helixOps = opsFromDraft(next, thread);
+    // a new helix with "Add a wire along the helix" ticked previews the wire as well (the same ops Done makes); a wire that cannot be made yet shows the helix alone
+    const wire = isNewHelixNow() && hwRef.current.id === editingId && hwRef.current.opts.on ? helixWireFor(next) : null;
+    const ops = wire && 'ops' in wire ? [...helixOps, ...wire.ops] : helixOps;
     // the draft is back to what the model already has (a radius typed 6, then 10 again): nothing to preview, and the view must go back to the model, not stay on the earlier preview
     if (!ops.length) { void controller.cancelPreview().then(() => redraw((n) => n + 1)); setPreviewHint(null); setPreviewDiag(null); return; }
     void controller.preview(ops).then((r) => {
@@ -3417,6 +3433,7 @@ function App() {
     setEditingMaterial(false);
     setSelectedId(id);
     const f = doc?.features.find((x) => x.id === id) as { type?: string; name?: string } | undefined;
+    if (f?.type === 'foldCheck') void controller.publishFoldIssues();   // its list is what a preview found: fill it on open, not on the first form change
     const marine = marineOwner((controller.document()?.features ?? []) as unknown[], id);
     if (marine) {   // any feature a marine propeller made opens the marine wizard on its parameters
       setSelectedId(marine.hubId); setEditingId(null); setPropWiz({ params: DEFAULT_PROP, marine: marine.params, roles: marine.roles, hubId: marine.hubId });
@@ -4166,6 +4183,7 @@ function App() {
   // Enter and its own keys; an idle tool lets Escape leave the tool and letters pick tools; Enter is ignored while a tool is active (only with no tool does it confirm the sketch).
   sketchKeyRef.current = (e) => {
     if (!sketching) return false;
+    if (e.key === 'Tab' || e.key === 'Escape' || e.key === 'Enter') seedBufRef.current = '';   // these end an entry: what was typed before them must not be extended by the next one
     if (calibRef.current && e.key === 'Escape') { e.preventDefault(); setCalib(null); return true; }
     if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'C' || e.key === 'c') && !sketchToolRef.current) { e.preventDefault(); toggleShowConstraints(); return true; }
     const sel = selEntityRef.current;
@@ -4218,7 +4236,7 @@ function App() {
         // typing starts the first field. Not by focusing it here and hoping the key lands in it (the fields may be about to be re-rendered, and a second
         // fast key would select and overwrite the first): the characters typed before the field has focus are collected and put in it, replacing its text
         e.preventDefault();
-        seedBufRef.current = appendSeed(seedBufRef.current, e.key);
+        { const now = performance.now(); seedBufRef.current = nextSeed(seedBufRef.current, e.key, seedAtRef.current, now); seedAtRef.current = now; }
         // the box is on screen: it takes the text and the focus now, so a fast Tab and the keys after it find the focus where they expect it (an effect would run a render later)
         if (!seedFirstFieldNow(seedBufRef.current)) setFieldSeed((s0) => ({ n: s0.n + 1, text: seedBufRef.current }));
         return true;
@@ -5976,6 +5994,7 @@ function App() {
     </>
   ) : (
     <FeatureEditor
+      compact={phone}
       headExtra={editingFeature?.type ? <HelpButton topic={'feature:' + String(editingFeature.type)} /> : null}
       feature={(editingFeature as { draftNew?: boolean } | null)?.draftNew ? (({ suppressed: _s, ...rest }) => rest)(editingFeature as unknown as Record<string, unknown>) as never : editingFeature}
       onDraft={onDraft}
@@ -6176,7 +6195,7 @@ function App() {
     }}
     onCopy={(key) => { const r = bodyRows.find((x) => x.key === key); if (!r) return; const used = usedBodyNames((controller.document()?.features ?? []) as unknown as Array<Record<string, unknown>>, controller.lumps.flatMap((l) => (l.name ? [l.name] : []))); editBodies(copyBodyOps(targetOf(r), freeBodyName(used, r.named ? r.name : r.name))); }}
     onRemove={(keys) => { const ts = keys.flatMap((k) => { const r = bodyRows.find((x) => x.key === k); return r ? [targetOf(r)] : []; }); if (ts.length) editBodies(removeBodyOps(ts)); }}
-    onCombine={(op, keys) => { const ts = keys.flatMap((k) => { const r = bodyRows.find((x) => x.key === k); return r ? [targetOf(r)] : []; }); if (ts.length >= 2) editBodies(combineBodyOps(op as CombineOp, ts[0], ts.slice(1))); }}
+    onCombine={(op, keys) => { const ts = keys.flatMap((k) => { const r = bodyRows.find((x) => x.key === k); return r ? [targetOf(r)] : []; }); if (ts.length >= 2) editBodies(combineBodyOps(op as CombineOp, ts[0], ts.slice(1), false, op === 'divide' ? freeBodyName(usedBodyNames((controller.document()?.features ?? []) as unknown as Array<Record<string, unknown>>, controller.lumps.flatMap((l) => (l.name ? [l.name] : []))), 'Divided') : undefined)); }}
     onLook={(key, patch) => {
       // a change to a selected body goes to every selected body; to an unselected one, to it alone
       const sel = new Set(store.selection.value.map((n) => rowOfName(bodyRows, n)?.key).filter((k): k is string => !!k));
@@ -6300,6 +6319,7 @@ function App() {
     if (!phone) return;
     if (editingNow) {
       setSheet('props');
+      if (!wasEditing.current) setSheetSnap('half');   // a third of the screen: the model stays in view and the first few values show
       // the first number (Depth ...) is what is usually edited: bring it into the sheet's small window
       setTimeout(() => document.querySelector('.sheet .fedit-fld .expr-field input')?.scrollIntoView?.({ block: 'nearest' }), 300);
     } else if (wasEditing.current) setSheet((cur) => (cur === 'props' ? null : cur));
@@ -6532,6 +6552,7 @@ function App() {
     ...(document.getElementById('licences-link') ? [{ id: 'licences', icon: 'feature-generic', label: t('app.more.licences'), run: () => { window.open((document.getElementById('licences-link') as HTMLAnchorElement).href, '_blank', 'noopener'); } }] : []),
     ...(document.getElementById('docs-link') ? [{ id: 'docs', icon: 'feature-generic', label: t('app.more.docs'), run: () => { window.open((document.getElementById('docs-link') as HTMLAnchorElement).href, '_blank', 'noopener'); } }] : []),
   ];
+  const phoneCats = visibleCategories(new Set(commands.map((c) => c.id)));
   const phoneBar = (
     <div class="topbar phone-bar">
       <Slot id="phone-file" variant="icon" side="bottom" menu icon="menu" title={t('app.phone.menu')} items={fileItems} />
@@ -6540,8 +6561,12 @@ function App() {
         : <DocSwitcher tabs={docTabs} title={files.partName ?? doc?.name ?? t('app.noPart')} dirty={isDirty()} open={docList} onOpen={setDocList}
             onSwitch={(id) => void switchTab(id)} onClose={(id) => void closeTab(id)}
             onNew={() => void (async () => { if (await addTab()) await load(JSON.stringify(blankPart(files.names.next())), { file: null }); })()} />}
-      <Tip label={t('cmd.undo')} side="bottom"><button class="rb-btn tb-icon" aria-label={t('cmd.undo')} disabled={!doc} onClick={() => cmd('undo')!.run()}><Icon name="undo" size={22} /></button></Tip>
-      <Tip label={t('cmd.redo')} side="bottom"><button class="rb-btn tb-icon" aria-label={t('cmd.redo')} disabled={!doc} onClick={() => cmd('redo')!.run()}><Icon name="redo" size={22} /></button></Tip>
+      <Tip label={t('app.nav.tree')} side="bottom"><button class={'rb-btn tb-icon' + (sheet === 'tree' ? ' on' : '')} data-testid="phone-tree" aria-label={t('app.nav.tree')} aria-pressed={sheet === 'tree'} onClick={() => toggleSheet('tree')}><Icon name="folder" size={22} /></button></Tip>
+      <Tip label={t('app.nav.props')} side="bottom"><button class={'rb-btn tb-icon' + (sheet === 'props' ? ' on' : '')} data-testid="phone-props" aria-label={t('app.nav.props')} aria-pressed={sheet === 'props'} onClick={() => toggleSheet('props')}><Icon name="edit" size={22} /></button></Tip>
+      {failures.length || controller.rejection() || warnEntries.length ? (
+        <Tip label={t('app.nav.diag')} side="bottom"><button class={'rb-btn tb-icon tb-diag' + (failures.length > 0 || controller.rejection() ? ' bad' : '')} data-testid="phone-diag" aria-label={t('app.nav.diag')} aria-pressed={sheet === 'diag'} onClick={() => toggleSheet('diag')}>
+          <Icon name="drawer" size={22} /><span class="bn-badge">{failures.length || (controller.rejection() ? 1 : 0) || warnEntries.length}</span></button></Tip>
+      ) : null}
       <Slot id="phone-more" variant="icon" side="bottom" menu icon="more" title={t('app.phone.more')} items={moreItems} />
       {update ? <UpdateNotice version={update.version} dirty={anyDirty()} onReload={() => reloadGuarded({ anyDirty, guard: (go) => guardedAll(go), reload: () => { rememberUpdated(update.version); location.reload(); } })} onLater={() => setUpdate(null)} /> : null}
     </div>
@@ -6596,6 +6621,7 @@ function App() {
         {ws.leftPanel === 'floating' ? left : null}
         {rightMode === 'floating' ? right : null}
         {lay.floating}
+        {phone && editingFeature && !editorGone && !sketching ? <CmdHint name={t('feature.' + String(editingFeature.type), undefined, String(editingFeature.type))} picking={!!pickingPath} /> : null}
         {subdEdit.panel ? <div class="editor-card" data-testid="editor-card" style={{ left: editorCardLeft }}>{subdEdit.panel}</div> : null}
         {editorCard && editingNow ? <div class="editor-card" data-testid="editor-card" style={{ left: editorCardLeft }}>{editor}</div> : null}
         {!sketching ? <SelectionList selection={store.selection.value} model={controller.selModel()} onClear={() => store.select([])}
@@ -6677,6 +6703,14 @@ function App() {
         {sketching && toolOut && (toolOut.pending?.length || toolOut.snapLabel) ? <div class={'sketch-pending' + (toolOut.snapModel ? ' model' : '')} style={{ left: toolOut.x + 16 + 'px', top: toolOut.y - 8 + 'px' }}>{[...(toolOut.pending ?? []), toolOut.snapLabel].filter(Boolean).join(' · ')}</div> : null}
         {/* the canvas-left column: the undo card on a touch layout, then the tool column; it sits against the side panel and moves with it */}
         <div class="ovr-left" data-ovr-reserve="left" data-testid="left-column">
+          {phone && !sketching ? (
+            <div class="phone-pill" role="toolbar" aria-label={t('app.phonePill')} data-testid="phone-pill">
+              {(['measure', 'section-view'] as const).map((id) => { const c = commands.find((x) => x.id === id); return c ? (
+                <button key={id} type="button" class={'pp-btn' + (c.pressed?.() ? ' on' : '')} data-cmd={id} aria-pressed={c.pressed ? !!c.pressed() : undefined} disabled={c.enabled ? !c.enabled() : false} onClick={() => c.run()}>
+                  <Icon name={c.icon ?? c.id} size={20} /><span>{t('app.phonePill.' + id)}</span></button>
+              ) : null; })}
+            </div>
+          ) : null}
           {undoRedoVisible(layout.value) ? (
             <div class="undo-card" role="toolbar" aria-label={t('app.undoRedo')}>
               <Tip label={t('cmd.undo')} side="right"><button class="uc-btn" data-act="undo" aria-label={t('cmd.undo')} disabled={!controller.canUndo()} onClick={() => commands.find((c) => c.id === 'undo')!.run()}><Icon name="undo" size={22} /></button></Tip>
@@ -6808,17 +6842,20 @@ function App() {
         <div class="nav-wrap">
         {tray ? <ToolTray commands={ribbonCommands} activeTab={activeRibbonTab(tab, !!sketching)} onTab={setTab} layout={ribbonLayout} hidden={fileIds} onlyTab={sketching ? SKETCH_TAB : undefined}
           tabLabel={(x) => (x === SKETCH_TAB && sketching ? t('app.sketch.editing', { name: sketching.name }) : undefined)} caption={(c) => t('rb.' + c.id, undefined, c.label)} onDone={() => setTray(false)} /> : null}
-        <BottomNav items={[
+        {phoneCat && !sketching && !(editingFeature && !editorGone) ? <ToolGrid category={phoneCats.find((c) => c.id === phoneCat) ?? phoneCats[0]} commands={commands} onDone={() => setPhoneCat(null)} notify={(x) => store.notify(x, 'info')} /> : null}
+        {editingFeature && !editorGone && !sketching ? <PhoneEditBar />
+          : sketching ? <BottomNav items={[
           { id: 'tools', label: t('app.nav.tools'), icon: <Icon name="tools" size={22} />, pressed: tray },
           { id: 'tree', label: t('app.nav.tree'), icon: <Icon name="folder" size={22} />, pressed: sheet === 'tree' },
           { id: 'props', label: t('app.nav.props'), icon: <Icon name="edit" size={22} />, pressed: sheet === 'props' },
           { id: 'diag', label: t('app.nav.diag'), icon: <Icon name="drawer" size={22} />, pressed: sheet === 'diag', badge: failures.length || (controller.rejection() ? 1 : 0) || warnEntries.length, bad: failures.length > 0 || !!controller.rejection() },
-        ]} onPick={(id) => { if (id === 'tools') { setSheet(null); setTray((v) => !v); } else toggleSheet(id as 'tree' | 'props' | 'diag'); }} />
+        ]} onPick={(id) => { if (id === 'tools') { setSheet(null); setTray((v) => !v); } else toggleSheet(id as 'tree' | 'props' | 'diag'); }} /> : <BottomNav items={phoneCats.map((c) => ({ id: 'cat:' + c.id, label: t('rail.' + c.id, undefined, c.id), icon: <Icon name={c.icon} size={22} />, pressed: phoneCat === c.id }))}
+          onPick={(id) => { setSheet(null); setTray(false); const k = id.slice(4); setPhoneCat((cur) => (cur === k ? null : k)); }} />}
         </div>
       ) : null}
       {phone ? (
-        <Sheet open={sheet !== null} onClose={() => setSheet(null)} snap={sheetSnap} onSnap={setSheetSnap} docked fractions={sheet === 'props' ? SPLIT_FRACTION : BROWSE_FRACTION} modal={sheetSnap === 'full' && sheet !== 'props'} bottom={navH}
-          title={sheet === 'props' ? t('app.nav.props') : sheet === 'diag' ? t('app.nav.diag') : sheet === 'motion' ? t('motion.study.title') : t('app.nav.tree')}>
+        <Sheet open={sheet !== null} onClose={() => setSheet(null)} snap={sheetSnap} onSnap={setSheetSnap} docked fractions={sheet === 'props' ? SPLIT_FRACTION : BROWSE_FRACTION} modal={sheetSnap === 'full' && sheet !== 'props'} bottom={navH} class={sheet === 'props' && editingNow ? 'editing' : undefined}
+          title={sheet === 'props' ? (editingFeature && editingNow ? t('feature.' + String(editingFeature.type), undefined, String(editingFeature.type)) : t('app.nav.props')) : sheet === 'diag' ? t('app.nav.diag') : sheet === 'motion' ? t('motion.study.title') : t('app.nav.tree')}>
           {sheet === 'tree' ? left : sheet === 'props' ? propsBody : sheet === 'diag' ? drawerEl() : sheet === 'motion' ? <MotionTimeline store={motionState} hasClip embedded /> : null}
         </Sheet>
       ) : null}

@@ -23,6 +23,8 @@ export function problemDetails(code: string, label: string, e: Pick<RegenErr, 'p
 
 /** A refusal's text with the kernel's specific `detail` ahead of the generic cause and its advice (hint) after it, so what exactly went wrong comes first (and Copy has all of it); the text as it was when the kernel said neither. A line the text already says is not repeated. */
 export function withDetail(text: string, e: Pick<RegenErr, 'params' | 'hint'> | null | undefined): string {
+  // the kernel wrote this refusal's plain cause and action itself: its detail and hint are the developer's wording of the same two things (with feature ids), so they stay in Details and are not stacked on the text
+  if (typeof e?.params?.cause === 'string' && typeof e.params.action === 'string' && e.params.cause.trim() && e.params.action.trim()) return text;
   // a line the text already says (the same words, or with don't for do not) is shown once, in the text
   const have = norm(text);
   const lines = detailLines(e).filter((l) => !have.includes(norm(l)));

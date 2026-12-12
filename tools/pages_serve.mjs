@@ -23,7 +23,7 @@ export function serve(dir, { port = 0, prefix = '/', log = () => {} } = {}) {
     try { if ((await stat(file)).isDirectory()) file = join(file, 'index.html'); } catch { return send(404, 'not found'); }
     try { send(200, await readFile(file), TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream'); } catch { send(404, 'not found'); }
   });
-  return new Promise((ok) => server.listen(port, '127.0.0.1', () => ok(server)));
+  return new Promise((ok) => server.listen(port, process.env.SERVE_HOST || '127.0.0.1', () => ok(server)));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

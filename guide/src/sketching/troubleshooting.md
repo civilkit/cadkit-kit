@@ -54,11 +54,12 @@ Extrude, Revolve and the other sketch features need closed outlines. These are t
 
 ### The outline is open
 
-The **Extrude** editor shows a card titled **This profile is open**: "A solid needs a closed loop. Give the curve a wall thickness, close it, or make a surface from it." It offers three ways out:
+The **Extrude** editor shows a card titled **This profile is open**: "A solid needs a closed loop. Give the curve a wall thickness, close it, or make a surface from it." It offers four ways out:
 
 | Button | What it does |
 | --- | --- |
 | **Make thin wall** | Gives the open curve a wall thickness, so it becomes a thin solid. |
+| **Join loose ends** | Looks for ends that nearly meet (within 0.5 mm) and joins each pair with a Coincident constraint, and removes lines drawn twice over the same ends. Use it first when the outline looks closed but the extrude says it is open: a gap of a fraction of a millimetre cannot be seen on screen. The button is greyed when there is nothing to join. |
 | **Close with a line** | Adds a line across the gap between the two loose ends. If the sketch has no single chain with two loose ends, CivilKit CAD says so. |
 | **Extrude as surface** | Makes a surface instead of a solid. |
 

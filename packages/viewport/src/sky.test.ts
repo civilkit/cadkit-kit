@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { skyColors, sanitizeHour } from './sky';
+import { skyColors, sanitizeHour, CATIA_SKY } from './sky';
 
 const lum = (c: string) => { const n = parseInt(c.slice(1), 16); return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11; };
 
@@ -20,5 +20,9 @@ describe('skyColors', () => {
   it('treats a bad hour as noon', () => {
     expect(sanitizeHour(NaN)).toBe(12);
     expect(skyColors(NaN)).toEqual(skyColors(12));
+  });
+  it('the CATIA backdrop is not an hour: it is kept as it is and is a plum-to-magenta gradient', () => {
+    expect(sanitizeHour(CATIA_SKY)).toBe(CATIA_SKY);
+    expect(skyColors(CATIA_SKY)).toEqual({ top: '#4e2a5c', bottom: '#a02a82' });
   });
 });

@@ -7,7 +7,7 @@ import { mergedBox, type ViewSurface } from '@kit/viewport';
 type Feat = { type?: string; surface?: unknown; solid?: unknown; op?: unknown };
 
 /** Feature types that leave a surface body registered under their id. */
-export const SURFACE_TYPES = ['surfacePlanar', 'surfaceExtrude', 'surfaceRevolve', 'surfaceOffset', 'trimSurface', 'fill', 'extend', 'pipeCut', 'sweepSurface', 'blendSurface'];
+export const SURFACE_TYPES = ['surfacePlanar', 'surfaceExtrude', 'surfaceRevolve', 'surfaceOffset', 'trimSurface', 'fill', 'extend', 'pipeCut', 'sweepSurface', 'blendSurface', 'surfacePatch', 'matchSurface'];
 
 /** Feature types that can leave a surface body (knit and sweep / loft only when they are asked for a sheet). */
 export function makesSurface(f: Feat): boolean {

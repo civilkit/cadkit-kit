@@ -17,7 +17,7 @@ beforeEach(() => { Object.defineProperty(window, 'innerHeight', { configurable: 
 
 describe('snapHeights', () => {
   it('splits the room into peek, half and full, leaving a gap at the top', () => {
-    expect(snapHeights(808)).toEqual({ peek: 256, half: 440, full: 720 });
+    expect(snapHeights(808)).toEqual({ peek: 144, half: 267, full: 720 });
     expect(snapHeights(0)).toEqual({ peek: 0, half: 0, full: 0 });
   });
 });
@@ -25,20 +25,20 @@ describe('snapHeights', () => {
 describe('settleSnap', () => {
   const hs = snapHeights(808);
   it('settles on the nearest snap', () => {
-    expect(settleSnap(hs, 270)).toBe('peek');
-    expect(settleSnap(hs, 400)).toBe('half');
+    expect(settleSnap(hs, 150)).toBe('peek');
+    expect(settleSnap(hs, 260)).toBe('half');
     expect(settleSnap(hs, 650)).toBe('full');
   });
   it('closes when pulled well under the lowest snap', () => {
-    expect(settleSnap(hs, 100)).toBe('close');
-    expect(settleSnap(hs, 170)).toBe('peek');
+    expect(settleSnap(hs, 60)).toBe('close');
+    expect(settleSnap(hs, 100)).toBe('peek');
   });
   it('a flick goes to the next snap in its direction, wherever it was let go', () => {
-    expect(settleSnap(hs, 430, -1)).toBe('half');
-    expect(settleSnap(hs, 450, -1)).toBe('full');
-    expect(settleSnap(hs, 450, 1)).toBe('half');
-    expect(settleSnap(hs, 430, 1)).toBe('peek');
-    expect(settleSnap(hs, 250, 1)).toBe('close');
+    expect(settleSnap(hs, 200, -1)).toBe('half');
+    expect(settleSnap(hs, 300, -1)).toBe('full');
+    expect(settleSnap(hs, 300, 1)).toBe('half');
+    expect(settleSnap(hs, 200, 1)).toBe('peek');
+    expect(settleSnap(hs, 130, 1)).toBe('close');
     expect(settleSnap(hs, 700, -1)).toBe('full');
   });
 });
@@ -54,7 +54,7 @@ describe('Sheet', () => {
     const s = container.querySelector('.sheet') as HTMLElement;
     expect(s.getAttribute('role')).toBe('dialog');
     expect(s.getAttribute('aria-label')).toBe('Feature tree');
-    expect(s.style.height).toBe('440px');
+    expect(s.style.height).toBe('267px');
     expect(screen.getByText('tree body')).toBeTruthy();
   });
   it('the close button and Escape close it; a scrim only when modal, and tapping it closes', () => {
@@ -94,15 +94,15 @@ describe('Sheet', () => {
     const head = container.querySelector('.sheet-head') as HTMLElement;
     pointer.down(head, { clientY: 500, pointerId: 1, timeStamp: 0 });
     pointer.move(head, { clientY: 380, pointerId: 1, timeStamp: 600 });
-    expect(s.style.height).toBe('376px');   // 256 + 120
-    pointer.up(head, { clientY: 300, pointerId: 1, timeStamp: 1200 });   // settles from where it was last moved to (376 px): nearest is half
+    expect(s.style.height).toBe('264px');   // 144 + 120
+    pointer.up(head, { clientY: 300, pointerId: 1, timeStamp: 1200 });   // settles from where it was last moved to (264 px): nearest is half
     expect(onSnap).toHaveBeenCalledWith('half');
-    expect(s.style.height).toBe('440px');
+    expect(s.style.height).toBe('267px');
   });
   it('dragging down far enough closes it', () => {
     const onClose = vi.fn();
     const { container } = render(<Sheet {...base} snap="peek" open onClose={onClose}>x</Sheet>);
-    drag(container.querySelector('.sheet-head')!, 100, 330, 1500);   // 256 - 230 = 26 px high
+    drag(container.querySelector('.sheet-head')!, 100, 330, 1500);   // 144 - 230: off the bottom
     expect(onClose).toHaveBeenCalled();
   });
   it('a tap on the handle, a drag from the close button and a cancelled drag change nothing', () => {
@@ -118,12 +118,12 @@ describe('Sheet', () => {
     pointer.cancel(head, { clientY: 400, pointerId: 1, timeStamp: 950 });
     expect(onSnap).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    expect((container.querySelector('.sheet') as HTMLElement).style.height).toBe('440px');
+    expect((container.querySelector('.sheet') as HTMLElement).style.height).toBe('267px');
   });
   it('measures its snaps above the space it leaves at the bottom', () => {
     const { container } = render(<Sheet {...base} open bottom={100}>x</Sheet>);
     const s = container.querySelector('.sheet') as HTMLElement;
-    expect(s.style.height).toBe('385px');   // (808 - 100 - 8) * .55
+    expect(s.style.height).toBe('233px');   // (808 - 100 - 8) / 3
     expect(s.style.getPropertyValue('--sheet-bottom')).toBe('100px');
   });
 });

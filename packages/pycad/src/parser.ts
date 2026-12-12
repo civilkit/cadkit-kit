@@ -405,10 +405,12 @@ class Parser {
       if (this.isOp('/')) this.fail("this program uses '/' in a parameter list, which the Sand3D import does not read");
       if (this.isOp('*')) {
         this.i++;
-        if (this.tok.t !== 'name') this.fail("this program uses a bare '*' in a parameter list, which the Sand3D import does not read");
-        const pn = this.expectName();
-        if (this.isOp(':')) { this.i++; this.parseTest(); }
-        params.push({ name: pn, star: true });
+        if (this.tok.t === 'name') {
+          const pn = this.expectName();
+          if (this.isOp(':')) { this.i++; this.parseTest(); }
+          params.push({ name: pn, star: true });
+        }
+        // bare '*' (Python keyword-only parameter separator): skip and continue parsing named parameters
       } else {
         const pn = this.expectName();
         if (this.isOp(':')) { this.i++; this.parseTest(); }          // an annotation is dropped
@@ -718,8 +720,9 @@ class Parser {
       const args: Expr[] = [];
       const kwargs: Array<{ name: string; value: Expr }> = [];
       while (!this.isOp(')')) {
-        if (this.isOp('**')) this.fail("this program uses '**' keyword arguments, which the Sand3D import does not read");
-        if (this.isOp('*')) { const line = this.tok.line; this.i++; args.push({ k: 'star', e: this.parseTest(), line }); }
+        // `**d`: the keyword arguments of a dictionary, kept under the name '**' (the interpreter reads a dictionary it can work out, or skips the call)
+        if (this.isOp('**')) { this.i++; kwargs.push({ name: '**', value: this.parseTest() }); }
+        else if (this.isOp('*')) { const line = this.tok.line; this.i++; args.push({ k: 'star', e: this.parseTest(), line }); }
         else if (this.tok.t === 'name' && !KEYWORDS.has(this.tok.v) && this.peek().t === 'op' && this.peek().v === '=') {
           const name = this.tok.v;
           this.i += 2;

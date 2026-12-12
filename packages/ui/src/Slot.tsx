@@ -107,6 +107,9 @@ function SlotCell(p: SlotProps): JSX.Element {
     if (!p.menu && !p.fixed) slotMemory.set(p.id, x.id);
     x.run();
     if (p.keepOpen) bump();
+    if (box.current && document.activeElement instanceof HTMLElement && box.current.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
   };
   const cancelHold = () => { if (hold.current) clearTimeout(hold.current); hold.current = null; };
   const flicked = (e: PointerEvent) => {

@@ -67,7 +67,7 @@ Composite curve joins curves that meet end to end into one curve that keeps its 
 |---|---|---|
 | From, Curves | As for Offset curve. A sketch is walked into one chain from a free end. | The picked edges, else the selected curve or sketch, else the last sketch with a curve |
 | Gap tolerance | The largest distance between the end of one piece and the start of the next. A larger gap is refused. | 0.00001 mm |
-| Spline tolerance | How closely the joined curve is converted to a spline. Lines, arcs and splines convert exactly. | 0.001 mm |
+| Spline tolerance | How closely the composite curve is converted to a spline. Lines, arcs and splines convert exactly. | 0.001 mm |
 
 Sketch curves that do not form one chain are refused: connect them in the sketch, or list them in order.
 

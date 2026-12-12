@@ -15,7 +15,9 @@ export const MAX_THEN = 16;
 /** The fields the form of a sheet feature type draws; the generic editor draws the rest (the sketch and edges pickers). */
 export function sheetManagedPaths(type: string): Set<string> {
   switch (type) {
-    case 'sheetRules': return new Set(['thickness', 'kFactor', 'bendRadius', 'reliefWidth', 'reliefDepth', 'cornerRelief', 'cornerReliefShape', 'hemGap', 'gap', 'active']);
+    case 'sheetRules': return new Set(['thickness', 'kFactor', 'bendRadius', 'reliefWidth', 'reliefDepth', 'cornerRelief', 'cornerReliefShape', 'hemGap', 'gap', 'active', 'kind', 'layerHeight', 'hingeThickness', 'hingeShape', 'hingeRadius', 'minHinge']);
+    case 'hingeLine': return new Set(['line', 'angle', 'direction', 'position', 'fixed']);
+    case 'foldCheck': return new Set(['strict']);
     case 'baseFlange': return new Set(['rule', 'flip']);
     case 'contourFlange': return new Set(['curves', 'distance', 'rule', 'flip', 'reverse']);
     case 'edgeFlange': return new Set(['height', 'angle', 'radius', 'heightFrom', 'position', 'flip', 'then', 'start', 'length', 'from', 'to', 'profile', 'holes', 'relief']);
@@ -26,6 +28,58 @@ export function sheetManagedPaths(type: string): Set<string> {
     case 'sheetCorner': return new Set(['corners', 'mode', 'radius', 'distance', 'size']);
     default: return new Set();
   }
+}
+
+/** Metal-only rule fields and printed-hinge-only ones: the kernel refuses the other process's fields (`invalidValue`), so switching the process clears them. */
+export const METAL_RULE_FIELDS = ['kFactor', 'bendRadius', 'reliefWidth', 'reliefDepth', 'cornerRelief', 'cornerReliefShape', 'hemGap', 'gap'] as const;
+export const HINGE_RULE_FIELDS = ['layerHeight', 'hingeThickness', 'hingeShape', 'hingeRadius', 'minHinge'] as const;
+export const HINGE_SHAPES = ['vShape', 'round'] as const;
+export const HINGE_DIRECTIONS = ['valley', 'mountain'] as const;
+export const HINGE_POSITIONS = ['start', 'centerline', 'end'] as const;
+/** The patch for choosing the rule's fabrication process: the other process's fields are removed (null). */
+export function patchProcess(kind: string): Wire {
+  const clear = (names: readonly string[]): Wire => Object.fromEntries(names.map((k) => [k, null]));
+  return kind === 'printedHinge'
+    ? { kind: 'printedHinge', ...clear(METAL_RULE_FIELDS) }
+    : { kind: null, ...clear(HINGE_RULE_FIELDS) };
+}
+/** Patches for choosing a hinge's sketch (its first line becomes the curve) and curve. */
+export const patchHingeSketch = (doc: PartDoc | null | undefined, sketch: string): Wire => ({ line: { sketch, curve: (sketchCurves(doc, sketch).find((c) => c.type === 'line') ?? sketchCurves(doc, sketch)[0])?.id ?? '' } });
+export const patchHingeCurve = (eff: Wire, curve: string): Wire => ({ line: { sketch: foldLineOf(eff)?.sketch ?? '', curve } });
+/** How a hinge line is placed: along a sketch curve (`{sketch, curve}`) or by two points on the plate (`[[x, y], [x, y]]`, the base sketch's coordinates). */
+export type HingePlacement = 'sketch' | 'points';
+export const hingePlacement = (eff: Wire): HingePlacement => (Array.isArray(eff.line) ? 'points' : 'sketch');
+/** The curves of a sketch a hinge can follow: its open lines, arcs and splines (a circle or a point is no fold line), with their kinds. */
+export function sketchCurves(doc: PartDoc | null | undefined, sketchId: unknown): Array<{ id: string; type: string }> {
+  const s = (doc?.features ?? []).find((f) => f.id === sketchId) as unknown as { entities?: Array<{ id: string; type: string }> } | undefined;
+  return (s?.entities ?? []).filter((e) => ['line', 'arc', 'spline', 'polyline'].includes(e.type)).map((e) => ({ id: e.id, type: e.type }));
+}
+/** The two points of a points-placed hinge as typed numbers or expressions (empty when the line is not a points pair). */
+export function hingePointsOf(eff: Wire): Array<Array<number | string | undefined>> {
+  const l = eff.line;
+  return Array.isArray(l) ? [0, 1].map((i) => (Array.isArray(l[i]) ? (l[i] as Array<number | string>).slice(0, 2) : [])) : [[], []];
+}
+/** Patch for switching the placement: points start as a 50 mm line along X from the origin; the sketch form takes the first sketch with a curve. */
+export function patchHingePlacement(doc: PartDoc | null | undefined, mode: HingePlacement): Wire {
+  if (mode === 'points') return { line: [[0, 0], [50, 0]] };
+  const sk = (doc?.features ?? []).find((f) => f.type === 'sketch' && sketchCurves(doc, f.id).length);
+  return sk ? { line: { sketch: sk.id, curve: sketchCurves(doc, sk.id)[0].id } } : { line: null };
+}
+/** Patch for one coordinate of one point of a points-placed hinge; the other coordinates keep their values (a new one starts at 0). */
+export function patchHingePoint(eff: Wire, point: 0 | 1, axis: 0 | 1, v: number | string): Wire {
+  const pts = hingePointsOf(eff).map((p) => [p[0] ?? 0, p[1] ?? 0]);
+  pts[point][axis] = v;
+  return { line: pts };
+}
+/** The fixed-side point `[x, y]` of a hinge (empty when not given). */
+export const fixedOf = (eff: Wire): Array<number | string | undefined> => (Array.isArray(eff.fixed) ? (eff.fixed as Array<number | string>) : []);
+/** Patch for one coordinate of the fixed point; both are written once either is given, the other defaulting to 0. Clearing a coordinate clears the point. */
+export function patchFixed(eff: Wire, axis: 0 | 1, v: number | string | undefined | null): Wire {
+  if (v === undefined || v === null) return { fixed: null };
+  const cur = fixedOf(eff);
+  const next: Array<number | string> = [cur[0] ?? 0, cur[1] ?? 0];
+  next[axis] = v;
+  return { fixed: next };
 }
 
 /** The names of the rules in the part, for the Rule list of a base or contour flange. */

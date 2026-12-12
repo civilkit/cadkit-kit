@@ -87,6 +87,10 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     environment: 'jsdom',
+    // Pure-logic and kernel packages that never touch DOM globals run in `node` to avoid per-file jsdom startup overhead.
+    environmentMatchGlobs: [
+      ['packages/{aec,agent-link,agent-tools,cli,f3d,i18n,io,ipt,motion,plugin,plugin-wasm,pycad,readback,script,sketch,skill,snapshot,solidcraft,store}/**/*.test.ts', 'node'],
+    ],
     // without a kernel (no CK_WASM, no CK_KERNEL_URL) the suites that need one are left out instead of failing: `*.kernel.test.*` and the MCP server test (it starts the kernel)
     exclude: [...configDefaults.exclude, ...(process.env.CK_WASM || process.env.CK_KERNEL_URL ? [] : ['**/*.kernel.test.{ts,tsx}', 'packages/mcp/src/mcp.test.ts'])],
     include: ['packages/**/*.test.{ts,tsx}', 'apps/**/*.test.{ts,tsx}', 'tools/**/*.test.{ts,tsx}'],

@@ -4,7 +4,7 @@
 import { ChatError, type ChatErrorCode, type ChatEvent, type ChatProvider, type ChatTurn } from './types';
 
 export const CLAUDE_MODELS = ['sonnet', 'opus', 'haiku'];
-const CODES = new Set<ChatErrorCode>(['claude_missing', 'not_logged_in', 'rate_limit', 'overloaded', 'cap', 'busy', 'bad_request', 'failed']);
+const CODES = new Set<ChatErrorCode>(['claude_missing', 'not_logged_in', 'rate_limit', 'overloaded', 'cap', 'busy', 'bad_request', 'failed', 'key_missing', 'key_rejected', 'model_unsupported']);
 
 export interface ClaudeCodeOptions {
   /** Where the service is and the paired session token, or null when the agent link is off. */
@@ -13,9 +13,28 @@ export interface ClaudeCodeOptions {
 }
 
 export function claudeCodeProvider(o: ClaudeCodeOptions): ChatProvider {
+  let models = [...CLAUDE_MODELS];
+  const labels = new Map<string, string>();
   return {
     id: 'claude-code',
-    models: CLAUDE_MODELS,
+    get models() { return models; },
+    modelLabel: (id) => labels.get(id) ?? id,
+    async refreshModels(): Promise<void> {
+      const ep = o.endpoint();
+      if (!ep) return;
+      try {
+        const f = o.fetch ?? globalThis.fetch.bind(globalThis);
+        const res = await f(`http://127.0.0.1:${ep.port}/bridge/models`, { headers: { authorization: `Bearer ${ep.session}` } });
+        if (!res.ok) return;
+        const j = await res.json() as { providers?: Array<{ id?: unknown; label?: unknown; models?: unknown }> };
+        const next = [...CLAUDE_MODELS];
+        for (const p of Array.isArray(j.providers) ? j.providers : []) {
+          if (typeof p.id !== 'string' || !Array.isArray(p.models)) continue;
+          for (const m of p.models) if (typeof m === 'string') { const id = `${p.id}:${m}`; next.push(id); labels.set(id, `${m} (${typeof p.label === 'string' ? p.label : p.id})`); }
+        }
+        models = next;
+      } catch { /* the service is not there; the Claude choices stay */ }
+    },
     async send(turn: ChatTurn, onEvent: (e: ChatEvent) => void): Promise<void> {
       const ep = o.endpoint();
       if (!ep) throw new ChatError('not_linked');

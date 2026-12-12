@@ -21,7 +21,11 @@
   "chat.err.busy",
   "chat.err.cap",
   "chat.err.claude_missing",
+  "chat.err.codex",
   "chat.err.failed",
+  "chat.err.key_missing",
+  "chat.err.key_rejected",
+  "chat.err.model_unsupported",
   "chat.err.not_linked",
   "chat.err.not_logged_in",
   "chat.err.overloaded",
@@ -2652,7 +2656,8 @@
   "cmd.sky-dawn",
   "cmd.sky-noon",
   "cmd.sky-dusk",
-  "cmd.sky-night"
+  "cmd.sky-night",
+  "cmd.sky-catia"
  ],
  "cmd.shader-+": [
   "cmd.shader-standard",
@@ -2691,6 +2696,39 @@
   "edge.medium",
   "edge.bold"
  ],
+ "opt.sheet.hingeShape.+": [
+  "opt.sheet.hingeShape.vShape",
+  "opt.sheet.hingeShape.round"
+ ],
+ "opt.sheet.hingeDirection.+": [
+  "opt.sheet.hingeDirection.valley",
+  "opt.sheet.hingeDirection.mountain"
+ ],
+ "opt.sheet.hingePosition.+": [
+  "opt.sheet.hingePosition.start",
+  "opt.sheet.hingePosition.centerline",
+  "opt.sheet.hingePosition.end"
+ ],
+ "opt.sheet.curveType.+": [
+  "opt.sheet.curveType.line",
+  "opt.sheet.curveType.arc",
+  "opt.sheet.curveType.spline",
+  "opt.sheet.curveType.polyline"
+ ],
+ "sheet.issue.+": [
+  "sheet.issue.foldCollision",
+  "sheet.issue.panelThin",
+  "sheet.issue.hingeWebThin",
+  "sheet.issue.hingeWebLayers",
+  "sheet.issue.grooveOnBed",
+  "sheet.issue.hingeObliqueEnd",
+  "sheet.issue.hingeNearCutout"
+ ],
+ "opt.sheet.check.sev.is_+": [
+  "opt.sheet.check.sev.is_error",
+  "opt.sheet.check.sev.is_warning",
+  "opt.sheet.check.sev.is_hint"
+ ],
  "script.sample.+": [
   "script.sample.plate-hole",
   "script.sample.vase-turned",
@@ -2698,5 +2736,14 @@
   "script.sample.loft-vase",
   "script.sample.twisted-loft",
   "script.sample.text-label"
+ ],
+ "app.phonePill.+": [
+  "app.phonePill.measure",
+  "app.phonePill.section-view"
+ ],
+ "opt.combine.piece.+": [
+  "opt.combine.piece.outside",
+  "opt.combine.piece.inside",
+  "opt.combine.piece.tool"
  ]
 }

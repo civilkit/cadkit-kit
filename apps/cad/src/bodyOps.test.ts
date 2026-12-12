@@ -24,6 +24,13 @@ describe('body edits', () => {
     expect(removeBodyOps([{ face: 'F2.C0' }, { docName: 'Peg', face: 'F4.C0' }])).toEqual([{ op: 'add', feature: { type: 'deleteBody', mode: 'delete', bodies: [{ face: 'F2.C0' }, { body: 'Peg' }] } }]);
     expect(combineBodyOps('cut', { docName: 'Block', face: 'F2.C0' }, [{ face: 'F4.C0' }])).toEqual([{ op: 'add', feature: { type: 'combine', op: 'cut', target: { body: 'Block' }, tools: [{ face: 'F4.C0' }] } }]);
     expect(combineBodyOps('split', { docName: 'Block', face: 'F2.C0' }, [{ docName: 'Slab', face: 'F4.C0' }])).toEqual([{ op: 'add', feature: { type: 'combine', op: 'split', target: { body: 'Block' }, tools: [{ body: 'Slab' }] } }]);
+    // exclude and divide always use up their tools: keepTools is never sent; divide names its bodies
+    const ex = combineBodyOps('exclude', { face: 'a' }, [{ face: 'b' }], true)[0] as { feature: Record<string, unknown> };
+    expect(ex.feature.keepTools).toBeUndefined();
+    expect(ex.feature.op).toBe('exclude');
+    const dv = combineBodyOps('divide', { face: 'a' }, [{ face: 'b' }], true, 'Divided')[0] as { feature: Record<string, unknown> };
+    expect(dv.feature.keepTools).toBeUndefined();
+    expect(dv.feature.body).toBe('Divided');
     expect((combineBodyOps('union', { face: 'a' }, [{ face: 'b' }], true)[0] as { feature: { keepTools?: boolean } }).feature.keepTools).toBe(true);
   });
   it('a rename follows the body into every feature that refers to it, and only that body', () => {

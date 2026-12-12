@@ -22,7 +22,7 @@ export const CHAT_TOOLS = [
 export const MAX_CHAT_TURNS = 24;
 export const MAX_PROMPT_CHARS = 20_000;
 
-export type ChatErrorCode = 'claude_missing' | 'not_logged_in' | 'rate_limit' | 'overloaded' | 'cap' | 'busy' | 'bad_request' | 'failed';
+export type ChatErrorCode = 'claude_missing' | 'not_logged_in' | 'rate_limit' | 'overloaded' | 'cap' | 'busy' | 'bad_request' | 'failed' | 'key_missing' | 'key_rejected' | 'model_unsupported';
 export type ChatEventOut =
   | { type: 'session'; id: string }
   | { type: 'text'; delta: string }
@@ -31,7 +31,7 @@ export type ChatEventOut =
   | { type: 'done' }
   | { type: 'error'; code: ChatErrorCode; detail?: string };
 
-const SYSTEM = [
+export const SYSTEM_PROMPT = [
   'You are the assistant inside CivilKit CAD, a parametric solid-modelling app. The user has a part open in the app and asks you, in plain words, to change or inspect it. You work on that open document only, through the app_ tools.',
   'Work like this: call app_state to see what is there; call docs once with the methods you plan to use (list_methods finds names); write a short script and run it with app_run_script; read the result (errors come with their line and a hint, and nothing changes when a script fails; fix it and run again); call app_screenshot to check the shape when it matters, and check numbers with the read-only measurement tools: app_bodies (names), app_measure (distance between bodies, faces, edges, points), app_clearance (gap between two bodies, pass or fail against a required clearance), app_interference (overlap volume), app_thickness (thinnest wall), app_draft (draft angles against a pull direction) and app_dfm (checks for injection, cnc or printing). They never change the document and need no edit permission. Then say in one or two sentences what you made.',
   'app_run_script ADDS features after the existing ones as one undo step. To CHANGE a feature that is already there (a depth, a radius, a hole size) or remove one, use app_edit: send expectedRevision from the latest app_state and ops such as setParam {id, path, value} (path like depth), replace {id, feature} or remove {id}; the whole edit is one undo step and a failure changes nothing. app_selection says what the user has selected. app_undo takes your own edit back. If it says edit_not_allowed, tell the user to tick "Allow the agent to change this document" in the chat panel and stop. The only tools are the app_ tools, docs and list_methods named here; there is no inspect or facts tool (app_state, app_selection and the measurement tools are how you look at the part), so do not call any other name. Do not claim something is built or valid unless a tool result showed it. If a request is unclear, ask instead of guessing.',
@@ -71,7 +71,7 @@ export function chatArgs(req: { model: string; resume?: string | null }, mcp: Ch
     '--settings', JSON.stringify({ disableAllHooks: true }),   // plugin and user hooks (they still run with project-only sources) stay out of the chat
     '--disable-slash-commands',
     '--max-turns', String(MAX_CHAT_TURNS),
-    '--append-system-prompt', SYSTEM,
+    '--append-system-prompt', SYSTEM_PROMPT,
     ...(req.resume ? ['--resume', req.resume] : []),
   ];
 }
@@ -81,7 +81,9 @@ export function validateChat(b: unknown): { ok: true; req: ChatRequest } | { ok:
   if (typeof o.text !== 'string' || !o.text.trim()) return { ok: false, message: 'text must be a non-empty string' };
   if (o.text.length > MAX_PROMPT_CHARS) return { ok: false, message: `text is longer than ${MAX_PROMPT_CHARS} characters` };
   const model = o.model === undefined ? DEFAULT_CHAT_MODEL : o.model;
-  if (!(CHAT_MODELS as readonly unknown[]).includes(model)) return { ok: false, message: `model must be one of ${CHAT_MODELS.join(', ')}` };
+  // a Claude alias, or `provider:model` for another provider (llm.ts): the daemon checks the provider is set up
+  const other = typeof model === 'string' && /^[a-z0-9_-]{1,32}:[\w./:@+-]{1,200}$/.test(model);
+  if (!other && !(CHAT_MODELS as readonly unknown[]).includes(model)) return { ok: false, message: `model must be one of ${CHAT_MODELS.join(', ')} or provider:model` };
   if (o.resume !== undefined && o.resume !== null && !(typeof o.resume === 'string' && UUID.test(o.resume))) return { ok: false, message: 'resume must be a session id from an earlier reply' };
   return { ok: true, req: { text: o.text, model: model as string, resume: (o.resume as string | null | undefined) ?? null } };
 }

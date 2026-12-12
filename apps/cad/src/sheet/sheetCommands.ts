@@ -8,7 +8,7 @@ import type { EditOp } from '@ck/session';
 import { t } from '../i18n';
 import { edgeRefs, type Ctx } from '../featureCommands';
 import { isClosedSketch, isOpenSketch, sketchWhere } from '../featureCreators';
-import { activeRule, defaultRule, hasSheetBase, isUnfolded, rulesOf, sheetThickness } from './model';
+import { activeRule, defaultRule, hasSheetBase, isPrinted, isUnfolded, rulesOf, sheetThickness } from './model';
 import { cornerPoints } from './options';
 import './register';
 
@@ -16,7 +16,7 @@ type Feat = { id: string; type: string; [k: string]: unknown };
 type Ent = { id: string; type: string; construction?: boolean };
 
 export const SHEET_TAB = 'Sheet';
-export type SheetGroup = 'Rules' | 'Create' | 'Flatten' | 'FlatExport' | (string & {});
+export type SheetGroup = 'Rules' | 'Create' | 'Hinges' | 'Flatten' | 'FlatExport' | (string & {});
 
 /** What the commands need from the app. */
 export interface SheetActions {
@@ -118,6 +118,17 @@ const whySheet = (c: Ctx): string | undefined => {
   if (isUnfolded(c.doc)) return t('why.sheet.unfolded');
   return undefined;
 };
+/** The metal tools (flanges, hem, fold, convert, unfold): the kernel refuses them on a plate made with a printed-hinge rule. */
+const metalReady = (c: Ctx): boolean => sheetReady(c) && !isPrinted(c.doc);
+const whyMetal = (c: Ctx): string | undefined => whySheet(c) ?? (isPrinted(c.doc) ? t('why.sheet.printed') : undefined);
+/** The printed-hinge tools: a plate with a first plate and a printed-hinge rule. */
+const hingeReady = (c: Ctx): boolean => !!c.doc && hasSheetBase(c.doc) && isPrinted(c.doc);
+const whyHinge = (c: Ctx): string | undefined => {
+  if (!c.doc) return t('why.noDocument');
+  if (!hasSheetBase(c.doc)) return t('why.sheet.noBase');
+  if (!isPrinted(c.doc)) return t('why.sheet.notPrinted');
+  return undefined;
+};
 
 // ---- the table ----
 
@@ -132,27 +143,35 @@ export const SHEET_COMMANDS: SheetCommandDef[] = [
     why: (c) => whyBase(c) ?? (baseSketch(c) ? undefined : t('why.sheet.noClosedSketch')),
     ops: (c) => { const s = baseSketch(c); return s ? withRule(c, [{ op: 'add', feature: { type: 'baseFlange', sketch: s.id } } as EditOp]) : null; } },
   { id: 'add-edge-flange', group: 'Create', tip: true,
-    enabled: sheetReady, why: whySheet,
+    enabled: metalReady, why: whyMetal,
     // with nothing picked the editor opens with an empty edge list that takes taps (no modifier key needed, so it works on a phone)
     ops: (c) => [{ op: 'add', feature: { type: 'edgeFlange', edges: flangeEdges(c), height: +(10 * sheetThickness(c.doc)).toPrecision(6) } } as EditOp] },
   { id: 'add-contour-flange', group: 'Create', tip: true,
-    enabled: (c) => !!c.doc && !hasSheetBase(c.doc) && contourSketch(c) !== null,
-    why: (c) => whyBase(c) ?? (contourSketch(c) ? undefined : t('why.sheet.noOpenSketch')),
+    enabled: (c) => !!c.doc && !hasSheetBase(c.doc) && !isPrinted(c.doc) && contourSketch(c) !== null,
+    why: (c) => whyBase(c) ?? (isPrinted(c.doc) ? t('why.sheet.printed') : contourSketch(c) ? undefined : t('why.sheet.noOpenSketch')),
     ops: (c) => { const s = contourSketch(c); return s ? withRule(c, [{ op: 'add', feature: { type: 'contourFlange', sketch: s.id, distance: 50 } } as EditOp]) : null; } },
   { id: 'add-sheet-convert', group: 'Create', tip: true,
-    enabled: (c) => !!c.doc && !hasSheetBase(c.doc) && hasBody(c),
-    why: whyConvert,
+    enabled: (c) => !!c.doc && !hasSheetBase(c.doc) && !isPrinted(c.doc) && hasBody(c),
+    why: (c) => whyConvert(c) ?? (isPrinted(c.doc) ? t('why.sheet.printed') : undefined),
     ops: (c) => {
       const rule = activeRule(c.doc);
       return [{ op: 'add', feature: { type: 'sheetConvert', ...(rule?.name ? { rule: String(rule.name) } : {}) } } as EditOp];
     } },
   { id: 'add-hem', group: 'Create', tip: true,
-    enabled: sheetReady, why: whySheet,
+    enabled: metalReady, why: whyMetal,
     ops: (c) => [{ op: 'add', feature: { type: 'hem', edges: flangeEdges(c), length: +(5 * sheetThickness(c.doc)).toPrecision(6) } } as EditOp] },
   { id: 'add-fold', group: 'Create', tip: true,
-    enabled: (c) => sheetReady(c) && foldLine(c) !== null,
-    why: (c) => whySheet(c) ?? t('why.sheet.noLine'),
+    enabled: (c) => metalReady(c) && foldLine(c) !== null,
+    why: (c) => whyMetal(c) ?? t('why.sheet.noLine'),
     ops: (c) => { const l = foldLine(c); return l ? [{ op: 'add', feature: { type: 'fold', line: l, angle: 90 } } as EditOp] : null; } },
+  { id: 'add-hinge-line', group: 'Hinges', tip: true,
+    enabled: (c) => hingeReady(c) && !isUnfolded(c.doc) && foldLine(c) !== null,
+    why: (c) => whyHinge(c) ?? (isUnfolded(c.doc) ? t('why.sheet.unfolded') : t('why.sheet.noLine')),
+    // a valley fold of 90 degrees along the sketch line; the editor sets the angle, the direction, the web position and the side that stays
+    ops: (c) => { const l = foldLine(c); return l ? [{ op: 'add', feature: { type: 'hingeLine', line: l, angle: 90, direction: 'valley' } } as EditOp] : null; } },
+  { id: 'add-fold-check', group: 'Hinges', tip: true,
+    enabled: (c) => hingeReady(c), why: whyHinge,
+    ops: () => [{ op: 'add', feature: { type: 'foldCheck' } } as EditOp] },
   { id: 'add-sheet-cut', group: 'Create', tip: true,
     enabled: (c) => sheetReady(c) && cutSketch(c) !== null,
     why: (c) => whySheet(c) ?? t('why.sheet.noCutSketch'),
@@ -161,7 +180,7 @@ export const SHEET_COMMANDS: SheetCommandDef[] = [
     enabled: sheetReady, why: whySheet,
     ops: (c) => [{ op: 'add', feature: { type: 'sheetCorner', corners: cornerPicks(c), mode: 'round', radius: +(3 * sheetThickness(c.doc)).toPrecision(6) } } as EditOp] },
   { id: 'sheet-unfold', group: 'Flatten', tip: true,
-    enabled: sheetReady, why: whySheet,
+    enabled: metalReady, why: whyMetal,
     applyOps: () => [{ op: 'add', feature: { type: 'unfold' } } as EditOp] },
   { id: 'sheet-refold', group: 'Flatten', tip: true,
     enabled: (c) => !!c.doc && hasSheetBase(c.doc) && isUnfolded(c.doc),

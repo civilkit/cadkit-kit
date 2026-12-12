@@ -62,6 +62,7 @@ describe('ViewRail', () => {
     const fly = document.querySelector('.rail-fly')!;
     expect([...fly.querySelectorAll('[data-layer]')].map((b) => b.getAttribute('data-layer'))).toEqual([...RAIL_LAYERS]);
     expect(fly.querySelector('[data-layer="curves"]')!.getAttribute('aria-pressed')).toBe('false');
+    expect([...fly.querySelectorAll('.rail-lab')].map((l) => l.textContent).every((x) => !!x)).toBe(true);   // every layer has its name written, which the phone shows beside the icon
     fireEvent.click(fly.querySelector('[data-layer="curves"]')!);
     expect(p.onLayers).toHaveBeenCalledWith({ curves: true });
     expect(document.querySelector('.rail-fly')).not.toBeNull();   // still open

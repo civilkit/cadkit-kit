@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/preact';
 import { t } from './i18n';
 import { ViewNav } from './ViewNav';
+import { layoutPref } from './layoutMode';
 import { defaultGroups, loadGroups, parseGroups, reloadNavPrefs, setNavStep, setRollArrows, setCubeSize } from './viewNavPrefs';
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } reloadNavPrefs(); });
@@ -101,5 +102,27 @@ describe('ViewNav keyboard arrows and tooltips', () => {
       expect(screen.getByRole('tooltip').querySelector('.tip-key')!.textContent).toBe('45°');
       fireEvent.pointerLeave(b, { pointerType: 'mouse' });
     }
+  });
+});
+
+describe('ViewNav on a phone', () => {
+  afterEach(() => { layoutPref.value = 'auto'; });
+  it('keeps the ring and both roll arrows, as on a desktop (a finger has no other way to roll)', () => {
+    layoutPref.value = 'phone';
+    mk();
+    expect(screen.queryByTestId('vn-toggle')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Turn view left' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('viewnav.rollCw') })).toBeTruthy();
+  });
+  it('follows the size and roll settings', async () => {
+    layoutPref.value = 'phone';
+    const r = render(<ViewNav onTurn={vi.fn()} onRoll={vi.fn()} />);
+    setRollArrows(false);
+    await new Promise((x) => setTimeout(x, 0));
+    expect(screen.queryByRole('button', { name: t('viewnav.rollCw') })).toBeNull();
+    setRollArrows(true);
+    await new Promise((x) => setTimeout(x, 0));
+    expect(screen.getByRole('button', { name: t('viewnav.rollCw') })).toBeTruthy();
+    r.unmount();
   });
 });

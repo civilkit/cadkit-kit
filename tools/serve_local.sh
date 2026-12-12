@@ -35,7 +35,7 @@ if [ "$BUILD" = 1 ]; then
   PAGES_OUT=dist-local PAGES_SKIP_LEAKCHECK=1 WASM_STRIP="$STRIP" node tools/build_pages.mjs
 fi
 [ -d dist-local ] || { echo "serve_local: no dist-local/ yet; run without --no-build" >&2; exit 1; }
-nohup node tools/pages_serve.mjs dist-local --port "$PORT" > ".serve-local-$PORT.log" 2>&1 &
+SERVE_HOST="${SERVE_HOST:-127.0.0.1}" nohup node tools/pages_serve.mjs dist-local --port "$PORT" > ".serve-local-$PORT.log" 2>&1 &
 echo $! > "$PIDFILE"
 sleep 1
 echo "serve_local: http://localhost:$PORT/  (pid $(cat "$PIDFILE"); stop with: tools/serve_local.sh --port $PORT --stop)"

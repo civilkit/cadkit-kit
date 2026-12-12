@@ -5,7 +5,7 @@ import type { PartDoc } from '@ck/part-model';
 type Feat = { id: string; type: string; suppressed?: boolean; [k: string]: unknown };
 
 /** Feature types the sheet metal tab makes. The flanges, hem, fold and `sheetConvert` build the sheet, `unfold` and `refold` change its state, `sheetCut` and `sheetCorner` shape it. */
-export const SHEET_FEATURES = ['sheetRules', 'baseFlange', 'edgeFlange', 'hem', 'fold', 'contourFlange', 'unfold', 'refold', 'sheetConvert', 'sheetCut', 'sheetCorner'] as const;
+export const SHEET_FEATURES = ['sheetRules', 'baseFlange', 'edgeFlange', 'hem', 'fold', 'contourFlange', 'unfold', 'refold', 'sheetConvert', 'sheetCut', 'sheetCorner', 'hingeLine', 'foldCheck'] as const;
 export type SheetFeatureType = (typeof SHEET_FEATURES)[number];
 export const isSheetFeature = (type: string | undefined): boolean => (SHEET_FEATURES as readonly string[]).includes(type ?? '');
 
@@ -40,6 +40,9 @@ export function activeRule(doc: PartDoc | null | undefined): Feat | null {
   const all = rulesOf(doc);
   return [...all].reverse().find((r) => r.active !== false) ?? null;
 }
+/** Whether the rule the sheet is made with is a printed-hinge one (the fabrication process `printedHinge`): hinge lines and the fold check work on it, and the metal
+ *  features (flanges, hems, folds, convert, unfold) are refused on it. A rule without `kind` is metal. */
+export const isPrinted = (doc: PartDoc | null | undefined): boolean => activeRule(doc)?.kind === 'printedHinge';
 /** The thickness of the sheet a new flange would be made on, for default sizes: the active rule's, else 2 mm (the kernel's default is 2.5 for a rule with none). */
 export const sheetThickness = (doc: PartDoc | null | undefined): number => {
   const conv = feats(doc).find((f) => f.type === 'sheetConvert')?.thickness;   // a converted sheet is as thick as it was told (else the rule's; the kernel reads it from the body)

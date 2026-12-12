@@ -17,21 +17,21 @@ const sketch = (extra: Wire[] = []): Wire => ({
 const doc = (...f: Wire[]): PartDoc => ({ format: 'ck-part', version: 1, name: 't', features: f, seq: 9 }) as unknown as PartDoc;
 const EXTRUDE = { type: 'extrude', id: 'F2', op: 'add', sketch: 'F1', end: 'blind', depth: 5 };
 
-function mount(feature: Wire, d: PartDoc, actions?: { closeWithLine(id: string): void; asSurface(): void; cutProblem?: 'nothing' | 'miss' | null; cutSide?: 'toward' | 'away' | 'both' | null }) {
+function mount(feature: Wire, d: PartDoc, actions?: { closeWithLine(id: string): void; joinGaps?(id: string): void; asSurface(): void; cutProblem?: 'nothing' | 'miss' | null; cutSide?: 'toward' | 'away' | 'both' | null }) {
   const drafts: Wire[] = [];
-  const r = render(<FeatureEditor feature={feature} onDraft={(x) => drafts.push(x)} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, d, actions)} />);
+  const r = render(<FeatureEditor feature={feature} onDraft={(x) => drafts.push(x)} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, d, actions as never)} />);
   const q = (sel: string) => r.container.querySelector(sel) as HTMLElement | null;
   return { ...r, drafts, q };
 }
 
 describe('open profile hint card', () => {
-  it('replaces the dead end with three actions and the gap', () => {
+  it('replaces the dead end with four actions and the gap', () => {
     const m = mount(EXTRUDE, doc(sketch(), EXTRUDE));
     const card = m.q('[data-card="open-profile"]')!;
     expect(card).not.toBeNull();
     expect(card.textContent).toContain('4 mm apart');
     expect(card.textContent).toContain('Almost closed');
-    expect([...card.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Make thin wall', 'Close with a line', 'Extrude as surface']);
+    expect([...card.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Make thin wall', 'Join loose ends', 'Close with a line', 'Extrude as surface']);
   });
   it('a single open chain also points to Rib for a web; a revolve or a second chain does not', () => {
     const m = mount(EXTRUDE, doc(sketch(), EXTRUDE));
@@ -58,6 +58,19 @@ describe('open profile hint card', () => {
     expect(actions.closeWithLine).toHaveBeenCalledWith('F1');
     fireEvent.click(m.q('[data-act="surface"]')!);
     expect(actions.asSurface).toHaveBeenCalled();
+  });
+  it('Join loose ends is enabled only when ends nearly meet, and calls the app', () => {
+    const actions = { closeWithLine: vi.fn(), joinGaps: vi.fn(), asSurface: vi.fn() };
+    const far = mount(EXTRUDE, doc(sketch(), EXTRUDE), actions);                       // the C's ends are far apart
+    expect((far.q('[data-act="join"]') as HTMLButtonElement).disabled).toBe(true);
+    far.unmount();
+    const near = sketch() as { points: Array<{ id: string; y: number }> };
+    near.points.find((p) => p.id === 'g')!.y = 0.3;                                      // ends 0.3 mm apart: invisible on screen
+    const m = mount(EXTRUDE, doc(near as unknown as Wire, EXTRUDE), actions);
+    const btn = m.q('[data-act="join"]') as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    expect(actions.joinGaps).toHaveBeenCalledWith('F1');
   });
   it('a revolve has no surface action; a closed sketch has no card', () => {
     const m = mount({ ...EXTRUDE, type: 'revolve', axis: 'e9' }, doc(sketch(), EXTRUDE));

@@ -29,7 +29,7 @@ export function SketchAnnotations(p: { items: AnnotationItem[]; hot: string | nu
       {p.items.map((a) => (
         <span
           key={a.id}
-          class={`annot ${a.kind}${a.driven ? ' driven' : ''}${a.blame ? ' ' + a.blame : ''}${p.hot === a.id ? ' hot' : ''}${p.selected === a.id ? ' sel' : ''}${a.kind === 'mark' && p.inert ? ' inert' : ''}`}
+          class={`annot ${a.kind}${a.driven ? ' driven' : ''}${a.blame ? ' ' + a.blame : ''}${p.hot === a.id ? ' hot' : ''}${p.selected === a.id ? ' sel' : ''}${p.inert ? ' inert' : ''}`}
           data-id={a.id}
           data-type={a.type}
           title={a.kind === 'dimension' ? (a.driven ? t('app.sketch.driving.tip') : t('app.sketch.dim.editTip')) : t('app.sketch.constraint.' + (a.type ?? ''), undefined, a.type ?? a.text)}

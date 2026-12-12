@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { SketchDraft } from '../index';
 import { DEFAULT_SETTINGS, type Modifiers, type Pt, type Tool, type ToolEvent, type ToolOutput } from './types';
 import { absoluteAngle, lineTool, setRelativeAngle, turnAngle } from './line';
@@ -7,6 +7,8 @@ import { centerRectangleTool } from './center-rectangle';
 import { splineTool } from './spline';
 import { circleTool } from './circle';
 
+// these tests were written for absolute typed angles: the session default (relative to the previous line) is covered in lineEntry.test.ts
+beforeEach(() => setRelativeAngle(false));
 const M: Modifiers = { shift: false, ctrl: false, alt: false };
 const empty = (): SketchDraft => ({ id: 'F1', plane: { kind: 'std', id: 'front' }, points: [], entities: [], constraints: [], temp: [] });
 

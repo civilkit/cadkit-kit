@@ -49,8 +49,8 @@ export interface LineState {
   arc?: TangentArcState;
 }
 
-/** The typed angle is measured from the previous segment's direction (a left turn is positive) instead of from the x axis. Kept for the session, off by default. */
-let relativeAngle = false;
+/** The typed angle of a chained line is measured from the previous segment's direction (a left turn is positive; 0 continues straight on), the first line of a chain from the x axis. T or the turn button switches to absolute for the session; on by default. */
+let relativeAngle = true;
 export const isRelativeAngle = (): boolean => relativeAngle;
 export const setRelativeAngle = (on: boolean): void => { relativeAngle = on; };
 const wrap180 = (d: number): number => { let a = ((d % 360) + 360) % 360; if (a > 180) a -= 360; return Math.abs(a) < 1e-12 ? 0 : a; };

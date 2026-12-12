@@ -59,6 +59,24 @@ export function canDetachOnDelete(
   return direct.every((f) => isDetachableFeature(f) && isValidFrame(frameOf(f.id)));
 }
 
+/** The ids to delete together so `removingIds` can go while the sketches and planes built on them stay: the body features that build on them
+ *  (an unfold on a sheet conversion, a conversion on an import, and so on, all the way down) go too, and the sketches/planes found below
+ *  them are detached at their frozen pose. Null when that is not possible (one of those has no known frame) or when nothing blocks. */
+export function detachClosure(
+  features: Feat[],
+  removingIds: readonly string[],
+  frameOf: (id: string) => ViewFrame | null | undefined,
+): string[] | null {
+  const ids = new Set(removingIds);
+  for (;;) {
+    const bodies = directDependentsOf(features, [...ids]).filter((f) => !isDetachableFeature(f));
+    if (!bodies.length) break;
+    for (const f of bodies) ids.add(f.id);
+  }
+  const list = features.filter((f) => ids.has(f.id)).map((f) => f.id);
+  return list.length > removingIds.length && canDetachOnDelete(features, list, frameOf) ? list : null;
+}
+
 /** Atomic edit batch to delete `removingIds` while freezing the last-known frame onto every directly dependent
  *  sketch/plane so downstream geometry survives with a `detachedReference` warning. Returns empty when not detachable. */
 export function detachDeleteOps(

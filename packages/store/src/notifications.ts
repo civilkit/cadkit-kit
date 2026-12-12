@@ -30,14 +30,14 @@ export const LIVE_MAX = 5;
 
 export const normaliseLevel = (l: NoticeLevelInput | undefined): NoticeLevel => (l === 'warn' ? 'warning' : l ?? 'info');
 
-/** How long a toast stays when nobody touches it, in ms: about 4 s plus 60 ms a character for info and success (an action gives at least 8 s so it can be reached);
+/** How long a toast stays when nobody touches it, in ms: about 4 s plus 60 ms a character for info and success (an action gives at least 15 s so it can be reached);
  *  warnings stay at least 20 s and errors at least 60 s, long enough that they are dismissed rather than missed. */
 export function noticeDuration(level: NoticeLevelInput, text: string, hasAction = false): number {
   const base = 4000 + 60 * text.length;
   switch (normaliseLevel(level)) {
     case 'error': return Math.min(120000, Math.max(60000, base));
     case 'warning': return Math.min(60000, Math.max(20000, base));
-    default: return Math.min(20000, hasAction ? Math.max(8000, base) : base);
+    default: return Math.min(20000, hasAction ? Math.max(15000, base) : base);
   }
 }
 

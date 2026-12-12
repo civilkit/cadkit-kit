@@ -163,6 +163,15 @@ describe('shape tools draw sketches the real kernel accepts', { skip: !process.e
     expect(b.status?.conflicts).toEqual([]);
   });
 
+  it('a drawn slot has only its centres and length free: the end radii cannot move (tilted: 4, horizontal: 3)', async () => {
+    const tilted = await build(run(slotTool, [click(0, 0), click(12, 16), click(-3, 4)]).draft, 1);
+    expect(tilted.status?.conflicts).toEqual([]);
+    expect(tilted.status?.dof).toBe(4);
+    const level = await build(run(slotTool, [click(0, 0), click(20, 0), click(20, 4)]).draft, 1);
+    expect(level.status?.conflicts).toEqual([]);
+    expect(level.status?.dof).toBe(3);
+  });
+
   it('slot with typed length, angle and width holds those dimensions', async () => {
     let o = run(slotTool, [click(0, 0), move(5, 1), field('len', 30), field('ang', 90)]);
     o = { ...o, ...slotTool.step(o.state, field('w', 6), o.draft, DEFAULT_SETTINGS) };

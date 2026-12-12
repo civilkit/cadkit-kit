@@ -75,8 +75,8 @@ describe('layout model: the tools can always be got back', () => {
     expect(navHidden({ leftPanel: 'docked', leftCollapsed: true })).toBe(true);
     expect(navHidden({ leftPanel: 'hidden', leftCollapsed: false })).toBe(true);
     expect(navHidden({ leftPanel: 'floating', leftCollapsed: false })).toBe(false);
-    expect(undoRedoPlace('tablet')).toBe('card'); expect(undoRedoPlace('phone')).toBe('top-bar'); expect(undoRedoPlace('desktop')).toBe('ribbon');
-    expect(undoRedoVisible('tablet')).toBe(true); expect(undoRedoVisible('phone')).toBe(false);
+    expect(undoRedoPlace('tablet')).toBe('card'); expect(undoRedoPlace('phone')).toBe('card'); expect(undoRedoPlace('desktop')).toBe('ribbon');
+    expect(undoRedoVisible('tablet')).toBe(true); expect(undoRedoVisible('phone')).toBe(true); expect(undoRedoVisible('desktop')).toBe(false);
   });
   it('an iPad that reports a Mac user agent is a touch tablet', () => {
     expect(isTouchTablet('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15', 5)).toBe(true);
@@ -84,3 +84,4 @@ describe('layout model: the tools can always be got back', () => {
     expect(isTouchTablet('Mozilla/5.0 (iPad; CPU OS 16_0 like Mac OS X)', 0)).toBe(true);
   });
 });
+

@@ -27,7 +27,7 @@ describe('curve forms: which fields they own', () => {
   it('each feature type hides exactly the fields its form draws', () => {
     expect([...managedPaths('projectCurve')].sort()).toEqual(['along', 'curve', 'curves', 'degree', 'direction', 'faces', 'gapTolerance', 'procedural', 'sketch', 'tolerance']);
     expect([...managedPaths('offsetCurve')].sort()).toEqual(['curve', 'curves', 'distance', 'face', 'gapTolerance', 'normal', 'plane', 'sketch', 'tolerance']);
-    expect([...managedPaths('compositeCurve')].sort()).toEqual(['curve', 'curves', 'gapTolerance', 'sketch', 'tolerance']);
+    expect([...managedPaths('compositeCurve')].sort()).toEqual(['bridge', 'curve', 'curves', 'gapTolerance', 'sketch', 'tolerance']);
     expect(managedPaths('fill').has('patch') && managedPaths('fill').has('patchTolerance')).toBe(true);
     expect(managedPaths('editCurve').has('entries')).toBe(true);
     expect(managedPaths('freeform').has('edits')).toBe(true);

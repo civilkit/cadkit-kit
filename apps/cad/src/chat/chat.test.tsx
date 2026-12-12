@@ -79,6 +79,37 @@ describe('chat session', () => {
     expect((last as { text: string }).text).toMatch(re);
   });
 
+  it('when Codex was the agent chosen, a missing Claude sign-in says the panel needs Claude Code and does not blame Claude for Codex', async () => {
+    localStorage.setItem('cad.chat.agent', 'codex');
+    const s = session(fake(() => { throw new ChatError('not_logged_in'); }));
+    await s.send('x');
+    expect((s.items.value.at(-1) as { text: string }).text).toMatch(/Codex can drive the app/);
+  });
+
+  it('the model list grows with the providers the local service has set up, with readable names, and a saved choice comes back', async () => {
+    const f = (async (u: string) => {
+      expect(String(u)).toMatch(/\/bridge\/models$/);
+      return new Response(JSON.stringify({ claude: ['sonnet'], providers: [{ id: 'deepseek', label: 'DeepSeek', models: ['deepseek-chat'] }] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const provider = claudeCodeProvider({ endpoint: () => ({ port: 1, session: 'tok' }), fetch: f });
+    const store = mem(); store.setItem('cad.chat.model', 'deepseek:deepseek-chat');
+    const s = createChatSession({ provider, context: () => ({ selection: [], script: '' }), storage: store });
+    expect(s.models).toEqual(['sonnet', 'opus', 'haiku']);
+    expect(s.model.value).toBe('sonnet');
+    await s.refreshModels();
+    expect(s.models).toEqual(['sonnet', 'opus', 'haiku', 'deepseek:deepseek-chat']);
+    expect(s.modelName('deepseek:deepseek-chat')).toBe('deepseek-chat (DeepSeek)');
+    expect(s.model.value).toBe('deepseek:deepseek-chat');
+    s.setModel('sonnet'); expect(s.model.value).toBe('sonnet');
+  });
+  it('a missing provider key and a rejected key are said in plain words, the rejection with the provider\'s detail', async () => {
+    for (const [code, re] of [['key_missing', /not set up in the local service/], ['key_rejected', /did not accept the key/]] as const) {
+      const s = session(fake(() => { throw new ChatError(code, '401 nope'); }));
+      await s.send('x');
+      expect((s.items.value.at(-1) as { text: string }).text).toMatch(re);
+    }
+  });
+
   it('an unknown failure still says something and shows the detail', async () => {
     const s = session(fake(() => { throw new ChatError('failed', 'boom'); }));
     await s.send('x');

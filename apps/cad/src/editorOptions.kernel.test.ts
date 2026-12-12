@@ -73,6 +73,13 @@ describe('editor options against the kernel', { skip: !process.env.CK_WASM }, ()
     expect(bent.volume).toBeLessThan(plain.volume - 100);   // 6006 against 7000
     near(bent.volume, 6006.0109, 6);
   });
+  it('loft centre line: a joined curve picked as {curve: id} bends the loft like the sketch it is made of', async () => {
+    const cc: Wire = { type: 'compositeCurve', id: 'CC', curves: [{ kind: 'sketchCurve', sketch: 'CL', entity: 'e1' }] };
+    const viaSketch = await measure([...loftBase(5), arcSketch('CL', 5), { type: 'loft', id: 'L', op: 'add', sketches: ['S1', 'S2'], ...centreLinePatch('CL') }]);
+    const viaCurve = await measure([...loftBase(5), arcSketch('CL', 5), cc, { type: 'loft', id: 'L', op: 'add', sketches: ['S1', 'S2'], ...centreLinePatch('curve:CC') }]);
+    expect(viaCurve.errors).toEqual([]);
+    expect(Math.abs(viaCurve.volume - viaSketch.volume) / viaSketch.volume).toBeLessThan(0.02);
+  });
   it('loft connectors: starting the second profile a corner round turns the loft', async () => {
     const loft = (patch: Wire) => measure([...loftBase(10, 5), { type: 'loft', id: 'L', op: 'add', sketches: ['S1', 'S2'], ...patch }]);   // two 20 x 10 rectangles, 30 apart
     const plain = await loft({});

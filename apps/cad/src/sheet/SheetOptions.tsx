@@ -10,9 +10,14 @@ import { Check, Num, Select } from '../FeatureOptions';
 import {
   MAX_THEN, RING, addEdgePick, addThen, contourCurves, cornerSize, cornerText, cornersOf, foldLineOf, panelEdge, patchContourCurve, patchCornerMode, patchFoldCurve, patchFoldSketch,
   patchThen, removeThen, ruleNames, sheetManagedPaths, sketchLines, thenOf, wallChoices,
+  HINGE_DIRECTIONS, HINGE_POSITIONS, HINGE_SHAPES, fixedOf, hingePlacement, hingePointsOf, patchFixed, patchHingeCurve, patchHingePlacement, patchHingePoint, patchHingeSketch, patchProcess, sketchCurves,
 } from './options';
 import { activeRule, rulesOf } from './model';
 import { usePanels } from './panels';
+import { useFoldFraction, setFoldFraction } from './foldFraction';
+import { useFoldIssues, selectIssue } from './foldReport';
+import { sortIssues } from './foldCheck';
+import { previewChecking } from '../previewState';
 import { HolesSection, ReliefSection, ShapeSection, SpanSection } from './FlangeShapeOptions';
 
 type Wire = Record<string, unknown>;
@@ -33,18 +38,34 @@ export function SheetRulesOptions(p: Props): JSX.Element {
   const scope = useScope();
   const th = typeof eff.thickness === 'number' ? eff.thickness : 2.5;
   const inRule = { ...scope, values: { ...scope.values, Thickness: th } };
+  const printed = eff.kind === 'printedHinge';
   return (
     <VarsContext.Provider value={inRule}>
+      <Section id="sheetProcess" title={t('opt.sheet.section.process')}>
+        <Select name="kind" label={t('opt.sheet.process')} value={printed ? 'printedHinge' : 'metal'}
+          options={[['metal', t('opt.sheet.process.metal')], ['printedHinge', t('opt.sheet.process.printedHinge')]]} onChange={(v) => change(patchProcess(v))} />
+        <div class="fedit-note" data-note="process">{t(printed ? 'opt.sheet.process.printedNote' : 'opt.sheet.process.metalNote')}</div>
+      </Section>
       <Section id="sheetStock" title={t('opt.sheet.section.stock')}>
         <label class="fedit-fld" data-path="name">
           <span class="fedit-fld-label">{t('opt.sheet.rule.name')}</span>
           <input {...textAttrs} type="text" value={String(eff.name ?? '')} onChange={(e) => change({ name: (e.currentTarget as HTMLInputElement).value })} />
         </label>
         <Num name="thickness" label={t('opt.sheet.thickness')} value={eff.thickness} unit="mm" onChange={(v) => change({ thickness: v })} />
-        <Num name="kFactor" label={t('opt.sheet.kFactor')} value={eff.kFactor} unit="" plain onChange={(v) => change({ kFactor: v })} />
-        <Num name="bendRadius" label={t('opt.sheet.bendRadius')} value={eff.bendRadius} unit="mm" onChange={(v) => change({ bendRadius: v })} />
+        {printed ? null : <Num name="kFactor" label={t('opt.sheet.kFactor')} value={eff.kFactor} unit="" plain onChange={(v) => change({ kFactor: v })} />}
+        {printed ? null : <Num name="bendRadius" label={t('opt.sheet.bendRadius')} value={eff.bendRadius} unit="mm" onChange={(v) => change({ bendRadius: v })} />}
         <Check name="active" label={t('opt.sheet.active')} value={eff.active !== false} onChange={(v) => change({ active: v })} />
       </Section>
+      {printed ? (
+        <Section id="sheetHinge" title={t('opt.sheet.section.hinge')}>
+          <Num name="layerHeight" label={t('opt.sheet.layerHeight')} value={eff.layerHeight} unit="mm" onChange={(v) => change({ layerHeight: v })} />
+          <Num name="hingeThickness" label={t('opt.sheet.hingeThickness')} value={eff.hingeThickness} unit="mm" onChange={(v) => change({ hingeThickness: v })} />
+          <Select name="hingeShape" label={t('opt.sheet.hingeShape')} value={String(eff.hingeShape ?? 'vShape')} options={HINGE_SHAPES.map((x): [string, string] => [x, t('opt.sheet.hingeShape.' + x)])} onChange={(v) => change({ hingeShape: v })} />
+          {eff.hingeShape === 'round' ? <Num name="hingeRadius" label={t('opt.sheet.hingeRadius')} value={eff.hingeRadius} unit="mm" onChange={(v) => change({ hingeRadius: v })} /> : null}
+          <Num name="minHinge" label={t('opt.sheet.minHinge')} value={eff.minHinge} unit="mm" onChange={(v) => change({ minHinge: v })} />
+          <div class="fedit-note" data-note="hingeDefaults">{t('opt.sheet.hingeDefaults')}</div>
+        </Section>
+      ) : (
       <Section id="sheetRelief" title={t('opt.sheet.section.relief')}>
         <Num name="reliefWidth" label={t('opt.sheet.reliefWidth')} value={eff.reliefWidth} unit="mm" onChange={(v) => change({ reliefWidth: v })} />
         <Num name="reliefDepth" label={t('opt.sheet.reliefDepth')} value={eff.reliefDepth} unit="mm" onChange={(v) => change({ reliefDepth: v })} />
@@ -56,6 +77,7 @@ export function SheetRulesOptions(p: Props): JSX.Element {
         <div class="fedit-note" data-note="follows">{t('opt.sheet.followsNote')}</div>
         <button type="button" class="fedit-pick" data-act="reset-defaults" onClick={() => change(Object.fromEntries(NAME_FOLLOWS.map((k) => [k, null])))}>{t('opt.sheet.useDefaults')}</button>
       </Section>
+      )}
     </VarsContext.Provider>
   );
 }
@@ -199,6 +221,108 @@ export function FoldOptions(p: Props): JSX.Element {
   );
 }
 
+/** The fold slider: how far the preview is folded (0 flat as printed, 1 at the hinge angles). A view setting, not saved. */
+function FoldFractionField(): JSX.Element {
+  const f = useFoldFraction();
+  return (
+    <label class="fedit-fld" data-path="foldFraction">
+      <span class="fedit-fld-label">{t('opt.sheet.foldFraction')}</span>
+      <span class="fedit-num">
+        <input type="range" min="0" max="1" step="0.01" value={f} aria-label={t('opt.sheet.foldFraction')} data-testid="fold-fraction" onInput={(e) => setFoldFraction(+(e.currentTarget as HTMLInputElement).value)} />
+        <span class="fedit-unit" data-testid="fold-fraction-value">{Math.round(f * 100)}%</span>
+      </span>
+    </label>
+  );
+}
+
+/** Hinge line: where the plate folds (a sketch line, or the two points / curve the feature already holds), the angle and direction, where the web lies and the side that stays put. */
+export function HingeLineOptions(p: Props): JSX.Element {
+  const { eff, change, doc } = p;
+  const line = foldLineOf(eff);
+  const placement = hingePlacement(eff);
+  const sketches = (doc?.features ?? []).filter((f) => f.type === 'sketch' && sketchCurves(doc, f.id).length).map((f): [string, string] => [f.id, String((f as { name?: string }).name ?? f.id)]);
+  const curves = sketchCurves(doc, line?.sketch);
+  const pts = hingePointsOf(eff);
+  const fixed = fixedOf(eff);
+  const valley = eff.direction !== 'mountain';
+  return (
+    <>
+      <Section id="sheetHingeLine" title={t('opt.sheet.section.hingeLine')}>
+        <Select name="hingePlacement" label={t('opt.sheet.hingePlacement')} value={placement} options={[['sketch', t('opt.sheet.hingePlacement.sketch')], ['points', t('opt.sheet.hingePlacement.points')]]} onChange={(v) => change(patchHingePlacement(doc, v === 'points' ? 'points' : 'sketch'))} />
+        {placement === 'sketch' ? (
+          <>
+            <Select name="hingeSketch" label={t('opt.sheet.foldSketch')} value={line?.sketch ?? ''} options={[...(line ? [] : [['', '']] as Array<[string, string]>), ...sketches]} onChange={(v) => change(patchHingeSketch(doc, v))} />
+            <Select name="hingeCurve" label={t('opt.sheet.hingeCurve')} value={line?.curve ?? ''} options={curves.map((c): [string, string] => [c.id, c.type === 'line' ? c.id : `${c.id} (${t('opt.sheet.curveType.' + c.type)})`])} onChange={(v) => change(patchHingeCurve(eff, v))} />
+          </>
+        ) : (
+          <>
+            {[0, 1].map((i) => (
+              <div key={i} class="fedit-pair">
+                <Num name={`hingeP${i}x`} label={t('opt.sheet.hingePointX', { n: String(i + 1) })} value={pts[i][0]} unit="mm" onChange={(v) => change(patchHingePoint(eff, i as 0 | 1, 0, v))} />
+                <Num name={`hingeP${i}y`} label={t('opt.sheet.hingePointY', { n: String(i + 1) })} value={pts[i][1]} unit="mm" onChange={(v) => change(patchHingePoint(eff, i as 0 | 1, 1, v))} />
+              </div>
+            ))}
+            <div class="fedit-note" data-note="points">{t('opt.sheet.hingePoints')}</div>
+          </>
+        )}
+        <Num name="angle" label={t('opt.sheet.angle')} value={eff.angle ?? 90} unit="°" onChange={(v) => change({ angle: v })} />
+        <Select name="direction" label={t('opt.sheet.hingeDirection')} value={valley ? 'valley' : 'mountain'} options={HINGE_DIRECTIONS.map((x): [string, string] => [x, t('opt.sheet.hingeDirection.' + x)])} onChange={(v) => change({ direction: v })} />
+        <Select name="position" label={t('opt.sheet.hingePosition')} value={String(eff.position ?? 'start')} options={HINGE_POSITIONS.map((x): [string, string] => [x, t('opt.sheet.hingePosition.' + x)])} onChange={(v) => change({ position: v })} />
+        <div class="fedit-note" data-note="hingeShape">{t('opt.sheet.hingeShapeNote')}</div>
+      </Section>
+      <Section id="sheetHingeFixed" title={t('opt.sheet.section.hingeFixed')}>
+        <Num name="fixedX" label={t('opt.sheet.fixedX')} value={fixed[0]} unit="mm" allowEmpty onChange={(v) => change(patchFixed(eff, 0, v === '' ? null : v))} />
+        <Num name="fixedY" label={t('opt.sheet.fixedY')} value={fixed[1]} unit="mm" allowEmpty onChange={(v) => change(patchFixed(eff, 1, v === '' ? null : v))} />
+        <div class="fedit-note" data-note="fixed">{t('opt.sheet.fixedNote')}</div>
+        <FoldFractionField />
+      </Section>
+    </>
+  );
+}
+
+/** The issues of the fold check, worst first. An issue that names panels selects their faces when clicked. */
+function FoldIssues(p: { id: unknown }): JSX.Element | null {
+  const all = useFoldIssues();
+  const checking = previewChecking.value;
+  if (all === null) return <div class="fedit-note" data-note={checking ? 'checking' : 'noReport'}>{t(checking ? 'opt.sheet.check.running' : 'opt.sheet.check.none')}</div>;
+  const issues = all.filter((i) => i.feature === undefined || i.feature === p.id);
+  if (!issues.length) return <div class="fedit-note ok" data-note="clean">{t('opt.sheet.check.clean')}</div>;
+  return (
+    <ul class="fold-issues" data-testid="fold-issues" aria-label={t('opt.sheet.check.issues')}>
+      {sortIssues(issues).map((i, k) => {
+        const names = !!i.panels?.length;
+        const body = (
+          <>
+            <span class={'fold-issue-sev ' + i.severity}>{t('opt.sheet.check.sev.is_' + i.severity)}</span>
+            <span class="fold-issue-title">{t('sheet.issue.' + i.code)}</span>
+            {i.panels?.length ? <span class="fold-issue-panels">{i.panels.join(', ')}</span> : null}
+            {typeof i.fraction === 'number' ? <span class="fold-issue-at">{t('opt.sheet.check.at', { pct: String(Math.round(i.fraction * 100)) })}</span> : null}
+            {i.detail ? <span class="fold-issue-detail">{i.detail}</span> : null}
+            {i.hint ? <span class="fold-issue-hint">{i.hint}</span> : null}
+          </>
+        );
+        return (
+          <li key={k} data-code={i.code} data-severity={i.severity}>
+            {names ? <button type="button" class="fold-issue-btn" data-act="select-issue" title={t('opt.sheet.check.select')} onClick={() => selectIssue(i)}>{body}</button> : <div class="fold-issue-row">{body}</div>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Check the fold: the checks run from flat to the target angles; strict turns the first error into the feature's own error. */
+export function FoldCheckOptions(p: Props): JSX.Element {
+  return (
+    <Section id="sheetFoldCheck" title={t('opt.sheet.section.foldCheck')}>
+      <Check name="strict" label={t('opt.sheet.strict')} value={p.eff.strict} onChange={(v) => p.change({ strict: v ? true : null })} />
+      <div class="fedit-note" data-note="foldCheck">{t('opt.sheet.foldCheckNote')}</div>
+      <FoldIssues id={p.eff.id} />
+      <FoldFractionField />
+    </Section>
+  );
+}
+
 /** Convert to sheet: the thickness the kernel reads from the body unless given, and the rule that supplies the k-factor. */
 export function ConvertOptions(p: Props): JSX.Element {
   const rule = activeRule(p.doc);
@@ -271,6 +395,8 @@ export function sheetOptionsFor(type: string, p: Props): OptionsResult | null {
     case 'sheetConvert': return { hide, node: <ConvertOptions {...p} /> };
     case 'sheetCut': return { hide, node: <CutOptions {...p} /> };
     case 'sheetCorner': return { hide, node: <CornerOptions {...p} /> };
+    case 'hingeLine': return { hide, node: <HingeLineOptions {...p} /> };
+    case 'foldCheck': return { hide, node: <FoldCheckOptions {...p} /> };
     default: return null;
   }
 }

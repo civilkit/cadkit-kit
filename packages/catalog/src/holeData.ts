@@ -14,7 +14,7 @@ export const HOLE_FITS: HoleFit[] = ['tap', 'close', 'normal', 'loose'];
  */
 export const KERNEL_HOLE_UP_TO_NEXT = true;
 export const HOLE_ENDS: HoleEnd[] = KERNEL_HOLE_UP_TO_NEXT ? ['blind', 'through', 'upToNext'] : ['blind', 'through'];
-/** The value of the Size dropdown that means "no ISO size, type the diameter" (a plain hole only). */
+/** The value of the Size dropdown that means "no ISO size, type the diameter". */
 export const CUSTOM = 'custom';
 /** Included angle of the drill point (the kernel's `tip`). */
 export const DRILL_TIP_ANGLE = 118;
@@ -64,20 +64,21 @@ export function effectiveFit(kind: HoleKind, fit: unknown): HoleFit {
 }
 
 /**
- * The diameter of the hole shaft, as the kernel computes it: a plain `diameter` wins on a simple hole, otherwise the
- * ISO row by fit. null when it is invalid (unknown size).
+ * The diameter of the hole shaft, as the kernel computes it: a plain `diameter` wins on a simple hole or when no ISO
+ * `size` is set, otherwise the ISO row by fit. null when it is invalid (unknown size).
  */
 export function holeDiameter(f: Wire): number | null {
   const kind = kindOf(f);
-  if (kind === 'simple' && f.diameter !== undefined && f.diameter !== null) return num(f.diameter);
   const row = ISO_TABLE[str(f.size) ?? ''];
+  if ((kind === 'simple' || !row) && f.diameter !== undefined && f.diameter !== null) return num(f.diameter);
   return row ? row[effectiveFit(kind, f.fit)] : null;
 }
 
 /** The size dropdown's current value: the ISO size, or `custom` when the hole has a plain diameter. */
 export function sizeChoice(f: Wire): string {
   const kind = kindOf(f);
-  if (kind === 'simple' && f.diameter !== undefined && f.diameter !== null) return CUSTOM;
+  const hasIso = Boolean(ISO_TABLE[str(f.size) ?? '']);
+  if ((kind === 'simple' || !hasIso) && f.diameter !== undefined && f.diameter !== null) return CUSTOM;
   return str(f.size) ?? CUSTOM;
 }
 
@@ -151,18 +152,33 @@ export function newHoleOnFace(face: string, place: { surface?: string; at?: numb
  * `diameter` left next to a `size` would win in the kernel, so it must really go). `f` is the feature with the draft
  * applied.
  */
+/** Counterbore / countersink defaults proportional to a custom shaft diameter. */
+function customDimsFor(kind: HoleKind, d: number): Wire {
+  const none = { cboreDiameter: null, cboreDepth: null, cskDiameter: null, cskAngle: null };
+  if (kind === 'cbore') return { ...none, cboreDiameter: round(d * 1.7), cboreDepth: round(d) };
+  if (kind === 'csink') return { ...none, cskDiameter: round(d * 2), cskAngle: CSK_ANGLE };
+  return none;
+}
+
 export function patchKind(f: Wire, kind: HoleKind): Wire {
-  const keepSize = ISO_TABLE[str(f.size) ?? ''] ? str(f.size)! : null;
   if (kind === 'simple') return { kind, ...dimsFor('simple', null) };
-  // a counterbore / countersink hole is always an ISO size (the kernel has no plain-diameter form for them)
-  const size = keepSize ?? DEFAULT_PREFS.size;
+  if (sizeChoice(f) === CUSTOM) {
+    const d = holeDiameter(f) ?? 6.6;
+    return { kind, size: null, fit: null, diameter: d, ...customDimsFor(kind, d) };
+  }
+  const size = ISO_TABLE[str(f.size) ?? ''] ? str(f.size)! : DEFAULT_PREFS.size;
   return { kind, size, diameter: null, fit: effectiveFit(kind, f.fit), ...dimsFor(kind, size) };
 }
 export function patchSize(f: Wire, choice: string): Wire {
   const kind = kindOf(f);
   if (choice === CUSTOM) {
-    if (kind !== 'simple') return {};
-    return { size: null, fit: null, diameter: holeDiameter(f) ?? 6.6 };
+    const d = holeDiameter(f) ?? 6.6;
+    const keepDims = kind === 'cbore'
+      ? (f.cboreDiameter != null && f.cboreDepth != null ? {} : customDimsFor(kind, d))
+      : kind === 'csink'
+        ? (f.cskDiameter != null ? {} : customDimsFor(kind, d))
+        : {};
+    return { size: null, fit: null, diameter: d, ...keepDims };
   }
   return { size: choice, diameter: null, fit: effectiveFit(kind, f.fit ?? 'normal'), ...dimsFor(kind, choice) };
 }

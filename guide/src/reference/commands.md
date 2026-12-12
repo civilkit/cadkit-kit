@@ -178,13 +178,20 @@ The tab between **Frame** and **Surfaces**. See [Sheet metal](../modelling/sheet
 | Command | Ribbon caption | Shortcut | Available when |
 | --- | --- | --- | --- |
 | Base flange | Base |  | No first plate yet, and a closed sketch (selected or the last) |
-| Edge flange | Edge |  | A sheet that is not unfolded |
+| Edge flange | Edge |  | A sheet that is not unfolded, with a metal rule |
 | Contour flange | Contour |  | No first plate yet, and an open chain of sketch lines |
 | Convert to sheet | Convert |  | No sheet yet, and a solid body |
 | Hem | Hem |  | A sheet that is not unfolded |
 | Fold | Fold |  | A sheet that is not unfolded, and a sketch with a line |
 | Cut | Cut |  | A sheet that is not unfolded, and a closed sketch on a plane parallel to the base |
 | Corner | Corner |  | A sheet that is not unfolded |
+
+#### Printed hinges
+
+| Command | Ribbon caption | Shortcut | Available when |
+| --- | --- | --- | --- |
+| Hinge line | Hinge |  | A first plate made with a printed-hinge rule, not unfolded, and a sketch with a line |
+| Check the fold | Check fold |  | A first plate made with a printed-hinge rule |
 
 #### Flatten
 
@@ -223,6 +230,7 @@ See [Surfaces](../modelling/surfaces.md) and [Curves on faces](../modelling/curv
 
 | Command | Ribbon caption | Shortcut | Available when |
 | --- | --- | --- | --- |
+| Match surface | Match |  | Two picked edges: an open edge of a surface, then the edge to meet |
 | Trim surface | Trim |  |  |
 | Knit |  |  | At least one surface |
 | Thicken |  |  | A surface |

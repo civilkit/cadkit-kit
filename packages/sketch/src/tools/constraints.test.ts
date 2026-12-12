@@ -36,6 +36,19 @@ function run<S>(tool: Tool<S>, events: ToolEvent[], draft: SketchDraft = D, sett
 }
 const added = (o: ToolOutput<unknown>, base: SketchDraft = D) => o.draft.constraints.slice(base.constraints.length).map(({ id: _id, ...c }) => c);
 
+describe('coincident with a line, circle or arc', () => {
+  it('a point and a line (either order) make pointOnLine; a point and a circle or arc make pointOnCircle', () => {
+    expect(added(run(coincidentTool, [pt('p3'), ent('e1')]))).toEqual([{ type: 'pointOnLine', refs: ['p3', 'e1'] }]);
+    expect(added(run(coincidentTool, [ent('e1'), pt('p3')]))).toEqual([{ type: 'pointOnLine', refs: ['p3', 'e1'] }]);
+    expect(added(run(coincidentTool, [pt('p1'), ent('e3')]))).toEqual([{ type: 'pointOnCircle', refs: ['p1', 'e3'] }]);
+    expect(added(run(coincidentTool, [ent('e5'), pt('p1')]))).toEqual([{ type: 'pointOnCircle', refs: ['p1', 'e5'] }]);
+  });
+  it('two lines, or a line and a circle, are still refused', () => {
+    expect(run(coincidentTool, [ent('e1'), ent('e2')]).hint).toBe('app.sketch.hint.pick.invalid');
+    expect(run(coincidentTool, [ent('e1'), ent('e3')]).hint).toBe('app.sketch.hint.pick.invalid');
+  });
+});
+
 describe('pickOf', () => {
   it('a point wins over an entity, entities are classified by type, empty space is undefined', () => {
     expect(pickOf(D, { kind: 'point', at: { x: 0, y: 0 }, pointId: 'p1', entityId: 'e1' })).toEqual({ kind: 'point', id: 'p1' });
@@ -98,7 +111,7 @@ describe('constraint tools: picks make exactly one constraint with the verified 
     expect(run(horizontalTool, [ent('e3'), ent('e1')]).hint).toBe('app.sketch.hint.pick.invalid');   // a circle lines up with another circle or point, not a line
     expect(run(tangentTool, [ent('e1'), ent('e2')]).hint).toBe('app.sketch.hint.pick.invalid');   // two lines are never tangent
     expect(run(equalTool, [ent('e1'), ent('e3')]).hint).toBe('app.sketch.hint.pick.invalid');     // a length is not a radius
-    expect(run(coincidentTool, [pt('p1'), ent('e1')]).hint).toBe('app.sketch.hint.pick.invalid');
+    expect(run(coincidentTool, [pt('p1'), ent('e1')]).hint).toBe('app.sketch.hint.pick.ownEnd');   // a line's own end is already on it
     expect(run(midpointTool, [pt('p1'), ent('e1')]).hint).toBe('app.sketch.hint.pick.ownEnd');    // an end point is not the midpoint (solidcraft #8562)
     expect(run(midpointTool, [ent('e1'), pt('p2')]).hint).toBe('app.sketch.hint.pick.ownEnd');
     // a line's two ends are never made coincident: the line would shrink to a point (solidcraft #8611)

@@ -28,3 +28,4 @@ export * from './text';
 export * from './dimLayout';
 export * from './dimPlacement';
 export * from './typedPoint';
+export { findGaps, closeGaps, removeDuplicates, type GapReport, type GapPair, type LooseEnd } from './gaps';

@@ -41,6 +41,8 @@ describe('shader presets', () => {
     expect(sh.sky.value).toBe(18); expect(sh.skyId()).toBe('dusk');
     sh.toggleSky('night'); expect(sh.skyId()).toBe('night');
     sh.toggleSky('night'); expect(sh.sky.value).toBeNull();
+    sh.toggleSky('catia'); expect(sh.skyId()).toBe('catia'); expect(sh.sky.value).toBe(100);
+    sh.toggleSky('catia'); expect(sh.sky.value).toBeNull();
     sh.toggleSky('noon'); sh.apply('standard', look, an, 'p');
     expect(sh.sky.value).toBeNull();
   });

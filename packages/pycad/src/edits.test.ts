@@ -167,7 +167,7 @@ describe('shell() on a loft through stations', () => {
     const thick = importPyCad(PRE + LOFT + 's3d.shell(c, 13)\n');
     expect(thick.report.skipped.join(' ')).toMatch(/shell\(\) was not made \(the wall is too thick for the shape\): the shape is left solid/);
     expect((thick.part.features as Array<{ type: string }>).filter((x) => x.type === 'loft')).toHaveLength(1);
-    expect(importPyCad(PRE + LOFT + 's3d.shell(c, 2, open="+X")\n').report.skipped.join(' ')).toMatch(/a loft is opened at "top"/);
+    expect(importPyCad(PRE + LOFT + 's3d.shell(c, 2, open="+X")\n').report.skipped.join(' ')).toMatch(/a loft is opened at "end" \(its last section\) or "start"/);
   });
   it('a superellipse station keeps its kind: the outline of the hollow is the same curve, narrower and lower by twice the wall', () => {
     const f = feats('c = s3d.loft("c", s3d.station(0, 30, 20, n=2.4), s3d.station(40, 40, 30, n=2.4))\ns3d.shell(c, 2, open="top")\n');

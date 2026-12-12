@@ -283,10 +283,12 @@ describe('parse: errors are plain words with the line', () => {
     expect(err('try:\n    x = 1\nexcept E:\n    pass\n')).toMatchObject({ line: 1 });
   });
 
-  it('decorators, yield, ** keyword arguments', () => {
+  it('decorators, yield, ** keyword parameters; a ** argument in a call is read', () => {
     expect(err('@cache\ndef f(): pass\n').message).toContain('decorator');
     expect(err('def f():\n    yield 1\n').line).toBe(2);
-    expect(err('f(**opts)\n').message).toContain('keyword arguments');
+    expect(err('def f(**kw):\n    pass\n').message).toContain('keyword arguments');
+    const c = first('f(1, **opts)\n') as unknown as { e: { kwargs: Array<{ name: string }> } };
+    expect(c.e.kwargs.map((k) => k.name)).toEqual(['**']);
   });
 });
 

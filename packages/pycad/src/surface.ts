@@ -6,7 +6,8 @@ import { bsplineAt, compose, cross, dot, Frame, norm3, pathCurve, pathFrames, ty
 
 export type Tri = [V3, V3, V3];
 /** `out`: for a shape with cuts, the way out of the material at each triangle (otherwise it is taken as away from the middle of the shape) */
-export interface Skin { tris: Tri[]; lo: V3; hi: V3; mid: V3; out?: V3[] }
+/** `balls`: balls cut out of the shape (dents): a point inside one is not on the surface, the ball's wall is */
+export interface Skin { tris: Tri[]; lo: V3; hi: V3; mid: V3; out?: V3[]; balls?: Array<{ c: V3; r: number }> }
 
 const arcPts = (c: [number, number], r: number, a0: number, a1: number, out: Array<[number, number]>): void => {
   const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / (Math.PI / 12)));
@@ -201,12 +202,19 @@ export function skins(v: unknown): Skin[] {
     }
     const lo: V3 = [1e300, 1e300, 1e300], hi: V3 = [-1e300, -1e300, -1e300], sum: V3 = [0, 0, 0];
     for (const t of good) for (const p of t) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); sum[i] += p[i]; }
-    out.push({ tris: good, lo, hi, mid: [sum[0] / (3 * good.length), sum[1] / (3 * good.length), sum[2] / (3 * good.length)], ...(outs ? { out: outs } : {}) });
+    const balls: Array<{ c: V3; r: number }> = [];
+    for (const e of s.attached ?? []) if ('s' in e && e.kind === 'cut' && e.s.kind === 'sphere' && e.s.d && !e.with) {
+      // a ball sits on its frame: its middle is a radius along the frame's z
+      const bf = nf(compose(F, e.rel)), r = e.s.d.v / 2;
+      balls.push({ c: [bf.o[0] + bf.z[0] * r, bf.o[1] + bf.z[1] * r, bf.o[2] + bf.z[2] * r], r });
+    }
+    out.push({ tris: good, lo, hi, mid: [sum[0] / (3 * good.length), sum[1] / (3 * good.length), sum[2] / (3 * good.length)], ...(outs ? { out: outs } : {}), ...(balls.length ? { balls } : {}) });
   }
   return out;
 }
 
 const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const bounds = (ts: Tri[]): [V3, V3] => { const lo: V3 = [1e300, 1e300, 1e300], hi: V3 = [-1e300, -1e300, -1e300]; for (const t of ts) for (const p of t) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); } return [lo, hi]; };
 /** the triangles cut up until no side is longer than `L` */
 function fine(ts: Tri[], L: number): Tri[] {
@@ -239,7 +247,7 @@ function inPrism(p: V3, s: Solid, F: Frame, grow: number): boolean {
 
 /** the first place the ray from `p` along the unit direction `d` meets the skins: the point and the surface normal there, facing back along the ray */
 export function castRay(sk: Skin[], p: V3, d: V3): { p: V3; n: V3 } | null {
-  let best = Infinity, bn: V3 | null = null;
+  let best = Infinity, bn: V3 | null = null, bs: Skin | null = null;
   for (const s of sk) {
     // the box of the shape, grown a little: a ray that misses it misses the shape
     let t0 = 0, t1 = best, miss = false;
@@ -261,12 +269,68 @@ export function castRay(sk: Skin[], p: V3, d: V3): { p: V3; n: V3 } | null {
       if (v < -1e-9 || u + v > 1 + 1e-9) continue;
       const t = dot(e2, w) / det;
       if (t < -1e-9 || t >= best) continue;
-      best = t; bn = norm3(cross(e1, e2));
+      best = t; bn = norm3(cross(e1, e2)); bs = s;
     }
   }
   if (!bn) return null;
   if (dot(bn, d) > 0) bn = [-bn[0], -bn[1], -bn[2]];
-  return { p: [p[0] + d[0] * best, p[1] + d[1] * best, p[2] + d[2] * best], n: bn };
+  const q: V3 = [p[0] + d[0] * best, p[1] + d[1] * best, p[2] + d[2] * best];
+  // a hit inside a ball cut out of the shape is in the hollow: the ray goes on to where it leaves the ball, which is the hollow's wall
+  const ball = (bs as Skin | null)?.balls?.find((b) => dist(q, b.c) < b.r - 1e-6);   // (bs is set inside the forEach above, so TS reads it as never here)
+  if (ball) {
+    const w = sub3(q, ball.c), bq = dot(w, d), t2 = -bq + Math.sqrt(Math.max(0, bq * bq - (dot(w, w) - ball.r * ball.r)));
+    const q2: V3 = [q[0] + d[0] * t2, q[1] + d[1] * t2, q[2] + d[2] * t2];
+    return { p: q2, n: norm3(sub3(ball.c, q2)) };
+  }
+  return { p: q, n: bn };
+}
+
+/** The nearest point of the skins to `p`, with the normal of its triangle facing out of its shape (as scatterOn() takes it) */
+export function nearestOn(sk: Skin[], p: V3): { p: V3; n: V3 } | null {
+  let best = Infinity, bp: V3 | null = null, bn: V3 | null = null, bs: Skin | null = null;
+  for (const s of sk) {
+    // a box further than the best point so far cannot hold a nearer one
+    let gap = 0;
+    for (let i = 0; i < 3; i++) { const g = Math.max(s.lo[i] - p[i], 0, p[i] - s.hi[i]); gap += g * g; }
+    if (gap >= best) continue;
+    s.tris.forEach(([a, b, c], k) => {
+      const q = closestOnTri(p, a, b, c), dd = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2;
+      if (dd >= best) return;
+      best = dd; bp = q;
+      let n = norm3(cross(sub3(b, a), sub3(c, a)));
+      const m: V3 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      if (s.out) n = s.out[k];
+      else if (dot(n, sub3(m, s.mid)) < 0) n = [-n[0], -n[1], -n[2]];
+      bn = n; bs = s;
+    });
+  }
+  if (!bp || !bn) return null;
+  // the nearest point inside a ball cut out of the shape is in the hollow: the nearest point of the hollow's wall instead
+  const q: V3 = bp, ball = (bs as Skin | null)?.balls?.find((b) => dist(q, b.c) < b.r - 1e-6);   // (bs is set inside the forEach above, so TS reads it as never here)
+  if (ball) {
+    const from = dist(p, ball.c) > 1e-9 ? p : q, w = norm3(sub3(from, ball.c)), q2: V3 = [ball.c[0] + w[0] * ball.r, ball.c[1] + w[1] * ball.r, ball.c[2] + w[2] * ball.r];
+    return { p: q2, n: [-w[0], -w[1], -w[2]] };
+  }
+  return { p: bp, n: bn };
+}
+
+// the nearest point of a triangle (Ericson, Real-Time Collision Detection 5.1.5)
+function closestOnTri(p: V3, a: V3, b: V3, c: V3): V3 {
+  const ab = sub3(b, a), ac = sub3(c, a), ap = sub3(p, a);
+  const d1 = dot(ab, ap), d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return a;
+  const bp = sub3(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return b;
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); return [a[0] + ab[0] * v, a[1] + ab[1] * v, a[2] + ab[2] * v]; }
+  const cp = sub3(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return c;
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return [a[0] + ac[0] * w, a[1] + ac[1] * w, a[2] + ac[2] * w]; }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6)); return [b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w]; }
+  const den = 1 / (va + vb + vc), v = vb * den, w = vc * den;
+  return [a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w];
 }
 
 /** `n` places spread evenly by area over the skins, each with the normal facing out of its shape; `rnd` gives numbers from 0 to 1 */

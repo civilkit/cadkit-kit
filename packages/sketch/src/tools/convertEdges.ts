@@ -9,7 +9,7 @@
  * converted, or that they were already in the sketch as outline. A curve that was projected earlier as dashed reference is made solid in place.
  */
 import type { SketchDraft } from '../types';
-import { projectCurves, referenceChain, chainCurves, edgeCurve, edgesFor, edgeNear, flatten, classifyCurve, shapesOf, type Projected } from './project';
+import { projectCurves, referenceChain, chainCurves, curvesOfEdges, edgesFor, edgeNear, flatten, classifyCurve, shapesOf, type Projected } from './project';
 import type { BodyEdge, FieldSpec, Pt, PreviewShape, Tool, ToolEnv, ToolOutput } from './types';
 
 type Piece = { edge: BodyEdge; pts: Pt[]; off: number };
@@ -97,7 +97,7 @@ const view = (draft: SketchDraft, hint: string, preview: PreviewShape[] = [], hi
   ({ state: {}, draft, preview, fields: [] as FieldSpec[], hint, ...(hintArgs ? { hintArgs } : {}) });
 
 const BASE_HINT = 'app.sketch.hint.convertEdges';
-const previewOf = (env: ToolEnv, edges: BodyEdge[]): PreviewShape[] => edges.flatMap((e) => { const c = edgeCurve(env.body!.frame, e); return c ? shapesOf(c) : []; });
+const previewOf = (env: ToolEnv, edges: BodyEdge[]): PreviewShape[] => curvesOfEdges(env.body!.frame, edges).flatMap((c) => (c ? shapesOf(c) : []));
 
 function convert(draft: SketchDraft, env: ToolEnv, edges: BodyEdge[]): ToolOutput<Record<string, never>> {
   const curves = edgesToCurves(env, edges);
@@ -117,7 +117,7 @@ const edgesToCurves = (env: ToolEnv, edges: BodyEdge[]): Array<Projected | null>
     const chain = referenceChain(env, e);
     if (chain.length >= 2 && chain.every((c) => c.whole && c.exact && left.has(c.edge))) { out.push(...chainCurves(chain)); for (const c of chain) { joined.add(c.edge); left.delete(c.edge); } }
   }
-  for (const e of left) out.push(edgeCurve(frame, e));
+  out.push(...curvesOfEdges(frame, [...left]));
   return out;
 };
 

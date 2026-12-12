@@ -74,6 +74,53 @@ export function facetBall(d: number, n: number, s: V3 = [1, 1, 1]): Mesh {
   return { v: v.map((p) => [p[0] * s[0], p[1] * s[1], p[2] * s[2]] as V3), f };
 }
 
+/** a full-turn revolved shape from a closed (r, z) loop (r >= 0), drawn with `n` flat sides round and stretched by (sx, sy, sz) */
+export function facetRevolve(rz: Array<[number, number]>, n: number, s: V3 = [1, 1, 1]): Mesh | null {
+  const pts: Array<[number, number]> = [];
+  for (const [r, z] of rz) {
+    const r0 = Math.max(0, r);
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.hypot(r0 - prev[0], z - prev[1]) > 1e-6) pts.push([r0, z]);
+  }
+  if (pts.length > 1 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 1e-6) pts.pop();
+  if (pts.length < 3) return null;
+  const v: V3[] = [], f: number[][] = [];
+  const ringStart: number[] = [];
+  const isPole: boolean[] = [];
+  for (const [r, z] of pts) {
+    ringStart.push(v.length);
+    if (r <= 1e-6) {
+      isPole.push(true);
+      v.push([0, 0, z * s[2]]);
+    } else {
+      isPole.push(false);
+      for (let k = 0; k < n; k++) {
+        const t = (2 * Math.PI * k) / n;
+        v.push([r * Math.cos(t) * s[0], r * Math.sin(t) * s[1], z * s[2]]);
+      }
+    }
+  }
+  const m = pts.length;
+  for (let i = 0; i < m; i++) {
+    const j = (i + 1) % m;
+    if (isPole[i] && isPole[j]) continue;
+    const si = ringStart[i], sj = ringStart[j];
+    if (isPole[i]) {
+      for (let k = 0; k < n; k++) f.push([si, sj + ((k + 1) % n), sj + k]);
+    } else if (isPole[j]) {
+      for (let k = 0; k < n; k++) f.push([si + k, si + ((k + 1) % n), sj]);
+    } else {
+      for (let k = 0; k < n; k++) f.push([si + k, si + ((k + 1) % n), sj + ((k + 1) % n), sj + k]);
+    }
+  }
+  if (!f.length) return null;
+  const mesh: Mesh = { v, f };
+  const vol = meshVolume(mesh);
+  if (Math.abs(vol) < 1e-9) return null;
+  if (vol < 0) for (const face of mesh.f) face.reverse();
+  return mesh;
+}
+
 /** a cone or its frustum with `n` flat sides: diameter `d` at z = 0 and `d2` at z = `h` (0: a point) */
 export function facetCone(d: number, h: number, d2: number, n: number): Mesh {
   const ring = (r: number, z: number): V3[] => Array.from({ length: n }, (_, k) => { const t = (2 * Math.PI * k) / n; return [r * Math.cos(t), r * Math.sin(t), z] as V3; });

@@ -129,7 +129,7 @@ const BG_SWATCH: Record<BackgroundMode, string> = {
   theme: 'linear-gradient(135deg, #2a2f36 50%, #e9edf2 50%)', light: '#e9edf2', dark: '#1b1f24', gradient: 'linear-gradient(180deg, #8fa3bd, #1d2430)',
 };
 const SKY_SWATCH: Record<SkyId, string> = {
-  dawn: 'linear-gradient(180deg, #f0a97a, #6b7fa8)', noon: 'linear-gradient(180deg, #7fb4ea, #cfe4f7)', dusk: 'linear-gradient(180deg, #d9693c, #3b2f5c)', night: 'linear-gradient(180deg, #0b1026, #2b3566)',
+  dawn: 'linear-gradient(180deg, #f0a97a, #6b7fa8)', noon: 'linear-gradient(180deg, #7fb4ea, #cfe4f7)', dusk: 'linear-gradient(180deg, #d9693c, #3b2f5c)', night: 'linear-gradient(180deg, #0b1026, #2b3566)', catia: 'linear-gradient(180deg, #4e2a5c, #a02a82)',
 };
 const SHADER_SWATCH: Record<BodyShader, string> = {
   standard: 'linear-gradient(135deg, #dfe6ef, #8c97a6)', metallic: 'linear-gradient(135deg, #f5f7fa, #8d949e 55%, #e6e9ee)', edges: 'repeating-linear-gradient(45deg, #1b1f24 0 2px, #cdd3da 2px 5px)',

@@ -92,6 +92,7 @@ async function world(doc: PartDoc) {
   return { store, controller, cmd, run, stats, notices, select: (names: string[], mode: 'face' | 'edge') => { store.mode.value = mode; store.select(names); }, setSelected: (id: string | null) => { selectedId = id; }, setChain: (on: boolean) => { chain = on; }, doc: () => controller.document()! };
 }
 
+const commonFace = (es: Array<{ faces: string[] }>): string | null => { const c = es.map((e) => new Set(e.faces)).reduce((a, b) => new Set([...a].filter((x) => b.has(x)))); return c.size === 1 ? [...c][0] : null; };
 const lastFeature = (w: Awaited<ReturnType<typeof world>>) => w.doc().features.at(-1) as unknown as Record<string, unknown>;
 const edgeKey = (w: Awaited<ReturnType<typeof world>>, a: string, b: string) => w.controller.bodyEdges().find((e) => e.faces?.includes(a) && e.faces?.includes(b))!.key!;
 
@@ -202,6 +203,49 @@ describe('feature commands against the real kernel', { skip: !process.env.CK_WAS
     expect(after.errors).toEqual([]);
     expect(after.faces).toBe(8);
     expect(after.volume).toBeLessThan(base.volume);
+  });
+
+  it('chamfer: two distances and distance and angle build on the rounded plate outline (8 edges)', async () => {
+    for (const patch of [{ chamferType: 'distances', distance2: 3 }, { chamferType: 'angle', distance2: null, angle: 45 }] as Array<Record<string, unknown>>) {
+      const w = await world(rounded());
+      w.setChain(true);
+      w.select([edgeKey(w, 'F2.C1', 'F2.S.e1')], 'edge');
+      await w.run('add-chamfer');
+      const f = lastFeature(w);
+      expect((f.edges as unknown[]).length).toBe(8);
+      const base = await w.stats();
+      const r = await w.controller.commit(Object.entries(patch).map(([path, value]) => ({ op: 'set', id: String(f.id), path, value })) as never, 'chamfer');
+      expect({ patch, ok: r.ok, errors: JSON.stringify((r as { errors?: unknown }).errors ?? []).slice(0, 400) }).toEqual({ patch, ok: true, errors: '[]' });
+      const after = await w.stats();
+      expect(after.errors).toEqual([]);
+      expect(after.volume).toBeGreaterThan(0);
+      const pv = await w.controller.preview(Object.entries({ chamferType: 'equal' }).map(([path, value]) => ({ op: 'set', id: String(f.id), path, value })) as never, 0);
+      expect({ ok: pv.ok, errors: pv.errors.length, hint: pv.hint ?? null }).toEqual({ ok: true, errors: 0, hint: null });
+    }
+  });
+
+  it('chamfer on the rim of a shelled rounded tray: two distances and distance and angle', async () => {
+    const w = await world(rounded());
+    w.select(['F2.C1'], 'face');
+    await w.run('add-shell');
+    const edges = w.controller.bodyEdges();
+    const names = [...new Set(edges.map((e) => (e.faces ?? []).join('|')))];
+    const top = edges.filter((e) => (e.faces ?? []).some((f) => f === 'F2.C1') && (e.faces ?? []).some((f) => f.startsWith('F2.S.e1~')));
+    expect(top.length, JSON.stringify(names).slice(0, 700)).toBeGreaterThan(0);
+    w.setChain(true);
+    w.select([top[0].key!], 'edge');
+    await w.run('add-chamfer');
+    const f = lastFeature(w);
+    expect(f.type).toBe('chamfer');
+    // half the picks list their faces the other way round (what a chain round a rim can give): without a face the kernel refuses, with the rim face every pick agrees
+    const mixed = (f.edges as Array<{ faces: string[] }>).map((e, i) => (i % 2 ? { ...e, faces: [...e.faces].reverse() } : e));
+    const rim = commonFace(mixed);
+    expect(rim).toBe('F2.C1');
+    await w.controller.commit([{ op: 'set', id: String(f.id), path: 'edges', value: mixed }, { op: 'set', id: String(f.id), path: 'face', value: rim }] as never, 'chamfer');
+    for (const patch of [{ chamferType: 'distances', distance2: 0.4 }, { chamferType: 'angle', distance2: null, angle: 45 }] as Array<Record<string, unknown>>) {
+      const pv = await w.controller.preview(Object.entries(patch).map(([path, value]) => ({ op: 'set', id: String(f.id), path, value })) as never, 0);
+      expect({ patch, ok: pv.ok, errors: JSON.stringify(pv.errors).slice(0, 300), hint: pv.hint ?? null, n: (f.edges as unknown[]).length }).toEqual({ patch, ok: true, errors: '[]', hint: null, n: (f.edges as unknown[]).length });
+    }
   });
 
   it('shell: needs a selected face, removes it and hollows the body', async () => {

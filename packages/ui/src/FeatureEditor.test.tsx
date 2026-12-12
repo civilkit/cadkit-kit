@@ -7,6 +7,12 @@ afterEach(cleanup);
 const EXTRUDE = { type: 'extrude', id: 'F2', name: 'Boss', op: 'add', sketch: 'F1', end: 'blind', depth: 5, flip: false };
 
 describe('sectionsOf', () => {
+  it('a helix shows only the two of pitch, revolutions and height that its Defined by choice uses', () => {
+    const shown = (definedBy: string) => sectionsOf({ type: 'helix', sketch: 'F1', definedBy, pitch: 1, revolutions: 5, height: 10, startAngle: 0 } as never).flatMap((x) => x.fields.map((f) => f.path)).filter((p) => ['pitch', 'revolutions', 'height'].includes(p)).sort();
+    expect(shown('pitchRevs')).toEqual(['pitch', 'revolutions']);
+    expect(shown('heightRevs')).toEqual(['height', 'revolutions']);
+    expect(shown('heightPitch')).toEqual(['height', 'pitch']);
+  });
   it('groups an extrude into profile and operation', () => {
     const secs = sectionsOf(EXTRUDE);
     expect(secs.map((s) => s.id)).toEqual(['profile', 'operation']);
@@ -480,5 +486,38 @@ describe('Escape from anywhere while the editor is open', () => {
     const r = render(<FeatureEditor feature={feature} onDraft={() => {}} onConfirm={() => {}} onCancel={() => { cancelled++; }} />);
     fireEvent.keyDown(r.container.querySelector('.fedit')!, { key: 'Escape' });
     expect(cancelled).toBe(1);
+  });
+});
+
+describe('FeatureEditor on a phone (compact)', () => {
+  const ids = (c: HTMLElement) => [...c.querySelectorAll('.fedit-sec')].map((s) => (s.querySelector('.fedit-sec-title') as HTMLElement).textContent);
+  it('puts the values first and folds a profile that is already picked into one line after them', () => {
+    const { container } = render(<FeatureEditor compact feature={EXTRUDE} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} />);
+    const titles = ids(container as HTMLElement);
+    expect(titles.indexOf('Operation')).toBeLessThan(titles.indexOf('Profile'));
+    const profile = [...container.querySelectorAll('.fedit-sec')].find((s) => s.querySelector('.fedit-sec-title')?.textContent === 'Profile')!;
+    expect(profile.classList.contains('closed')).toBe(true);
+    expect(profile.querySelector('.fedit-sec-sum')?.textContent).toBeTruthy();
+    fireEvent.click(profile.querySelector('.fedit-sec-head')!);
+    expect(container.querySelector('.fedit-sec:not(.closed) .fedit-sec-title')).not.toBeNull();
+  });
+  it('without compact the order and the open sections are unchanged', () => {
+    const { container } = render(<FeatureEditor feature={EXTRUDE} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} />);
+    expect(ids(container as HTMLElement)[0]).toBe('Profile');
+    expect(container.querySelector('.fedit-sec.closed')).toBeNull();
+  });
+});
+
+describe('Helix editor follows the draft', () => {
+  it('choosing "Height and revolutions" in the open editor shows the Height field (and hides Pitch) at once', () => {
+    const helix = { type: 'helix', id: 'F2', sketch: 'F1', definedBy: 'pitchRevs', pitch: 2, revolutions: 5, height: 10, startAngle: 0, leftHand: false };
+    const { container } = render(<FeatureEditor feature={helix} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} />);
+    const labels = () => [...container.querySelectorAll('.fedit-fld-label')].map((l) => l.textContent);
+    expect(labels()).toContain('Pitch');
+    expect(labels()).not.toContain('Height');
+    const sel = [...container.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === 'heightRevs'))!;
+    fireEvent.change(sel, { target: { value: 'heightRevs' } });
+    expect(labels()).toContain('Height');
+    expect(labels()).not.toContain('Pitch');
   });
 });

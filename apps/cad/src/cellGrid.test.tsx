@@ -58,7 +58,7 @@ describe('Cell grid form', () => {
   const feature = (): Wire => ({ ...newCellGrid('F1.C1', 6), id: 'F3' });
   const mount = (f: Wire, marker: Wire | null) => {
     const drafts: Wire[] = [];
-    const r = render(<FeatureEditor feature={f} onDraft={(x) => drafts.push(x)} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, doc(f), { closeWithLine() {}, asSurface() {}, marker: () => marker })} />);
+    const r = render(<FeatureEditor feature={f} onDraft={(x) => drafts.push(x)} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, doc(f), { closeWithLine() {}, joinGaps() {}, asSurface() {}, marker: () => marker })} />);
     return { ...r, drafts, q: (s: string) => r.container.querySelector(s) as HTMLElement | null };
   };
   it('shows the live cell count from the kernel marker, and a wait line before it', () => {

@@ -8,8 +8,8 @@ describe('noticeDuration', () => {
     expect(noticeDuration('info', 'x'.repeat(5000))).toBe(20000);
   });
   it('gives an action at least 8 s', () => {
-    expect(noticeDuration('info', 'Deleted F5', true)).toBe(8000);
-    expect(noticeDuration('info', 'Deleted F5')).toBeLessThan(8000);
+    expect(noticeDuration('info', 'Deleted F5', true)).toBe(15000);
+    expect(noticeDuration('info', 'Deleted F5')).toBeLessThan(15000);
   });
   it('keeps warnings at least 20 s and errors at least 60 s, longer for long text', () => {
     expect(noticeDuration('warning', 'short')).toBe(20000);

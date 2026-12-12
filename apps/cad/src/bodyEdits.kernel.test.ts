@@ -92,4 +92,27 @@ describe('body edits on the real kernel', { skip: !process.env.CK_WASM }, () => 
     expect(r.ok, JSON.stringify(r).slice(0, 300)).toBe(true);
     await rowsOf(c, 3, ['Block', 'Peg', 'Spin']);
   });
+  // Block is 1000 mm3 and Peg 216; they share 5 x 6 x 6 = 180
+  it('exclude keeps what only one of them holds; the tools are used up', async () => {
+    const c = await world();
+    const rows = await rowsOf(c, 2);
+    const block = rows.find((r) => r.name === 'Block')!, peg = rows.find((r) => r.name === 'Peg')!;
+    expect((await c.commit(combineBodyOps('exclude', target(block), [target(peg)], true), 'bodies')).ok).toBe(true);
+    const after = await rowsOf(c, 2);   // the Block part without the shared volume, and the Peg part sticking out
+    expect(after.map((r) => Math.round(r.volume!)).sort((a, b) => a - b)).toEqual([36, 820]);
+    expect(feats(c).at(-1)).not.toHaveProperty('keepTools');
+  });
+  it('divide makes every region its own body, named from the given name', async () => {
+    const c = await world();
+    const rows = await rowsOf(c, 2);
+    const block = rows.find((r) => r.name === 'Block')!, peg = rows.find((r) => r.name === 'Peg')!;
+    expect((await c.commit(combineBodyOps('divide', target(block), [target(peg)], false, 'Piece'), 'bodies')).ok).toBe(true);
+    let vols: number[] = [];
+    await vi.waitFor(() => {
+      const m = c.selModel()!;
+      vols = listBodies(m.bodies(), readBodyFields(c.document()), { volumes: faceVolumes(c.bodyFaces()) }).map((r) => Math.round(r.volume!)).sort((a, b) => a - b);
+      expect(vols.length).toBe(3);
+    });
+    expect(vols).toEqual([36, 180, 820]);
+  });
 });

@@ -31,3 +31,11 @@ describe('the kernel detail and hint of a refusal', () => {
     expect(withDetail('The cut is refused.', { params: { detail: 'The tool body is a single face' }, hint: 'Use a closed body.' })).toBe('The tool body is a single face. The cut is refused. Use a closed body.');
   });
 });
+
+describe('withDetail when the kernel wrote the cause and the action', () => {
+  const e = { params: { detail: 'the centre line F3 has a corner where two of its pieces meet', hint: 'join the pieces tangentially (a tangent arc or a blend between them) or split the loft at the corner', cause: "The centre line has a corner where its pieces don't meet smoothly.", action: 'Make the pieces meet tangentially.' } };
+  it('leaves the text alone: the detail and hint (ids, lower case, the same point twice) stay in Details', () => {
+    expect(withDetail("The centre line has a corner where its pieces don't meet smoothly. Make the pieces meet tangentially.", e)).toBe("The centre line has a corner where its pieces don't meet smoothly. Make the pieces meet tangentially.");
+    expect(detailLines(e).length).toBe(2);
+  });
+});

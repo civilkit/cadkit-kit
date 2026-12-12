@@ -149,6 +149,7 @@ function Setup(p: { c: Connect; origin: string; onEnter: ComponentChildren }): J
   return (
     <div class="chat-setup-steps">
       <AgentTabs value={c.agent} onChange={c.setAgent} />
+      {c.agent === 'codex' ? <div class="tb-note" data-testid="chat-codex-note">{t('chat.setup.codexNote')}</div> : null}
       {step === 1 ? (
         <Step n={1} title={t('chat.setup.s1')}>
           {terminal ? <CodeBlock title={t('chat.setup.s1.terminal')} text={oneStepPerLine(setupCommand(p.origin))} testid="chat-cmd" />

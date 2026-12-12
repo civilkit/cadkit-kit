@@ -28,12 +28,13 @@ const toolLabel = (name: string): string => { const n = name.replace(/^app_/, ''
 
 /** The chat: the connect flow while no agent is linked (one view per state of the link), then the conversation under a status header. */
 export function ChatPanel(p: { session: ChatSession; link: ChatLink; origin?: string }): JSX.Element {
-  useSignals(() => { p.session.items.value; p.session.busy.value; p.session.model.value; p.session.context.value; p.link.state.value; p.link.allowEdit.value; });
+  useSignals(() => { p.session.modelList.value; p.session.items.value; p.session.busy.value; p.session.model.value; p.session.context.value; p.link.state.value; p.link.allowEdit.value; });
   const s = p.session;
   const origin = p.origin ?? (typeof location !== 'undefined' ? location.origin : '');
   const c = useConnect(p.link, origin);
   const [text, setText] = useState('');
   const log = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (c.linked) void p.session.refreshModels(); }, [c.linked]);
   useEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [s.items.value]);
   const go = (): void => { const v = text; if (!v.trim() || s.busy.value) return; setText(''); void s.send(v); };
   if (!c.linked) return <Connect c={c} link={p.link} origin={origin} />;
@@ -46,7 +47,7 @@ export function ChatPanel(p: { session: ChatSession; link: ChatLink; origin?: st
       <div class="chat-head">
         <label class="chat-field"><span>{t('chat.model')}</span>
           <select aria-label={t('chat.model')} value={s.model.value} disabled={s.busy.value} onChange={(e) => s.setModel((e.currentTarget as HTMLSelectElement).value)}>
-            {s.models.map((m) => <option key={m} value={m}>{t(`chat.model.${m}`)}</option>)}
+            {s.models.map((m) => <option key={m} value={m}>{s.modelName(m)}</option>)}
           </select></label>
         <button class="rb-btn" title={t('chat.new.tip')} data-testid="chat-new" onClick={() => s.newChat()}>{t('chat.new')}</button>
       </div>
