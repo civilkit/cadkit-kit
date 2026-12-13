@@ -23,6 +23,7 @@ const studyProblemText = (code: string): string => {
     case 'mp4Unsupported': return t('motion.clip.mp4Unsupported');
     case 'webmUnsupported': return t('motion.clip.webmUnsupported');
     case 'noFrames': case 'noCanvas': case 'failed': return t('motion.clip.failed');
+    case 'staleSolve': return t('motion.study.stale');
     default: return problemText(code);
   }
 };
@@ -57,11 +58,12 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
     const study = store.study();
     return {
       study, studies: store.studies(), drivers: store.drivers.value, values: store.values.value, time: store.time.value, playing: store.playing.value, speed: store.speed.value, ease: store.ease.value,
-      computing: store.computing.value, problem: store.studyProblem.value, exporting: store.exporting.value, exported: store.exported.value, issue: store.solved.value ? store.issue() : null, solved: store.solved.value !== null,
+      cache: store.cache.value, checked: store.solvedChecked.value, collide: store.collides(), computing: store.computing.value, problem: store.studyProblem.value, exporting: store.exporting.value, exported: store.exported.value, issue: store.solved.value ? store.issue() : null, solved: store.solved.value !== null,
       fmt: fmtSig.value, folded: foldedSig.value, picked: store.selectedKey.value,
     };
   });
   const study = s.study;
+  const pickedKey = s.picked ? study?.tracks.find((x) => x.driver === s.picked!.mate)?.keys[s.picked.index] ?? null : null;
   const drag = useRef<{ mate: string; index: number; lane: HTMLElement } | null>(null);
   const compact = useCompact();
   const box = useRef<HTMLDivElement>(null);
@@ -85,7 +87,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
   }, [embedded]);
   const dropKey = () => { store.deleteSelectedKey(); (box.current?.querySelector('.mtl-scrub') as HTMLElement | null)?.focus(); };
   const issueText = !s.solved || !study ? null
-    : !s.issue ? t('motion.study.clear')
+    : !s.issue ? t(s.checked === false ? 'motion.study.clearUnchecked' : 'motion.study.clear')
     : s.issue.kind === 'solver' ? t('motion.study.solver', { time: s.issue.time })
     : t(s.issue.kind === 'near' ? 'motion.study.near' : 'motion.study.hit', { time: s.issue.time, a: store.nameOf(s.issue.a ?? ''), b: store.nameOf(s.issue.b ?? ''), gap: +(s.issue.distance ?? 0).toFixed(3) });
   const u = (tm: number): number => (study ? Math.max(0, Math.min(1, tm / study.duration)) : 0);
@@ -115,6 +117,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
       <button class="btn" onClick={() => store.deleteStudy()}>{t('motion.study.delete')}</button>
       <label class="mtl-f"><span>{t('motion.study.duration')}</span><input {...numberAttrs('positive')} type="number" min="0.1" step="any" value={study.duration} aria-label={t('motion.study.duration')} onChange={(ev) => store.setDuration(parseFloat((ev.target as HTMLInputElement).value))} /></label>
       <label class="mtl-f"><span>{t('motion.study.loop')}</span><select value={study.loop} aria-label={t('motion.study.loop')} onChange={(ev) => store.setLoop((ev.target as HTMLSelectElement).value as LoopMode)}>{(['once', 'loop', 'pingpong'] as const).map((m) => <option key={m} value={m}>{t('motion.study.loop.' + m)}</option>)}</select></label>
+      <label class="mtl-f mtl-chk" title={t('motion.study.collideTip')}><input type="checkbox" data-collide checked={s.collide} aria-label={t('motion.study.collide')} onChange={(ev) => store.setCollide((ev.target as HTMLInputElement).checked)} /><span>{t('motion.study.collide')}</span></label>
       <label class="mtl-f"><span>{t('motion.study.ease')}</span><select value={s.ease} aria-label={t('motion.study.ease')} onChange={(ev) => store.setEase((ev.target as HTMLSelectElement).value as Ease)}>{(['inOut', 'linear'] as const).map((m) => <option key={m} value={m}>{t('motion.study.ease.' + m)}</option>)}</select></label>
       <button class="btn" disabled={!s.picked} title={s.picked ? undefined : t('motion.study.pickKey')} onClick={dropKey}>{t('motion.study.deleteKey')}</button>
       {hasClip ? (
@@ -138,7 +141,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
               <div class="mtl-group" role="group" aria-label={t('motion.study.transport')}>
                 {s.playing ? <button class="btn mtl-primary mtl-play" aria-label={t('motion.study.pause')} title={t('motion.study.pause')} onClick={() => store.pause()}>{PAUSE_ICON}</button> : <button class="btn mtl-primary mtl-play" aria-label={t('motion.study.play')} disabled={s.computing || !study.tracks.length} title={needKeys ?? t('motion.study.play')} onClick={() => void store.play()}>{PLAY_ICON}</button>}
                 <select value={s.speed} aria-label={t('motion.study.speed')} onChange={(ev) => store.setSpeed(parseFloat((ev.target as HTMLSelectElement).value))}>{[0.25, 0.5, 1, 2].map((v) => <option key={v} value={v}>{v}×</option>)}</select>
-                <span class="mtl-time">{s.time.toFixed(2)} / {study.duration.toFixed(2)} s</span>{s.computing ? <span class="mtl-time mtl-busy">{t('motion.study.computing')}</span> : null}
+                <span class="mtl-time">{s.time.toFixed(2)} / {study.duration.toFixed(2)} s</span>{s.computing ? <span class="mtl-time mtl-busy">{t(store.collides() ? 'motion.study.computingCollide' : 'motion.study.computing')}</span> : null}
                 {s.computing || s.exporting ? <button class="btn" onClick={() => store.cancel()}>{t('motion.study.cancel')}</button> : null}
                 <button class="btn mtl-fold" aria-expanded={!s.folded} aria-label={t(s.folded ? 'motion.study.unfold' : 'motion.study.fold')} title={t(s.folded ? 'motion.study.unfold' : 'motion.study.fold')} onClick={() => { foldedSig.value = !foldedSig.value; }}>{s.folded ? '▴' : '▾'}</button>
               </div>
@@ -189,8 +192,19 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
               );
             })}
           </div>
+          {pickedKey ? (
+            <label class="mtl-note mtl-keyval">
+              <span>{t('motion.study.keyValue', { name: store.label(s.picked!.mate) })}</span>
+              <input key={`${s.picked!.mate}:${s.picked!.index}:${pickedKey.expr ?? pickedKey.v}`} type="text" data-keyval defaultValue={pickedKey.expr ?? String(+pickedKey.v.toFixed(3))} spellcheck={false} title={t('motion.study.keyValueTip')}
+                onKeyDown={(ev) => { if (ev.key === 'Enter') (ev.currentTarget as HTMLInputElement).blur(); }}
+                onBlur={(ev) => { const el = ev.currentTarget as HTMLInputElement; if (!store.setKeyValue(s.picked!.mate, s.picked!.index, el.value)) el.value = pickedKey.expr ?? String(+pickedKey.v.toFixed(3)); }} />
+              {pickedKey.expr ? <span>{'= ' + fmt(pickedKey.v)}</span> : null}
+            </label>
+          ) : null}
           {issueText ? <div class="mtl-note" role="status" data-issue>{issueText}</div> : null}
-          {s.problem ? <div class="mtl-note mtl-bad" role="alert">{studyProblemText(s.problem)}</div> : null}
+          {s.problem && s.problem !== 'staleSolve' ? <div class="mtl-note mtl-bad" role="alert">{studyProblemText(s.problem)}</div> : null}
+          {s.cache === 'stale' ? <div class="mtl-note mtl-bad" role="alert" data-stale>{t('motion.study.stale')}<button class="btn" data-resolve onClick={() => void store.resolve()}>{t('motion.study.resolve')}</button></div> : null}
+          {s.cache === 'fresh' ? <div class="mtl-note" role="status" data-cached>{t('motion.study.cached')}<button class="btn" data-resolve onClick={() => void store.resolve()}>{t('motion.study.resolve')}</button></div> : null}
           {s.exported ? <div class="mtl-note" role="status" data-exported>{t('motion.clip.saved', { file: s.exported })}</div> : null}
           {!study.tracks.length ? <div class="mtl-note">{t('motion.study.howto')}</div> : null}
         </>

@@ -55,19 +55,19 @@ export function placeTip(a: Rect, w: number, h: number, vw: number, vh: number, 
  *  the shortcut as a small badge. It hides on leave, blur and Escape, flips to stay inside the viewport, and on touch
  *  appears on tap or long press and goes away by itself. The tooltip is drawn on the page body so a scrolling or
  *  blurred toolbar cannot clip it; the child gets aria-describedby while it shows. */
-export function Tip(p: { label: string; keys?: string; hint?: string; side?: TipSide; children: VNode }): VNode {
+export function Tip(p: { label: string; keys?: string; hint?: string; side?: TipSide; /** ms the pointer must rest on the button before a mouse tip shows (a row of small buttons: sweeping across them must not flash a tip over each neighbour); keyboard focus and touch are not delayed */ delay?: number; children: VNode }): VNode {
   const [id] = useState(() => 'tip-' + ++seq);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const [touch, setTouch] = useState(false);
   const clicked = useRef(false);
-  const timers = useRef<{ press?: ReturnType<typeof setTimeout>; hide?: ReturnType<typeof setTimeout> }>({});
+  const timers = useRef<{ press?: ReturnType<typeof setTimeout>; hide?: ReturnType<typeof setTimeout>; rest?: ReturnType<typeof setTimeout> }>({});
   const open = (((p.children.props ?? {}) as Record<string, unknown>)['aria-expanded'] ?? false) === true || ((p.children.props ?? {}) as Record<string, unknown>)['aria-expanded'] === 'true';   // its own flyout, menu or panel is open: the tip would only sit on it
   const shown = !!p.label && !open && (hover || focus || touch);
 
   const hideAll = () => { setHover(false); setFocus(false); setTouch(false); };
-  useEffect(() => () => { clearTimeout(timers.current.press); clearTimeout(timers.current.hide); }, []);
+  useEffect(() => () => { clearTimeout(timers.current.press); clearTimeout(timers.current.hide); clearTimeout(timers.current.rest); }, []);
 
   useEffect(() => {
     if (!shown) return;
@@ -134,9 +134,10 @@ export function Tip(p: { label: string; keys?: string; hint?: string; side?: Tip
     onPointerEnter: (e: PointerEvent) => {
       call('onPointerEnter', e);
       const el = e.currentTarget as HTMLElement;
-      if (e.pointerType === 'touch') showTouch(el); else { setAnchor(el); setHover(true); }
+      if (e.pointerType === 'touch') showTouch(el);
+      else { setAnchor(el); clearTimeout(timers.current.rest); if (p.delay) timers.current.rest = setTimeout(() => setHover(true), p.delay); else setHover(true); }
     },
-    onPointerLeave: (e: PointerEvent) => { call('onPointerLeave', e); if (e.pointerType !== 'touch') { setHover(false); setFocus(false); } },   // the pointer leaving ends the tip even while the button has the focus
+    onPointerLeave: (e: PointerEvent) => { call('onPointerLeave', e); clearTimeout(timers.current.rest); if (e.pointerType !== 'touch') { setHover(false); setFocus(false); } },   // the pointer leaving ends the tip even while the button has the focus
     onPointerDown: (e: PointerEvent) => {
       call('onPointerDown', e);
       clicked.current = true;                                           // a focus that follows is from the click, not the keyboard

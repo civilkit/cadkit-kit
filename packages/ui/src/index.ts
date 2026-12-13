@@ -31,6 +31,7 @@ export { SignKey, numberAttrs, textAttrs, searchAttrs, flipSign, flipFocusedSign
 export { EditorSection, loadCollapsed, rememberCollapsed } from './EditorSection';
 export { GroupHead, useGroup, groupClosed, rememberGroup } from './Group';
 export { ChipList, type ChipItem } from './ChipList';
+export { RefHoverContext, type RefHoverApi } from './RefHover';
 export { Callout, placeCallout, type CalloutProps, type CalloutSide } from './Callout';
 export { ProblemBadge, type Problem, type ProblemBadgeProps } from './ProblemBadge';
 export { ProblemsContext, ProblemSlot, PanelHint, problemLabels, type ProblemsValue } from './ProblemContext';

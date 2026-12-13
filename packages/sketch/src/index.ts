@@ -27,5 +27,7 @@ export * from './arcSlotEdit';
 export * from './text';
 export * from './dimLayout';
 export * from './dimPlacement';
+export * from './markPlacement';
 export * from './typedPoint';
 export { findGaps, closeGaps, removeDuplicates, type GapReport, type GapPair, type LooseEnd } from './gaps';
+export * from './splineTangents';

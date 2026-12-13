@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SketchDraft } from '../index';
-import { angleSpec, orientations, pickOf, problemHint, refusedBy, reportStatus } from './constraints';
+import { refusal, angleSpec, orientations, pickOf, problemHint, refusedBy, reportStatus } from './constraints';
 import {
   coincidentTool, collinearTool, concentricTool, equalTool, fixTool, horizontalTool, midpointTool, parallelTool,
   perpendicularTool, symmetricTool, tangentTool, verticalTool, type ConstraintTool,
@@ -394,3 +394,19 @@ describe('perpendicular takes a line and a curve, or two curves', () => {
     expect(run(perpendicularTool, [ent('e3'), ent('e1')], once).hint).toBe('app.sketch.hint.constraint.exists');
   });
 });
+
+describe('a radius on a slot end cap', () => {
+  const cap: SketchDraft = { id: 'F1', plane: { kind: 'std', id: 'front' }, temp: [],
+    points: [{ id: 'c', x: 0, y: 0 }, { id: 'a', x: 0, y: 3 }, { id: 'b', x: 0, y: -3 }],
+    entities: [{ id: 'e1', type: 'arc', c: 'c', p1: 'a', p2: 'b' } as never],
+    constraints: [] };
+  const withWidth: SketchDraft = { ...cap, constraints: [{ id: 'k1', type: 'distance', refs: ['b', 'a'], value: 6 } as never] };
+  it('is refused when the width between the cap end points is already a dimension (it is the same size: a second one over-constrains)', () => {
+    expect(refusal(withWidth, { type: 'radius', refs: ['e1'], value: 3 } as never)).toBe('exists');
+    expect(refusal(withWidth, { type: 'diameter', refs: ['e1'], value: 6 } as never)).toBe('exists');
+  });
+  it('is allowed on an arc that has no such width', () => {
+    expect(refusal(cap, { type: 'radius', refs: ['e1'], value: 3 } as never)).toBeUndefined();
+  });
+});
+

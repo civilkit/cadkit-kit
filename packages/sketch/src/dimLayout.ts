@@ -11,7 +11,8 @@
  */
 import type { SketchDraft, DraftEntity } from './types';
 import { dimensionShape, measuredLength, type Annotation, type DimShape } from './annotations';
-import { bsplineCurve, fitCurve } from './tools/splineMath';
+import { bsplineCurve } from './tools/splineMath';
+import { splineSamples } from './splineTangents';
 import type { Pt } from './tools/types';
 import { placementsOf, LEVEL_PX, MAX_LEVEL, type ToPx } from './dimPlacement';
 export { LEVEL_PX, MAX_LEVEL, type ToPx } from './dimPlacement';
@@ -107,7 +108,7 @@ function entityPolyline(draft: SketchDraft, e: DraftEntity, to: ToPx): Pt[] | nu
     }
   } else if ((e.type === 'spline' || e.type === 'cvspline') && Array.isArray(e.pts)) {
     const ps = (e.pts as unknown[]).map(at).filter((p): p is Pt => !!p);
-    if (ps.length >= 2) q = e.type === 'spline' ? fitCurve(ps, e.closed === true, 8) : bsplineCurve(ps, Number(e.degree ?? 3), e.closed === true, 48);
+    if (ps.length >= 2) q = e.type === 'spline' ? splineSamples(e, e.pts as string[], ps, e.closed === true, 8) : bsplineCurve(ps, Number(e.degree ?? 3), e.closed === true, 48);
   }
   const out = q.map((p) => to(p.x, p.y));
   return out.every((p) => p) ? (out as Pt[]) : null;

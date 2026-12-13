@@ -114,6 +114,25 @@ describe('Ribbon layout', () => {
   });
 });
 
+describe('Ribbon width', () => {
+  it('a strip that does not fit drops the button names first even when it has custom groups', () => {
+    const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    const ow = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    const ol = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft');
+    const group = (el: HTMLElement) => el.classList.contains('rb-group');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return (this as HTMLElement).classList.contains('rb-groups') ? 500 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return group(this as HTMLElement) ? 300 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', { configurable: true, get() { const el = this as HTMLElement; return group(el) ? [...(el.parentElement?.children ?? [])].indexOf(el) * 300 : 0; } });
+    try {
+      const layout = { Sketch: [{ id: 'Tools', entries: [{ key: 'a', node: <span>a</span> }] }, { id: 'Dim', entries: [{ key: 'b', node: <span>b</span> }] }] };
+      const { container } = render(<Ribbon commands={[]} layout={layout} activeTab="Sketch" onTab={() => {}} />);
+      expect(container.querySelector('.ribbon')!.className).toContain('icons-only');
+    } finally {
+      for (const [k, d] of [['clientWidth', cw], ['offsetWidth', ow], ['offsetLeft', ol]] as const) { if (d) Object.defineProperty(HTMLElement.prototype, k, d); else delete (HTMLElement.prototype as any)[k]; }
+    }
+  });
+});
+
 describe('Ribbon automation hooks', () => {
   it('tab buttons have test ids and names, and a command button a test id by command id', () => {
     const picked: string[] = [];

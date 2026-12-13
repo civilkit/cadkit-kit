@@ -455,3 +455,79 @@ describe('motion store: named poses', () => {
     release();
   });
 });
+
+describe('motion store: key expressions', () => {
+  it('a key can hold an expression of the document variables; solving uses its value and follows a changed variable', async () => {
+    const vars: Record<string, number> = { stroke: 10 };
+    const resolve = (e: string): number | null => { const m = /^=\s*(\w+)\s*\/\s*(\d+)$/.exec(e); return m && m[1] in vars ? vars[m[1]] / Number(m[2]) : null; };
+    const f = fakeDeps({ resolve });
+    const store = createMotionStore();
+    store.attach(f.deps);
+    const release = store.use();
+    await flush();
+    store.newStudy();
+    store.setAutoKey(false);
+    store.addKey('F3');
+    store.time.value = 4;
+    store.setValue('F3', 3);
+    store.addKey('F3');
+    expect(store.setKeyValue('F3', 1, '=stroke/2')).toBe(true);
+    expect(store.study()!.tracks[0].keys[1]).toMatchObject({ t: 4, v: 5, expr: '=stroke/2' });
+    expect(store.setKeyValue('F3', 1, '=nope/2')).toBe(false);   // does not resolve: the key stays as it was
+    expect(store.study()!.tracks[0].keys[1].expr).toBe('=stroke/2');
+    await store.build();
+    expect(f.calls.solves.filter((c) => c.poses.length === 121).at(-1)!.poses[120]).toEqual({ F3: 5 });
+    vars.stroke = 14;   // the variable changes: the frames are solved again with 7
+    store.attach({ ...f.deps, docKey: 'v2' });
+    await store.build();
+    expect(f.calls.solves.filter((c) => c.poses.length === 121).at(-1)!.poses[120]).toEqual({ F3: 7 });
+    expect(store.setKeyValue('F3', 1, '6')).toBe(true);   // a plain number drops the expression
+    expect(store.study()!.tracks[0].keys[1]).toEqual({ t: 4, v: 6, ease: 'inOut' });
+    release();
+  });
+});
+
+describe('motion store: the trail of a point', () => {
+  async function studied() {
+    const r = await ready();
+    r.store.newStudy();
+    r.store.setAutoKey(false);
+    r.store.addKey('F3');
+    r.store.setValue('F3', 12);
+    await flush();
+    r.store.time.value = 4;
+    r.store.addKey('F3');
+    return r;
+  }
+  it('is the path the point takes over the solved frames; a part that does not move leaves a point in one place', async () => {
+    const { store } = await studied();
+    expect(store.trailPath.value).toEqual([]);
+    store.setTrail('F2', [1, 2, 3]);
+    await flush(); await flush();
+    const path = store.trailPath.value;
+    expect(path.length).toBeGreaterThan(10);
+    expect(path[0]).toEqual([1, 2, 3]);
+    expect(Math.abs(path[path.length - 1][0] - 13)).toBeLessThan(1e-9);   // F2 moves 12 mm along x over the study
+    store.setTrail('F1', [1, 2, 3]);
+    await flush(); await flush();
+    expect(store.trailPath.value.length).toBe(1);   // F1 stands still: one place
+  });
+  it('can be hidden and cleared, and goes when the study changes', async () => {
+    const { store } = await studied();
+    store.startTrail();
+    expect(store.trailPicking.value).toBe(true);
+    store.setTrail('F2', [0, 0, 0]);
+    expect(store.trailPicking.value).toBe(false);
+    await flush(); await flush();
+    expect(store.trailPath.value.length).toBeGreaterThan(1);
+    store.trailShown.value = false;
+    expect(store.trailPath.value).toEqual([]);
+    store.trailShown.value = true;
+    store.setDuration(2);
+    expect(store.trailTarget.value).toBeNull();
+    expect(store.trailPath.value).toEqual([]);
+    store.setTrail('F2', [0, 0, 0]);
+    store.clearTrail();
+    expect(store.trailTarget.value).toBeNull();
+  });
+});

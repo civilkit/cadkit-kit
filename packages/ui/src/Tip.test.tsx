@@ -37,6 +37,20 @@ describe('Tip', () => {
     fireEvent.pointerLeave(btn, { pointerType: 'mouse' });
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
+  it('with a delay a mouse tip waits for the pointer to rest, and leaving first cancels it; focus is not delayed', () => {
+    vi.useFakeTimers();
+    const r = render(<Tip label="Edit" delay={350}><button>x</button></Tip>);
+    const btn = r.container.querySelector('button')!;
+    fireEvent.pointerEnter(btn, { pointerType: 'mouse' });
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerLeave(btn, { pointerType: 'mouse' });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(screen.queryByRole('tooltip')).toBeNull();   // swept across: never shown
+    fireEvent.pointerEnter(btn, { pointerType: 'mouse' });
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(screen.getByRole('tooltip').textContent).toBe('Edit');
+  });
   it('shows on keyboard focus and hides on blur', () => {
     const { btn } = setup();
     fireEvent.focus(btn);

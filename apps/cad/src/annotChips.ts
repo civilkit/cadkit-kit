@@ -10,7 +10,7 @@ export const MIN_HIT = 24;
 export const MARK = 14;
 const DIM_H = 22, CHAR_W = 6.8, PAD_X = 16, FX_W = 16;
 
-export interface ChipItem { id: string; kind: 'dimension' | 'mark'; text: string; x: number; y: number; fx?: boolean }
+export interface ChipItem { id: string; kind: 'dimension' | 'mark'; text: string; x: number; y: number; fx?: boolean; /** placed by the user: separateMarks leaves it where it is */ pinned?: boolean }
 /** A rectangle by its top-left corner. */
 export interface Box { x: number; y: number; w: number; h: number }
 
@@ -31,12 +31,12 @@ const meets = (a: Box, b: Box, gap = 0): boolean => a.x < b.x + b.w + gap && b.x
 /** Moves glyph chips off the dimension chips and off each other: each steps down, then to the right, until it is clear (at most a few tries,
  *  then it stays where it is). Dimension chips never move. Returns new items in the same order. */
 export function separateMarks<T extends ChipItem>(items: T[]): T[] {
-  const fixed: Box[] = items.filter((i) => i.kind === 'dimension').map(chipBox);
+  const fixed: Box[] = items.filter((i) => i.kind === 'dimension' || i.pinned).map(chipBox);   // a chip the user placed stays where it was put
   const out = items.map((i) => ({ ...i }));
   const placed: Box[] = [];
   const STEP = MARK + 3;
   for (const m of out) {
-    if (m.kind !== 'mark') continue;
+    if (m.kind !== 'mark' || m.pinned) continue;
     const x0 = m.x, y0 = m.y;
     let done = false;
     for (let ring = 0; ring < 4 && !done; ring++) {

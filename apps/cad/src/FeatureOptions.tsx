@@ -5,10 +5,10 @@
 import { cutFromPatch, nextBodyName, opChoiceOf, opChoices, opPatch, targetBodiesOf, targetBodyOf, targetPatch } from './extrudeOp';
 import { isValidFrame, makeIndependentConnectorPatch, makeIndependentPlanePatch } from './frozenPose';
 import { usedBodyNames } from './bodyOps';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
 import type { PartDoc } from '@ck/part-model';
-import { EditorSection as Section, ExprInput, Icon, fmtNum, type OptionsArgs, type OptionsResult, numberAttrs, textAttrs } from '@kit/ui';
+import { ChipList, RefHoverContext, EditorSection as Section, ExprInput, Icon, fmtNum, type ChipItem, type OptionsArgs, type OptionsResult, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from './i18n';
 import { FieldWarn, InfoTip, Readout } from './FieldNotes';
 import { featureMemory, remembersType } from './featureMemory';
@@ -157,11 +157,26 @@ export function bodyRefText(ref: unknown): string {
   return '';
 }
 
-function RefText(p: { name: string; label: string; text: string }): JSX.Element {
+/** A reference field that is only shown (the bodies a feature acts on). `items` are the references behind `text`: with several, each is a chip that lights its body
+ *  or face in the view on hover, focus or a tap; one is lit while the pointer or focus is on the field; a broken one is marked and lights nothing. */
+function RefText(p: { name: string; label: string; text: string; items?: unknown[] }): JSX.Element {
+  const ctx = useContext(RefHoverContext);
+  const items = p.items ?? [];
+  const broken = (x: unknown): boolean => !!ctx?.broken?.(p.name, x);
+  const one = items.length === 1 ? items[0] : undefined;
+  const lit = ctx?.hover && one !== undefined ? { onMouseEnter: () => ctx.hover!(p.name, broken(one) ? null : one), onMouseLeave: () => ctx.hover!(p.name, null), onFocusCapture: () => ctx.hover!(p.name, broken(one) ? null : one), onBlurCapture: () => ctx.hover!(p.name, null) } : {};
   return (
-    <label class="fedit-fld" data-path={p.name}>
+    <label class="fedit-fld" data-path={p.name} data-broken={one !== undefined && broken(one) ? 'true' : undefined} {...lit}>
       <span class="fedit-fld-label">{p.label}</span>
       <input type="text" value={p.text} readonly />
+      {ctx?.hover && items.length > 1 ? (
+        <ChipList
+          class="fedit-chip-list fedit-ref-chips" readOnly
+          items={items.map((x, i): ChipItem => ({ key: String(i), label: bodyRefText(x), title: bodyRefText(x), kind: 'ref', ...(broken(x) ? { broken: true } : {}) }))}
+          removeLabel={() => ''} onRemove={() => {}}
+          onHover={(c) => ctx.hover!(p.name, c && !c.broken ? items[Number(c.key)] : null)}
+        />
+      ) : null}
     </label>
   );
 }
@@ -179,8 +194,8 @@ function CombineOptions(p: { eff: Wire; change: Change }): JSX.Element {
       <Segmented<string> name="op" label={t('opt.op')} value={op} choices={choices} text={(c) => t('opt.op.' + c)} onChange={(v) => change(v === 'exclude' || v === 'divide' ? { op: v, keepTools: null } : { op: v, pieces: null })} />
       <InfoTip testid="info-combine-op" text={t('opt.combine.explain.' + (choices.includes(op) ? op : 'union'), { keep: eff.keepTools === true ? t('opt.combine.explain.kept') : t('opt.combine.explain.used') })} />
       {tools.length === 0 ? <FieldWarn testid="combine-no-tools" text={t('opt.combine.noTools')} /> : null}
-      <RefText name="target" label={t('opt.combine.target')} text={bodyRefText(eff.target)} />
-      <RefText name="tools" label={t('opt.combine.tools')} text={tools.map(bodyRefText).join(', ')} />
+      <RefText name="target" label={t('opt.combine.target')} text={bodyRefText(eff.target)} items={eff.target ? [eff.target] : []} />
+      <RefText name="tools" label={t('opt.combine.tools')} text={tools.map(bodyRefText).join(', ')} items={tools} />
       {always ? null : <Check name="keepTools" label={t('opt.combine.keepTools')} value={eff.keepTools} onChange={(v) => change({ keepTools: v ? true : null })} />}
       {op === 'divide' ? ['outside', 'inside', 'tool'].map((k) => (
         <Check key={k} name={'pieces.' + k} label={t('opt.combine.piece.' + k)} value={pieces.includes(k)}
@@ -207,7 +222,7 @@ function MoveBodyOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }):
   const copy = eff.copy === true;
   return (
     <Section id="moveBody" title={t('opt.move.title')}>
-      <RefText name="bodies" label={t('opt.move.bodies')} text={bodies.map(bodyRefText).join(', ')} />
+      <RefText name="bodies" label={t('opt.move.bodies')} text={bodies.map(bodyRefText).join(', ')} items={bodies} />
       {[0, 1, 2].map((i) => {
         const tr = Array.isArray(eff.translate) ? eff.translate : [];
         // numbers and expressions ("=D/2") both stay as typed; the other two axes are kept as they are
@@ -289,7 +304,7 @@ function ScaleOptions(p: { eff: Wire; change: Change }): JSX.Element {
       <Select name="about" label={t('opt.scale.about')} value={about} options={[['centroid', t('opt.scale.about.centroid')], ['origin', t('opt.scale.about.origin')], ...(at ? [['point', t('opt.scale.about.point')] as [string, string]] : [])]}
         onChange={(v) => change({ about: v === 'origin' ? 'origin' : null, at: v === 'point' ? at : null, origin: null })} />
       {at ? <RefText name="at" label={t('opt.scale.point')} text={at.map((x) => fmtNum(x)).join(', ')} /> : null}
-      <RefText name="bodies" label={t('opt.scale.bodies')} text={bodies.length ? bodies.map(bodyRefText).join(', ') : t('opt.scale.all')} />
+      <RefText name="bodies" label={t('opt.scale.bodies')} text={bodies.length ? bodies.map(bodyRefText).join(', ') : t('opt.scale.all')} items={bodies} />
     </Section>
   );
 }
@@ -473,7 +488,7 @@ function DeleteBodyOptions(p: { eff: Wire }): JSX.Element {
   const bodies = Array.isArray(p.eff.bodies) ? p.eff.bodies : [];
   return (
     <Section id="deleteBody" title={t('opt.move.bodies')}>
-      <RefText name="bodies" label={t('opt.move.bodies')} text={bodies.map(bodyRefText).join(', ')} />
+      <RefText name="bodies" label={t('opt.move.bodies')} text={bodies.map(bodyRefText).join(', ')} items={bodies} />
     </Section>
   );
 }

@@ -56,6 +56,20 @@ describe('motion tools on the real kernel', () => {
     expect(past.issue.time).toBeGreaterThan(1.4);
   }, 120000);
 
+  it('a saved study key typed as an expression follows the document variables', async () => {
+    const doc = JSON.parse(readFileSync(resolve(process.cwd(), 'apps/cad/public/samples/assembly-hinge-door.ckpart'), 'utf8'));
+    doc.variables = [{ name: 'swing', expr: '=150' }];
+    const study = (id: string, expr: string) => ({ id, name: id, duration: 2, loop: 'once', clearance: 0, tracks: [{ driver: 'F3', keys: [{ t: 0, v: 0 }, { t: 2, v: 60, expr }] }] });
+    doc.motion = { version: 1, drivers: [{ mate: 'F3', min: 0, max: 110, value: 0 }], studies: [study('sx', '=swing'), study('sy', '=nope')] };
+    await a.setDocument(doc, 'door-expr');
+    // the key's stored number is 60 (inside the swing), the expression says 150 (past it): the run must use the expression
+    const run = (await call('motion_study_run', { study: 'sx' })).json;
+    expect(run.ok).toBe(false);
+    expect(run.issue.kind).toBe('solver');
+    // a key whose expression does not resolve keeps its number
+    expect((await call('motion_study_run', { study: 'sy' })).json.ok).toBe(true);
+  }, 120000);
+
   it('refuses an unknown driver with the ones that exist', async () => {
     const { r } = await call('motion_drive', { values: { Nope: 1 } });
     expect(r.isError).toBe(true);

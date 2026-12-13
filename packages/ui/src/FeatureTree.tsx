@@ -339,25 +339,25 @@ export function FeatureTree(p: {
           <span class="row-id">{hl(r.id)}</span>
           <span class="row-actions">
             {p.onSelectFaces && !isSketch(r.type) && r.type !== 'plane' && !CURVE_ROWS.has(r.type) ? (
-              <Tip label={t('ui.tree.selectFaces', undefined, 'Select in viewport')} side="top"><button class="row-selfaces row-act" aria-label={t('ui.tree.selectFaces', undefined, 'Select in viewport')}
+              <Tip label={t('ui.tree.selectFaces', undefined, 'Select in viewport')} side="top" delay={350}><button class="row-selfaces row-act" aria-label={t('ui.tree.selectFaces', undefined, 'Select in viewport')}
                 onClick={(e) => { e.stopPropagation(); p.onSelectFaces!(r.id); }}><Icon name="sel-box" size={15} /></button></Tip>
             ) : null}
             {p.onEdit ? (
-              <Tip label={t('ui.tree.edit', undefined, 'Edit')} side="top"><button class="row-edit row-act" aria-label={t('ui.tree.edit', undefined, 'Edit')}
+              <Tip label={t('ui.tree.edit', undefined, 'Edit')} side="top" delay={350}><button class="row-edit row-act" aria-label={t('ui.tree.edit', undefined, 'Edit')}
                 onClick={(e) => { e.stopPropagation(); p.onEdit!(r.id); }}><Icon name="edit" size={15} /></button></Tip>
             ) : null}
             {p.onRollback ? (
-              <Tip label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')} side="top"><button class="row-rb row-act" aria-label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')}
+              <Tip label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')} side="top" delay={350}><button class="row-rb row-act" aria-label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')}
                 onClick={(e) => { e.stopPropagation(); moveMarker(topOf(r.id) + 1); }}><Icon name="rollback" size={15} /></button></Tip>
             ) : null}
             {p.onToggleHide ? (
-              <Tip label={hid.has(r.id) ? t('ui.tree.show', undefined, 'Show') : t('ui.tree.hide', undefined, 'Hide (view only)')} keys="H" side="top"><button class={'row-hide row-act' + (hid.has(r.id) ? ' on' : '')} aria-pressed={hid.has(r.id)}
+              <Tip label={hid.has(r.id) ? t('ui.tree.show', undefined, 'Show') : t('ui.tree.hide', undefined, 'Hide (view only)')} keys="H" side="top" delay={350}><button class={'row-hide row-act' + (hid.has(r.id) ? ' on' : '')} aria-pressed={hid.has(r.id)}
                 aria-label={hid.has(r.id) ? t('ui.tree.show', undefined, 'Show') : t('ui.tree.hide', undefined, 'Hide (view only)')}
                 onClick={(e) => { e.stopPropagation(); p.onToggleHide!(r.id); }}><Icon name={hid.has(r.id) ? 'eye-off' : 'eye'} size={15} /></button></Tip>
             ) : null}
-            <Tip label={r.suppressed ? t('ui.tree.unsuppress') : t('ui.tree.suppress')} side="top"><button class="row-sup row-act" aria-label={r.suppressed ? t('ui.tree.unsuppress') : t('ui.tree.suppress')}
+            <Tip label={r.suppressed ? t('ui.tree.unsuppress') : t('ui.tree.suppress')} side="top" delay={350}><button class="row-sup row-act" aria-label={r.suppressed ? t('ui.tree.unsuppress') : t('ui.tree.suppress')}
               onClick={(e) => { e.stopPropagation(); p.onToggleSuppress(r.id); }}><Icon name={p.onToggleHide ? 'pause' : r.suppressed ? 'eye-off' : 'eye'} size={15} /></button></Tip>
-            <Tip label={t('ui.tree.remove')} side="top"><button class="row-del row-act" aria-label={t('ui.tree.remove')}
+            <Tip label={t('ui.tree.remove')} side="top" delay={350}><button class="row-del row-act" aria-label={t('ui.tree.remove')}
               onClick={(e) => { e.stopPropagation(); p.onRemove(r.id); }}><Icon name="trash" size={15} /></button></Tip>
           </span>
           {failed ? (() => {

@@ -18,7 +18,8 @@ export function PyImportNotesDialog(p: { notes: PyImportNotes; onClose(): void }
     return () => removeEventListener('keydown', onKey);
   }, []);
   const n = p.notes, groups = groupSkips(n.skipped, t);
-  const summary = n.parts > 1 ? t('files.pycad.report.summaryParts', { built: n.built, bodies: n.bodies, parts: n.parts }) : t('files.pycad.report.summaryOne', { built: n.built, bodies: n.bodies });
+  const summary = n.parts > 1 ? (n.bodies === 1 ? t('files.pycad.report.summaryPartsBody', { built: n.built, parts: n.parts }) : t('files.pycad.report.summaryParts', { built: n.built, bodies: n.bodies, parts: n.parts }))
+    : (n.bodies === 1 ? t('files.pycad.report.summaryOneBody', { built: n.built }) : t('files.pycad.report.summaryOne', { built: n.built, bodies: n.bodies }));
   return (
     <div class="dlg-back" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
       <div class="dlg discard-dlg import-report py-notes" role="dialog" aria-label={t('files.pycad.report.title', { name: n.name })}>
@@ -48,7 +49,7 @@ export function PyImportNotesDialog(p: { notes: PyImportNotes; onClose(): void }
           {n.preview ? (
             <>
               <h4 class="py-notes-head">{t('files.pycad.report.preview')}</h4>
-              <small class="import-note">{n.preview.failed ? t('files.pycad.preview.failedTip', { reason: n.preview.failed }) : n.preview.seconds !== undefined ? t('files.pycad.preview.shown', { bodies: n.preview.bodies, triangles: n.preview.triangles, seconds: n.preview.seconds }) : t('files.pycad.preview.tip')}</small>
+              <small class="import-note">{n.preview.failed ? t('files.pycad.preview.failedTip', { reason: n.preview.failed }) : n.preview.seconds !== undefined ? (n.preview.bodies === 1 ? t('files.pycad.preview.shownBody', { triangles: n.preview.triangles, seconds: n.preview.seconds }) : t('files.pycad.preview.shown', { bodies: n.preview.bodies, triangles: n.preview.triangles, seconds: n.preview.seconds })) : t('files.pycad.preview.tip')}</small>
             </>
           ) : null}
         </div>

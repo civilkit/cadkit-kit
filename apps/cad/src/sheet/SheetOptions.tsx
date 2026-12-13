@@ -4,8 +4,8 @@ import type { JSX } from 'preact';
 import type { PartDoc } from '@ck/part-model';
 import { EditorSection as Section, VarsContext, useScope, type OptionsResult, textAttrs } from '@kit/ui';
 import { t } from '../i18n';
-import { useState } from 'preact/hooks';
-import { Icon, ChipList } from '@kit/ui';
+import { useContext, useState } from 'preact/hooks';
+import { Icon, ChipList, RefHoverContext } from '@kit/ui';
 import { Check, Num, Select } from '../FeatureOptions';
 import {
   MAX_THEN, RING, addEdgePick, addThen, contourCurves, cornerSize, cornerText, cornersOf, foldLineOf, panelEdge, patchContourCurve, patchCornerMode, patchFoldCurve, patchFoldSketch,
@@ -353,6 +353,7 @@ export function CutOptions(p: Props): JSX.Element {
 export function CornerOptions(p: Props): JSX.Element {
   const { eff, change } = p;
   const corners = cornersOf(eff);
+  const lit = useContext(RefHoverContext);
   const chamfer = eff.mode === 'chamfer';
   const picking = p.pickingPath === 'corners';
   return (
@@ -364,7 +365,8 @@ export function CornerOptions(p: Props): JSX.Element {
             <span class="fedit-chips">
               <span class="fedit-count">{t(corners.length === 1 ? 'opt.sheet.corners.one' : 'opt.sheet.corners.n', { n: String(corners.length) })}</span>
               <ChipList items={corners.map((c, i) => ({ key: String(i), label: cornerText(c), kind: 'corner' }))} removeLabel={() => t('opt.sheet.corners.remove')}
-                onRemove={(_, i) => change({ corners: corners.filter((_x, j) => j !== i) })} />
+                onRemove={(_, i) => change({ corners: corners.filter((_x, j) => j !== i) })}
+                onHover={lit?.hover ? (c) => lit.hover!('corners', c && !lit.broken?.('corners', corners[Number(c.key)]) ? corners[Number(c.key)] : null) : undefined} />
             </span>
             {p.onPick ? <button type="button" class={'fedit-pick' + (picking ? ' on' : '')} aria-pressed={picking} data-act="pick-corners" onClick={() => p.onPick!('corners')}>{picking ? t('opt.sheet.corners.done') : t('opt.sheet.corners.pick')}</button> : null}
           </span>

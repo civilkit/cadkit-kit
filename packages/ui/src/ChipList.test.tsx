@@ -36,4 +36,28 @@ describe('ChipList', () => {
     fireEvent.click(names[0]);
     expect(onReveal).toHaveBeenCalledWith(items[0]);
   });
+  it('keyboard focus on a chip lights it like a hover, and focus leaving the chip puts it out', () => {
+    const { p, container, getByLabelText } = setup();
+    fireEvent.focus(getByLabelText('Remove Face F1'));
+    expect(p.onHover).toHaveBeenLastCalledWith(items[1]);
+    fireEvent.blur(getByLabelText('Remove Face F1'), { relatedTarget: document.body });
+    expect(p.onHover).toHaveBeenLastCalledWith(null);
+    expect(container.querySelectorAll('.chip').length).toBe(2);
+  });
+  it('a tap lights a chip for a moment', () => {
+    vi.useFakeTimers();
+    try {
+      const { p, container } = setup();
+      fireEvent.touchStart(container.querySelectorAll('.chip')[0]);
+      expect(p.onHover).toHaveBeenLastCalledWith(items[0]);
+      vi.advanceTimersByTime(2000);
+      expect(p.onHover).toHaveBeenLastCalledWith(null);
+    } finally { vi.useRealTimers(); }
+  });
+  it('a broken reference is marked on its chip', () => {
+    const { container } = setup({ items: [{ key: 'a', label: 'F9.top', broken: true }] });
+    const chip = container.querySelector('.chip')!;
+    expect(chip.classList.contains('broken')).toBe(true);
+    expect(chip.getAttribute('data-broken')).toBe('true');
+  });
 });

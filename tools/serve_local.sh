@@ -35,6 +35,7 @@ if [ "$BUILD" = 1 ]; then
   PAGES_OUT=dist-local PAGES_SKIP_LEAKCHECK=1 WASM_STRIP="$STRIP" node tools/build_pages.mjs
 fi
 [ -d dist-local ] || { echo "serve_local: no dist-local/ yet; run without --no-build" >&2; exit 1; }
+[ "${SERVE_NO_BOOT_CHECK:-}" = 1 ] || node tools/boot_check.mjs dist-local || { echo "serve_local: this build does not boot to first render (see above); not serving it. SERVE_NO_BOOT_CHECK=1 skips the check." >&2; exit 1; }
 SERVE_HOST="${SERVE_HOST:-127.0.0.1}" nohup node tools/pages_serve.mjs dist-local --port "$PORT" > ".serve-local-$PORT.log" 2>&1 &
 echo $! > "$PIDFILE"
 sleep 1

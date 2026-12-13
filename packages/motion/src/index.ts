@@ -7,3 +7,5 @@ export * from './clip';
 export * from './contactSets';
 export * from './poses';
 export * from './followers';
+export * from './trail';
+export * from './poseCache';

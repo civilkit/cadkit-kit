@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { importPyCad, importPyCadWithPreview, bodyCount, type PyCadPreview } from './index';
+import { importPyCad, importPyCadWithPreview, bodyCount, bodiesMade, type PyCadPreview } from './index';
 
 const worldBox = (pv: PyCadPreview): number[][] => [pv.box.min.map((v) => Math.round(v * 1e6) / 1e6), pv.box.max.map((v) => Math.round(v * 1e6) / 1e6)];
 /** the volume inside a part's triangles (they face outwards, so it is above 0) */
@@ -109,3 +109,17 @@ describe.skipIf(!DIR)('pycad preview: the whole organic programs', () => {
     expect(r.preview.parts.flatMap((p) => p.bodies).every((b) => b.line! > 0 && b.id)).toBe(true);
   });
 });
+
+describe('bodiesMade', () => {
+  it('counts the bodies a part makes, not the solids that join them', () => {
+    const part = { features: [
+      { type: 'extrude', op: 'newBody' }, { type: 'extrude', op: 'add' }, { type: 'revolve', op: 'add' }, { type: 'extrude', op: 'cut' },
+    ] };
+    expect(bodyCount(part)).toBe(3);
+    expect(bodiesMade(part)).toBe(1);
+    expect(bodiesMade({ features: [{ type: 'extrude', op: 'add' }, { type: 'extrude', op: 'add' }] })).toBe(1);   // the first one makes the body
+    expect(bodiesMade({ features: [{ type: 'sketch' }] })).toBe(0);
+    expect(bodiesMade({ features: [{ type: 'insertPart', part: { features: [{ type: 'extrude', op: 'newBody' }, { type: 'extrude', op: 'newBody' }] } }, { type: 'insertPart', part: { features: [{ type: 'extrude', op: 'add' }] } }] })).toBe(3);
+  });
+});
+

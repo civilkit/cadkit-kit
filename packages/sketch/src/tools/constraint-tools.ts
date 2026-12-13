@@ -18,12 +18,14 @@ import {
 } from './constraints';
 import { entityShape } from '../select';
 import { withoutConstraint } from '../replace';
-import { AXIS_KEYS, axisLine } from './axisLine';
+import { AXIS_KEYS, axisLine, axisPick, axisShape, pruneAxes } from './axisLine';
 import type { PreviewShape, Tool, ToolOutput, ToolSettings } from './types';
 
 export interface ConstraintToolState {
   /** What has been picked so far for the next constraint. */
   picks: Pick[];
+  /** Origin-axis lines this tool added for a click on a dotted axis; they go again unless a constraint ends up using them. */
+  axisMade?: string[];
 }
 
 export interface ConstraintTool extends Tool<ConstraintToolState> {
@@ -64,11 +66,25 @@ function accept(kind: ConstraintKind, state: ConstraintToolState, draft: SketchD
 }
 
 export function makeConstraintTool(kind: ConstraintKind): ConstraintTool {
+  /** Origin axes are pickable (a click on the dotted line): the fixed construction line on it is added for the pick and taken out again unless a constraint uses it. */
+  const withAxes = (inner: Tool<ConstraintToolState>['step']): Tool<ConstraintToolState>['step'] => (state, ev0, draft0, settings, env) => {
+    let ev = ev0, draft = draft0, added: string | undefined;
+    if (ev0.type === 'click' && ev0.snap?.axisName) {
+      const ap = axisPick(draft0, ev0.snap);
+      if (ap) { draft = ap.draft; added = ap.made; ev = { ...ev0, snap: { kind: 'grid', at: ev0.snap.at, entityId: ap.pick.id } }; }
+    }
+    const raw = inner(state, ev, draft, settings, env);
+    const made = [...(state.axisMade ?? []), ...(added && raw.draft !== draft0 ? [added] : [])];
+    const kept = made.length ? pruneAxes(raw.draft, made, raw.state.picks) : raw.draft;
+    const left = made.filter((id) => kept.entities.some((e) => e.id === id) && !kept.constraints.some((c) => c.refs?.includes(id)));
+    const hover = ev0.type === 'move' && ev0.snap?.axisName ? [axisShape(kept, ev0.snap.axisName)] : [];
+    return { ...raw, draft: kept, state: left.length || state.axisMade ? { ...raw.state, axisMade: left } : raw.state, preview: hover.length ? [...raw.preview, ...hover] : raw.preview };
+  };
   return {
     id: kind,
     kind,
     start: () => ({ picks: [] }),
-    step(state, ev, draft) {
+    step: withAxes((state, ev, draft) => {
       switch (ev.type) {
         case 'click': {
           const pick = pickOf(draft, ev.snap);
@@ -88,7 +104,7 @@ export function makeConstraintTool(kind: ConstraintKind): ConstraintTool {
         default: // move, field: nothing to preview or type
           return view(state, draft, prompt(kind, state.picks.length));
       }
-    },
+    }),
     fromSelection(picks, draft) {
       let out = view({ picks: [] }, draft, prompt(kind, 0));
       for (const pick of picks) out = accept(kind, out.state, out.draft, pick);

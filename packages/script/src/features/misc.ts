@@ -102,7 +102,8 @@ export const miscFeatures = {
       const given = (json as Record<string, unknown>).id;
       const id = typeof given === 'string' ? given : ctx.nextId();
       ctx.lastSketch = id; ctx.lastFeature = id;
-      const extra = (['name', 'suppressed', 'group', 'construction'] as const).filter((k) => (json as Record<string, unknown>)[k] !== undefined).reduce((o, k) => ({ ...o, [k]: (json as Record<string, unknown>)[k] }), {});
+      // every other field of the sketch goes along as written (reference dimensions `refDims`, label places `dimPlacement`, `name`, `suppressed`, `group`, ...): an exported history must not lose what the sketch carries
+      const { points: _pts, entities: _ents, constraints: _cons, id: _id, plane: _pl, type: _ty, ...extra } = json as Record<string, unknown>;
       return [...pre, { op: 'add', feature: { type: 'sketch', id, ...extra, plane, points: json.points, entities: json.entities, constraints: json.constraints ?? [] } }];
     } });
     return this;

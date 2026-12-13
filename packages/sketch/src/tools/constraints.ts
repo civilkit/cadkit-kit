@@ -326,8 +326,14 @@ export function refusal(d: SketchDraft, s: Spec): Refusal | undefined {
       const p = centerId(d, a) ?? a;
       return d.points.find((q) => q.id === p)?.fixed || d.constraints.some((c) => c.type === 'fix' && c.refs?.[0] && (centerId(d, c.refs[0]) ?? c.refs[0]) === p) ? 'exists' : undefined;
     }
-    default: // dimensions: one driving dimension per kind and set of refs
+    default: { // dimensions: one driving dimension per kind and set of refs
+      // a slot's width is a distance between the two end points of its end arc: that is the arc's diameter already, so a radius or diameter on it would be a second dimension of the same size (over-constrained)
+      if ((s.type === 'radius' || s.type === 'diameter') && s.refs.length === 1) {
+        const arc = d.entities.find((e) => e.id === s.refs[0] && e.type === 'arc') as { p1?: string; p2?: string } | undefined;
+        if (arc?.p1 && arc.p2 && d.constraints.some((c) => c.type === 'distance' && c.value !== undefined && sameSet(c.refs ?? [], [arc.p1!, arc.p2!]))) return 'exists';
+      }
       return d.constraints.some((c) => c.type === s.type && sameSet(c.refs ?? [], s.refs)) ? 'exists' : undefined;
+    }
   }
 }
 

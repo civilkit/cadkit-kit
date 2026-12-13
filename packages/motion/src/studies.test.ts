@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstIssue, frameAt, frameCount, frameTime, newStudyId, poseRequestAt, readStudies, solvedFrom, studyFrames, studyTime, valueAt, withKey, withoutKey, withoutStudy, withStudy, type Study } from './studies';
+import { resolveKeys, withKeyValue, firstIssue, frameAt, frameCount, frameTime, newStudyId, poseRequestAt, readStudies, solvedFrom, studyFrames, studyTime, valueAt, withKey, withoutKey, withoutStudy, withStudy, type Study } from './studies';
 import type { Frame } from './model';
 
 const study = (over: Partial<Study> = {}): Study => ({ id: 's1', name: 'Open', duration: 4, loop: 'once', clearance: 0, tracks: [{ driver: 'F3', keys: [{ t: 0, v: 0 }, { t: 2, v: 80, ease: 'inOut' }, { t: 4, v: 0 }] }], ...over });
@@ -85,3 +85,25 @@ describe('a solved study', () => {
     expect(firstIssue(solvedFrom(asm, [ok(0), { ok: false, places: [], error: 'mateConflict' }]), 1)).toEqual({ kind: 'solver', time: 1, error: 'mateConflict' });
   });
 });
+
+describe('key expressions', () => {
+  const at = (e: string): number | null => (e === '=a' ? 7 : null);
+  it('are kept when read, resolved for solving, and fall back to the last value when the name is gone', () => {
+    const st = readStudies({ studies: [{ id: 's', tracks: [{ driver: 'F3', keys: [{ t: 0, v: 1 }, { t: 2, v: 4, expr: '=a' }, { t: 3, v: 9, expr: '=gone' }] }] }] })[0];
+    expect(st.tracks[0].keys[1].expr).toBe('=a');
+    const r = resolveKeys(st, at);
+    expect(r.tracks[0].keys.map((k) => k.v)).toEqual([1, 7, 9]);
+    expect(resolveKeys(st, undefined)).toBe(st);
+    expect(st.tracks[0].keys[1].v).toBe(4);   // the stored study is not changed
+  });
+  it('are set from typed text: a number clears them, an expression keeps them, a bad one is refused', () => {
+    const st = study({ tracks: [{ driver: 'F3', keys: [{ t: 0, v: 0 }, { t: 2, v: 80 }] }] });
+    expect(withKeyValue(st, 'F3', 1, 'a', at)!.tracks[0].keys[1]).toEqual({ t: 2, v: 7, expr: '=a' });
+    expect(withKeyValue(st, 'F3', 1, '=a', at)!.tracks[0].keys[1].expr).toBe('=a');
+    expect(withKeyValue(withKeyValue(st, 'F3', 1, 'a', at)!, 'F3', 1, '12.5', at)!.tracks[0].keys[1]).toEqual({ t: 2, v: 12.5 });
+    expect(withKeyValue(st, 'F3', 1, 'b', at)).toBeNull();
+    expect(withKeyValue(st, 'F3', 1, '  ', at)).toBeNull();
+    expect(withKeyValue(st, 'F3', 5, '1', at)).toBeNull();
+  });
+});
+

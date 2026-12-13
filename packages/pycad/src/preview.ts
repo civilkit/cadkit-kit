@@ -398,3 +398,20 @@ export function bodyCount(part: Record<string, unknown>): number {
   const count = (fs: Array<{ type: string; op?: string; part?: { features: unknown[] } }>): number => fs.reduce((n, x) => n + (x.type === 'insertPart' && x.part ? count(x.part.features as never) : SOLID.has(x.type) && x.op !== 'cut' ? 1 : 0), 0);
   return count(((part.features as never) ?? []) as never);
 }
+
+/** How many bodies an import makes, for what the user is told: a solid that joins an earlier one (`op: 'add'`) is not another body, so a part counts its `newBody` solids (at least one when it has any solid at all). `bodyCount` stays the work estimate that decides the preview. */
+export function bodiesMade(part: Record<string, unknown>): number {
+  const SOLID = new Set(['extrude', 'revolve', 'sphere', 'loft', 'sweep']);
+  const count = (fs: Array<{ type: string; op?: string; part?: { features: unknown[] } }>): number => {
+    let made = 0, solids = 0;
+    for (const x of fs) {
+      if (x.type === 'insertPart' && x.part) { made += count(x.part.features as never); continue; }
+      if (!SOLID.has(x.type) || x.op === 'cut') continue;
+      solids++;
+      if (x.op === 'newBody') made++;
+    }
+    return made || (solids ? 1 : 0);
+  };
+  return count(((part.features as never) ?? []) as never);
+}
+

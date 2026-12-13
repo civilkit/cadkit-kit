@@ -23,7 +23,8 @@ import { autoCutFlip, cutProblem, editorFixes } from './editorFixes';
 import { defaultExtrudeOp, KERNEL_SUPPORTS_NEW_BODY, nextBodyName } from './extrudeOp';
 import { featureLabel, loftMoveAfter, pipeCutNotice } from './featureCreators';
 import { blendSpanFromFaces } from './procSurfaceRules';
-import { tangentChainOn, chainSelection, chainRefs, edgeRuns, noRoundEdges, refEdgeKey } from './roundChain';
+import { tangentChainOn, chainSelection, chainRefs, edgeRuns, noRoundEdges } from './roundChain';
+import { refLight, type RefWorld } from './refHover';
 import { faceNames, pickValue, LIST_PATHS, hasPointEntities, holeOps, revolveOps, type FeatureActions } from './featureCommands';
 import { selectionInField } from './listPick';
 import { annotate, gridCapture, expandFocus, rectangleAxisLocks, layoutDimensions, placementsOf, placementFromPointer, setDimPlacement, resetDimPlacement, applySnapConstraints, boxSelect, conflictingGeometry, constraintTargets, definitionMap, deleteEntity, fullyDefine, makeDriven, makeDriving, replaceCandidates, withoutConstraint, refAnnotations, refDimsOf, shownValue, removeDimension, removeRefDim, toggleRadiusDiameter, markNewAsConstruction, setConstruction, entityDims, entityShape, pickEntity, withPickedEntity, pointDims, removeConstraintById, setConstraintValue, setEntityDim, setPointDim, snapAt, alignSourceAt, toolById, OFFSET_FACE_KEY, sketchReferenceEdges, buildModelSnaps, attachModelSnap, constrainTypedPoint, newPointAt, opensCoordBox, coordBoxText, EMPTY_MODEL_SNAPS, type TypedPoint, type ExtrusionSpan, type ModelSnaps, type FieldSpec, type PanelSpec, type SnapHit, type ToolEnv, type ToolEvent, type ToolOutput, describeFree, freeParts, suggestionsFor, applySuggestion, tooltipItems, effectiveMarkMode, freedomHighlight, withoutSuggestion, type FreeItem, type Suggestion } from '@kit/sketch';
@@ -128,7 +129,7 @@ import { claudeCodeProvider } from './chat/claudeCode';
 import { dragHasFiles, planDrop } from './files/drop';
 import { dropKind, partNameOf, OPEN_ACCEPT, IMPORT_ACCEPT, type DropKind } from './files/names';
 import { importFcstd, resolveReferences, fcstdResolvers } from '@kit/fcstd';
-import { importPyCadWithPreview, bodyCount, looksLikePyCad, reportText, PyError, runPyCadLive, type Feat } from '@kit/pycad';
+import { importPyCadWithPreview, bodyCount, bodiesMade, looksLikePyCad, reportText, PyError, runPyCadLive, type Feat } from '@kit/pycad';
 import { detectScriptLang } from './scriptLang';
 import { previewViewData, pyPreview, storedPyPreview, wantPyPreview } from './files/pycadPreview';
 import { importAec } from '@kit/aec';
@@ -166,6 +167,7 @@ import { runsInPlace } from './scriptTarget';
 import { shouldWarnOnUnload } from './urlFlags';
 import { evaluate as evaluateScript, runScript } from '@kit/script';
 import { scopeOf } from './variables';
+import { valueOf } from '@kit/ui';
 import { MaterialEditor, type MaterialChoice } from './MaterialEditor';
 import { findMaterial, loadUseColour, appearanceOfMaterial, boardLook } from './materials';
 import { HoleEditor } from './HoleEditor';
@@ -289,7 +291,8 @@ import { PatternPanel } from './PatternPanel';
 import { EquationPanel } from './EquationPanel';
 import { makeFontsApi } from './textFonts';
 import { webFontSource } from './fonts';
-import { isPathCurve, isText, patchText, textFields, textNotes, textOutlineOf, type TextPatch } from '@kit/sketch';
+import { markOffsetsOf, setMarkOffset, resetMarkOffset, withMarkOffsets, takesOffset } from '@kit/sketch';
+import { parseHandlePoint, isPathCurve, isText, patchText, textFields, textNotes, textOutlineOf, type TextPatch } from '@kit/sketch';
 import { equationFields, equationSpec, isEquation, patchEquation, type EquationFields, type EquationResult } from '@kit/sketch';
 import { SketchReadout, ModelReadout, CursorLabel, readout, clearReadout } from './sketchReadout';
 import { uppForPercent } from './sketchStatus';
@@ -344,6 +347,7 @@ import { loadMassPrefs, saveMassPrefs, setMassPrefs, type MassPrefs } from './ma
 import { cacheSize, clearOnlineCache, library as onlineLibrary, online, setOnlineEnabled, startOnlineTextures } from './onlineRuntime';
 import { loadTriPrefs, saveTriPrefs, type TriPrefs } from './triball/triballPrefs';
 import { createMotionStore } from './motion/store';
+import { trailColour, trailPick } from './motion/trailPick';
 import { motionDocKey } from './motion/docKey';
 import { MotionTimeline } from './motion/MotionTimeline';
 import { AssemblyPanel, type AsmHost, type Section as AsmSection } from './assembly/AssemblyPanel';
@@ -389,6 +393,10 @@ const kernelBuild = (): Promise<string | null> => {
   if (kernelRouter.prefs.value.mode !== 'builtin') return Promise.resolve(null);
   return (wasmBuild ??= createBuildId(() => fetch(platform.wasmUrl()).then((r) => { if (!r.ok) throw new Error('wasm'); return r.arrayBuffer(); }))) ();
 };
+/** The running kernel's build id once known ('' until then): stored motion solves are only played by the build that made them. */
+let motionKernelBuild = '';
+let motionKernelAsked = false;
+const askMotionKernel = (): string => { if (!motionKernelAsked) { motionKernelAsked = true; void kernelBuild().then((b) => { motionKernelBuild = b ?? ''; }).catch(() => { /* no id: stored solves are then compared by their key alone */ }); } return motionKernelBuild; };
 /** Results of the export bake (cosmetic knurls cut for a file): exporting the same part again does not cut again. Kept in IndexedDB where there is any. */
 const bakeCache = new BakeCache({ build: kernelBuild, backend: (() => { try { return idbBakeBackend(); } catch { return null; } })() });
 // the newest backup that no open tab owns; the heartbeat says this tab is open, old slots are pruned
@@ -1024,6 +1032,8 @@ function App() {
   const [dimMenu, setDimMenu] = useState<{ id: string; type: string; driven: boolean; placed: boolean; x: number; y: number } | null>(null);
   /** A dimension label being dragged: where it would be placed (level and side) until the pointer is let go. */
   const dimDragRef = useRef<{ id: string; place: { level: number; side: 1 | -1 } } | null>(null);
+  /** A glyph chip (or a dimension with no drawn shape) being dragged: its offset from the automatic place, in sketch units. */
+  const markDragRef = useRef<{ id: string; off: { du: number; dv: number } } | null>(null);
   const [dimEdit, setDimEdit] = useState<{ id: string; x: number; y: number; value: number; expr?: string } | null>(null);
   const dimTabRef = useRef<1 | -1 | 0>(0);   // Tab / Shift+Tab pressed in the dimension box: the next box opens once the value is applied
   const [, viewTick] = useState(0);
@@ -1279,13 +1289,23 @@ function App() {
   useEffect(() => { viewport?.setHidden({ body: hid.body, ids: hid.ids }); }, [hid]);
   // hovering a tree row tints what that feature made (soft, apart from the hover and selection colours); the reverse: the row of the face under the pointer
   const [treeHover, setTreeHover] = useState<string | null>(null);
+  const [refFeatureHover, setRefFeatureHover] = useState<string | null>(null);   // a card's reference that is a feature (a sketch, a path, a seed) is under the pointer
   const [folderHover, setFolderHover] = useState<string[] | null>(null);
-  useEffect(() => { viewport?.setFeatureHover(folderHover ?? (treeHover ? [treeHover] : []), !!folderHover); }, [treeHover, folderHover]);
+  useEffect(() => { viewport?.setFeatureHover(folderHover ?? (treeHover ? [treeHover] : refFeatureHover ? [refFeatureHover] : []), !!folderHover); }, [treeHover, folderHover, refFeatureHover]);
   const viewOwnerOf = (n: string): string | null => { const d = controller.document(); return d ? viewOwner(n, insertIds(d as never)) : null; };
   const compAppearances = compParts.length ? componentAppearances(lk, partName, compParts, appearanceOfMaterial, useMatColour) : new Map<string, import('@kit/viewport').Appearance>();
   const selOwner = store.selection.value.length ? viewOwnerOf(store.selection.value[0]) : null;
   const selComp = selOwner && compAppearances.has(selOwner) ? { id: selOwner, name: ((controller.document()?.features ?? []) as Array<{ id: string; name?: string }>).find((f) => f.id === selOwner)?.name ?? selOwner } : null;
   /** The tree row that owns the face under the pointer; read inside <HoverScope> so a hover redraws only the tree. */
+  /** What a card's reference (a chip, a field) stands for in the view now (see refHover.ts). */
+  const refWorld = (): RefWorld => ({ canHighlight: (n) => viewport?.canHighlight(n) ?? false, featureIds: new Set((doc?.features ?? []).map((f) => String((f as { id?: unknown }).id))), // an edge reference names an edge of the body the feature is applied to: for a Fillet or Chamfer that edge is gone from the body on screen
+    edges: beforeRef.current && beforeRef.current.id === editingId && beforeRef.current.edges.length ? beforeRef.current.edges : controller.shownEdges() });
+  /** The pointer, the focus or a tap is on a reference of the open card: light it like a model hover; null puts it out. */
+  const lightRef = (r: unknown | null): void => {
+    const l = r === null ? null : refLight(r, refWorld());
+    viewport?.setHover(l?.kind === 'name' ? l.name : null, true);
+    setRefFeatureHover(l?.kind === 'feature' ? l.id : null);
+  };
   const hoverRowOf = (faceHover: string | null) => (!treeHover && faceHover && !sketching ? viewOwnerOf(faceHover) : null);
   // "Hide a sketch once a feature uses it" (Settings, Sketching): the sketch a just-made feature builds from leaves the view; the eye in the tree brings it back
   const hideHintShown = useRef(false);
@@ -1367,6 +1387,18 @@ function App() {
     viewport.setHoldView(true);
     try { viewport.setBody(shownBody(lastBody)); viewport.setHighlight(hlNames()); } finally { viewport.setHoldView(false); }
   }, [asmHidden, asmExplode]);
+  // Motion trail: the path of a picked point while the study plays is a line over the model; the next vertex or face picked while Trail is on is the point
+  useEffect(() => effect(() => {
+    const path = motionState.trailPath.value, tg = motionState.trailTarget.value;
+    viewport?.setTrail(path.length > 1 ? path : null, tg ? trailColour(tg.comp) : undefined);
+  }), []);
+  useEffect(() => effect(() => {
+    if (!motionState.trailPicking.value) return;
+    const name = store.selection.value.at(-1), d = controller.document(), mesh = controller.bodyFaces();
+    if (!name || !d || !mesh) return;
+    const pick = trailPick(name, mesh as never, insertIds(d as never));
+    if (pick) { store.select([]); motionState.setTrail(pick.comp, pick.point); }
+  }), []);
   // a motion pose changes only the drawn body, so it is followed by a signals effect made once: a playing study does not redraw App per frame
   useEffect(() => {
     let first = true;
@@ -2373,7 +2405,7 @@ function App() {
     let shown: boolean;
     // one calm notice per import (files/pycadNotice.ts): a short headline, amber only for a real problem; the full list is behind Details
     const parts = (r.part.features as Array<{ type: string }>).filter((f) => f.type === 'insertPart').length || 1;
-    const notes: PyImportNotes = { name: file, parts, bodies, built: r.report.built.length, skipped: r.report.skipped, notes: r.report.notes };
+    const notes: PyImportNotes = { name: file, parts, bodies: bodiesMade(r.part), built: r.report.built.length, skipped: r.report.skipped, notes: r.report.notes };
     const tell = (n: PyImportNotes): void => {
       const msg = pyImportNotice(n, t);
       store.notify(msg.text, msg.level, { label: t('files.pycad.toast.open'), run: () => setPyNotes(n) }, msg.level === 'info' ? { ttl: 8000 } : undefined);
@@ -3500,7 +3532,8 @@ function App() {
   // these refs; the actual work reads the controller's current draft (which
   // carries the solver's folds from earlier drags).
   sketchMoveRef.current = (pointId, u, v) => {
-    void controller.dragSketchPoint(pointId, u, v).then((r) => {
+    const handle = parseHandlePoint(pointId);   // a spline tangent handle moves the tangent, not a point
+    void (handle ? controller.dragSketchTangent(handle.spline, handle.point, u, v) : controller.dragSketchPoint(pointId, u, v)).then((r) => {
       setSketchHint(r.ok || r.stale ? null : (r.hint ? t(r.hint) : null));
     });
   };
@@ -4004,7 +4037,7 @@ function App() {
     setDimMenu(null);
     if (!m || !draft) return;
     if (action === 'driven') { toggleDriven(m.id, m.driven); return; }
-    if (action === 'reset') { applyDraft(resetDimPlacement(draft, m.id)); return; }
+    if (action === 'reset') { applyDraft(resetMarkOffset(resetDimPlacement(draft, m.id), m.id)); return; }
     const next = action === 'flip' ? toggleRadiusDiameter(draft, m.id) : action === 'delete' ? removeDimension(draft, m.id) : null;
     if (!next) return;
     hoverRef.current = { ...hoverRef.current, constraint: undefined };
@@ -4016,8 +4049,18 @@ function App() {
     const draft = controller.sketchDraft();
     const host = document.getElementById('vp')?.getBoundingClientRect();
     if (!draft || !host || !viewport) return;
-    const opts = { upp: viewport.sketchViewInfo()?.upp, squareRight: sketchPrefs.rightAngleSquare };
-    const a = [...annotate(draft, opts), ...refAnnotations(draft, opts)].find((x) => x.id === id && x.kind === 'dimension');
+    const opts = { upp: viewport.sketchViewInfo()?.upp, squareRight: sketchPrefs.rightAngleSquare, coincident: true };
+    const any = [...annotate(draft, opts), ...refAnnotations(draft, opts)].find((x) => x.id === id);
+    if (!any) return;
+    if (takesOffset(any)) {   // a glyph chip or a dimension with no drawn shape: a free offset from its automatic place (the chip sits 10 px below its point)
+      const uv = viewport.sketchFromScreen(clientX - host.left, clientY - host.top - (any.kind === 'mark' ? 10 : 0));
+      if (!uv) return;
+      const off = { du: uv.u - any.at.x, dv: uv.v - any.at.y };
+      markDragRef.current = { id, off };
+      viewTick((n) => n + 1);
+      return;
+    }
+    const a = any.kind === 'dimension' ? any : null;
     if (!a || a.value === undefined) return;
     const vp = viewport;
     const to = (u: number, v: number) => vp.sketchToScreen(u, v) ?? null;
@@ -4032,6 +4075,9 @@ function App() {
     const drag = dimDragRef.current;
     dimDragRef.current = null;
     const draft = controller.sketchDraft();
+    const mk = markDragRef.current;
+    markDragRef.current = null;
+    if (mk && draft) { applyDraft(setMarkOffset(draft, mk.id, mk.off)); return; }
     if (drag && draft) {
       const was = placementsOf(draft)[drag.id];
       if (!was || was.level !== drag.place.level || was.side !== drag.place.side) { applyDraft(setDimPlacement(draft, drag.id, drag.place)); return; }
@@ -4581,8 +4627,12 @@ function App() {
   const markMode = effectiveMarkMode(sketchPrefs.showConstraints, sketchPrefs.constraintMarkers, sketchDraftNow?.entities.length ?? 0);
   const annotItems = sketchDraftNow ? (() => {
     const to = (u: number, v: number) => viewport?.sketchToScreen(u, v) ?? null;
-    const all = [...annotate(sketchDraftNow, { upp: viewport?.sketchViewInfo()?.upp, squareRight: sketchPrefs.rightAngleSquare, coincident: true }), ...(show.reference ? refAnnotations(sketchDraftNow, { upp: viewport?.sketchViewInfo()?.upp, squareRight: sketchPrefs.rightAngleSquare }) : [])]
+    const all0 = [...annotate(sketchDraftNow, { upp: viewport?.sketchViewInfo()?.upp, squareRight: sketchPrefs.rightAngleSquare, coincident: true }), ...(show.reference ? refAnnotations(sketchDraftNow, { upp: viewport?.sketchViewInfo()?.upp, squareRight: sketchPrefs.rightAngleSquare }) : [])]
       .filter((a) => a.driven ? show.reference : a.kind === 'dimension' ? show.dimensions : show.relations && store.display.value.relations);   // View > Show > Relations (the layer) and the sketch's own Show Relations both have to be on
+    const offs = { ...markOffsetsOf(sketchDraftNow), ...(markDragRef.current ? { [markDragRef.current.id]: markDragRef.current.off } : {}) };
+    const all = withMarkOffsets(all0, offs);
+    const pinned = new Set(Object.keys(offs));
+    const onPoint = (q: { x: number; y: number }) => sketchDraftNow.points.some((pt) => Math.abs(pt.x - q.x) < 1e-9 && Math.abs(pt.y - q.y) < 1e-9);
     // where each dimension goes: no label over another, over a segment it does not measure, or over the view's controls (see dimLayout.ts)
     const host = document.getElementById('vp')?.getBoundingClientRect();
     const keepOut = host ? [...document.querySelectorAll<HTMLElement>('#vp .display-menu, #vp .viewcube, #vp button:not(.annot-flip)')].map((el) => el.getBoundingClientRect()).map((r) => ({ x: r.left - host.left - 4, y: r.top - host.top - 4, w: r.width + 8, h: r.height + 8 })) : [];
@@ -4600,7 +4650,7 @@ function App() {
         return [{ id: a.id, text: a.text, kind: a.kind, type: a.type, driven: !!a.driven, ...bl(a.id), ...(a.expr ? { fx: true } : {}), ...(dim ? { dim } : {}), x: pd.label.x, y: pd.label.y }];
       }
       const p = viewport?.sketchToScreen(a.at.x, a.at.y);
-      return p ? [{ id: a.id, text: a.text, kind: a.kind, type: a.type, driven: !!a.driven, ...bl(a.id), ...(a.expr ? { fx: true } : {}), x: p.x, y: p.y + 10, refs: a.refs, ...(axisLocks.has(a.id) ? { axisLock: true } : {}) }] : [];
+      return p ? [{ id: a.id, text: a.text, kind: a.kind, type: a.type, driven: !!a.driven, ...bl(a.id), ...(a.expr ? { fx: true } : {}), x: p.x + (onPoint(a.at) ? 9 : 0), y: p.y + (onPoint(a.at) ? 15 : 10), refs: a.refs, ...(axisLocks.has(a.id) ? { axisLock: true } : {}), ...(pinned.has(a.id) ? { pinned: true } : {}) }] : [];
     }), { mode: markMode, focus: markFocus, hot: hotConstraint, selected: selConstraint }));
   })() : [];
   const stNow = sketching ? controller.sketchStatus() : null;
@@ -4753,7 +4803,7 @@ function App() {
     interference: { data: inspect.props.interference, stale: inspect.props.interferenceStale, busy: inspect.props.interferenceBusy, run: inspect.props.onInterference },
   };
   motionState.attach({
-    docKey: motionDocKey((doc?.features ?? []) as never), features: (doc?.features ?? []) as never, motion: (doc as { motion?: unknown } | null)?.motion,
+    docKey: motionDocKey((doc?.features ?? []) as never), kernel: askMotionKernel(), features: (doc?.features ?? []) as never, motion: (doc as { motion?: unknown } | null)?.motion,
     solve: (poses, o) => controller.solvePoses(poses, o), sweep: (req) => controller.sweepDriver(req), components: () => controller.components(),
     nameOf: (id) => String((doc?.features.find((f) => f.id === id) as { name?: string } | undefined)?.name ?? id),
     show: (ids) => { const ins = insertIds(doc as never); const names = (controller.bodyFaces()?.faceIds ?? []).filter((n) => ids.includes(componentOfName(n, ins) ?? '')); store.mode.value = 'face'; viewport?.setPickMode('face'); store.select(names); viewport?.frameNames(names); },
@@ -4773,6 +4823,7 @@ function App() {
       },
       save: (name, data, mime) => platform.saveFile(name, data, mime),
     },
+    resolve: (expr) => valueOf(expr, scopeOf(doc as PartDoc | null)),
     copyToLimits: async (mate, min, max) => {
       const f = doc?.features.find((x) => x.id === mate) as { kind?: string; a?: string; b?: string } | undefined;
       if (!f?.a || !f.b || !(f.kind === 'distance' || f.kind === 'angle')) return t('motion.limitsFailed');
@@ -6025,7 +6076,9 @@ function App() {
       key={`${editingId}:${String(editingFeature?.type)}`}
       options={(a) => optionsFor(a, doc, thinActions)}
       featureName={(id) => { const f = (doc?.features ?? []).find((x) => x.id === id); return f ? featureLabel(doc as never, f as never) : undefined; }}
-      onChipHover={(r) => { const k = r ? refEdgeKey(r, controller.shownEdges()) : null; viewport?.setHover(k, true); }}
+      onChipHover={(r) => lightRef(r)}
+      onRefHover={(_path, r) => lightRef(r)}
+      refBroken={(_path, r) => { const l = refLight(r, refWorld()); return l.kind === 'none' && l.broken; }}
       edgeRuns={editingFeature?.type === 'fillet' || editingFeature?.type === 'chamfer' ? (edges) => edgeRuns(edges, beforeRef.current?.id === editingId ? beforeRef.current.edges : null, tangentChainOn()) : undefined}
       hint={openCard ? null : previewHint}
       problems={editorProblems}
@@ -6666,7 +6719,7 @@ function App() {
         {sketching && sketchToolId === 'trim' ? <div class="sketch-prompt" role="status"><label class="sketch-prompt-opt"><input type="checkbox" data-sketch-flag="trimAxes" checked={sketchPrefs.trimAxes} onChange={(e) => updatePrefs({ trimAxes: (e.currentTarget as HTMLInputElement).checked })} /> <span>{t('app.sketch.trimAxes')}</span></label></div> : null}
         {sketching && sketchToolId === 'mirror' && sketchHint ? <div class="sketch-prompt" role="status">{sketchHint}{(toolStateRef.current as { phase?: string; selected?: unknown[] } | null)?.phase === 'select' && ((toolStateRef.current as { selected?: unknown[] } | null)?.selected?.length ?? 0) > 0 ? <button type="button" class="rb-btn" data-action="mirror-next" onClick={() => runTool({ type: 'key', key: 'Enter' })}>{t('app.sketch.prompt.next')}</button> : null}</div> : null}
         {sketching && !sketchToolId && !entityOut && hoverTip && !conTip ? <div class="sketch-tip" style={{ left: hoverTip.x + 'px', top: hoverTip.y + 'px' }}>{hoverTip.text}</div> : null}
-        {sketching ? <SketchAnnotations items={annotItems} hot={hotConstraint} touch={layout.value !== 'desktop'} selected={selConstraint} inert={!!sketchToolId} onSelect={(id) => { setSelConstraint(id); selectEntity(null, 0, 0); }} onEdit={startDimEdit} onHover={hoverConstraint} onToggleDriven={toggleDriven} onFlip={flipDim} onDragDim={dragDim} onDropDim={dropDim} onMenu={(a, x, y) => setDimMenu({ id: a.id, type: a.type ?? '', driven: !!a.driven, placed: !!(sketchDraftNow && placementsOf(sketchDraftNow)[a.id]), x, y })} /> : null}
+        {sketching ? <SketchAnnotations items={annotItems} hot={hotConstraint} touch={layout.value !== 'desktop'} selected={selConstraint} inert={!!sketchToolId} onSelect={(id) => { setSelConstraint(id); selectEntity(null, 0, 0); }} onEdit={startDimEdit} onHover={hoverConstraint} onToggleDriven={toggleDriven} onFlip={flipDim} onDragDim={dragDim} onDropDim={dropDim} onResetMark={(id) => { const d = controller.sketchDraft(); if (d && markOffsetsOf(d)[id]) applyDraft(resetMarkOffset(d, id)); }} onMenu={(a, x, y) => setDimMenu({ id: a.id, type: a.type ?? '', driven: !!a.driven, placed: !!(sketchDraftNow && (placementsOf(sketchDraftNow)[a.id] || markOffsetsOf(sketchDraftNow)[a.id])), x, y })} /> : null}
         {mateMenu ? <ContextMenu passive x={mateMenu.x} y={mateMenu.y} showReasons items={mateMenu.kinds.map((k) => { const why = mateMenu.blocked[k]; return { id: k, label: t('asm.mate.suggest', { kind: t('asm.mate.kind.' + k) }), enabled: !why, ...(why ? { reason: t(why) } : {}) }; })} onRun={runMateMenu} onClose={() => setMateMenu(null)} /> : null}
         {sketching && dimMenu ? <ContextMenu x={dimMenu.x} y={dimMenu.y} items={dimensionMenu(dimMenu.type, dimMenu.driven, dimMenu.placed)} onRun={runDimMenu} onClose={() => setDimMenu(null)} /> : null}
         {sketching && dimEdit ? <SketchFields cls="dimedit" fields={[{ id: 'value', label: 'app.sketch.field.value', value: dimEdit.value, locked: true, unit: 'length', ...(dimEdit.expr ? { expr: dimEdit.expr } : {}) }]} x={dimEdit.x} y={dimEdit.y} onField={dimEditEvent} onTab={dimTabKey} onDefine={defineParam} /> : null}

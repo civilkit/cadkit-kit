@@ -30,7 +30,8 @@ async function run(code: string) {
     build: (d, v) => controller.scratchBuild(d as never, v) as never, release: () => controller.scratchRelease(), facts: (n) => controller.scratchFacts(n),
   };
   const r = await runScript(code, h);
-  return { r, s: sessions.at(-1)! };
+  // the controller's current session, not the last one opened: scratch builds open and release further sessions while the script runs
+  return { r, s: (controller as unknown as { session: Session }).session };
 }
 const bodies = async (s: Session) => ((await s.massProps({ bodies: true })) as { volume: number; bodies: Array<{ name?: string; volume: number }> });
 

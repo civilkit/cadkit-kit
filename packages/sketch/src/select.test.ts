@@ -36,6 +36,11 @@ describe('Offset picks a fit spline', () => {
     expect(pickEntity(sp(), { x: -37.5, y: 4.28 }, 0.5)).toBeNull();
     expect(withPickedEntity('offset', sp(), { x: -37.5, y: 4.28 }, 0.5, undefined)).toMatchObject({ entityId: 'e1' });
   });
+  it('Mirror takes the curve under the pointer, else the origin axis', () => {
+    expect(withPickedEntity('mirror', sp(), { x: -37.5, y: 0 }, 0.5, undefined)).toMatchObject({ kind: 'axis', axisName: 'x' });
+    expect(withPickedEntity('mirror', sp(), { x: 0, y: 20 }, 0.5, undefined)).toMatchObject({ kind: 'axis', axisName: 'y' });
+    expect(withPickedEntity('mirror', sp(), { x: 40, y: 20 }, 0.5, undefined)).toBeUndefined();
+  });
   it('nothing is picked away from the curve, and other tools are unchanged', () => {
     expect(withPickedEntity('offset', sp(), { x: -37.5, y: 20 }, 0.5, undefined)).toBeUndefined();
     expect(withPickedEntity('line', sp(), { x: -37.5, y: 4.28 }, 0.5, undefined)).toBeUndefined();

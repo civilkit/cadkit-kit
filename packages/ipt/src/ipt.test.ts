@@ -498,3 +498,32 @@ describe('importIpt — invalid and corrupt buffer handling', () => {
     expect(bomRes.error).toMatch(/byte order/i);
   });
 });
+
+describe('importIpt: sketch constraints', () => {
+  it('carries the constraints the solver knows (driven flag included) and says which it left out', () => {
+    const dcKernel = JSON.stringify({
+      features: [{
+        type: 'Sketch', id: 'sk1', name: 'S', plane: { name: 'XY' },
+        entities: [{ type: 'rectangle', x: 0, y: 0, width: 8, height: 5 }],
+        constraints: [
+          { id: 'a', type: 'horizontal', refs: ['e1'] },
+          { id: 'b', type: 'distance', refs: ['p1', 'p2'], value: 80, driven: true },
+          { id: 'c', type: 'futureKind', refs: ['e1'] },
+          { id: 'd', type: 'vertical', refs: ['nowhere'] },
+        ],
+      }],
+    });
+    const bytes = buildCfb([
+      { name: 'UFRxDoc', data: JSON.stringify({ title: 'T' }) },
+      { name: 'RSeDb', data: JSON.stringify({ segments: ['UFRxDoc', 'RSeDb', 'DcKernel'] }) },
+      { name: 'DcKernel', data: dcKernel },
+    ]);
+    const res = importIpt(bytes, 't.ipt');
+    const sk = res.part.features.find((f) => f.type === 'sketch') as unknown as { constraints: Array<{ id: string; type: string; driven?: boolean }> };
+    expect(sk.constraints.map((c) => c.type)).toEqual(['horizontal', 'distance']);
+    expect(sk.constraints[1].driven).toBe(true);
+    const w = res.warnings.find((x) => x.code === 'sketchConstraints');
+    expect(w?.message).toMatch(/1 futureKind/);
+    expect(w?.message).toMatch(/1 vertical/);
+  });
+});

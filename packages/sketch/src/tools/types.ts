@@ -21,6 +21,8 @@ export interface SnapHit {
   entityIds?: string[];
   /** For `point`: what the point is (an end of a shape, the centre of a circle or arc, the sketch origin). */
   role?: 'endpoint' | 'center' | 'origin';
+  /** For `axis`: the origin axis under the pointer (`x` is the horizontal one, y = 0; `y` the vertical one, x = 0). Only the Dimension and constraint tools ask for it. */
+  axisName?: 'x' | 'y';
   /** For `align`: the point whose x (vertical alignment) and/or y (horizontal alignment) the pointer matches. */
   alignTo?: { x?: string; y?: string };
   /** For the model snaps: what was found (an i18n suffix: modelEndpoint, midExtent, bodyCentre, midExtrusion, ...). */

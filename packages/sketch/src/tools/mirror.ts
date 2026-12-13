@@ -27,7 +27,7 @@
  */
 import type { DraftEntity, SketchDraft } from '../types';
 import { entityShape } from '../select';
-import { AXIS_KEYS, axisLine } from './axisLine';
+import { AXIS_KEYS, axisLine, axisShape } from './axisLine';
 import { arcSweep, distToLine, reflect, sample, TOL, type CurveG } from './edit-geom';
 import { curveOf, entityOf, entityPoints, ptOf, withConstraint, withEntity, withPoint } from './edit-draft';
 import type { PreviewShape, Tool, ToolEnv, ToolOutput, ToolSettings } from './types';
@@ -152,6 +152,11 @@ export const mirrorTool: Tool<MirrorState> = {
     switch (ev.type) {
       case 'move': {
         if (state.phase === 'line' && ev.snap?.entityId) return view(state, draft, settings, undefined, previewOf(draft, state.selected, ev.snap.entityId));
+        if (state.phase === 'line' && ev.snap?.axisName) {
+          // the origin axis under the pointer is the mirror line: show it, and what would be made
+          const made = axisLine(draft, ev.snap.axisName);
+          return view(state, draft, settings, undefined, [axisShape(draft, ev.snap.axisName), ...previewOf(made.draft, state.selected, made.id)]);
+        }
         return view(state, draft, settings);
       }
       case 'click': {
@@ -161,6 +166,11 @@ export const mirrorTool: Tool<MirrorState> = {
           if (!e || !MIRRORABLE.has(String(e.type))) return view(state, draft, settings, 'app.sketch.hint.pickEntity');
           const selected = state.selected.includes(e.id) ? state.selected.filter((s) => s !== e.id) : [...state.selected, e.id];
           return view({ ...state, selected }, draft, settings);
+        }
+        if (!id && ev.snap?.axisName) {
+          const made = axisLine(draft, ev.snap.axisName);
+          const r = mirrorEntities(made.draft, state.selected, made.id);
+          return r.ok ? view({ phase: 'select', selected: [] }, r.draft, settings) : view(state, draft, settings, r.hint);
         }
         if (!id) return view(state, draft, settings, 'app.sketch.hint.pickLine');
         const r = mirrorEntities(draft, state.selected, id);

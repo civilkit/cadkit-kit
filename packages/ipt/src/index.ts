@@ -1726,6 +1726,9 @@ function mapPlaneFeature(item: JsonObj, ctx: IptParseContext): void {
   ctx.steps.push({ ipt: featName, type: 'WorkPlane', status: 'recognized', features: [pid] });
 }
 
+/** The constraint kinds the sketch solver knows. */
+const SKETCH_CONSTRAINT_KINDS = new Set(['horizontal', 'vertical', 'coincident', 'parallel', 'perpendicular', 'tangent', 'equal', 'collinear', 'symmetric', 'midpoint', 'fix', 'pointOnLine', 'pointOnCircle', 'onCurve', 'concentric', 'distance', 'hdist', 'vdist', 'pldist', 'radius', 'diameter', 'angle', 'arclength', 'raddiff']);
+
 function mapSketchFeature(item: JsonObj, ctx: IptParseContext): string {
   const featName = str(item.name ?? item.Name ?? item.id) || `Sketch${ctx.seq}`;
   const unit = normalizeIptUnit(str(item.unit ?? item.units)) || ctx.defaultLengthUnit;
@@ -1883,15 +1886,28 @@ function mapSketchFeature(item: JsonObj, ctx: IptParseContext): string {
   }
 
   if (Array.isArray(item.constraints)) {
+    const refused = new Map<string, number>();
+    const ids = new Set([...points.map((p) => String(p.id)), ...entities.map((e) => String(e.id))]);
     for (const rawC of item.constraints) {
       if (!isObj(rawC)) continue;
       const ct = str(rawC.type) as SketchConstraint['type'];
       if (!ct) continue;
+      const refs = Array.isArray(rawC.refs) ? rawC.refs.map(String) : [];
+      // a kind the solver does not know, or a reference to something not in the sketch, would fail the whole sketch: it is left out and said
+      if (!SKETCH_CONSTRAINT_KINDS.has(ct) || refs.some((r) => !ids.has(r))) { refused.set(ct, (refused.get(ct) ?? 0) + 1); continue; }
       constraints.push({
         id: str(rawC.id) || `c${++cn}`,
         type: ct,
-        ...(Array.isArray(rawC.refs) ? { refs: rawC.refs.map(String) } : {}),
+        ...(refs.length ? { refs } : {}),
         ...(typeof rawC.value === 'number' ? { value: rawC.value } : {}),
+        ...(rawC.driven === true ? { driven: true } : {}),
+      });
+    }
+    if (refused.size) {
+      ctx.warnings.push({
+        object: featName,
+        code: 'sketchConstraints',
+        message: `${[...refused].map(([k, n]) => `${n} ${k}`).join(', ')} sketch constraint(s) not carried (a kind or a reference this build does not know); the sketch keeps the solved positions`,
       });
     }
   }

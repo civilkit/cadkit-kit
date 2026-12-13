@@ -38,4 +38,14 @@ describe('displayBody', () => {
     const b = body();
     expect(displayBody(b, { inserts: new Set(), hidden: new Set(['F1']), explode: { spread: 2, dir: 'auto', manual: {} } })).toBe(b);
   });
+
+  it('a motion pose moves a pattern copy with its seed component', () => {
+    const shift = { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 5, 0] };
+    const d = displayBody(body(), { inserts: ins, hidden: new Set(), explode: { spread: 0, dir: 'auto', manual: {} }, pose: new Map([['F2', shift]]) });
+    const y = (tri: number) => d.mesh.positions[tri * 9 + 1];
+    expect(y(0)).toBe(0);            // F1 did not move
+    expect(y(1)).toBe(5);            // F2 moved
+    expect(y(2)).toBe(5);            // its pattern copy went along
+    expect(d.edges[1].pts[0][1]).toBe(5);
+  });
 });

@@ -45,4 +45,25 @@ describe('history as a script', () => {
     expect(again.ok).toBe(true);
     expect(Math.abs(again.vol - first.vol)).toBeLessThan(first.vol * 1e-6);
   }, 120000);
+
+  it('a sketch keeps its constraints, driven dimensions, label places and every extra field through Export history', async () => {
+    const sketch = {
+      type: 'sketch', id: 'F1', name: 'Plate', plane: { kind: 'std', id: 'front' },
+      points: [{ id: 'A', x: 0, y: 0, fixed: true }, { id: 'B', x: 40, y: 0 }, { id: 'C', x: 40, y: 30 }, { id: 'D', x: 0, y: 30 }],
+      entities: [{ id: 'l1', type: 'line', p1: 'A', p2: 'B' }, { id: 'l2', type: 'line', p1: 'B', p2: 'C' }, { id: 'l3', type: 'line', p1: 'C', p2: 'D' }, { id: 'l4', type: 'line', p1: 'D', p2: 'A' }],
+      constraints: [
+        { id: 'k1', type: 'horizontal', refs: ['l1'] }, { id: 'k2', type: 'vertical', refs: ['l2'] }, { id: 'k3', type: 'horizontal', refs: ['l3'] }, { id: 'k4', type: 'vertical', refs: ['l4'] },
+        { id: 'd1', type: 'distance', refs: ['A', 'B'], value: 40, expr: 'w' }, { id: 'd2', type: 'distance', refs: ['B', 'C'], value: 30 },
+        { id: 'r1', type: 'distance', refs: ['A', 'C'], value: 50, driven: true }, { id: 's1', type: 'equal', refs: ['l1', 'l3'], suppressed: true },
+      ],
+      refDims: [{ id: 'rd1', type: 'distance', refs: ['A', 'C'] }],
+      dimPlacement: { d1: { level: 2, side: -1 } },
+    };
+    const doc = { name: 'Plate', variables: [{ name: 'w', expr: '40' }], features: [sketch, { type: 'extrude', id: 'F2', op: 'add', sketch: 'F1', end: 'blind', depth: 5 }] };
+    const { text, skipped } = historyScript(doc as never);
+    expect(skipped).toEqual([]);
+    const again = await build(text.replace(/\npart\(/, '\nconst p = part('));
+    expect(again.errors).toEqual([]);
+    expect(again.features[0]).toEqual(sketch);
+  }, 120000);
 });

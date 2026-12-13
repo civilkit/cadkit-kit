@@ -300,6 +300,35 @@ describe('edge and face list fields', () => {
     expect(fld.querySelector('.fedit-count')!.textContent).toBe('0 edges');
   });
 
+  it('a list of faces shows a chip per face that lights it on hover and focus; a broken one is marked and lights nothing', () => {
+    const lit: Array<[string, unknown]> = [];
+    const feature = { type: 'shell', id: 'F3', faces: ['F2.top', 'F2.gone', 'F2.side'], thickness: 2 };
+    const { container } = render(<FeatureEditor feature={feature} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} onRefHover={(path, item) => lit.push([path, item])} refBroken={(_p, item) => item === 'F2.gone'} />);
+    const fld = container.querySelector('[data-path="faces"]')!;
+    const chips = fld.querySelectorAll('.chip');
+    expect(chips.length).toBe(3);
+    fireEvent.mouseEnter(chips[2]);
+    expect(lit.at(-1)).toEqual(['faces', 'F2.side']);
+    fireEvent.mouseLeave(fld.querySelector('ul.chips')!);
+    expect(lit.at(-1)).toEqual(['faces', null]);
+    fireEvent.focus(chips[0].querySelector('.chip-x')!);
+    expect(lit.at(-1)).toEqual(['faces', 'F2.top']);
+    expect(chips[1].classList.contains('broken')).toBe(true);
+    fireEvent.mouseEnter(chips[1]);
+    expect(lit.at(-1)).toEqual(['faces', null]);   // a broken reference lights nothing
+  });
+  it('a single reference field (the sketch of an extrude) lights its target while the pointer or focus is on it', () => {
+    const lit: Array<[string, unknown]> = [];
+    const { container } = render(<FeatureEditor feature={EXTRUDE} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} onRefHover={(path, item) => lit.push([path, item])} />);
+    const fld = container.querySelector('[data-path="sketch"]')!;
+    fireEvent.mouseEnter(fld);
+    expect(lit.at(-1)).toEqual(['sketch', 'F1']);
+    fireEvent.mouseLeave(fld);
+    expect(lit.at(-1)).toEqual(['sketch', null]);
+    fireEvent.focus(fld.querySelector('input')!);
+    expect(lit.at(-1)).toEqual(['sketch', 'F1']);
+  });
+
   it('picks arriving one after another each land in the draft', () => {
     const drafts: Array<Record<string, unknown>> = [];
     const props = { feature: FILLET, onDraft: (d: Record<string, unknown>) => drafts.push(d), onConfirm: () => {}, onCancel: () => {}, onPickRequest: () => {}, pickingPath: 'edges' };

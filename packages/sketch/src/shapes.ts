@@ -90,7 +90,7 @@ function curveOf(e: { id: string; [k: string]: unknown }, join: (id: string) => 
     const ps = (e.pts as string[]).map((pid) => pts.get(pid));
     if (ps.some((p) => !p)) return null;
     const v = (ps as P2[]).map(([x, y]) => ({ x, y }));
-    const dense = v.length >= 3 ? (e.type === 'spline' ? fitCurve(v, false, 12) : bsplineCurve(v, Number(e.degree ?? 3), false, 48)) : [];
+    const dense = v.length >= 3 ? (e.type === 'spline' ? splineSamples(e as never, e.pts as string[], v, false, 12) : bsplineCurve(v, Number(e.degree ?? 3), false, 48)) : [];
     poly = dense.length >= 2 ? dense.map((q) => [q.x, q.y] as P2) : (ps as P2[]);
   } else return null;
   if (poly.length < 2) return null;
@@ -405,7 +405,8 @@ export function nextExtrudeTarget(features: FeatureRef[], selectedId?: string | 
   return null;
 }
 
-import { bsplineCurve, fitCurve } from './tools/splineMath';
+import { bsplineCurve } from './tools/splineMath';
+import { splineSamples } from './splineTangents';
 import { textInkBox, textOutlineOf } from './text';
 
 // Nesting, by polygon of the shape's own points (spline fit points, circle sample, chain end points); a mixed chain with arcs is
@@ -433,7 +434,7 @@ function polygonOf(feature: FeatureLike, sh: SketchShape): Array<[number, number
     if ((e?.type === 'spline' || e?.type === 'cvspline') && e.pts) {
       // the curve itself, not its fit / control points (those of an exact projected outline are far apart)
       const ps = e.pts.map((pid) => pts.get(pid)).filter((p): p is [number, number] => !!p).map(([x, y]) => ({ x, y }));
-      const dense = ps.length === e.pts.length && ps.length >= 3 ? (e.type === 'spline' ? fitCurve(ps, e.closed === true, 12) : bsplineCurve(ps, Number(e.degree ?? 3), e.closed === true, 48)) : [];
+      const dense = ps.length === e.pts.length && ps.length >= 3 ? (e.type === 'spline' ? splineSamples(e as never, e.pts as string[], ps, e.closed === true, 12) : bsplineCurve(ps, Number(e.degree ?? 3), e.closed === true, 48)) : [];
       if (dense.length >= 3) { for (const q of dense) out.push([q.x, q.y]); continue; }
     }
     const ids = e?.pts ?? [e?.p1, e?.p2];

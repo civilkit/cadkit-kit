@@ -44,6 +44,11 @@ describe('placing glyph chips', () => {
     expect(out[1]).toMatchObject({ x: 300, y: 300 });
     for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) expect(meets(chipBox(out[i]), chipBox(out[j]))).toBe(false);
   });
+  it('never moves a glyph the user placed, and moves the others off it', () => {
+    const out = separateMarks([{ ...mark('mine', 50, 50), pinned: true }, mark('auto', 50, 50)]);
+    expect(out[0]).toMatchObject({ x: 50, y: 50 });
+    expect(meets(chipBox(out[0]), chipBox(out[1]))).toBe(false);
+  });
 });
 
 describe('hit-testing', () => {

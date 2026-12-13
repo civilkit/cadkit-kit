@@ -397,6 +397,10 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
   const absorbed = new Set<Solid>();
   /** the shapes of the part being built that a cut, an intersection or a split has already changed */
   let cutInto = new Set<Solid>();
+  /** the planes each shape was split by, as a point and the normal towards the side kept */
+  let splitBy = new Map<Solid, Array<{ o: number[]; n: number[] }>>();
+  /** the shapes joined into a shape so far, as built (a fillet or chamfer of it by edge name picks the edges of the joined shape) */
+  let joinedInto = new Map<Solid, Array<{ s: Solid; edges: boolean }>>();
   const joints: JointRec[] = [];
   /** every group() the program made, in order: what is shown when the program stops before its assembly() call */
   const groupsMade: Group[] = [];
@@ -479,7 +483,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     if (c.attached) {
       c.attached = c.attached.map((e): Att => {
         if ('verb' in e) return mirrorOp(e);
-        return { s: mirrorLocal(e.s) as Solid, kind: e.kind, rel: conjX(e.rel), ...(e.with ? { with: e.with.map((w) => ({ s: mirrorLocal(w.s) as Solid, rel: conjX(w.rel) })) } : {}), ...(e.ops?.length ? { ops: e.ops.map(mirrorOp) } : {}), ...(e.batch ? { batch: e.batch } : {}) };
+        return { s: mirrorLocal(e.s) as Solid, kind: e.kind, rel: conjX(e.rel), ...(e.with ? { with: e.with.map((w) => ({ s: mirrorLocal(w.s) as Solid, rel: conjX(w.rel) })) } : {}), ...(e.minus ? { minus: true } : {}), ...(e.ops?.length ? { ops: e.ops.map(mirrorOp) } : {}), ...(e.batch ? { batch: e.batch } : {}) };
       });
     }
     return c;
@@ -669,7 +673,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     if (c.attached) c.attached = c.attached.map((e): Att => {
       if ('verb' in e) throw new Skip(`a scaled shape with a ${e.verb} on it`);
       if (e.ops?.length) throw new Skip('a scaled shape with a joined shape that has bevels');
-      return { s: scaleLocal(e.s, k) as Solid, kind: e.kind, rel: sFrameO(e.rel), ...(e.with ? { with: e.with.map((w) => ({ s: scaleLocal(w.s, k) as Solid, rel: sFrameO(w.rel) })) } : {}), ...(e.batch ? { batch: e.batch } : {}) };
+      return { s: scaleLocal(e.s, k) as Solid, kind: e.kind, rel: sFrameO(e.rel), ...(e.with ? { with: e.with.map((w) => ({ s: scaleLocal(w.s, k) as Solid, rel: sFrameO(w.rel) })) } : {}), ...(e.minus ? { minus: true } : {}), ...(e.batch ? { batch: e.batch } : {}) };
     });
     return c;
   }
@@ -1245,6 +1249,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     out.push(ops.length ? [own(cloneSolid(s), F), 'add', ops] : [own(cloneSolid(s), F), 'add']);
     for (const e of s.attached ?? []) {
       if (!('s' in e)) continue;
+      if (e.with && e.minus) { note(`minus2 ${s.name} ${e.s.name}`, `the cut of ${s.name} by ${e.s.name} (a shape with cuts of its own) was left out: ${s.name} was joined into another shape`); continue; }
       if (e.with) throw new Skip('a shape made by intersecting was joined or cut into another one more than once removed');
       out.push(e.ops?.length ? [own(cloneSolid(e.s), compose(F, e.rel)), e.kind, e.ops] : [own(cloneSolid(e.s), compose(F, e.rel)), e.kind]);
     }
@@ -2469,6 +2474,16 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
             adds.push({ s: mem[0][0], kind: verb === 'join' ? 'add' : 'cut', rel: compose(Finv, mem[0][0].base), with: mem.slice(1).map(([c]) => ({ s: c, rel: compose(Finv, c.base) })) });
             continue;
           }
+          // a tool with cuts of its own (a ring made as a box minus a box): a body of its own, its cuts taken from it, then cut (cutting its whole
+          // outline would take away what its cuts leave)
+          if (verb === 'cut' && mem.some(([, m], i) => i > 0 && m === 'cut')) {
+            if (mem.some(([, m, bev], i) => bev?.length || (i > 0 && m !== 'cut') || (i === 0 && m !== 'add'))) {
+              note(`minus1 ${line} ${o.name}`, `line ${line}: the cut of ${t.name} by ${o.name} was left out: ${o.name} has cuts of its own and other operations`);
+              continue;
+            }
+            adds.push({ s: mem[0][0], kind: 'cut', rel: compose(Finv, mem[0][0].base), with: mem.slice(1).map(([c]) => ({ s: c, rel: compose(Finv, c.base) })), minus: true });
+            continue;
+          }
           for (const [c, mop, bev] of mem) {
             if (verb === 'cut' && mop !== 'add') continue;
             adds.push({ s: c, kind: verb === 'join' && mop === 'add' ? 'add' : 'cut', rel: compose(Finv, c.base), ...(bev?.length ? { ops: bev } : {}) });
@@ -2688,14 +2703,29 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     if (isSolid(base) && name === 'face' && base.kind === 'extrude' && (a[0] === 'top' || a[0] === 'bottom')) {
       const f = solidFrame(base), top = a[0] === 'top';
       const z = top ? (base.both ? div(base.h, C(2)) : base.h) : (base.both ? neg(div(base.h, C(2))) : C(0));
-      const o = f.point(0, 0, z);
-      const fr = top ? new Frame(o, f.z, f.y) : new Frame(o, [-f.z[0], -f.z[1], -f.z[2]], f.y);
+      // Sand3D's face(): the frame's origin is where the origin of the space the shape is in projects onto the face, its axes the default ones of
+      // the normal (not the shape's own origin and axes: on a shape that was moved or turned they differ)
+      const n = top ? f.z : [-f.z[0], -f.z[1], -f.z[2]], d = lin(n, f.point(0, 0, z));
+      const fr = new Frame(n.map((c) => (Math.abs(c) < 1e-12 ? C(0) : mul(C(c), d))), n);
       fr.part = base;   // (a joint placed on a face hangs from that shape)
       return fr;
     }
     if ((isSolid(base) || isGrp(base)) && name === 'face') {
       // a side of any other shape: the side of the box round it in its own space, where its own origin projects onto that side
       const which = typeof a[0] === 'string' ? a[0] : '';
+      const dir = /^([+\-<>]?)([xyzXYZ])$/.exec(which.trim());
+      if (dir) {
+        // a direction ("+Y", "-x", ">z"): Sand3D reads it in the space the shape is in, not along the shape's own axes: the face furthest that way,
+        // its frame where the origin of that space projects onto it
+        const bw = boundsOf(base);
+        if (!bw) throw new Skip(`the face '${which}' of a shape the importer cannot work out`);
+        const i = 'xyz'.indexOf(dir[2].toLowerCase()), sg = dir[1] === '-' || dir[1] === '<' ? -1 : 1;
+        const o: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
+        o[i] = Math.round((sg > 0 ? bw[1][i] : bw[0][i]) * 1e9) / 1e9; n[i] = sg;
+        const fr = new Frame(o, n);
+        fr.part = base;
+        return fr;
+      }
       const F = solidFrame(base), keep = { base: base.base, tr: base.tr, rot: base.rot };
       base.base = worldFrame(); base.tr = [C(0), C(0), C(0)]; base.rot = [0, 0, 0];
       let bb: [V3, V3] | null;
@@ -3422,15 +3452,18 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         const inner = solidFrame(m), moved = new Map<Solid, Solid>();
         for (const it of leaves(m.members)) {
           if ('verb' in it) {
-            // the hole or bevel goes with its shape: where the shape was when the call was made is carried into the group's place too
+            // the hole or bevel goes with its shape: its places were given where the shape stood at the call (the group not yet placed), so `f0`
+            // stays as it was and the move to the shape's place now (the group's place included) carries them along
             const tg = moved.get(it.target);
-            if (tg) out.push({ ...it, target: tg, ...(it.f0 ? { f0: compose(inner, it.f0) } : {}) });
+            if (tg) out.push({ ...it, target: tg });
             continue;
           }
           const c = composeSolid(inner, it.s);
           if (it.op === 'add' && !it.root) moved.set(it.s, c);
           const root = it.root ? moved.get(it.root) : undefined;
-          out.push({ s: c, op: it.op, ...(((it.s.kind === 'poly' && it.op === 'cut') || it.batch) && root ? { root } : {}), ...(it.batch && root ? { batch: it.batch } : {}), ...(it.ops?.length ? { ops: it.ops.map((o): BevelItem => ({ ...o, target: c })) } : {}), ...(it.ops?.length && it.root && moved.get(it.root) ? { root: moved.get(it.root) } : {}) });
+          // (what is joined to, cut from or intersected with a shape stays with that shape, as at the top of the part: the shape it belongs to
+          // is its root, and an intersection keeps the shapes it is made of)
+          out.push({ s: c, op: it.op, ...(root ? { root } : {}), ...(it.with ? { with: it.with.map((w) => composeSolid(inner, w)) } : {}), ...(it.minus ? { minus: true } : {}), ...(it.batch && root ? { batch: it.batch } : {}), ...(it.ops?.length ? { ops: it.ops.map((o): BevelItem => ({ ...o, target: c })) } : {}), ...(it.ops?.length && it.root && moved.get(it.root) ? { root: moved.get(it.root) } : {}) });
         }
         continue;
       }
@@ -3440,10 +3473,28 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         if ('verb' in e) { out.push({ ...e, target: m }); continue; }
         const placed = (x: Solid, rel: Frame): Solid => { const c = cloneSolid(x); c.base = compose(F, rel); c.tr = [C(0), C(0), C(0)]; c.rot = [0, 0, 0]; c.fid = undefined; c.attached = undefined; return c; };
         const sp = placed(e.s, e.rel);
-        out.push({ s: sp, op: e.kind, root: m, ...(e.with ? { with: e.with.map((w) => placed(w.s, w.rel)) } : {}), ...(e.ops?.length ? { ops: e.ops.map((o): BevelItem => ({ ...o, target: sp })) } : {}), ...(e.batch ? { batch: e.batch } : {}) });
+        out.push({ s: sp, op: e.kind, root: m, ...(e.with ? { with: e.with.map((w) => placed(w.s, w.rel)) } : {}), ...(e.minus ? { minus: true } : {}), ...(e.ops?.length ? { ops: e.ops.map((o): BevelItem => ({ ...o, target: sp })) } : {}), ...(e.batch ? { batch: e.batch } : {}) });
       }
     }
     return out;
+  }
+  /** the move the shape of a hole, pocket or split made since the call (at(), transform(), the group it is in placed): null if none */
+  function movedSince(it: Extract<Item, { verb: string }>): Frame | null {
+    if (!it.f0) return null;
+    const F1 = solidFrame(it.target), f0 = it.f0;
+    if (f0.o.every((c, i) => Math.abs(c.v - F1.o[i].v) < 1e-9) && f0.x.every((c, i) => Math.abs(c - F1.x[i]) < 1e-9) && f0.y.every((c, i) => Math.abs(c - F1.y[i]) < 1e-9)) return null;
+    return compose(F1, inverse(f0));
+  }
+  /** the top (highest world z) of the shape where it stood at the call: its box now, taken back through the move it made since */
+  function topAtCall(it: Extract<Item, { verb: string }>): number {
+    const t = it.target;
+    if (!t.bb) return 0;
+    const M = movedSince(it);
+    if (!M) return t.bb[1][2];
+    const back = inverse(M), [lo, hi] = t.bb;
+    let top = -Infinity;
+    for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) top = Math.max(top, back.point(x, y, z)[2].v);
+    return Math.round(top * 1e9) / 1e9;
   }
   /** `own`: the shape is a body of its own that is then joined into another (a hole or pocket is cut from that body alone) */
   function runOp(bld: Builder, it: Extract<Item, { verb: string }>, rep0: Report = report, own = false): void {
@@ -3452,18 +3503,21 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       case 'hole': {
         const d = num(a[1] ?? kw.d), on = kw.on ?? a[2];
         const pointLike = on === undefined || (Array.isArray(on) && (on.length === 0 || on.every((x) => isN(x) || (Array.isArray(x) && x.every(isN)))));
-        const frames0 = frameList(on === undefined ? [C(0), C(0)] : on) ?? [];
+        let frames0 = frameList(on === undefined ? [C(0), C(0)] : on) ?? [];
+        const M = movedSince(it);
+        // a point (x, y) faces down onto the shape from its top where it was at the call (Sand3D's hole); then it goes where the shape went
+        if (pointLike && M) { const top0 = topAtCall(it); frames0 = frames0.map((fr) => new Frame([fr.o[0], fr.o[1], C(top0)], [0, 0, 1])); }
         // the places were given where the shape was at the call; if it was moved afterwards the hole moved with it
-        const F1 = solidFrame(t), moved = it.f0 && !(it.f0.o.every((c, i) => Math.abs(c.v - F1.o[i].v) < 1e-9) && it.f0.x.every((c, i) => Math.abs(c - F1.x[i]) < 1e-9) && it.f0.y.every((c, i) => Math.abs(c - F1.y[i]) < 1e-9));
-        const frames = moved ? frames0.map((fr) => compose(compose(F1, inverse(it.f0!)), fr)) : frames0;
+        const frames = M ? frames0.map((fr) => compose(M, fr)) : frames0;
+        const pl = pointLike && !M;
         const csk = kw.csk, cb = kw.cbore;
         if (own) {
           if (csk || cb) throw new Skip('a counterbored or countersunk hole in a shape that is joined into another');
-          bld.cutTools(t, null, d, frames, pointLike, kw.depth !== undefined ? num(kw.depth) : null);
+          bld.cutTools(t, null, d, frames, pl, kw.depth !== undefined ? num(kw.depth) : null);
           built(`hole of diameter ${d.v} in ${t.name}${frames.length > 1 ? ` (${frames.length} places)` : ''} (cut from its own body before the join)`);
           return;
         }
-        bld.hole(t, d, frames, pointLike, {
+        bld.hole(t, d, frames, pl, {
           depth: kw.depth !== undefined ? num(kw.depth) : undefined,
           cbore: cb ? [num(vec(cb)[0]), num(vec(cb)[1])] : undefined,
           csk: csk ? (isN(csk) ? [csk, C(90)] : [num(vec(csk)[0]), num(vec(csk)[1])]) : undefined,
@@ -3472,11 +3526,13 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         return;
       }
       case 'split': {
-        const F1 = solidFrame(t), fr0 = a[1] as Frame, side = a[2] as 'above' | 'below';
-        const moved = it.f0 && !(it.f0.o.every((c, i) => Math.abs(c.v - F1.o[i].v) < 1e-9) && it.f0.x.every((c, i) => Math.abs(c - F1.x[i]) < 1e-9) && it.f0.y.every((c, i) => Math.abs(c - F1.y[i]) < 1e-9));
-        const fr = moved ? compose(compose(F1, inverse(it.f0!)), fr0) : fr0;
+        const fr0 = a[1] as Frame, side = a[2] as 'above' | 'below', M = movedSince(it);
+        const fr = M ? compose(M, fr0) : fr0;
         const did = bld.halfCut(t, fr, side);
         if (did === 'whole') { rep0.skipped.push(`line ${it.line}: split(): the plane does not cross ${t.name}: it is left whole`); return; }
+        // (the side that is kept, for the bevels made after the split: an edge on the other side is gone)
+        const sg = side === 'above' ? 1 : -1;
+        (splitBy.get(t) ?? splitBy.set(t, []).get(t)!).push({ o: fr.o.map((c) => c.v), n: fr.z.map((c) => sg * c) });
         built(`split of ${t.name} (the part ${side} the plane is kept)`);
         return;
       }
@@ -3484,12 +3540,12 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         const prof = a[1]; if (!prof || !isProfile(prof)) throw new Skip('a pocket of something that is not an outline');
         if (prof.cutouts?.length) throw new Skip('a pocket of an outline with cut-outs across its edge');
         const pd = kw.depth !== undefined ? num(kw.depth) : a[2] !== undefined ? num(a[2]) : null;
-        const F1 = solidFrame(t), moved = it.f0 && !(it.f0.o.every((c, i) => Math.abs(c.v - F1.o[i].v) < 1e-9) && it.f0.x.every((c, i) => Math.abs(c - F1.x[i]) < 1e-9) && it.f0.y.every((c, i) => Math.abs(c - F1.y[i]) < 1e-9));
-        const rawFrames = frameList(kw.on);
-        const frames = rawFrames && moved ? rawFrames.map((fr) => compose(compose(F1, inverse(it.f0!)), fr)) : rawFrames;
+        const M = movedSince(it);
+        // with no frame: on the top of the shape over the world's origin, facing up, as it was at the call (Sand3D's default); then where the shape went
+        const rawFrames = frameList(kw.on ?? a[3]) ?? [new Frame([0, 0, C(topAtCall(it))], [0, 0, 1])];
+        const frames = M ? rawFrames.map((fr) => compose(M, fr)) : rawFrames;
         if (own) {
-          bld.emit(t, 'newBody', true);
-          bld.cutTools(t, prof, null, frames ?? [new Frame([0, 0, C(t.bb ? t.bb[1][2] : 0)], [0, 0, 1])], false, pd);
+          bld.cutTools(t, prof, null, frames, false, pd);
           built(`pocket in ${t.name} (cut from its own body before the join)`);
           return;
         }
@@ -3507,7 +3563,16 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         // cut or a split the kernel refuses the rim of a loft (blendFailed) or, on a lofted dome with a flat side, gives back a solid that fails its own validity check
         if (t.kind === 'loft' && cutInto.has(t)) throw new Skip(`${it.verb}() of ${t.name} after it was cut or split was not made: the kernel cannot round the rim of a cut loft (it fails with blendFailed, or returns a solid that fails its validity check with EDGE_OFF_SURFACE). Put the ${it.verb} before the cut`);
         if (t.kind === 'loft' && verb === 'chamfer' && t.sections?.some((x) => !x.point && x.profile.loops[0]?.ents.some((e) => e.t !== 'line'))) throw new Skip(`chamfer() of the rim of the smooth loft ${t.name} was not made: the kernel cannot chamfer that edge (blendUnsupported)`);
-        bld.bevel(verb, t, d, names, { d2: kw.d2 !== undefined ? num(kw.d2) : undefined, angle: kw.angle !== undefined ? num(kw.angle) : undefined });
+        // after a split, the edges on the side it took away are gone: they are left out (the edges the split made along its plane are not named
+        // by the importer, so they stay sharp)
+        const planes = splitBy.get(t);
+        const keep = planes ? (p: number[]): boolean => planes.every((q) => (p[0] - q.o[0]) * q.n[0] + (p[1] - q.o[1]) * q.n[1] + (p[2] - q.o[2]) * q.n[2] > 1e-6) : undefined;
+        const joined = own ? undefined : joinedInto.get(t);
+        const { gone, unnamed } = bld.bevel(verb, t, d, names, { d2: kw.d2 !== undefined ? num(kw.d2) : undefined, angle: kw.angle !== undefined ? num(kw.angle) : undefined, keep, joined });
+        // (an edge the join buried, or merged into a face flush with another piece's, is not an edge of the joined shape in Sand3D either: it is left
+        // out without a note)
+        if (unnamed.length) rep0.notes.push(`line ${it.line}: ${it.verb}() of the ${names.join(' ')} edges of ${t.name}, which has other shapes joined into it: the edges of ${unnamed.join(', ')} are not named by the importer and were not ${verb === 'fillet' ? 'rounded' : 'chamfered'}`);
+        if (gone) rep0.notes.push(`line ${it.line}: ${it.verb}() after a split of ${t.name}: ${gone} edge(s) the split took away were left out, and the edges the split made along its plane were not ${verb === 'fillet' ? 'rounded' : 'chamfered'}`);
         built(`${soft ? 'soften (a fillet' : verb} of ${names.length === 1 && names[0] === 'all' ? 'all the' : `the ${names.join(' ')}`} edges of ${t.name}${soft ? ')' : ''}`);
       }
     }
@@ -3520,7 +3585,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       const dropped = new Set<string>();
       items = items0.filter((it) => {
         if ('verb' in it) { const prof = (it.a as unknown[])[1]; if (left.has('ellipse') && prof && typeof prof === 'object' && 'loops' in prof && (prof as Profile).loops.some((l) => l.kind === 'ellipse')) { dropped.add('ellipse'); return false; } return true; }
-        const uses = [...(it.s.verbs ?? []), ...(it.s.profile.loops.some((l) => l.kind === 'ellipse') ? ['ellipse'] : []), ...(it.op === 'intersect' || it.with ? ['intersect'] : [])];
+        const uses = [...(it.s.verbs ?? []), ...(it.s.profile.loops.some((l) => l.kind === 'ellipse') ? ['ellipse'] : []), ...(it.op === 'intersect' || (it.with && !it.minus) ? ['intersect'] : [])];
         const hit = uses.find((u) => left.has(u));
         if (hit) { dropped.add(hit); return false; }
         return true;
@@ -3530,16 +3595,42 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     let acc: [number[], number[]] | null = null;
     let missed = 0, first = true;
     const polyCut = (x: Item): boolean => 's' in x && x.s.kind === 'poly' && x.op === 'cut';
-    const named = new Set<Solid>(items.flatMap((x) => ('s' in x && x.root && (x.op === 'intersect' || x.with || x.ops?.length || x.batch || polyCut(x)) ? [x.root] : 'verb' in x && x.verb === 'split' ? [x.target] : [])));   // shapes a boolean of bodies refers to
+    // a part of several bodies: a hole, pocket, cut or join acts on the one shape it was made on (Sand3D cuts or joins one shape), so that shape's
+    // body gets a name and the feature names it as its target; without one the kernel would cut every body in the tool's way, or fuse the joined
+    // shape with every body it touches
+    const multi = items.filter((x) => 's' in x && x.op === 'add' && !x.root).length > 1;
+    const aimed = multi ? items.flatMap((x) => ('verb' in x && (x.verb === 'hole' || x.verb === 'pocket') ? [x.target] : 's' in x && x.root && (x.op === 'cut' || x.op === 'add') ? [x.root] : [])) : [];
+    const named = new Set<Solid>([...items.flatMap((x) => ('s' in x && x.root && (x.op === 'intersect' || x.with || x.ops?.length || x.batch || polyCut(x)) ? [x.root] : 'verb' in x && x.verb === 'split' ? [x.target] : [])), ...aimed]);   // shapes a boolean of bodies refers to
     cutInto = new Set<Solid>();
+    splitBy = new Map();
+    joinedInto = new Map();
+    // (`edges`: the piece's own edges are as the importer names them; not after an intersect, or bevels of its own)
+    const joinedTo = (root: Solid | undefined, s: Solid, edges = true): void => { if (root && s.fid) (joinedInto.get(root) ?? joinedInto.set(root, []).get(root)!).push({ s, edges }); };
     const batchDone = new Set<number>();
+    // shapes that could not be made: what was to be cut from them, or made on them, is left out with them (a cut with no body to cut, or one that
+    // would cut the other bodies)
+    const failed = new Set<Solid>();
+    // an intersect of shapes that miss each other (or only touch): Sand3D gives an empty shape and the kernel refuses (combineEmpty). Such a
+    // shape is left out, with what is joined to it, cut from it or made on it
+    const empty = new Set<Solid>();
+    let emptied = 0;
+    for (const it of items) {
+      if (!('s' in it) || it.op !== 'intersect' || !it.root || empty.has(it.root)) continue;
+      const R = it.root, members = [R, ...items.flatMap((x) => ('s' in x && x.root === R && x.op === 'add' && !x.with ? [x.s] : []))];
+      if (members.every((m) => !bld.mayOverlap(m, it.s))) { empty.add(R); emptied += 1; }
+    }
     for (const it of items) {
       if ('verb' in it) {
+        if (empty.has(it.target)) continue;
+        if (failed.has(it.target)) { rep.skipped.push(`line ${it.line}: ${it.verb}() on ${it.target.name || 'a shape'}, which was not made`); continue; }
         try { runOp(bld, it, rep); } catch (e) { if (e instanceof Skip) rep.skipped.push(`line ${it.line}: ${e.message}`); else throw e; }
         if (it.verb === 'split') cutInto.add(it.target);
         continue;
       }
       const { s, op } = it;
+      if (empty.has(s) || (it.root && empty.has(it.root))) continue;
+      if (it.with?.length && !it.minus && it.with.some((w) => !bld.mayOverlap(s, w))) { emptied += 1; continue; }
+      if (it.root && failed.has(it.root) && op !== 'add') { rep.skipped.push(`${s.name || 'a shape'}: a cut from ${it.root.name || 'a shape'}, which was not made`); continue; }
       if (it.root && (op === 'cut' || op === 'intersect')) cutInto.add(it.root);
       if (s.kind === 'extrude' && Math.abs(s.h.v) < 1e-12) continue;
       if (op === 'intersect' || it.with) {
@@ -3549,13 +3640,15 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         const overlap = (a: Solid, b: Solid): void => { if (a.bb && b.bb) a.bb = [a.bb[0].map((v, i) => Math.max(v, b.bb![0][i])), a.bb[1].map((v, i) => Math.min(v, b.bb![1][i]))]; };
         try {
           bld.emit(s, 'newBody', true);
-          for (const w of it.with ?? []) bld.emit(w, 'newBody', true);
+          for (const w of it.minus ? it.with!.filter((x) => bld.mayOverlap(s, x)) : it.with ?? []) bld.emit(w, 'newBody', true);
         } catch (e) { if (e instanceof Skip) { rep.skipped.push(`${s.name}: ${e.message}`); continue; } throw e; }
         if (op === 'intersect') { bld.combine('intersect', root.bodyName, [s.bodyName!]); overlap(root, s); rep.built.push(`intersection with ${s.name}`); continue; }
-        if (it.with?.length) { bld.combine('intersect', s.bodyName!, it.with.map((w) => w.bodyName!)); for (const w of it.with) overlap(s, w); }
+        if (it.minus) { const sub = it.with!.filter((w) => w.bodyName); if (sub.length) bld.combine('cut', s.bodyName!, sub.map((w) => w.bodyName!)); }
+        else if (it.with?.length) { bld.combine('intersect', s.bodyName!, it.with.map((w) => w.bodyName!)); for (const w of it.with) overlap(s, w); }
         bld.combine(op === 'cut' ? 'cut' : 'union', root.bodyName, [s.bodyName!]);
         if (op === 'add' && s.bb && root.bb) root.bb = [root.bb[0].map((v, i) => Math.min(v, s.bb![0][i])), root.bb[1].map((v, i) => Math.max(v, s.bb![1][i]))];
-        rep.built.push(`${op === 'cut' ? 'cut' : 'join'} of the intersection of ${[s, ...(it.with ?? [])].map((x) => x.name).join(', ')}`);
+        if (op === 'add') joinedTo(root, s, false);
+        rep.built.push(it.minus ? `cut of ${s.name} with its own cuts (${(it.with ?? []).map((x) => x.name).join(', ')})` : `${op === 'cut' ? 'cut' : 'join'} of the intersection of ${[s, ...(it.with ?? [])].map((x) => x.name).join(', ')}`);
         continue;
       }
       if (it.ops?.length) {
@@ -3566,6 +3659,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         for (const o of it.ops) { try { runOp(bld, o, rep, true); } catch (e) { if (e instanceof Skip) rep.skipped.push(`line ${o.line}: ${e.message}`); else throw e; } }
         bld.combine(op === 'cut' ? 'cut' : 'union', root.bodyName, [s.bodyName!]);
         if (op === 'add' && s.bb && root.bb) root.bb = [root.bb[0].map((v, i) => Math.min(v, s.bb![0][i])), root.bb[1].map((v, i) => Math.max(v, s.bb![1][i]))];
+        if (op === 'add') joinedTo(root, s, false);
         rep.built.push(`${op === 'cut' ? 'cut' : 'join'} of ${s.name} with its ${it.ops.map((o) => o.verb).join(', ')}`);
         if (op === 'add') first = false;
         continue;
@@ -3580,6 +3674,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         try { for (const t of tools) bld.emit(t, 'newBody', true); } catch (e) { if (e instanceof Skip) { rep.skipped.push(`${s.name}: ${e.message}`); continue; } throw e; }
         bld.combine(op === 'cut' ? 'cut' : 'union', root.bodyName, tools.map((t) => t.bodyName!));
         if (op === 'add' && root.bb) for (const t of tools) if (t.bb) root.bb = [root.bb[0].map((v, i) => Math.min(v, t.bb![0][i])), root.bb[1].map((v, i) => Math.max(v, t.bb![1][i]))];
+        if (op === 'add') for (const t of tools) joinedTo(root, t);
         rep.built.push(op === 'cut' ? `cut of ${tools.length} ${s.name} at once` : `join of ${tools.map((t) => t.name).join(', ')}`);
         continue;
       }
@@ -3593,11 +3688,16 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         bld.combine('cut', root.bodyName, [s.bodyName!]);
         continue;
       }
-      if (op === 'cut' && acc && bld.misses(s, acc)) { missed += 1; continue; }
+      // (a cut aimed at one body misses when it misses that body)
+      const box = it.root?.bodyName && it.root.bb ? it.root.bb : acc;
+      if (op === 'cut' && box && bld.misses(s, box)) { missed += 1; continue; }
       // a shape the program did not join to another is its own body (a group does not weld its members): the kernel does not have to try a union with everything before it
       const own = op === 'add' && (named.has(s) || (!it.root && !first));
-      try { bld.emit(s, own ? 'newBody' : op, named.has(s)); } catch (e) { if (e instanceof Skip) { rep.skipped.push(`${s.name}: ${e.message}`); continue; } throw e; }
-      if (op === 'add') first = false;
+      // joined to or cut from a shape whose body has a name: that body alone (an add into it would also fuse every other body it touches, and the
+      // fused body could then lose the name a later boolean refers to)
+      const target = !own && it.root?.bodyName ? it.root.bodyName : undefined;
+      try { bld.emit(s, own ? 'newBody' : op, named.has(s), target); } catch (e) { if (e instanceof Skip) { rep.skipped.push(`${s.name}: ${e.message}`); if (!it.root) failed.add(s); continue; } throw e; }
+      if (op === 'add') { first = false; if (!own) joinedTo(it.root, s); }
       if (op === 'add' && s.bb && it.root?.bb) it.root.bb = [it.root.bb[0].map((v, i) => Math.min(v, s.bb![0][i])), it.root.bb[1].map((v, i) => Math.max(v, s.bb![1][i]))];
       if (op === 'add' && s.bb) acc = acc ? [acc[0].map((v, i) => Math.min(v, s.bb![0][i])), acc[1].map((v, i) => Math.max(v, s.bb![1][i]))] : s.bb;
       if (op === 'add') rep.built.push(`${s.kind === 'extrude' ? 'extrusion' : s.kind === 'poly' ? 'faceted shape' : s.kind} ${s.name}`);
@@ -3611,12 +3711,13 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       }
     }
     if (missed) rep.notes.push(`${missed} cut(s) that missed the body were left out`);
+    if (emptied) rep.notes.push(`${emptied} intersect(s) of shapes that miss each other were left out: Sand3D gives an empty shape there`);
     return colors;
   }
 }
 
 type BevelItem = BevelOp & { target: Solid };
-export type Item = { s: Solid; op: 'add' | 'cut' | 'intersect'; root?: Solid; with?: Solid[]; /** the fillets and chamfers of a shape joined or cut as a body of its own */ ops?: BevelItem[]; batch?: number } | { verb: string; a: unknown[]; kw: Record<string, unknown>; line: number; target: Solid; f0?: Frame };
+export type Item = { s: Solid; op: 'add' | 'cut' | 'intersect'; root?: Solid; with?: Solid[]; /** `with` is cut from the shape (a tool with cuts of its own), not intersected */ minus?: boolean; /** the fillets and chamfers of a shape joined or cut as a body of its own */ ops?: BevelItem[]; batch?: number } | { verb: string; a: unknown[]; kw: Record<string, unknown>; line: number; target: Solid; f0?: Frame };
 
 /** (r, g, b) from 0 to 1 (or 0 to 255) as #rrggbb */
 const rgbHex = (c: number[]): string => { const big = c.some((x) => x > 1); return '#' + c.map((x) => Math.round(Math.min(Math.max(big ? x : x * 255, 0), 255)).toString(16).padStart(2, '0')).join(''); };

@@ -316,3 +316,16 @@ describe('importF3d — graceful error handling on corrupt/malformed archives', 
     expect(res.warnings.some((w) => w.code === 'maxDepthExceeded')).toBe(true);
   });
 });
+
+describe('importF3d: sketch constraints', () => {
+  it('a sketch whose source lists constraints or dimensions is imported as drawn and the import says so', async () => {
+    const timeline = JSON.stringify({ timeline: [{ type: 'SketchFeature', name: 'S', plane: 'XY', entities: [{ type: 'rectangle', x: 0, y: 0, width: 8, height: 5 }], constraints: [{ type: 'Horizontal' }, { type: 'Vertical' }], dimensions: [{ value: 8 }] }] });
+    const f3d = await zipWrite([
+      { name: 'Manifest.dat', data: enc(JSON.stringify({ designName: 'D', defaultLengthUnits: 'mm' })) },
+      { name: 'DesignData/Timeline.json', data: enc(timeline) },
+    ]);
+    const res = await importF3d(f3d, 'd.f3d');
+    expect(res.part.features.find((f) => f.type === 'sketch')).toBeTruthy();
+    expect(res.warnings.find((w) => w.code === 'sketchConstraints')?.message).toMatch(/^3 sketch constraint/);
+  });
+});

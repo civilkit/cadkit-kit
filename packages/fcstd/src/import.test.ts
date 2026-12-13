@@ -59,4 +59,30 @@ describe('FCStd importer', () => {
     expect(r.steps.map((s) => s.fc)).toEqual(['Pad']);
     expect(r.part.features.map((f) => f.type)).toEqual(['sketch', 'extrude']);
   });
+
+  it('carries point-on-object, symmetric, two-point horizontal, point-to-line distance and angles to an origin axis; names what it cannot carry', () => {
+    const C = (type: number, first: number, fp: number, second: number, sp: number, value = 0, third = -2000, tp = 0) => `<Constrain Type="${type}" Value="${value}" First="${first}" FirstPos="${fp}" Second="${second}" SecondPos="${sp}" Third="${third}" ThirdPos="${tp}" IsDriving="1"/>`;
+    const extra = [
+      C(13, 1, 2, -1, 0),                 // a corner on the horizontal axis
+      C(13, 0, 2, 2, 0),                  // a corner on a line
+      C(9, 1, 0, -1, 0, Math.PI / 2),     // a line's angle to the horizontal axis
+      C(14, 0, 1, 2, 2, 0, -2, 0),        // two corners mirrored about the vertical axis
+      C(6, 1, 1, 3, 0, 4),                // a point's distance to a line
+      C(2, 0, 1, 1, 2),                   // two corners level with each other
+      C(17, 0, 0, -2000, 0),              // a block: not carried
+    ].join('');
+    const doc = DOC.replace(/<Constrain Type="2" Value="0" First="0"[^>]*\/>/, extra);
+    const r = importFcDocument(doc, 'Fixture');
+    const sk = r.part.features[0] as { points: Array<Record<string, unknown>>; entities: Array<Record<string, unknown>>; constraints: Array<{ type: string; refs: string[] }> };
+    const kinds = sk.constraints.map((c) => c.type);
+    for (const k of ['pointOnLine', 'angle', 'symmetric', 'pldist', 'horizontal']) expect(kinds).toContain(k);
+    // the axis a constraint names is a construction line with both ends fixed on it, as the sketcher's own axis pick makes it
+    const axis = sk.entities.filter((e) => e.construction === true && e.type === 'line');
+    expect(axis.length).toBe(2);
+    for (const a of axis) for (const id of [a.p1, a.p2]) expect(sk.points.find((p) => p.id === id)).toMatchObject({ fixed: true });
+    const angle = sk.constraints.find((c) => c.type === 'angle')!;
+    expect(angle.refs.some((id) => axis.some((a) => a.id === id))).toBe(true);
+    const note = r.warnings.find((w) => w.code === 'constraints');
+    expect(note?.message).toMatch(/1 block/);
+  });
 });

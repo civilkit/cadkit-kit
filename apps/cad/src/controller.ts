@@ -3,7 +3,7 @@ import { isNewerPart, normalizePartFormat } from './partVersion';
 import type { SolveReply, SweepReply } from '@kit/motion';
 import { originalCandidates, originalsToHide, type LumpVolume } from './referenceBody';
 import { type Session, type EditRecord, type EditOp, type EditResult, type PreviewResult, type ViewFrame, type ExportMeshReport } from '@ck/session';
-import { type PartDoc, type SketchFeature, type SketchSolverStatus } from '@ck/part-model';
+import { BODY_RULES, type PartDoc, type SketchFeature, type SketchSolverStatus } from '@ck/part-model';
 import { vertexName, BODY, type Store } from '@kit/store';
 import { bumpViewportContent } from './startContent';
 import { SelModel } from './select/model';
@@ -59,7 +59,7 @@ import { pinOf, readDocFonts, textFontsUsed, type DocFont, type FontSource } fro
 import { cutBodySide, planeTouchesBox } from './extrudeOp';
 import { evalExpr } from '@kit/ui';
 import { scopeOf } from './variables';
-import { defaultFlip, ensureTextOutlines, foldSolution, fromFeature, movePoint, pruneDimPlacement, problemHint, refusedBy, toFeature, type SketchDraft, type TextOutlineData, type EquationResult, type EquationSpec } from '@kit/sketch';
+import { defaultFlip, ensureTextOutlines, foldSolution, fromFeature, handleScale, movePoint, parseHandlePoint, pruneDimPlacement, pruneMarkOffsets, tangentFromHandle, withHandleShapes, withTangent, type Vec2, problemHint, refusedBy, toFeature, type SketchDraft, type TextOutlineData, type EquationResult, type EquationSpec } from '@kit/sketch';
 
 /** The solved sketch a viewport draws while a sketch feature is open for editing. */
 /** Why an export with its cosmetic knurls cut did not produce a file. */
@@ -72,6 +72,8 @@ export interface SketchEditView {
   frame: ViewFrame;
   sketch: SketchFeature;
   status?: SketchSolverStatus;
+  /** The kernel's tangent at every fit point of each spline of the sketch (`null`: the spline does not build), for the handles. */
+  fitTangents?: Record<string, Array<[number, number]> | null>;
 }
 
 /** A point drag under way in the open sketch (see Controller.dragSketchPoint). */
@@ -280,6 +282,7 @@ export class Controller {
     } finally {
       this.store.busy.value = false;
     }
+    if (!opts.quiet) void this.noteBodyRules(doc, this.documentId);   // an older file: say if the current body rules would change it (it opens as it was made)
     await this.repairTip();   // a document saved past the tip opens with the height at the tip (once; an edit that still fails is left alone)
   }
 
@@ -437,6 +440,44 @@ export class Controller {
     if (this.realLoad) await this.whenReal();
     return this.transport();
   }
+  /**
+   * Whether a document written under older body rules (no `bodyRules`, or fewer than the kernel's) would build with different bodies under the
+   * current ones. The document itself always builds as it was made; this only tells the user an update would change it. Two scratch builds on
+   * their own tags: the open document and the view are untouched. False when the document has no combine feature (the rules only touch those),
+   * is already current, or either build fails.
+   */
+  async bodyRulesWouldChange(doc: PartDoc): Promise<boolean> {
+    const rules = (doc as { bodyRules?: unknown }).bodyRules;
+    if (typeof rules === 'number' && rules >= BODY_RULES) return false;
+    if (!doc.features.some((f) => f.type === 'combine' || f.type === 'bodyBoolean')) return false;
+    const { fonts: _fonts, meshes: _meshes, ...plain } = doc as PartDoc & { fonts?: unknown; meshes?: unknown };
+    // a session of its own per build: the kernel reads `bodyRules` when it opens a document (a scratch regen request does not carry it over)
+    const sig = async (part: PartDoc): Promise<string | null> => {
+      const s = await this.kernel.open(part);
+      try {
+        const b = await s.bodyForView() as unknown as { faces?: Array<{ id?: string }>; faceBody?: unknown; bodyNames?: unknown } | null;
+        if ((await s.regenReport()).errors.length) return null;
+        return JSON.stringify([b?.faces?.map((f) => f.id).sort() ?? null, b?.faceBody ?? null, b?.bodyNames ?? null]);
+      } finally { await s.close().catch(() => {}); }
+    };
+    try {
+      const older = await sig({ ...plain } as PartDoc);
+      const newer = await sig({ ...plain, bodyRules: BODY_RULES } as PartDoc);
+      return older !== null && newer !== null && older !== newer;
+    } catch { return false; }
+  }
+
+  /** Tell the user, once per load, that updating an older document to the current body rules would change its bodies; the notice offers the update. */
+  private async noteBodyRules(doc: PartDoc, docId: string): Promise<void> {
+    if (doc.features.length > 400) return;   // a big import is not built twice more just for a hint
+    if (!(await this.bodyRulesWouldChange(doc))) return;
+    if (this.documentId !== docId) return;   // another document was opened meanwhile
+    this.store.notify(t('app.notice.oldBodyRules'), 'info', { label: t('app.oldBodyRules.updateButton'), run: async () => {
+      const cur = this.document();
+      if (cur) await this.load({ ...cur, bodyRules: BODY_RULES } as PartDoc, { quiet: true });
+    } } as never);
+  }
+
   /** Whether `scratchBuild` can run (a script run uses it for the batched path). */
   canScratchBuild(): boolean { return this.transport() !== null; }
   private scratchTag = `script-${Math.random().toString(36).slice(2, 8)}`;
@@ -1300,7 +1341,7 @@ export class Controller {
 
   /** `undo`/`redo`: the drafts of the sketch's own steps (one per tool edit or dropped drag). `drag`: the point drag under way,
    *  with the draft and verdict from before it (what a refused drag goes back to) and the last pinned draft it was sent. */
-  private sketchOpen: { featureId: string; upTo: number; draft: SketchDraft; baselineDof: number | null; isNew: boolean; undo: SketchDraft[]; redo?: SketchDraft[]; status: SketchSolverStatus | null; drag?: SketchDrag | null } | null = null;
+  private sketchOpen: { featureId: string; upTo: number; draft: SketchDraft; baselineDof: number | null; isNew: boolean; undo: SketchDraft[]; redo?: SketchDraft[]; status: SketchSolverStatus | null; drag?: SketchDrag | null; /** the sketch as it was when opened, after the solver's coordinates were folded in: a close with nothing changed is no history step */ openedJson?: string } | null = null;
   /** The sketch view now on screen (what a refused drag shows again). */
   private sketchViewNow: SketchEditView | null = null;
   private sketchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1331,6 +1372,11 @@ export class Controller {
     if (!res.ok || !res.view) { this.sketchOpen = null; return null; }
     this.sketchOpen.baselineDof = res.status?.dof ?? null;
     this.sketchOpen.status = res.status ?? null;
+    // The sketch on screen is the solver's. A file whose stored coordinates are not yet what its constraints give (made by a script, an importer or an
+    // older version) would otherwise leave the tools picking on the stored shape while the screen shows the solved one: a click on a line lands on nothing.
+    // Not when the solver found conflicts or gave up: then it echoes or bends the stored shape, and merely opening the sketch must not rewrite it.
+    if (res.status && res.status.solved !== false && !res.status.conflicts?.length) this.sketchOpen.draft = foldSolution({ ...draft, temp: [] }, res.view.sketch);
+    this.sketchOpen.openedJson = stableJson(toFeature(this.sketchOpen.draft));
     this.showSketch(res.view);
     return res.view;
   }
@@ -1361,7 +1407,7 @@ export class Controller {
   /** A sketch tool produced a new draft: it becomes the draft at once (so the next tool step builds on it),
    *  the previous one goes on the sketch's own undo stack, and the kernel solves and previews it. */
   async applySketchDraft(draft: SketchDraft): Promise<SketchPreview> {
-    draft = pruneDimPlacement(draft);   // a deleted dimension takes its hand-placed position with it
+    draft = pruneMarkOffsets(pruneDimPlacement(draft));   // a deleted dimension takes its hand-placed position with it
     if (this.realLoad) await this.whenReal();
     const open = this.sketchOpen;
     if (!open) return { ok: false, hint: 'no sketch open' };
@@ -1434,10 +1480,11 @@ export class Controller {
     if (this.sketchOpen !== open || open.drag !== drag) return { ok: true, stale: true };
     open.drag = null;
     const refusedHint = drag.lastResult && !drag.lastResult.ok ? drag.lastResult.hint : undefined;
-    const moved = open.draft !== drag.start && open.draft.points.some((p) => {
+    const tans = (d: SketchDraft): string => JSON.stringify(d.entities.map((e) => [e.id, (e as { tangents?: unknown }).tangents ?? null]));
+    const moved = open.draft !== drag.start && (open.draft.points.some((p) => {
       const q = drag.start.points.find((x) => x.id === p.id);
       return !q || q.x !== p.x || q.y !== p.y;
-    });
+    }) || tans(open.draft) !== tans(drag.start));
     const back = (): SketchPreview => {
       open.draft = drag.start;
       open.status = drag.status;
@@ -1522,7 +1569,7 @@ export class Controller {
     // a sketch opened and closed without a change is no history step (a round trip through the pencil must not leave an Undo that does nothing)
     if (!open.isNew) {
       const was = this.sdoc().features.find((f) => f.id === open.featureId);
-      if (was && stableJson(was) === stableJson(feature)) { await this.refresh(); return { ok: true, record: null } as unknown as EditResult; }
+      if (was && (stableJson(was) === stableJson(feature) || (open.openedJson !== undefined && open.openedJson === stableJson(feature)))) { await this.refresh(); return { ok: true, record: null } as unknown as EditResult; }
     }
     this.skipGuardOnce();
     return this.edit([open.isNew ? { op: 'add', feature } : { op: 'replace', id: open.featureId, feature }], open.isNew ? 'new sketch' : 'sketch');
@@ -1532,9 +1579,33 @@ export class Controller {
   private showSketch(v: SketchEditView): void {
     this.sketchFrameNow = v.frame;
     this.sketchViewNow = v;
-    this.view.setSketchEdit(v);
+    this.view.setSketchEdit(this.withHandles(v));
     // lettering: the outlines come from the kernel; draw the sketch again when they have arrived
-    void ensureTextOutlines(v.sketch as never, (spec) => this.fetchTextOutline(spec), () => { if (this.sketchOpen && this.sketchFrameNow === v.frame) this.view.setSketchEdit(v); this.onTextOutlines?.(); }).catch(() => {});
+    void ensureTextOutlines(v.sketch as never, (spec) => this.fetchTextOutline(spec), () => { if (this.sketchOpen && this.sketchFrameNow === v.frame) this.view.setSketchEdit(this.withHandles(v)); this.onTextOutlines?.(); }).catch(() => {});
+  }
+
+  /** The view of the sketch with its spline tangent handles: a handle point and an arm for every fit point (on screen only, never in the document). */
+  private withHandles(v: SketchEditView): SketchEditView {
+    if (!v.sketch.entities.some((e) => e.type === 'spline')) return v;
+    const shaped = withHandleShapes(v.sketch as never, v.fitTangents as never);
+    return { ...v, sketch: { ...v.sketch, points: shaped.points, entities: shaped.entities } as never };
+  }
+
+  /** Drag the tangent handle of fit point `point` of spline `spline` to the plane spot (u, v): the tangent is set on the draft and the sketch solved again. */
+  async dragSketchTangent(spline: string, point: string, u: number, v: number, delayMs = 100): Promise<SketchPreview> {
+    if (this.realLoad) await this.whenReal();
+    const open = this.sketchOpen;
+    if (!open) return { ok: false, hint: 'no sketch open' };
+    const at = open.draft.points.find((p) => p.id === point);
+    if (!at || !open.draft.entities.some((e) => e.id === spline && e.type === 'spline')) return { ok: false, hint: `no spline point ${spline}:${point}` };
+    open.drag ??= { start: open.draft, status: open.status, view: this.sketchViewNow, last: null, lastResult: null };
+    const drag = open.drag;
+    const d: Vec2 = tangentFromHandle(at, { x: u, y: v }, handleScale(open.draft, spline));
+    const next = withTangent(open.draft, spline, point, d);
+    drag.last = next; drag.lastResult = null;
+    const r = await this.updateSketch(next, delayMs);
+    if (!r.stale && drag.last === next) drag.lastResult = r;
+    return r;
   }
 
   /** Called when new text outlines arrived (the app redraws its panel and highlight). */
@@ -1629,7 +1700,7 @@ export class Controller {
     const sketches = r.body?.sketches ?? r.sketches;
     if (r.ok && sketches) {
       const entry = sketches.find((x) => x.id === draft.id);
-      if (entry) return { ok: true, view: { featureId: draft.id, frame: entry.frame, sketch: entry.sketch, status: entry.status }, status: entry.status };
+      if (entry) return { ok: true, view: { featureId: draft.id, frame: entry.frame, sketch: entry.sketch, status: entry.status, ...((entry as { fitTangents?: SketchEditView['fitTangents'] }).fitTangents ? { fitTangents: (entry as { fitTangents?: SketchEditView['fitTangents'] }).fitTangents } : {}) }, status: entry.status };
       return { ok: false, hint: 'sketch missing from the regen reply' };
     }
     const hint = r.hints?.map((h) => h.hint).join('; ') || r.schemaError || 'sketch did not solve';

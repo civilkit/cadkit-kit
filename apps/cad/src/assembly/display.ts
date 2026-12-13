@@ -55,9 +55,11 @@ export function displayBody<B extends ShowBody>(body: B, o: DisplayOpts): B {
   for (let t = 0; t < triFace.length; t++) { const c = inst[triFace[t]]?.comp; if (!c || !o.hidden.has(c)) keepTri.push(t); }
   const n = keepTri.length;
   const P = new Float32Array(n * 9), N = new Float32Array(n * 9), F = new Int32Array(n);
-  // a pose moves the component itself (a pattern copy keeps its place); flexible subassemblies also resolve `${comp}:${subComp}` poses
+  // a pose moves the component and the copies a pattern made of it (a copy is rigidly placed from its seed, so it goes with it);
+  // flexible subassemblies also resolve `${comp}:${subComp}` poses (for the component itself)
   const rigOf = (i: { comp: string; key: string } | null | undefined, name?: string): Rigid | undefined => {
-    if (!posed || !i || i.key !== i.comp) return undefined;
+    if (!posed || !i) return undefined;
+    if (i.key !== i.comp) return o.pose!.get(i.comp);
     if (name && (!o.doc || isSubassemblyFlexible(o.doc, i.comp))) {
       const first = name.split('|')[0].replace(/#\d+$/, '');
       const ids = [...first.matchAll(/@([A-Za-z_]\w*)\.(\d+)/g)].map((m) => m[1]);

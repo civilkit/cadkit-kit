@@ -1,6 +1,6 @@
 // Pure conversion of sketch/curve/plane display data into world-space polylines.
 // No Three.js, no DOM: the viewport turns these into scene geometry.
-import { bsplineCurve, fitCurve, textLoops, textOutlineOf } from '@kit/sketch';
+import { bsplineCurve, splineSamples, textLoops, textOutlineOf } from '@kit/sketch';
 import type { SketchEntity, SketchFeature, SketchPoint } from '@ck/part-model';
 
 export interface Frame {
@@ -124,7 +124,7 @@ function entityPolyline(e: SketchEntity, byId: Map<string, SketchPoint>, f: Fram
       }
       const closed = (e as { closed?: boolean }).closed === true;
       const degree = Number((e as { degree?: number }).degree ?? 3);
-      const dense = ps.length >= 2 ? (e.type === 'spline' ? fitCurve(ps, closed, 12) : bsplineCurve(ps, degree, closed, 48)) : [];
+      const dense = ps.length >= 2 ? (e.type === 'spline' ? splineSamples(e as never, (e as { pts: string[] }).pts, ps, closed, 12) : bsplineCurve(ps, degree, closed, 48)) : [];
       if (dense.length >= 2) return dense.map((q) => toWorld(f, q.x, q.y));
       const out: Polyline = ps.map((q) => toWorld(f, q.x, q.y));
       if (closed && out.length) out.push([...out[0]]);

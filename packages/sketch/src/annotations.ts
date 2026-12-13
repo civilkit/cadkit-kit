@@ -217,6 +217,15 @@ export function dimensionShape(draft: SketchDraft, type: string, refs: string[],
     const e = endsOfRefs(draft, refs);
     return e ? linearShape(e[0], e[1], side * o.off * level, type === 'hdist' ? 'h' : type === 'vdist' ? 'v' : 'free') : null;
   }
+  if (type === 'pldist' && refs.length === 2) {   // a point to a line: drawn across the perpendicular from the line to the point, offset to the side like a linear dimension
+    const p = pts.get(refs[0]), ln = ents.get(refs[1]);
+    const a = ln?.type === 'line' ? pts.get(String(ln.p1)) : undefined, b = ln?.type === 'line' ? pts.get(String(ln.p2)) : undefined;
+    if (!p || !a || !b) return null;
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    if (l2 < 1e-18) return null;
+    const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2;
+    return linearShape({ x: a.x + t * dx, y: a.y + t * dy }, p, side * o.off * level, 'free');
+  }
   if (type === 'radius' || type === 'diameter') {
     const e = ents.get(refs[0]);
     const extra = o.off * 0.7 * level;

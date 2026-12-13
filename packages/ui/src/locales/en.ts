@@ -110,6 +110,7 @@ export const en: Catalog = {
   'ui.editor.edgeCount.one': '1 edge',
   'ui.editor.clearEdges': 'Clear',
   'ui.editor.removeEdge': 'Remove this edge',
+  'ui.editor.removeRef': 'Remove this reference',
   'ui.editor.problems': { one: 'This edit has a problem', other: 'This edit has {count} problems' }, 'ui.editor.checking': 'Checking...', 'ui.editor.problemClose': 'Close', 'ui.editor.problemDetails': 'Details', 'ui.editor.problemAnnounce': { one: '1 problem with this edit', other: '{count} problems with this edit' },
   'ui.editor.edgeChip': 'Edge {n}', 'ui.editor.edgeChip.of': '{name} edge {n}',
   'ui.editor.runEdges': '({n} edges)',

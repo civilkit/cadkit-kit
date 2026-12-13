@@ -88,3 +88,26 @@ describe('mirror about an origin axis and entities on the axis', () => {
     expect(r.draft.entities.filter((e) => e.type === 'circle')).toHaveLength(2);
   });
 });
+
+describe('mirror: the origin axis is a mirror line you can click', () => {
+  const axisClick = (axisName: 'x' | 'y'): ToolEvent => ({ type: 'click', at: { x: 0, y: 3 }, snap: { kind: 'axis', at: { x: 0, y: 3 }, axisName }, mods: M });
+  const draft = (): SketchDraft => ({ id: 'F1', plane: {}, temp: [], points: [{ id: 'O', x: 0, y: 0, fixed: true }, { id: 'a', x: 5, y: 1 }, { id: 'b', x: 9, y: 3 }],
+    entities: [{ id: 'e1', type: 'line', p1: 'a', p2: 'b' }], constraints: [] });
+  it('picking the line step and clicking the vertical axis mirrors about it (the axis line is a fixed construction line, reused)', () => {
+    let o = mirrorTool.step(mirrorTool.start(), clickOn('e1'), draft(), DEFAULT_SETTINGS);
+    o = mirrorTool.step(o.state, { type: 'key', key: 'Enter', mods: M } as ToolEvent, o.draft, DEFAULT_SETTINGS);
+    expect(o.state.phase).toBe('line');
+    const hover = mirrorTool.step(o.state, { type: 'move', at: { x: 0, y: 3 }, snap: { kind: 'axis', at: { x: 0, y: 3 }, axisName: 'y' }, mods: M }, o.draft, DEFAULT_SETTINGS);
+    expect(hover.preview.length).toBeGreaterThan(1);   // the axis and the copy
+    const done = mirrorTool.step(o.state, axisClick('y'), o.draft, DEFAULT_SETTINGS);
+    expect(done.state).toMatchObject({ phase: 'select', selected: [] });
+    const axis = done.draft.entities.find((e) => e.type === 'line' && e.construction);
+    expect(axis).toBeTruthy();
+    const ends = [axis!.p1, axis!.p2].map((id) => done.draft.points.find((p) => p.id === id)!);
+    for (const p of ends) { expect(p.fixed).toBe(true); expect(p.x).toBe(0); }
+    // the copy is the original reflected across x = 0
+    const copies = done.draft.points.filter((p) => p.x < 0 && !ends.includes(p));
+    expect(copies.map((p) => [p.x, p.y]).sort((a, b) => a[0] - b[0])).toEqual([[-9, 3], [-5, 1]]);
+    expect(done.draft.constraints.some((c) => c.type === 'symmetric')).toBe(true);
+  });
+});

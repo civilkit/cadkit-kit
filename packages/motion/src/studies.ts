@@ -5,7 +5,8 @@ import { poseDeltas, type Frame, type PoseReply, type Rigid } from './model';
 
 export type Ease = 'linear' | 'inOut';
 export type LoopMode = 'once' | 'loop' | 'pingpong';
-export interface Key { t: number; v: number; ease?: Ease }
+/** A keyframe. `expr` (`=stroke/2`, a document variable or an expression of them) is the key's value when set; `v` then holds the value it had when last resolved, used only when the variable is gone. */
+export interface Key { t: number; v: number; ease?: Ease; expr?: string }
 export interface Track { driver: string; keys: Key[] }
 export interface Study { id: string; name: string; duration: number; loop: LoopMode; clearance: number; tracks: Track[]; [k: string]: unknown }
 
@@ -26,7 +27,7 @@ export function readStudies(motion: Record<string, unknown> | null | undefined):
     const tracks: Track[] = [];
     for (const tr of s.tracks as Array<Record<string, unknown>>) {
       if (!tr || typeof tr.driver !== 'string' || !Array.isArray(tr.keys)) continue;
-      const keys = (tr.keys as Array<Record<string, unknown>>).filter((k) => k && num(k.t) && num(k.v)).map((k) => ({ t: k.t as number, v: k.v as number, ...(k.ease === 'inOut' || k.ease === 'linear' ? { ease: k.ease as Ease } : {}) }));
+      const keys = (tr.keys as Array<Record<string, unknown>>).filter((k) => k && num(k.t) && num(k.v)).map((k) => ({ t: k.t as number, v: k.v as number, ...(k.ease === 'inOut' || k.ease === 'linear' ? { ease: k.ease as Ease } : {}), ...(typeof k.expr === 'string' && k.expr.trim() ? { expr: k.expr } : {}) }));
       keys.sort((a, b) => a.t - b.t);
       tracks.push({ driver: tr.driver, keys });
     }
@@ -86,6 +87,30 @@ export function studyTime(p: number, duration: number, loop: LoopMode): number {
 /** Number of frames a study is solved for (at `FPS` up to `MAX_FRAMES`) and the time of frame `i`. */
 export const frameCount = (duration: number): number => Math.min(MAX_FRAMES, Math.max(2, Math.ceil(duration * FPS) + 1));
 export const frameTime = (i: number, n: number, duration: number): number => (n <= 1 ? 0 : (i / (n - 1)) * duration);
+
+/** The study with every key that holds an expression given the value `resolve` makes of it (a name that no longer resolves keeps the key's last value). */
+export function resolveKeys(study: Study, resolve: ((expr: string) => number | null) | undefined): Study {
+  if (!resolve || !study.tracks.some((tr) => tr.keys.some((k) => k.expr))) return study;
+  return { ...study, tracks: study.tracks.map((tr) => ({ ...tr, keys: tr.keys.map((k) => { if (!k.expr) return k; const v = resolve(k.expr); return v !== null && Number.isFinite(v) ? { ...k, v } : k; }) })) };
+}
+
+/** Key `index` of a track set from what the user typed: a number (the key loses its expression) or `=expression` / a name (kept, with its value now). `null` when the text is neither or the expression does not resolve. */
+export function withKeyValue(study: Study, driver: string, index: number, text: string, resolve: (expr: string) => number | null): Study | null {
+  const tr = study.tracks.find((x) => x.driver === driver);
+  const k = tr?.keys[index];
+  if (!tr || !k) return null;
+  const src = text.trim();
+  if (!src) return null;
+  const plain = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(src) ? Number(src) : null;
+  let next: Key;
+  if (plain !== null) { const { expr: _drop, ...rest } = k; next = { ...rest, v: plain }; } else {
+    const expr = src.startsWith('=') ? src : '=' + src;
+    const v = resolve(expr);
+    if (v === null || !Number.isFinite(v)) return null;
+    next = { ...k, v, expr };
+  }
+  return { ...study, tracks: study.tracks.map((x) => (x === tr ? { ...x, keys: x.keys.map((y, i) => (i === index ? next : y)) } : x)) };
+}
 
 /** All poses a study needs, in time order. */
 export function studyFrames(study: Study): Array<Record<string, number>> {

@@ -318,7 +318,7 @@ svg.icon-sc[data-sc="construction"] { --sc-a1: var(--sc-construction-1); --sc-a2
 .annot.dimension:hover .annot-flip, .annot.dimension.hot .annot-flip, .annot.dimension.sel .annot-flip, .annot-flip:focus-visible { opacity: 1; }   /* the space is always reserved: the chip does not change size when the pointer arrives */
 .annot-flip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .annot-flip:hover { background: var(--accent); color: var(--bg); }
-.annot.mark { display: grid; place-items: center; box-sizing: border-box; width: 14px; height: 14px; padding: 0; border-radius: 4px; background: var(--mark-bg); color: var(--mark-text); outline: 0; border: 1px solid var(--mark-line); opacity: .62; cursor: pointer; transition: opacity .12s; }   /* a glyph chip: small, calm, see-through until hovered */
+.annot.mark { display: grid; place-items: center; box-sizing: border-box; width: 14px; height: 14px; padding: 0; border-radius: 4px; background: var(--mark-bg); color: var(--mark-text); outline: 0; border: 1px solid var(--mark-line); opacity: .62; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; transition: opacity .12s; }   /* a glyph chip: small, calm, see-through until hovered */
 .annot.mark::before { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); }   /* a 24 px hit target on a desktop pointer */
 .annot.mark .glyph { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .annot.inert { pointer-events: none; }   /* a tool is active: never covers what you click on */
@@ -2925,3 +2925,18 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 #app[data-layout="phone"] .rail-fly .rail-btn .rail-lab { font-size: 13px; }
 /* phone: the command hint ends before the view cube and its arrows (they sit top right and drew over the card's text) */
 #app[data-layout="phone"] .cmd-hint { right: 184px; }
+
+/* tree rows, desktop: the action buttons of a hovered, selected or focused row take their own room at the right end (flex item, not laid over the row),
+   so the name ends in an ellipsis before them instead of running underneath. They stand in for the id and the type label while shown. Phone and tablet already do this. */
+.tree .row:is(:hover, .sel, :focus-within) .row-actions { position: static; transform: none; margin: 0 -4px 0 0; padding: 0; flex: none; }
+.tree .row:is(:hover, .sel, :focus-within) > :is(.row-id, .row-type) { display: none; }
+.tree .row .row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* panel headers: the title gives way (ellipsis) before the close button, never runs under it */
+.fh-head b, .dm-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fh-x, .dm-close { flex: none; }
+
+/* a reference chip whose name no longer resolves: struck through in the error colour, nothing is lit for it in the view */
+.chip.broken { outline-color: var(--err); outline-style: dotted; color: var(--err); background: transparent; }
+.chip.broken .chip-text, .chip.broken .chip-name { text-decoration: line-through; }
+.fedit-fld[data-broken="true"] input { color: var(--err); text-decoration: line-through; }

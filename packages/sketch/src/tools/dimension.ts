@@ -14,6 +14,8 @@
  *                       length of the slot (see slotLength.ts); any other pair of arcs starts over with the second arc
  *   circle/arc, circle/arc with the same centre   raddiff [smaller, larger]: the radial gap between them (the kernel's radius difference)
  *   line, line          angle [A, B] in degrees (the angle at their shared vertex, see `angleSpec`)
+ * The dotted origin axes are pickable like lines: a point and an axis give the distance to it, a line and an axis its angle to it, two parallel
+ * lines' distance is a point of one against the other. Picking an axis adds the fixed construction line on it (`axisLine`), kept only when a dimension uses it.
  * Any pick may also be a body edge (an edge of the part the sketch is on, not sketch geometry): clicking one that is not
  * in the sketch yet projects it first, as fixed reference geometry exactly as the Project tool does (never twice: an edge
  * already projected is reused), and the projected entity is the pick. An edge square-on to the plane has no projection and
@@ -30,6 +32,7 @@ import type { SketchDraft } from '../types';
 import { capsOverall, storedValue } from '../slotLength';
 import { angleSpec, appendSpec, centerId, curveLength, classify, lineEnds, pickOf, radiusOf, refusal, xy, type Pick, type Spec } from './constraints';
 import { projectEdgeAt } from './project';
+import { axisPick, axisShape, pruneAxes } from './axisLine';
 import type { FieldSpec, Pt, PreviewShape, Tool, ToolOutput, ToolSettings } from './types';
 
 export type DimOrient = 'aligned' | 'horizontal' | 'vertical';
@@ -56,6 +59,8 @@ export interface DimensionState {
   pending?: Pending;
   /** A typed but uncommitted value (live preview only). */
   live?: number;
+  /** Origin-axis lines this tool added for a pick (a click on a dotted axis); they go again unless a dimension ends up using them. */
+  axisMade?: string[];
 }
 
 const H = 'app.sketch.hint.dimension';
@@ -176,10 +181,9 @@ function commit(state: DimensionState, draft: SketchDraft, settings: ToolSetting
   return view({ ...state, picks: [], pending: undefined, live: undefined }, appendSpec(draft, spec), settings);
 }
 
-export const dimensionTool: Tool<DimensionState> = {
-  id: 'dimension',
-  start: () => ({ picks: [], radius: false, orient: 'aligned' }),
-  step(state, ev, draft0, settings, env) {
+/** The tool without the axis clean-up (see `dimensionTool`). */
+const dimensionStep: Tool<DimensionState>['step'] = (state, ev, draft0, settings, env) => {
+  {
     let draft = draft0;
     switch (ev.type) {
       case 'move': {
@@ -242,5 +246,27 @@ export const dimensionTool: Tool<DimensionState> = {
         }
       }
     }
+  }
+};
+
+export const dimensionTool: Tool<DimensionState> = {
+  id: 'dimension',
+  start: () => ({ picks: [], radius: false, orient: 'aligned' }),
+  step(state, ev0, draft0, settings, env) {
+    let ev = ev0, draft = draft0, addedAxis: string | undefined;
+    if (ev0.type === 'click' && ev0.snap?.axisName && 'none' in projectEdgeAt(draft0, env, ev0.at)) {
+      // a click on a dotted origin axis (and not on a body edge lying there): the fixed construction line on it is the pick
+      const ap = axisPick(draft0, ev0.snap);
+      if (ap) { draft = ap.draft; addedAxis = ap.made; ev = { ...ev0, snap: { kind: 'grid', at: ev0.snap.at, entityId: ap.pick.id } }; }
+    }
+    const raw = dimensionStep(state, ev, draft, settings, env);
+    const out = addedAxis && raw.draft !== draft0 ? { ...raw, state: { ...raw.state, axisMade: [...(raw.state.axisMade ?? []), addedAxis] } } : raw;
+    // an origin axis under the pointer lights up as a target
+    const hover = ev.type === 'move' && ev.snap?.axisName ? [axisShape(out.draft, ev.snap.axisName)] : [];
+    // axis lines added for a pick that never became a dimension are taken out again
+    const made = out.state.axisMade ?? [];
+    const kept = made.length ? pruneAxes(out.draft, made, out.state.picks) : out.draft;
+    const left = made.filter((id) => kept.entities.some((e) => e.id === id) && !kept.constraints.some((c) => c.refs?.includes(id)));
+    return { ...out, draft: kept, state: left.length || state.axisMade ? { ...out.state, axisMade: left } : out.state, preview: hover.length ? [...out.preview, ...hover] : out.preview };
   },
 };

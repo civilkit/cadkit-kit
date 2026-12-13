@@ -284,6 +284,11 @@ function mapSketchFeature(item: JsonObj, ctx: TimelineParseContext): void {
     }
   }
 
+  // A timeline's sketch is read as drawn: the constraints and dimensions its source lists are not mapped (the sketch keeps the positions Fusion solved),
+  // and the import says so instead of dropping them without a word
+  const srcCons = ['constraints', 'dimensions', 'sketchConstraints', 'sketchDimensions'].reduce((n, k) => n + (Array.isArray(item[k]) ? (item[k] as unknown[]).length : 0), 0);
+  if (srcCons) ctx.warnings.push({ object: featName, code: 'sketchConstraints', message: `${srcCons} sketch constraint(s) and dimension(s) are not carried; the sketch keeps the positions Fusion solved` });
+
   const sid = ctx.nextId();
   ctx.features.push({
     type: 'sketch',

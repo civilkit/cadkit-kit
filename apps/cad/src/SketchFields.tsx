@@ -145,6 +145,11 @@ function FieldInput(p: { f: FieldSpec; index: number; last: boolean; seed?: { n:
       ref={box}
       data-field={f.id}
       onFocusIn={(e) => { const el = e.target as HTMLInputElement; if (el.select) el.select(); }}
+      onInput={(e) => {
+        // Backspace / Delete down to nothing clears the field at once (the live value and a locked one), so no dimension is made from it
+        const el = e.target as HTMLInputElement;
+        if (el.tagName === 'INPUT' && el.value.trim() === '' && (f.locked || latest.current !== null)) { latest.current = null; emit(null, false); }
+      }}
       onKeyDown={(e) => {
         const el = e.target as HTMLInputElement;
         // text typed in a value box belongs to the box: no single-key shortcut (a tool letter, a view key) may see it
@@ -167,7 +172,10 @@ function FieldInput(p: { f: FieldSpec; index: number; last: boolean; seed?: { n:
           // a box nobody edited shows the value to 2 decimals: Enter keeps the exact value behind the text (a measured 21.2132 must not become 21.21, which then fights the dimensions that already fix it)
           const untouched = q.kind === 'number' && latest.current === null && Math.round(f.value * 100) / 100 === q.value && !f.expr;
           const got = q.kind === 'number' ? { value: untouched ? f.value : q.value } : q.kind === 'expr' ? resolve(q.expr) : null;
-          if (got) emit(got.value, true, got.expr);
+          // Tab through a box nobody typed in only moves on: the value shown is the pointer's, and committing it would turn it into a dimension (Enter still accepts it).
+          const passing = e.key === 'Tab' && q.kind === 'number' && latest.current === null && !f.locked && !f.expr;
+          if (q.kind === 'empty') emit(null, false);   // an emptied box clears the field: no dimension is made, the pointer drives it again
+          else if (got && !passing) emit(got.value, true, got.expr);
           latest.current = null;
           if (e.key !== 'Tab') p.onEnter?.();
           const next = el.closest('.sketch-fields')?.querySelectorAll<HTMLInputElement>('input')[p.index + 1];

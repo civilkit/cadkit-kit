@@ -209,6 +209,7 @@ import { SectionView } from './sectionView';
 import { skyColors, sanitizeHour } from './sky';
 import type { SectionSpec } from './section';
 import { buildMeasureMarks, disposeMarks, type MeasureMark } from './measureMarks';
+import { buildTrail } from './trailLine';
 import { underlayPlacement, type UnderlayShape } from './underlay';
 
 export type StudioEdges = 'normal' | 'light' | 'none';
@@ -1223,6 +1224,14 @@ export class Viewport {
     if (p.z > 1) return null;
     const r = this.dom.getBoundingClientRect();
     return { x: (p.x * 0.5 + 0.5) * r.width, y: (-p.y * 0.5 + 0.5) * r.height };
+  }
+
+  /** The sketch-plane point under a pixel (relative to the viewport element): the inverse of `sketchToScreen`. */
+  sketchFromScreen(x: number, y: number): { u: number; v: number } | null {
+    if (!this.sketchEdit) return null;
+    const r = this.dom.getBoundingClientRect();
+    const uv = this.planeAt(r.left + x, r.top + y);
+    return uv ? { u: uv[0], v: uv[1] } : null;
   }
 
   /** Plane units per screen pixel at the sketch, for snap tolerances. */
@@ -2335,6 +2344,15 @@ export class Viewport {
     this.retire(m);
   }
 
+  /** Whether `name` (a face, an edge, a vertex or a body) is something on screen that `setHover` can light: false for a broken reference. */
+  canHighlight(name: string): boolean {
+    if (!name) return false;
+    if (pointOfName(name) || this.edgeIndex(name) >= 0) return true;
+    if (name === BODY) return !!this.grouped;
+    if (name.startsWith('@body:')) return this.bodyList.some((b) => b.name === name);
+    return !!this.grouped?.ranges.some((r) => r.name === name);
+  }
+
   /** The face or edge under the pointer: a lighter fill for a face, an amber thick line for an edge (selected ones keep their own look). */
   setHover(name: string | null, force = false): void {
     this.dropFat(this.hoverObj);
@@ -2828,6 +2846,17 @@ export class Viewport {
     const diag = fb ? Math.hypot(fb.max[0] - fb.min[0], fb.max[1] - fb.min[1], fb.max[2] - fb.min[2]) : 100;
     this.measureGroup = marks ? buildMeasureMarks(marks, diag) : null;
     if (this.measureGroup) this.scene.add(this.measureGroup);
+    this.requestRender();
+  }
+
+  private trailGroup: THREE.Group | null = null;
+  /** Draw the path of a point (Motion trail) in `color` (a CSS-style number); null or fewer than two places removes it. */
+  setTrail(path: ReadonlyArray<number[]> | null, color = 0x2a6bd1): void {
+    if (this.trailGroup) { this.scene.remove(this.trailGroup); disposeMarks(this.trailGroup); this.trailGroup = null; }
+    const fb = this.framing();
+    const diag = fb ? Math.hypot(fb.max[0] - fb.min[0], fb.max[1] - fb.min[1], fb.max[2] - fb.min[2]) : 100;
+    this.trailGroup = path ? buildTrail(path, color, diag) : null;
+    if (this.trailGroup) this.scene.add(this.trailGroup);
     this.requestRender();
   }
 

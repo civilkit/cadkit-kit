@@ -305,3 +305,35 @@ describe('Tab with value boxes on screen and none focused', () => {
   });
   it('with no boxes it reports false', () => { expect(tabIntoFields(false)).toBe(false); });
 });
+
+describe('a field you did not type in stays free', () => {
+  const ang = { id: 'ang', label: 'app.sketch.field.angle', value: 30, locked: false, unit: 'angle' as const };
+  it('Tab through an untouched box only moves on; a typed one locks', () => {
+    const onField = vi.fn();
+    render(<SketchFields fields={[field, ang]} x={0} y={0} onField={onField} />);
+    const [len, a] = [screen.getByLabelText('len'), screen.getByLabelText('ang')] as HTMLInputElement[];
+    len.focus();
+    fireEvent.keyDown(len, { key: 'Tab' });
+    expect(onField).not.toHaveBeenCalledWith('len', expect.anything(), true);
+    fireEvent.input(a, { target: { value: '45' } });
+    fireEvent.keyDown(a, { key: 'Tab' });
+    expect(onField).toHaveBeenLastCalledWith('ang', 45, true);
+  });
+  it('emptying a typed box clears the field instead of locking it', () => {
+    const onField = vi.fn();
+    render(<SketchFields fields={[field]} x={0} y={0} onField={onField} />);
+    const input = screen.getByLabelText('len') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: '12' } });
+    fireEvent.input(input, { target: { value: '' } });
+    expect(onField).toHaveBeenLastCalledWith('len', null, false);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(onField).not.toHaveBeenCalledWith('len', expect.anything(), true);
+  });
+  it('emptying a locked box clears the lock', () => {
+    const onField = vi.fn();
+    render(<SketchFields fields={[{ ...field, locked: true }]} x={0} y={0} onField={onField} />);
+    const input = screen.getByLabelText('len') as HTMLInputElement;
+    fireEvent.input(input, { target: { value: '' } });
+    expect(onField).toHaveBeenLastCalledWith('len', null, false);
+  });
+});

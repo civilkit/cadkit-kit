@@ -120,7 +120,9 @@ function axisLetter(d: V3): { axis: 'x' | 'y' | 'z'; sign: 1 | -1 } | null {
 }
 
 interface SketchGeo { type: string; construction: boolean; a: Record<string, number> }
-interface SketchCons { name: string; type: number; first: number; firstPos: number; second: number; secondPos: number; value: number; driving: boolean }
+/** FreeCAD's constraint type numbers, by name (what an import reports for one it does not carry). */
+const FC_KIND: Record<number, string> = { 1: 'coincident', 2: 'horizontal', 3: 'vertical', 4: 'parallel', 5: 'tangent', 6: 'distance', 7: 'horizontal distance', 8: 'vertical distance', 9: 'angle', 10: 'perpendicular', 11: 'radius', 12: 'equal', 13: 'point on object', 14: 'symmetric', 15: 'internal alignment', 16: 'snell', 17: 'block', 18: 'diameter', 19: 'weight' };
+interface SketchCons { name: string; type: number; first: number; firstPos: number; second: number; secondPos: number; third: number; thirdPos: number; value: number; driving: boolean }
 
 function readSketch(o: Obj) {
   const geo: SketchGeo[] = [];
@@ -133,7 +135,7 @@ function readSketch(o: Obj) {
   }
   const cons: SketchCons[] = Array.from(o.props.get('Constraints')?.querySelectorAll('Constrain') ?? []).map((c) => ({
     name: c.getAttribute('Name') ?? '', type: num(c.getAttribute('Type')), first: num(c.getAttribute('First'), -2000), firstPos: num(c.getAttribute('FirstPos')),
-    second: num(c.getAttribute('Second'), -2000), secondPos: num(c.getAttribute('SecondPos')), value: num(c.getAttribute('Value')),
+    second: num(c.getAttribute('Second'), -2000), secondPos: num(c.getAttribute('SecondPos')), third: num(c.getAttribute('Third'), -2000), thirdPos: num(c.getAttribute('ThirdPos')), value: num(c.getAttribute('Value')),
     driving: c.getAttribute('IsDriving') !== '0',
   }));
   return { geo, cons };
@@ -387,6 +389,22 @@ export function importFcDocument(xml: string, name = 'FreeCAD part', opts: { bod
     const ref = (gi: number, pos: number) => (gi === -1 && pos === 1 ? 'O' : pointOf.get(`${gi}:${pos}`));
     const out: Array<Record<string, unknown>> = [];
     let kid = 0, skipped = 0;
+    const skippedKinds = new Map<string, number>();
+    const skip = (k: SketchCons) => { skipped++; const n = FC_KIND[k.type] ?? `type ${k.type}`; skippedKinds.set(n, (skippedKinds.get(n) ?? 0) + 1); };
+    // FreeCAD's own axes (geometry -1 = the sketch's horizontal axis, -2 = the vertical one) as a construction line with both ends fixed on the axis,
+    // the same line the sketcher's tools make when an origin axis is picked (and reuse when it is there)
+    const axisIds: Record<string, string> = {};
+    const axisEntity = (gi: number): string | undefined => {
+      if (gi !== -1 && gi !== -2) return undefined;
+      const o = to2(0, 0), d = to2(gi === -1 ? 1 : 0, gi === -1 ? 0 : 1);
+      const key = Math.abs(d[0] - o[0]) >= Math.abs(d[1] - o[1]) ? 'x' : 'y';
+      if (axisIds[key]) return axisIds[key];
+      const reach = Math.max(50, ...points.flatMap((q) => [Math.abs(q.x as number), Math.abs(q.y as number)])) * 1.5;
+      const ends = [-reach, reach].map((t, i) => { const id = `ax${key}${i + 1}`; points.push({ id, x: key === 'x' ? t : 0, y: key === 'x' ? 0 : t, fixed: true }); return id; });
+      const id = `ax${key}`;
+      entities.push({ type: 'line', id, p1: ends[0], p2: ends[1], construction: true });
+      return (axisIds[key] = id);
+    };
     const dims: Array<{ c: Record<string, unknown>; k: SketchCons; idx: number }> = [];
     const sameSource = new Map<string, string>();
     for (const k of cons) {
@@ -395,7 +413,7 @@ export function importFcDocument(xml: string, name = 'FreeCAD part', opts: { bod
         if (a && b && a !== b) out.push({ id: `k${++kid}`, type: 'coincident', refs: [a, b] });
         continue;
       }
-      const e1 = entityOfGeo[k.first], e2 = entityOfGeo[k.second];
+      const e1 = entityOfGeo[k.first] || axisEntity(k.first), e2 = entityOfGeo[k.second] || axisEntity(k.second);
       const pa = k.firstPos ? ref(k.first, k.firstPos) : undefined, pb = k.secondPos ? ref(k.second, k.secondPos) : undefined;
       const add = (type: string, refs: string[], value?: number, extra: Record<string, unknown> = {}) => {
         const c = { id: `k${++kid}`, type, refs, ...(value !== undefined ? { value } : {}), ...extra };
@@ -404,33 +422,53 @@ export function importFcDocument(xml: string, name = 'FreeCAD part', opts: { bod
       };
       const lineEnds = (gi: number): [string, string] | null => { const a = pointOf.get(`${gi}:1`), b = pointOf.get(`${gi}:2`); return a && b ? [a, b] : null; };
       const pt = (id: string) => points.find((p) => p.id === id) as { x: number; y: number };
-      if (!k.driving && [6, 7, 8, 9, 11, 18].includes(k.type)) { skipped++; continue; }
+      if (!k.driving && [6, 7, 8, 9, 11, 18].includes(k.type)) { skip(k); continue; }
       switch (k.type) {
-        case 2: case 3: if (e1 && k.second === -2000) add(k.type === 2 ? 'horizontal' : 'vertical', [e1]); else skipped++; break;
-        case 4: if (e1 && e2) add('parallel', [e1, e2]); else skipped++; break;
-        case 10: if (e1 && e2) add('perpendicular', [e1, e2]); else skipped++; break;
-        case 5: if (e1 && e2) add('tangent', [e1, e2]); else skipped++; break;
-        case 12: if (e1 && e2) add('equal', [e1, e2]); else skipped++; break;
+        case 2: case 3: {
+          const kind = k.type === 2 ? 'horizontal' : 'vertical';
+          if (e1 && k.second === -2000) add(kind, [e1]);
+          else if (pa && pb && pa !== pb) add(kind, [pa, pb]);   // two points level or plumb with each other
+          else skip(k);
+          break;
+        }
+        case 13: { // a point on a line, circle or arc (an origin axis too)
+          const target = e2 ? geo[k.second]?.type ?? (k.second < 0 ? 'Part::GeomLineSegment' : '') : '';
+          if (pa && e2 && target === 'Part::GeomLineSegment') add('pointOnLine', [pa, e2]);
+          else if (pa && e2 && (target === 'Part::GeomCircle' || target === 'Part::GeomArcOfCircle')) add('pointOnCircle', [pa, e2]);
+          else skip(k);
+          break;
+        }
+        case 14: { // two points mirrored about a line (about a point: not carried)
+          const about = k.thirdPos === 0 ? entityOfGeo[k.third] || axisEntity(k.third) : undefined;
+          if (pa && pb && about && geo[k.third]?.type !== 'Part::GeomCircle') add('symmetric', [pa, pb, about]); else skip(k);
+          break;
+        }
+        case 4: if (e1 && e2) add('parallel', [e1, e2]); else skip(k); break;
+        case 10: if (e1 && e2) add('perpendicular', [e1, e2]); else skip(k); break;
+        case 5: if (e1 && e2) add('tangent', [e1, e2]); else skip(k); break;
+        case 12: if (e1 && e2) add('equal', [e1, e2]); else skip(k); break;
         case 9: { // angle between two lines (value in radians): from the first line's direction to the second's, a line read from its end when the position says 2
-          const lines = e1 && e2 && geo[k.first]?.type === 'Part::GeomLineSegment' && geo[k.second]?.type === 'Part::GeomLineSegment';
-          if (!lines) { skipped++; break; }
+          const isLine = (gi: number) => gi < 0 || geo[gi]?.type === 'Part::GeomLineSegment';
+          const lines = e1 && e2 && isLine(k.first) && isLine(k.second);
+          if (!lines) { skip(k); break; }
           add('angle', [e1, e2], (k.value * 180) / Math.PI, { s1: k.firstPos === 2 ? -1 : 1, s2: k.secondPos === 2 ? -1 : 1 });
           break;
         }
-        case 11: if (e1) add('radius', [e1], k.value); else skipped++; break;
-        case 18: if (e1) add('diameter', [e1], k.value); else skipped++; break;
+        case 11: if (e1) add('radius', [e1], k.value); else skip(k); break;
+        case 18: if (e1) add('diameter', [e1], k.value); else skip(k); break;
         case 6: case 7: case 8: {
           let a = pa, b = pb;
+          if (k.type === 6 && pa && !k.secondPos && e2 && (k.second < 0 || geo[k.second]?.type === 'Part::GeomLineSegment')) { add('pldist', [pa, e2], Math.abs(k.value)); break; }   // a point's distance to a line (or an axis)
           if (!k.secondPos && k.first >= 0 && !pa) { const le = lineEnds(k.first); if (le) [a, b] = le; } // length of a line
           if (a && b && a !== b) {
             const A = pt(a), B = pt(b);
             if (k.type === 6) add('distance', [a, b], Math.abs(k.value));
             else if (k.type === 7) { const [lo, hi] = A.x <= B.x ? [a, b] : [b, a]; add('hdist', [lo, hi], Math.abs(k.value)); }
             else { const [lo, hi] = A.y <= B.y ? [a, b] : [b, a]; add('vdist', [lo, hi], Math.abs(k.value)); }
-          } else skipped++;
+          } else skip(k);
           break;
         }
-        default: skipped++;
+        default: skip(k);
       }
     }
     void sameSource;
@@ -461,7 +499,7 @@ export function importFcDocument(xml: string, name = 'FreeCAD part', opts: { bod
       warn(sk.name, 'sketchGeometry', `${droppedReal} profile curve(s) of ${geo.filter((g, i) => !entityOfGeo[i] && !g.construction).map((g) => g.type.replace('Part::Geom', '')).join(', ')} cannot be mapped, so the sketch cannot be built`);
       return null;
     }
-    if (skipped || dropped) warn(sk.name, 'constraints', `${skipped} constraint(s) and ${dropped} geometry item(s) not carried (point-on-object, symmetric, angle, block, internal alignment, driven dimensions ...); the geometry keeps FreeCAD's solved positions`);
+    if (skipped || dropped) warn(sk.name, 'constraints', `${skipped} constraint(s)${skipped ? ' (' + [...skippedKinds].map(([n, c]) => `${c} ${n}`).join(', ') + ')' : ''} and ${dropped} geometry item(s) not carried; the geometry keeps FreeCAD's solved positions`);
     const constructionLines = geo.map((g, i) => (g.construction && g.type === 'Part::GeomLineSegment' ? i : -1)).filter((i) => i >= 0);
     const id = sketchId;
     features.push({ type: 'sketch', id, plane, points, entities, constraints: out });

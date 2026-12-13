@@ -224,6 +224,45 @@ export function bsplineAt(cv: number[][], U: number[], p: number, u: number): nu
   return d[p];
 }
 
+/** whether the 2D point lies inside the outline (the first loop, less the later ones), counted by the crossings of a ray from it with the outline's
+ *  lines, arcs, circles and ellipses (a spline is followed through many points); null for lettering, whose outline the kernel lays out */
+export function insideLoops(loops: Loop[], p: [number, number]): boolean | null {
+  if (!loops.length || loops.some((l) => l.text)) return null;
+  const u = [Math.cos(0.3719), Math.sin(0.3719)];   // (a slanted ray: one along an axis would run through the corners of the usual outlines)
+  let n = 0;
+  const seg = (a: number[], b: number[]): void => {
+    const e = [b[0] - a[0], b[1] - a[1]], den = u[0] * e[1] - u[1] * e[0];
+    if (Math.abs(den) < 1e-15) return;
+    const w = [a[0] - p[0], a[1] - p[1]], t = (w[0] * e[1] - w[1] * e[0]) / den, s = (w[0] * u[1] - w[1] * u[0]) / den;
+    if (t > 0 && s >= 0 && s < 1) n++;
+  };
+  /** the crossings with the unit circle of the ray p + t·v (t > 0), as points */
+  const unit = (q: number[], v: number[]): number[][] => {
+    const A = v[0] * v[0] + v[1] * v[1], B = 2 * (q[0] * v[0] + q[1] * v[1]), Cc = q[0] * q[0] + q[1] * q[1] - 1, D = B * B - 4 * A * Cc;
+    if (D <= 0) return [];
+    return [(-B - Math.sqrt(D)) / (2 * A), (-B + Math.sqrt(D)) / (2 * A)].filter((t) => t > 0).map((t) => [q[0] + t * v[0], q[1] + t * v[1]]);
+  };
+  for (const lp of loops) for (const e of lp.ents) {
+    if (e.t === 'line') seg([e.a[0].v, e.a[1].v], [e.b[0].v, e.b[1].v]);
+    else if (e.t === 'circle' || e.t === 'ellipse') {
+      const rx = e.t === 'circle' ? e.r.v : e.a.v, ry = e.t === 'circle' ? e.r.v : e.b.v;
+      n += unit([(p[0] - e.c[0].v) / rx, (p[1] - e.c[1].v) / ry], [u[0] / rx, u[1] / ry]).length;
+    } else if (e.t === 'arc') {
+      const c = [e.c[0].v, e.c[1].v], r = Math.hypot(e.a[0].v - c[0], e.a[1].v - c[1]);
+      const a0 = Math.atan2(e.a[1].v - c[1], e.a[0].v - c[0]), turn = (x: number): number => ((x % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      let da = turn(Math.atan2(e.b[1].v - c[1], e.b[0].v - c[0]) - a0);
+      if (da <= 1e-9) da = 2 * Math.PI;
+      for (const q of unit([(p[0] - c[0]) / r, (p[1] - c[1]) / r], [u[0] / r, u[1] / r])) if (turn(Math.atan2(q[1], q[0]) - a0) <= da) n++;
+    } else {
+      let pts: number[][];
+      if (e.cv && e.knots) { const cv = e.cv.map((q) => [q[0].v, q[1].v]), um = e.knots[e.knots.length - 1], k = Math.max(64, e.pts.length * 16); pts = Array.from({ length: k + 1 }, (_, j) => bsplineAt(cv, e.knots!, 3, (um * j) / k)); }
+      else { const q3 = e.pts.map((q) => [q[0].v, q[1].v, 0]); if (e.closed) q3.push(q3[0]); const cu = pathCurve(q3), k = Math.max(64, e.pts.length * 16); pts = Array.from({ length: k + 1 }, (_, j) => cu.at(j / k).p); }
+      for (let j = 0; j + 1 < pts.length; j++) seg(pts[j], pts[j + 1]);
+    }
+  }
+  return n % 2 === 1;
+}
+
 /**
  * The cubic B-spline through `pts` (chord-length parameters) that leaves the first point along `t0` and reaches the last along `t1`
  * (the derivative at each end is the unit tangent, as for a curve parametrised by its length). Returns its control points and full knot vector.

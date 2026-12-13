@@ -9,6 +9,7 @@ import { fmtNum, isExprValue } from './expr';
 import { textAttrs } from './keypad';
 import { ProblemBadge, type Problem } from './ProblemBadge';
 import { ChipList, type ChipItem } from './ChipList';
+import { RefHoverContext } from './RefHover';
 
 export interface Section {
   id: string;
@@ -264,6 +265,11 @@ export function FeatureEditor(p: {
   edgeRuns?(edges: unknown[]): number[][] | null;
   /** The pointer is over an edge chip (the reference it stands for) or left it (null): the app lights that edge in the view. */
   onChipHover?(ref: unknown | null): void;
+  /** The pointer, the keyboard focus or a tap is on one reference of a field of the card (a face, a body, a vertex, a sketch, a path ... or null when it leaves):
+   *  the app lights it in the view like a model hover. `path` is the field. */
+  onRefHover?(path: string, item: unknown | null): void;
+  /** Whether a reference of a field no longer resolves (a broken name): its chip then shows as broken and nothing is lit. */
+  refBroken?(path: string, item: unknown): boolean;
   pickingPath?: string | null;
   picked?: { path: string; value: unknown } | null;
   /** A patch the app applies to the draft once per `seq` (the depth arrow in the viewport sets `depth` and maybe `flip`). */
@@ -408,6 +414,7 @@ export function FeatureEditor(p: {
   };
 
   return (
+    <RefHoverContext.Provider value={{ hover: p.onRefHover, broken: p.refBroken }}>
     <div class="fedit" data-feature={featureId} tabIndex={0} onKeyDown={onKey}>
       <div class="fedit-head">
         <Icon name={featureIconName(String(feature.type ?? ''), String((draft.op ?? feature.op) ?? ''))} size={22} class="fedit-icon" />
@@ -448,8 +455,12 @@ export function FeatureEditor(p: {
                 const runs = chips && p.edgeRuns ? p.edgeRuns(items) : null;
                 const groups: number[][] = runs && runs.flat().length === items.length ? runs : items.map((_, i) => [i]);
                 const Tag = chips ? 'div' : 'label';
+                const listItems = isList && !chips && Array.isArray(draft[f.path] ?? feature[f.path]) ? (draft[f.path] ?? feature[f.path]) as unknown[] : [];
+                // a single reference (a face, a body, a sketch, a path ...): the pointer or the focus on its field lights it in the view
+                const single = !isList && !isGeom && (isRef || PICK_PATHS.has(f.path)) && typeof value === 'string' && value !== '';
+                const lit = single && p.onRefHover ? { onMouseEnter: () => p.onRefHover!(f.path, p.refBroken?.(f.path, value) ? null : value), onMouseLeave: () => p.onRefHover!(f.path, null), onFocusCapture: () => p.onRefHover!(f.path, p.refBroken?.(f.path, value) ? null : value), onBlurCapture: () => p.onRefHover!(f.path, null) } : {};
                 return (
-                  <Tag class={'fedit-fld' + (picking ? ' picking' : '') + (isBool ? ' bool' : '') + (isList || isRef ? ' ref' : '')} key={f.path} data-path={f.path}>
+                  <Tag {...lit} data-broken={single && p.refBroken?.(f.path, value) ? 'true' : undefined} class={'fedit-fld' + (picking ? ' picking' : '') + (isBool ? ' bool' : '') + (isList || isRef ? ' ref' : '')} key={f.path} data-path={f.path}>
                     {isBool ? (
                       <input type="checkbox" checked={Boolean(value)} onChange={(e) => apply(f.path, (e.currentTarget as HTMLInputElement).checked)} />
                     ) : null}
@@ -464,19 +475,30 @@ export function FeatureEditor(p: {
                             </span>
                             <ChipList
                               class="fedit-chip-list"
-                              items={groups.map((g, gi): ChipItem => ({ key: String(g[0]), kind: 'edge', count: g.length, title: listText('edges', [items[g[0]]]), label: edgeChipName(items[g[0]], gi, p.featureName) + (g.length > 1 ? ' ' + t('ui.editor.runEdges', { n: String(g.length) }) : '') }))}
+                              items={groups.map((g, gi): ChipItem => ({ key: String(g[0]), kind: 'edge', count: g.length, ...(p.refBroken?.('edges', items[g[0]]) ? { broken: true } : {}), title: listText('edges', [items[g[0]]]), label: edgeChipName(items[g[0]], gi, p.featureName) + (g.length > 1 ? ' ' + t('ui.editor.runEdges', { n: String(g.length) }) : '') }))}
                               removeLabel={(c) => (c.count ?? 1) > 1 ? t('ui.editor.removeRun') : t('ui.editor.removeEdge')}
                               onRemove={(c) => { const g = groups.find((x) => String(x[0]) === c.key)!; apply(f.path, items.filter((_, j) => !g.includes(j))); }}
-                              onHover={(c) => p.onChipHover?.(c ? items[Number(c.key)] : null)}
+                              onHover={(c) => p.onChipHover?.(c && !c.broken ? items[Number(c.key)] : null)}
                             />
                           </span>
                         ) : (
-                          <input {...textAttrs}
-                            type="text"
-                            value={refText}
-                            readonly={picking}
-                            onChange={(e) => apply(f.path, (e.currentTarget as HTMLInputElement).value.split(',').map((x) => x.trim()).filter(Boolean))}
-                          />
+                          <>
+                            <input {...textAttrs}
+                              type="text"
+                              value={refText}
+                              readonly={picking}
+                              onChange={(e) => apply(f.path, (e.currentTarget as HTMLInputElement).value.split(',').map((x) => x.trim()).filter(Boolean))}
+                            />
+                            {p.onRefHover && listItems.length > 1 && listItems.every((x) => typeof x === 'string') ? (
+                              <ChipList
+                                class="fedit-chip-list fedit-ref-chips"
+                                items={listItems.map((x, i): ChipItem => ({ key: String(i), label: String(x), title: String(x), kind: 'ref', ...(p.refBroken?.(f.path, x) ? { broken: true } : {}) }))}
+                                removeLabel={() => t('ui.editor.removeRef')}
+                                onRemove={(c) => apply(f.path, listItems.filter((_, j) => String(j) !== c.key))}
+                                onHover={(c) => p.onRefHover!(f.path, c && !c.broken ? listItems[Number(c.key)] : null)}
+                              />
+                            ) : null}
+                          </>
                         )}
                         {p.onPickRequest ? (
                           <button type="button" class={'fedit-pick' + (picking ? ' on' : '')} aria-pressed={picking} onClick={() => p.onPickRequest!(f.path)}>
@@ -540,5 +562,6 @@ export function FeatureEditor(p: {
       {p.extra ?? null}
       {p.diag ?? (p.hint ? (p.hintTone === 'neutral' ? <div class="fedit-hint neutral" role="status">{p.hint}</div> : <div class="fedit-hint" role="alert">{p.hint}</div>) : null)}
     </div>
+    </RefHoverContext.Provider>
   );
 }

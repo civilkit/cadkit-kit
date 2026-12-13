@@ -16,7 +16,8 @@ import { lineLine, paramEnd, sample } from './tools/edit-geom';
 import type { FieldSpec, Pt, PreviewShape } from './tools/types';
 import { textDistance, textLoops, textOutlineOf } from './text';
 import { isEquation, isEquationPoint } from './equation';
-import { fitCurve } from './tools/splineMath';
+import { splineSamples } from './splineTangents';
+import { axisHitAt } from './tools/axisLine';
 import { splineIds } from './tools/split';
 
 const pointMap = (d: SketchDraft) => new Map(d.points.map((p) => [p.id, p]));
@@ -71,7 +72,7 @@ export function pickSpline(draft: SketchDraft, at: Pt, tolerance: number): strin
     const ids = splineIds(draft, e);
     const ps = ids.map((id) => pts.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
     if (ps.length < 2 || ps.length !== ids.length) continue;
-    const poly = fitCurve(ps, e.closed === true, 16);
+    const poly = splineSamples(e, ids, ps, e.closed === true, 16);
     for (let i = 0; i + 1 < poly.length; i++) {
       const d = segDist(at, poly[i], poly[i + 1]);
       if (d <= tolerance && (!best || d < best.d)) best = { id: e.id, d };
@@ -91,12 +92,27 @@ export const CONSTRAINT_PICK_TOOLS: ReadonlySet<string> = new Set(['horizontal',
  * the pointer itself (the tool finds the place on the curve), so a snap to some other curve cannot send it elsewhere. Other tools: unchanged.
  */
 export function withPickedEntity<S extends { kind: string; at: Pt; entityId?: string; pointId?: string; model?: string }>(toolId: string | null, draft: SketchDraft, at: Pt, tolerance: number, snap: S | undefined): S | { kind: 'grid'; at: Pt; entityId: string } | undefined {
+  if (toolId === 'dimension') {
+    // Dimension: a point or curve under the pointer first, then an origin axis (the dotted lines through the origin) when the pointer is on one
+    if (snap?.pointId || snap?.entityId) return snap;
+    const entityId = pickEntity(draft, at, tolerance);
+    if (entityId) return { kind: 'grid', at, entityId };
+    return axisHitAt(at, tolerance) as unknown as S ?? snap;
+  }
   if (toolId && CONSTRAINT_PICK_TOOLS.has(toolId)) {
     // a constraint acts on real sketch points and curves: a snap to the body (mid-extent, model ends ...) is no target, and a curve under the pointer counts even when a grid or alignment snap won
     const own = snap && !snap.model ? snap : undefined;
     if (own?.pointId || own?.entityId) return own;
     const entityId = pickEntity(draft, at, tolerance);
-    return entityId ? { kind: 'grid', at, entityId } : own;
+    if (entityId) return { kind: 'grid', at, entityId };
+    return (axisHitAt(at, tolerance) as unknown as S | undefined) ?? own;
+  }
+  if (toolId === 'mirror') {
+    // Mirror: the curve under the pointer, else an origin axis (the dotted lines through the origin): the mirror line can be the axis itself
+    if (snap?.entityId) return snap;
+    const entityId = pickEntity(draft, at, tolerance);
+    if (entityId) return snap ? { ...snap, entityId } : { kind: 'grid', at, entityId };
+    return (axisHitAt(at, tolerance) as unknown as S | undefined) ?? snap;
   }
   if (!ENTITY_PICK_TOOLS.has(toolId)) return snap;
   if (toolId === 'spline-add') {

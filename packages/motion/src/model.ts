@@ -56,13 +56,16 @@ export const moveDir = (m: Rigid, v: number[]): V3 => turn(m, v);
 
 /** Why a sweep ended: `reached` is the farthest value reached freely. */
 export interface SweepStop { reason: 'range' | 'limit' | 'contact' | 'solver' | 'branchJump'; value: number; mate?: string; bound?: 'min' | 'max'; bound_value?: number; a?: string; b?: string; near?: boolean; distance?: number; at?: number[]; error?: string; component?: string }
-export interface SweepReply { driver: string; from: number; to: number; reached: number; stop: SweepStop; startContacts: string[][]; posesSolved: number }
+export interface SweepReply { driver: string; from: number; to: number; reached: number; stop: SweepStop; startContacts: string[][]; posesSolved: number;
+  /** The kernel gave up finding the exact limit after its time cap (`bisectTimeMs`): `reached` is the last value that solved, and the mates fail somewhere past it. */
+  bisectCapped?: true }
 export const isSweep = (r: unknown): r is SweepReply => !!r && typeof r === 'object' && typeof (r as SweepReply).reached === 'number' && !!(r as SweepReply).stop;
 
 /** A stop as an i18n key and its parameters (the panel says it in the user's language; the kernel's reason stays in the tooltip). `name` turns a component or mate id into the name the user gave it. */
-export function describeStop(stop: SweepStop, name: (id: string) => string, unit: string): { key: string; params: Record<string, string | number> } {
+export function describeStop(stop: SweepStop, name: (id: string) => string, unit: string, capped = false): { key: string; params: Record<string, string | number> } {
   const v = +stop.value.toFixed(3);
   const base = { value: v, unit };
+  if (capped && stop.reason !== 'range') return { key: 'motion.stop.capped', params: base };
   switch (stop.reason) {
     case 'range': return { key: 'motion.stop.range', params: base };
     case 'limit': return { key: 'motion.stop.limit.' + (stop.bound ?? 'max'), params: { ...base, mate: name(stop.mate ?? ''), bound: +(stop.bound_value ?? 0).toFixed(3) } };

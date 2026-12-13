@@ -1,4 +1,34 @@
 {
+  "0.8.43": [
+    {
+      "id": "engine-crank-pistons",
+      "title": "Motion: an engine turns",
+      "blurb": "A full engine assembly with a Motion study: the crank, the connecting rods, the pistons, the flywheel and the cam sprocket move together as the crank turns. The study is solved once and the poses are saved with the file, so it plays without solving.",
+      "guide": "/docs/cad/assemblies/motion.html#move-the-mechanism-with-the-sliders",
+      "guideText": "Motion studies"
+    },
+    {
+      "id": "spline-tangent-handles",
+      "title": "Splines have tangent handles",
+      "blurb": "Every point of a fit spline shows a handle on a thin line. Drag a handle and the curve leaves that point in the new direction; the other points stay smooth and the curve in the part follows.",
+      "guide": "/docs/cad/sketching/tools.html",
+      "guideText": "Sketch tools"
+    },
+    {
+      "id": "dimension-pills-movable",
+      "title": "Point-to-line dimensions are drawn, and can be moved",
+      "blurb": "Dimension a point to a line and the perpendicular is drawn with its value beside it. Drag the value to move the dimension, and drag a constraint glyph where it reads best; a double-click sends the glyph back.",
+      "guide": "/docs/cad/sketching/constraints.html#move-a-dimension",
+      "guideText": "Move a dimension"
+    },
+    {
+      "id": "origin-axis-dimension",
+      "title": "The origin axes can be picked in Dimension and Mirror",
+      "blurb": "Click the dotted origin axis as one of the two picks in the Dimension tool for a distance or an angle to it, and click it as the mirror line in Mirror. No construction line has to be drawn first.",
+      "guide": "/docs/cad/sketching/tools.html",
+      "guideText": "Sketch tools"
+    }
+  ],
   "0.8.42": [
     {
       "id": "sketch-join-loose-ends",
@@ -740,7 +770,7 @@
       "title": "Dimension an arc by its length",
       "blurb": "Pick the Dimension tool, click an arc and press L: the box switches from the radius to the arc length. Type 25 and the arc is re-solved to 25 mm, with the label drawn across its chord.",
       "guide": "/docs/cad/sketching/constraints.html#dimensions",
-      "guideText": "Dimensions"
+      "guideText": "Move a dimension"
     },
     {
       "id": "expression-fields",
@@ -1524,7 +1554,7 @@
       "title": "Dimension to the part's own edge",
       "blurb": "With the Dimension tool, click an outer edge of the part to set how far a slot or hole sits from it.",
       "guide": "/docs/cad/sketching/constraints.html#dimensions",
-      "guideText": "Dimensions"
+      "guideText": "Move a dimension"
     },
     {
       "id": "library",

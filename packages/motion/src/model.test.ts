@@ -58,6 +58,11 @@ describe('latestOnly', () => {
 });
 
 describe('describeStop', () => {
+  it('a sweep the kernel capped says the value is the last that solved, not an exact limit; a range end is never capped', () => {
+    expect(describeStop({ reason: 'solver', value: 12.3456 }, name, 'deg', true)).toEqual({ key: 'motion.stop.capped', params: { value: 12.346, unit: 'deg' } });
+    expect(describeStop({ reason: 'range', value: 12 }, name, 'deg', true).key).toBe('motion.stop.range');
+    expect(describeStop({ reason: 'solver', value: 12 }, name, 'deg').key).toBe('motion.stop.solver');
+  });
   const name = (id: string) => ({ F1: 'Rail', F2: 'Slider', F4: 'Swing limit' } as Record<string, string>)[id] ?? id;
   it('says each reason with the names the user gave', () => {
     expect(describeStop({ reason: 'range', value: 12 }, name, 'mm')).toEqual({ key: 'motion.stop.range', params: { value: 12, unit: 'mm' } });

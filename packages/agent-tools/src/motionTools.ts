@@ -1,7 +1,8 @@
 // Motion tools (docs/spec-motion-studies.md, section 9): motion_list, motion_drive, motion_sweep, motion_study_run. Each answers with the same structured
 // result as the Motion panel, in plain words next to the numbers, so an agent can check a mechanism ("the drawer opens 250 mm without hitting the
 // carcass") and get an exact answer. Read only: nothing is rebuilt and the document is not changed. Needs a document with assembly mates.
-import { firstIssue, frameCount, frameTime, poseProblem, readMotion, readStudies, solvedFrom, studyFrames, type Study } from '@kit/motion';
+import { firstIssue, frameCount, frameTime, poseProblem, readMotion, readStudies, resolveKeys, solvedFrom, studyFrames, type Study } from '@kit/motion';
+import { resolveVariables, valueOf, type Variable } from '../../ui/src/expr';
 import type { AgentSession } from './agent-session';
 import { ToolError } from './errors';
 import type { Schema } from './schema';
@@ -94,9 +95,10 @@ export function motionTools(): ToolDef[] {
         try { r = await a.session.sweepDriver({ driver: i.driver as string, from: i.from as number | undefined, to: i.to as number, clearance: i.clearance as number | undefined, contact: i.contact as boolean | undefined, hold: i.hold as Record<string, number> | undefined }); } catch (e) { bad(e, a); }
         const name = nameOf(a);
         const unit = features(a).find((f) => f.id === r.driver) && ['distance', 'slot'].includes(String(features(a).find((f) => f.id === r.driver)?.kind)) ? ' mm' : '°';
-        const words = stopWords(r.stop, name, unit);
+        const capped = (r as { bisectCapped?: true }).bisectCapped === true;   // the kernel's cap on the bisection (`bisectTimeMs`)
+        const words = capped ? `stopped at about ${r3(r.reached)}${unit}: the mates stop holding past this, and finding the exact point took too long, so this is the last value that solved` : stopWords(r.stop, name, unit);
         const stop = { ...r.stop, ...(r.stop.at ? { at: r.stop.at.map(r3) } : {}), ...(r.stop.a ? { a: name(r.stop.a) } : {}), ...(r.stop.b ? { b: name(r.stop.b) } : {}) };
-        return { summary: words, data: { driver: r.driver, from: r.from, to: r.to, reached: r3(r.reached), travel: r3(Math.abs(r.reached - r.from)), stop, words, startContacts: r.startContacts, posesSolved: r.posesSolved } };
+        return { summary: words, data: { driver: r.driver, from: r.from, to: r.to, reached: r3(r.reached), travel: r3(Math.abs(r.reached - r.from)), stop, ...(capped ? { bisectCapped: true } : {}), words, startContacts: r.startContacts, posesSolved: r.posesSolved } };
       },
     },
     {
@@ -115,6 +117,9 @@ export function motionTools(): ToolDef[] {
           study = readStudies({ studies: [{ id: 'inline', name: 'inline', ...(i.study as object) }] })[0];
           if (!study) throw new ToolError('bad_input', 'the inline study needs duration and tracks', 'e.g. {"duration":4,"tracks":[{"driver":"F3","keys":[{"t":0,"v":0},{"t":4,"v":90}]}]}');
         }
+        // a key typed as `=stroke/2` follows the document's variables, as in the app (a key that does not resolve keeps its last number)
+        const scope = resolveVariables(((a.doc as unknown as { variables?: Variable[] }).variables ?? []).map((v) => ({ ...v })));
+        study = resolveKeys(study, (expr) => valueOf(expr, scope));
         if (!study.tracks.some((t) => t.keys.length)) throw new ToolError('empty_study', 'the study has no keyframes', 'add tracks with keys {t, v}');
         let r;
         try { r = await a.session.solvePoses(studyFrames(study), { clearance: study.clearance }); } catch (e) { bad(e, a); }

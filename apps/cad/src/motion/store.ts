@@ -1,11 +1,11 @@
 // The motion store: everything the Motion tab, the left panel and the bottom timeline share, as signals plus the actions on them (drive a slider, find
 // limits, make and key a study, play it, export a clip). The components are thin views of it; the ribbon commands call the same actions. All kernel and
 // viewer access comes in through `MotionDeps`, handed over by the app on every redraw (`attach`), so the store is tested with a fake.
-import { signal } from '@preact/signals-core';
+import { computed, signal } from '@preact/signals-core';
 import {
   readNamedPoses, withNamedPose, withoutNamedPose, newPoseId, uniquePoseName, poseTargets, type NamedPose,
-  clampTransformToContactSets, createPlayer, describeStop, detectContactSetCollisions, FPS, firstIssue, frameTime, isSweep, latestOnly, lerpPose, newContactSetId, newStudyId, poseDeltas, poseRequestAt, rangeOf, readContactSets, readMotion, readStopOnContact, readStudies, solvedFrom, studyFrames, toggleContactSetMember as toggleMember, withContactSet, withKey, withoutContactSet, withoutKey, withoutStudy, withStudy,
-  NO_MOTION, followerOf, readCouples, readDriverCouples, readFollowers, type BodyMeshMap, type ContactReply, type ContactSet, type DriverSetting, type Ease, type Frame, type KernelDriver, type MotionDoc, type Player, type Rigid, type Solved, type SolveReply, type Study, type StudyIssue, type SweepReply, type LoopMode,
+  clampTransformToContactSets, createPlayer, resolveKeys, withKeyValue, describeStop, detectContactSetCollisions, FPS, firstIssue, frameTime, isSweep, latestOnly, lerpPose, newContactSetId, newStudyId, poseDeltas, poseRequestAt, rangeOf, readContactSets, readMotion, readStopOnContact, readStudies, solvedFrom, studyFrames, toggleContactSetMember as toggleMember, withContactSet, withKey, withoutContactSet, withoutKey, withoutStudy, withStudy,
+  simplifyTrail, trailOf, cacheKey, cacheState, cachedOf, decodeSolved, encodeSolved, withCached, type CacheState, type TrailTarget, type V3 as V3m, NO_MOTION, followerOf, readCouples, readDriverCouples, readFollowers, type BodyMeshMap, type ContactReply, type ContactSet, type DriverSetting, type Ease, type Frame, type KernelDriver, type MotionDoc, type Player, type Rigid, type Solved, type SolveReply, type Study, type StudyIssue, type SweepReply, type LoopMode,
 } from '@kit/motion';
 import { t } from '../i18n';
 import { dragStep, localOf, worldOf, type Projector, type V2, type V3 } from './dragSolve';
@@ -16,6 +16,8 @@ export interface ActiveContactBadge { setId?: string; bodyA: string; bodyB: stri
 export interface MotionDeps {
   /** A string that changes when the document changes in a way that can change the drivers (mates, parts). */
   docKey: string;
+  /** The kernel build the poses are solved by (a hash of its wasm); '' when it is not known: a stored solve then never matches another build. */
+  kernel?: string;
   /** The ids and kinds of the document's features (labels of mates). */
   features: Array<{ id: string; type: string; kind?: string }>;
   /** `doc.motion` as the document has it now. */
@@ -30,6 +32,8 @@ export interface MotionDeps {
   show(ids: string[]): void;
   /** Add a limits mate for a driver; null when added, else why not. */
   copyToLimits(mate: string, min: number, max: number): Promise<string | null>;
+  /** The value of a document variable expression (`=stroke/2`), for keys that hold one; null when it does not resolve. Without it keys keep their last number. */
+  resolve?(expr: string): number | null;
   /** Keep the motion settings in the document (not an undo step). */
   save(m: MotionDoc): void;
   clip?: {
@@ -49,6 +53,9 @@ export function createMotionStore() {
   let deps: MotionDeps | null = null;
   let docKey = '';
   let motionKey = '';
+  let motionObj: unknown = undefined;
+  /** Studies solved in this session: editing one solves it again when played (as before the poses were kept); a stored solve from a file that no longer fits waits for the Solve again button. */
+  const solvedHere = new Set<string>();
   // ---- the pose on screen
   const pose = signal<ReadonlyMap<string, Rigid> | null>(null);
   const values = signal<Record<string, number>>({});
@@ -71,6 +78,10 @@ export function createMotionStore() {
   const speed = signal(1);
   const ease = signal<Ease>('inOut');
   const solved = signal<Solved | null>(null);
+  /** The state of the study's stored solve: none, fresh (played from the document) or stale (the assembly, the mates, the study or the kernel changed since: never played, the user re-solves). */
+  const cache = signal<CacheState>('none');
+  /** Whether the poses on hand were solved with the collision check (false: nothing was looked for; null: not known). */
+  const solvedChecked = signal<boolean | null>(null);
   const computing = signal(false);
   const studyProblem = signal<string | null>(null);
   const exporting = signal<{ done: number; of: number } | null>(null);
@@ -111,10 +122,33 @@ export function createMotionStore() {
     if (sets.length > 0) return null;
     return { id: 'default', name: 'Default', enabled: true, memberIds: [a, b] };
   };
-  const studyKey = (): string => { const s = study(); return s ? JSON.stringify([s.duration, s.loop, s.clearance, s.tracks]) : ''; };
+  const studyKey = (): string => { const s = study(); return s ? JSON.stringify([s.duration, s.loop, s.clearance, s.collide ?? null, resolveKeys(s, deps?.resolve).tracks]) : ''; };   // resolved: a changed variable solves the study again
+  /** Whether a study's solve checks collisions: the study's own setting, else on for a small mechanism and off for one with more than 20 moving components or whose last solve took over 30 s (the check is the slow part). */
+  const COLLIDE_MAX_MOVING = 20, COLLIDE_MAX_MS = 30000;
+  const lastSolveMs = new Map<string, number>();
+  const collideOf = (s: Study): boolean => {
+    if (typeof s.collide === 'boolean') return s.collide;
+    const moving = movable.value?.size ?? (deps && deps.components().length > 40 ? Infinity : 0);   // (not known yet: judged by the size of the assembly)
+    return moving <= COLLIDE_MAX_MOVING && (lastSolveMs.get(s.id) ?? cachedOf(motion.value, s.id)?.ms ?? 0) <= COLLIDE_MAX_MS;
+  };
   const showPose = (p: ReadonlyMap<string, Rigid> | null) => { pose.value = p && p.size ? p : null; };
 
-  const dropSolved = () => { player?.pause(); player = null; token++; solved.value = null; playing.value = false; studyProblem.value = null; computing.value = false; };
+  // ---- the trail of a picked point while the study plays (worked out from the solved frames' rig transforms; no kernel call)
+  const trailTarget = signal<TrailTarget | null>(null);
+  const trailPicking = signal(false);
+  const trailShown = signal(true);
+  const trailPath = computed<V3m[]>(() => { const sv = solved.value, tg = trailTarget.value; return sv && tg && trailShown.value ? simplifyTrail(trailOf(sv.deltas, tg)) : []; });
+  const currentKey = (): string => cacheKey(docKey, studyKey(), '');
+  /** A stored solve made by another kernel build than the one running is stale too (while the running build is not yet known, only the key is compared). */
+  const otherKernel = (stored: { kernel: string } | null): boolean => !!stored && !!stored.kernel && !!deps?.kernel && stored.kernel !== deps.kernel;
+  const refreshCache = () => {
+    const sd = study();
+    if (!sd) { cache.value = 'none'; return; }
+    const st = cacheState(motion.value, sd.id, currentKey());
+    const sx = st === 'fresh' && otherKernel(cachedOf(motion.value, sd.id)) ? 'stale' : st;
+    cache.value = sx === 'stale' && solvedHere.has(sd.id) ? 'none' : sx;   // an edit made in this session solves again when played: nothing to warn about
+  };
+  const dropSolved = () => { trailTarget.value = null; trailPicking.value = false; player?.pause(); player = null; token++; solved.value = null; playing.value = false; studyProblem.value = null; computing.value = false; refreshCache(); };
   const refreshDrivers = async () => {
     const d = need();
     const r = await d.solve([], { contact: false });
@@ -148,14 +182,21 @@ export function createMotionStore() {
 
   const store = {
     // state
-    autoKey, dragging, movable, pose, values, problem, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, computing, studyProblem, exporting, exported, selectedKey,
+    autoKey, dragging, movable, pose, values, problem, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, cache, solvedChecked, computing, studyProblem, exporting, exported, selectedKey,
     /** The saved motion record is the app's copy plus what was saved here since. */
     studies, study, contactSets, namedPoses, parts,
+    trailTarget, trailPicking, trailShown, trailPath,
+    /** Trail: the next vertex or face picked in the view is the point whose path is drawn. */
+    startTrail() { trailPicking.value = !trailPicking.value; },
+    /** The point (a place on component `comp` before any motion) whose path over the study is drawn; the study is solved when it is not yet. */
+    setTrail(comp: string, point: number[]) { trailPicking.value = false; trailTarget.value = { comp, point: [...point] }; trailShown.value = true; void store.build(); },
+    clearTrail() { trailTarget.value = null; trailPicking.value = false; },
 
     /** Called on every redraw of the app: hands over the document and the services. Refreshes what depends on the document when it changed. */
     attach(d: MotionDeps) {
       deps = d;
-      const mk = JSON.stringify(d.motion ?? null);
+      const mk = d.motion === motionObj ? motionKey : JSON.stringify(d.motion ?? null);   // (the stored solves are large: a motion object that is the same one is not looked at again)
+      motionObj = d.motion;
       if (mk !== motionKey) {
         motionKey = mk;
         motion.value = readMotion(d.motion);
@@ -170,6 +211,7 @@ export function createMotionStore() {
         drivers.value = null;
         if (active > 0) void refreshDrivers();
       }
+      refreshCache();
     },
     /** A view that shows the motion calls this when it appears (and the returned function when it goes): the drivers are only asked for while one is on screen. */
     use(): () => void {
@@ -480,7 +522,7 @@ export function createMotionStore() {
     followerOf(mate: string): { leader: string; leaderMate: string; ratio: number; offset: number; value: number } | null {
       return followerOf([...readCouples((deps?.features ?? []) as never), ...readFollowers(motion.value), ...readDriverCouples(drivers.value)], mate, (n) => store.mateNamed(n), values.value, (m) => store.nameOf(m));
     },
-    stopWords(s: SweepReply, unit: string): { key: string; params: Record<string, string | number> } { return describeStop(s.stop, need().nameOf, unit); },
+    stopWords(s: SweepReply, unit: string): { key: string; params: Record<string, string | number> } { return describeStop(s.stop, need().nameOf, unit, s.bisectCapped === true); },
     show(ids: string[]) { need().show(ids); },
 
     // ---- studies
@@ -493,6 +535,8 @@ export function createMotionStore() {
       dropSolved();
     },
     selectStudy(id: string) { studyId.value = id; time.value = 0; selectedKey.value = null; dropSolved(); },
+    /** Solve the study again and keep the result: the button of a stale (or any) stored solve. */
+    async resolve(): Promise<Solved | null> { dropSolved(); return store.build(true); },
     deleteStudy() {
       const s = study();
       if (!s) return;
@@ -508,6 +552,9 @@ export function createMotionStore() {
       saveStudy({ ...s, ...patch });
       if (JSON.stringify([patch.duration ?? s.duration, patch.loop ?? s.loop, patch.clearance ?? s.clearance, patch.tracks ?? s.tracks]) !== before) dropSolved();
     },
+    /** Whether solving this study checks for collisions (see `collideOf`); the solved poses are dropped, as they were made with the other setting. */
+    collides(): boolean { const s = study(); return s ? collideOf(s) : false; },
+    setCollide(on: boolean) { const s = study(); if (!s) return; saveStudy({ ...s, collide: on }); dropSolved(); },
     setEase(e: Ease) { ease.value = e; },
     setLoop(l: LoopMode) { store.editStudy({ loop: l }); },
     setDuration(x: number) { if (Number.isFinite(x) && x > 0) store.editStudy({ duration: x }); },
@@ -532,6 +579,14 @@ export function createMotionStore() {
       const k = study()?.tracks.find((x) => x.driver === mate)?.keys[index];
       if (k) void store.seek(k.t);
     },
+    /** Set key `index` of a track from typed text: a number, or `=expression` of the document's variables (the key then follows them). False when the text is neither. */
+    setKeyValue(mate: string, index: number, text: string): boolean {
+      const s = study();
+      const next = s && withKeyValue(s, mate, index, text, (e) => need().resolve?.(e) ?? null);
+      if (!next) return false;
+      store.editStudy({ tracks: next.tracks });
+      return true;
+    },
     deleteSelectedKey() { const k = selectedKey.value; if (k) store.removeKey(k.mate, k.index); },
     /** Move a key to time `t` (snapped to a frame, kept inside the study). */
     moveKey(mate: string, index: number, t: number): number {
@@ -550,19 +605,38 @@ export function createMotionStore() {
     },
 
     // ---- playback
-    async build(): Promise<Solved | null> {
+    async build(force = false): Promise<Solved | null> {
       const s = study();
       if (!s) return null;
       if (solved.value) return solved.value;
+      // the stored solve: played as it is when it is the one for this assembly, mates, study and kernel; a stored solve that is not is never played
+      const stored = cachedOf(motion.value, s.id);
+      if (stored && !force && !(solvedHere.has(s.id) && !(stored.key === currentKey() && !otherKernel(stored)))) {
+        const sv = stored.key === currentKey() && !otherKernel(stored) ? decodeSolved(stored) : null;
+        if (sv) { solved.value = sv; solvedChecked.value = typeof stored.collide === 'boolean' ? stored.collide : null; refreshCache(); return sv; }
+        studyProblem.value = 'staleSolve';
+        refreshCache();
+        return null;
+      }
       const mine = ++token;
       computing.value = true;
       studyProblem.value = null;
-      const r = await need().solve(studyFrames(s), { clearance: s.clearance });
+      const collide = collideOf(s);
+      const began = Date.now();
+      const r = await need().solve(studyFrames(resolveKeys(s, need().resolve)), { clearance: s.clearance, contact: collide });
       if (mine !== token) return null;
+      lastSolveMs.set(s.id, Date.now() - began);
       computing.value = false;
       if (!r || !('poses' in r)) { studyProblem.value = 'noKernel'; return null; }
       const out = solvedFrom(need().components(), r.poses);
       solved.value = out;
+      solvedChecked.value = collide;
+      solvedHere.add(s.id);
+      // keep it with the document (not an undo step) so the next session plays it without the kernel
+      const entry = { ...encodeSolved(out, currentKey(), deps?.kernel ?? ''), ms: Date.now() - began, collide };
+      const rest = withCached(motion.value, s.id, entry);
+      save({ ...motion.value, solved: rest } as MotionDoc);
+      refreshCache();
       return out;
     },
     cancel() { token++; computing.value = false; stopExport = true; },
@@ -611,7 +685,7 @@ export function createMotionStore() {
             showPose(lerpPose(sv.deltas[lo], sv.deltas[Math.min(lo + 1, sv.deltas.length - 1)], effPos - lo));
             time.value = +effTm.toFixed(3);
             // the sliders (and so the next Key) follow the playhead: what is shown is what gets keyed
-            values.value = { ...values.value, ...poseRequestAt(s, effTm) };
+            values.value = { ...values.value, ...poseRequestAt(resolveKeys(s, deps?.resolve), effTm) };
           },
           onEnd: () => { playing.value = false; },
           schedule: (cb) => { const id = requestAnimationFrame(cb); return () => cancelAnimationFrame(id); },

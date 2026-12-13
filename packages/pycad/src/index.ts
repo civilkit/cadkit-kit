@@ -2,7 +2,7 @@
 import { interpret, type InterpretOptions, type Report } from './interpret';
 import { parse, looksLikePyCad } from './parser';
 import { PyError } from './ast';
-import { previewOf, bodyCount, PREVIEW_BUDGET, type Emitted, type PyCadPreview } from './preview';
+import { previewOf, bodyCount, bodiesMade, PREVIEW_BUDGET, type Emitted, type PyCadPreview } from './preview';
 
 export { looksLikePyCad, parse, PyError };
 export { diffFeatures } from './diff';
@@ -165,5 +165,5 @@ export function importPyCadWithPreview(text: string, fileName = 'sand3d program'
   return { ...r, preview: previewOf(r.part, shapes, r.lines, budget, tolerance) };
 }
 
-export { previewOf, bodyCount, PREVIEW_BUDGET };
+export { previewOf, bodyCount, bodiesMade, PREVIEW_BUDGET };
 export type { PyCadPreview, PreviewPart, PreviewBody, PreviewPlace } from './preview';

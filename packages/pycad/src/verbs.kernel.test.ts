@@ -44,6 +44,10 @@ describe('the SimReady verbs against the kernel', { skip: !process.env.CK_WASM }
     const m = await build('a = s3d.box("a", 10, 10, 10)\nb = s3d.at(s3d.box("b", 10, 10, 10), x=5)\ns3d.merge(a, b)\n');
     ok(m); expect(m.vol).toBeCloseTo(1500, 6);
   });
+  it('a cut by a ring made as a box minus a box takes away the ring only (a groove), not the whole slab', async () => {
+    const m = await build('core = s3d.box("core", 100, 100, 50)\nouter = s3d.box("outer", 102, 102, 2)\ninner = s3d.at(s3d.box("inner", 98, 98, 6), z=-2)\ncore = s3d.cut(core, s3d.at(s3d.cut(outer, inner), z=20))\n');
+    ok(m); expect(m.vol).toBeCloseTo(100 * 100 * 50 - (100 * 100 - 98 * 98) * 2, 4);
+  });
   it('a hole or pocket in a shape joined into another cuts that shape only: the base under it keeps its material', async () => {
     const pre = 'b = s3d.box("Base", w=40, d=40, h=4)\nblk = s3d.at(s3d.box("Block", w=20, d=20, h=10), z=4)\n';
     const hole = await build(pre + 's3d.hole(blk, d=4)\ns3d.join(b, blk)\n');

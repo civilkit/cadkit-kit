@@ -89,8 +89,8 @@ export function Ribbon(p: {
     const room = el.clientWidth;
     const right = (k: HTMLElement) => k.offsetLeft + k.offsetWidth;
     if (!kids.length || right(kids[kids.length - 1]) <= room) { setFit(kids.length); return; }
+    if (!iconsOnly) { setAuto(true); setFit(null); return; }               // names go first, whatever the groups are: icons often fit where labelled buttons clip
     if (groups.some((g) => g.entries.some((e) => typeof e === 'object' && 'node' in e))) { setFit(kids.length); return; }   // custom groups cannot fold into the More menu: the row scrolls
-    if (!iconsOnly) { setAuto(true); setFit(null); return; }
     const reserve = 46;                                                    // the width of the "more" button
     let n = 0;
     while (n < kids.length && right(kids[n]) <= room - reserve) n++;

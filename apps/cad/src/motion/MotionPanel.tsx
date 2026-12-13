@@ -34,6 +34,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
     drivers: store.drivers.value, values: store.values.value, motion: store.motion.value, found: store.found.value, finding: store.finding.value, clearance: store.clearance.value,
     problem: store.problem.value, contact: store.contact.value, posed: store.pose.value !== null,
     poses: store.namedPoses(), contactSets: store.contactSets(), parts: store.parts(), stopOnContact: store.stopOnContact.value, activeContact: store.activeContact.value,
+    trailPicking: store.trailPicking.value, trail: store.trailTarget.value !== null, trailShown: store.trailShown.value,
   }));
   const say = (sw: Parameters<MotionStore['stopWords']>[0], unit: string): string => { const d = store.stopWords(sw, unit); return t(d.key, d.params); };
   const badge = s.activeContact ?? (s.contact ? { bodyA: s.contact.a, bodyB: s.contact.b } : null);
@@ -96,6 +97,11 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
             <button class="btn" onClick={() => store.show([s.contact!.a, s.contact!.b])}>{t('motion.show')}</button>
           </div>
         ) : null}
+        <div class="asm-bar" data-testid="trail-bar">
+          <button class={'btn' + (s.trailPicking ? ' on' : '')} data-testid="trail-pick" aria-pressed={s.trailPicking} title={t('motion.trail.tip')} onClick={() => store.startTrail()}>{s.trailPicking ? t('motion.trail.picking') : t('motion.trail')}</button>
+          {s.trail ? <button class="btn" data-testid="trail-toggle" aria-pressed={s.trailShown} onClick={() => { store.trailShown.value = !store.trailShown.value; }}>{s.trailShown ? t('motion.trail.hide') : t('motion.trail.show')}</button> : null}
+          {s.trail ? <button class="btn" data-testid="trail-clear" onClick={() => store.clearTrail()}>{t('motion.trail.clear')}</button> : null}
+        </div>
         <div class="asm-bar"><button class="btn" disabled={!s.posed && !Object.keys(s.values).length} onClick={() => store.reset()}>{t('motion.reset')}</button></div>
         {s.posed ? <div class="asm-note" role="status">{t('motion.banner')}</div> : null}
         <div class="asm-note">{t('motion.note')}</div>
