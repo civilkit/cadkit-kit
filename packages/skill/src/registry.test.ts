@@ -41,11 +41,11 @@ describe('token budgets (4 characters per token)', () => {
     console.log('SKILL index tokens', t, 'methods', listMethods().length);
     expect(t).toBeLessThan(5000);
   });
-  it('the system prompt fragment stays under 3.3k tokens (the sheet metal methods took it past 2.4k, the twelve direct-edit methods past 2.6k, the fasteners, springs, split and lip joint past 3k, the procedural curves and surfaces past 3.2k)', () => {
+  it('the system prompt fragment stays under 3.4k tokens (the sheet metal methods took it past 2.4k, the twelve direct-edit methods past 2.6k, the fasteners, springs, split and lip joint past 3k, the procedural curves and surfaces past 3.2k, perforate past 3.3k)', () => {
     const t = tokens(systemPromptFragment());
     console.log('SKILL prompt fragment tokens', t);
     expect(t).toBeGreaterThan(700);
-    expect(t).toBeLessThan(3300);
+    expect(t).toBeLessThan(3400);
   });
   it('the prompt fragment names the rule, the conventions and every method', () => {
     const p = systemPromptFragment();
@@ -101,7 +101,7 @@ describe('recipes', () => {
     const cases: Array<[string, string]> = [
       ['bolt circle plate with holes', 'bolt-circle-plate'], ['boat hull loft through sections', 'boat-hull-loft'], ['how do I verify the part', 'verification'],
       ['booleanFailed error fix', 'common-errors'], ['pulley with groove', 'pulley'], ['hollow box with a lid', 'hollow-box-lid'], ['rib reinforced plate', 'rib-plate'],
-      ['grid of pockets', 'pocket-grid'], ['L bracket with fillets', 'l-bracket'], ['bushing with a flange', 'flanged-bushing'], ['gear blank with keyway', 'spur-gear-blank'], ['tapered boss with chamfer', 'tapered-boss-chamfer'],
+      ['grid of pockets', 'pocket-grid'], ['perforated plate with vent holes', 'perforated-plate'], ['speaker grille honeycomb', 'perforated-plate'], ['L bracket with fillets', 'l-bracket'], ['bushing with a flange', 'flanged-bushing'], ['gear blank with keyway', 'spur-gear-blank'], ['tapered boss with chamfer', 'tapered-boss-chamfer'],
     ];
     for (const [q, id] of cases) expect(search(q).recipes[0]?.id, q).toBe(id);
   });

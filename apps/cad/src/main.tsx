@@ -358,7 +358,7 @@ import { layoutHandles, layoutStyle, resetLayout } from './useLayout';
 import { resetPageZoom, watchPageZoom } from './pageZoom';
 import { asLayoutPref, effectiveWorkspace, LAYOUT_KEY, migrateEditorCard, layout, layoutPref, narrowTablet, phoneViewport, watchViewport } from './layoutMode';
 import { makeDrawingHost } from './drawing/host';
-import { displayBody } from './assembly/display';
+import { displayBody, poseKeyOfName } from './assembly/display';
 import { componentOfName, insertIds, isExploded } from './assembly/model';
 import { faceOwner, viewOwner, componentNames } from './treeActions';
 import './tokens.css';
@@ -458,6 +458,17 @@ const continuityStore = createContinuityStore();
 const faceHistoryStore = createFaceHistoryStore();
 const shaderStore = createShaderStore();
 let lastBody: ViewBody | null = null;
+// The Gaussian and mean curvature maps use the kernel's exact curvature (curvatureMap, solid and surface bodies) when it answers; until then, and on any failure, the viewer's estimate from the mesh normals.
+let curvSeq = 0, curvTimer: ReturnType<typeof setTimeout> | null = null;
+const refreshExactCurvature = (): void => {
+  if (curvTimer) clearTimeout(curvTimer);
+  curvTimer = setTimeout(() => {
+    curvTimer = null;
+    const m = analysisStore.opts.value.mode, my = ++curvSeq;
+    if (!viewport || (m !== 'gaussian' && m !== 'mean')) { viewport?.setExactCurvature(null); return; }
+    void controller.curvatureMap().then((r) => { if (my === curvSeq) viewport?.setExactCurvature(r); }, () => { if (my === curvSeq) viewport?.setExactCurvature(null); });
+  }, 250);
+};
 /** The colours and body names of the plugin run being previewed (its `extras`), drawn over the preview and dropped with it; never saved until Add. `ops` is the last previewed ops, to skip a rebuild when only a colour changed. */
 /** The open document's bodies and faces, taken when the Plugins form opens: a preview on screen replaces what the view shows, but picks and `selection.get` refer to the document. */
 let pluginDocBase: { rows: BodyRow[]; mesh: ReturnType<typeof controller.bodyFaces> } | null = null;
@@ -525,7 +536,7 @@ const withSketch3d = (b: unknown, d: { features: unknown[] } | null | undefined)
   return { ...body, box, curves: [...(body.curves ?? []), ...curves] };
 };
 /** The body as it is drawn: components hidden or moved apart in the exploded view (the kernel's body is not touched), with the 3D sketches' curves. */
-const shownBody = (b: ViewBody | null): ViewBody | null => {   // TYPE: the helpers below pass the body through as unknown
+const shownBody = (b: ViewBody | null, rest = false): ViewBody | null => {   // rest: the components at their assembled places, whatever the motion pose is   // TYPE: the helpers below pass the body through as unknown
   const d = controller.document();
   // a Convert mesh to solid preview is drawn beside the part as a tinted body (meshes/useMeshSolid.ts); it is never part of the document
   if (!b || !d) return meshSolidBody(withSketch3d(b, d) as never) as ViewBody | null;
@@ -534,7 +545,7 @@ const shownBody = (b: ViewBody | null): ViewBody | null => {   // TYPE: the help
   const pjMaps = pjEntries.length && Object.values(pjVals).some((v) => Math.abs(v) > 1e-12)
     ? pluginPoseMaps(pjEntries, pjVals, bodyRowsFor(false))
     : null;
-  return meshSolidBody(withSketch3d(displayBody(b as never, { inserts: insertIds(d as never), hidden: new Set(asmState.hidden.value), explode: asmState.explode.value, pose: motionState.pose.value, ...(pjMaps ? { facePose: pjMaps.facePose, edgePose: pjMaps.edgePose } : {}), doc: d as never }), d) as never) as ViewBody | null;
+  return meshSolidBody(withSketch3d(displayBody(b as never, { inserts: insertIds(d as never), hidden: new Set(asmState.hidden.value), explode: asmState.explode.value, pose: rest ? undefined : motionState.pose.value, ...(pjMaps ? { facePose: pjMaps.facePose, edgePose: pjMaps.edgePose } : {}), doc: d as never }), d) as never) as ViewBody | null;
 };
 /** The mesh the Mesh panel is previewing (shown in place of the saved record of that id, never saved until Done) and the one it has open. */
 let meshPreview: MeshRec | null = null;
@@ -635,6 +646,7 @@ const realView: ViewSink = {
       lastBody = (b && (b as { mesh?: unknown }).mesh ? withSmoothEdges(b as Parameters<typeof withSmoothEdges>[0]) : b) as ViewBody | null;   // the edges carry smooth / gentle for the Tangent edges layer. TYPE: ViewSink.setBody (controller.ts) is typed unknown
       viewport?.setBodyView(bodyViewNow(), false);
       viewport?.setBody(shownBody(lastBody));
+      refreshExactCurvature();
       applyMeshes();
       viewport?.setBodies(controller.selModel()?.bodies() ?? []);
       const body = b as { mesh?: { faceIds: string[]; triFace: ArrayLike<number> }; surfaces?: Array<{ mesh: { faceIds: string[]; triFace: ArrayLike<number> } }> } | null;
@@ -1378,7 +1390,7 @@ function App() {
     lookStore.hidden.value = { ...h, ids: h.ids.includes(id) ? h.ids.filter((x) => x !== id) : [...h.ids, id] };
   };
   const an = analysisStore.opts.value;
-  useEffect(() => { viewport?.setAnalysis(an); }, [an]);
+  useEffect(() => { viewport?.setAnalysis(an); refreshExactCurvature(); }, [an]);
   // hidden components and the exploded view: only the drawn body changes; the exploded arrangement is kept with the file
   const asmHidden = asmState.hidden.value, asmExplode = asmState.explode.value;
   useEffect(() => {
@@ -1399,17 +1411,38 @@ function App() {
     const pick = trailPick(name, mesh as never, insertIds(d as never));
     if (pick) { store.select([]); motionState.setTrail(pick.comp, pick.point); }
   }), []);
-  // a motion pose changes only the drawn body, so it is followed by a signals effect made once: a playing study does not redraw App per frame
+  // a motion pose changes only the drawn body, so it is followed by a signals effect made once: a playing study does not redraw App per frame.
+  // The pose is drawn with matrices only (the body is built once, each frame writes the placements of the parts); when the poses stop for a moment the exact posed body
+  // is built, so picking, highlights and sections see the parts where they are.
   useEffect(() => {
-    let first = true;
-    return effect(() => {
-      motionState.pose.value;
-      pluginJointValues.value;
-      if (first) { first = false; return; }
+    let first = true, settle: ReturnType<typeof setTimeout> | null = null;
+    let rest: { lb: ViewBody; d: unknown; key: string; body: ViewBody | null; keyOf: (n: string) => string | null } | null = null;
+    const exact = () => {
+      settle = null;
       if (!viewport || !lastBody) return;
       viewport.setHoldView(true);
       try { viewport.setBody(shownBody(lastBody)); viewport.setHighlight(hlNames()); } finally { viewport.setHoldView(false); }
+    };
+    const stop = effect(() => {
+      const pose = motionState.pose.value;
+      pluginJointValues.value;
+      if (first) { first = false; return; }
+      if (!viewport || !lastBody) return;
+      if (settle) { clearTimeout(settle); settle = null; }
+      const d = controller.document();
+      const plugin = d ? readPluginJoints((d as unknown as { pluginRuns?: Record<string, { meta?: Record<string, unknown> }> }).pluginRuns).length > 0 && Object.values(pluginJointValues.value).some((v) => Math.abs(v) > 1e-12) : false;
+      if (pose && pose.size > 0 && d && !plugin && !isExploded(asmState.explode.value)) {
+        const key = [...pose.keys()].sort().join('|') + '#' + [...asmState.hidden.value].sort().join('|');
+        if (!rest || rest.lb !== lastBody || rest.d !== d || rest.key !== key) {
+          const body = shownBody(lastBody, true), inserts = insertIds(d as never);
+          rest = { lb: lastBody, d, key, body, keyOf: (n) => poseKeyOfName(n, inserts, pose, d as never) };
+        }
+        if (rest.body && viewport.setPosed(rest.body, pose, rest.keyOf)) { settle = setTimeout(exact, 300); return; }
+      }
+      rest = null;
+      exact();
     });
+    return () => { stop(); if (settle) clearTimeout(settle); };
   }, []);
   useEffect(() => {
     write('cad.workspace', stored);
@@ -3453,7 +3486,7 @@ function App() {
   /** The camera on entering a sketch: squared up when the view is not kept, or for a NEW sketch with 'Auto look normal'; otherwise left alone, with a Look normal chip when it is angled to the plane (more than 5 degrees). Re-opening an existing sketch also frames it: squared up and fitted, or, with the view kept, fitted when part of the sketch is out of view. */
   const enteredSketch = (isNew: boolean) => {
     const p = prefsRef.current;
-    if (!p.keepView || (isNew && p.autoLookNormal) || (!isNew && reopenNeedsOrient(true, viewport?.sketchLookAngle() ?? null))) { viewport?.orientToSketch(!isNew); setLookChip(false); return; }
+    if (!p.keepView || (isNew && p.autoLookNormal) || (!isNew && reopenNeedsOrient(true, viewport?.sketchLookAngle() ?? null))) { viewport?.orientToSketch(!isNew, isNew); setLookChip(false); return; }
     if (!isNew && reopenNeedsFit(viewport?.sketchFullyVisible() ?? null)) viewport?.fit();
     setLookChip(lookChipNeeded(viewport?.sketchLookAngle() ?? null));
   };

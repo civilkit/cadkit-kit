@@ -81,6 +81,7 @@ const ICONS: Record<string, string> = {
   trim: P('M12 3v18') + P('M3 12h9') + C('M12 12h9') + `<path d="m15.5 9 5 6M20.5 9l-5 6" stroke-width="1.5"/>`,
   break: P('M3 12h3.5M10 12h4M17.5 12h3.5') + C('M8.2 4v16M15.8 4v16') + D(8.2, 12, 1.4) + D(15.8, 12, 1.4),
   split: P('M3 12h18') + C('M12 4v16') + D(12, 12, 2.2) + `<path d="M12 12l-4-3M12 12l4 3" stroke-width="1.5"/>`,
+  'close-gaps': P('M3 18V8h7') + P('M14 8h7v10') + C('M10 8h4') + D(10, 8, 1.6) + D(14, 8, 1.6),
   'convert-edges': P('M4 4h16v6H4z') + P('M8 10v6M16 10v6') + P('M5 20h14') + D(8, 16, 1.4) + D(16, 16, 1.4),
   project: T('M4 4h16v6H4z') + C('M8 10v6M16 10v6') + P('M5 20h14') + D(8, 16, 1.4) + D(16, 16, 1.4),
   'pattern-linear': P('M3 8h5v8H3z') + T('M10 8h5v8h-5z') + C('M17 8h4v8h-4z') + C('M3 20h18'),
@@ -358,6 +359,7 @@ const ICONS: Record<string, string> = {
   'add-offset-curve': P('M4 15C8 5 16 5 20 15') + A('M4 20C9 11 15 11 20 20') + T('M12 7.5v6') + D(12, 7.5, 1.4),
   'add-composite-curve': P('M3 18C6 9 9 9 12 13') + P('M12 13l4.5-5.5 4.5 3.5') + AP(12, 13, 2.2) + T('M3 21h18'),
   'add-sweep-surface': P('M4 19c1.5-4 5-4 6.5 0') + P('M13.5 9c1.5-4 5-4 6.5 0') + T('M4 19C5 12 10 8 13.5 9M10.5 19c1-5 5-8 9.5-10') + A('M7.2 15.5C9 10 13 7 16.8 5.5'),
+  'add-boundary-surface': P('M4 5c5-2 11 2 16 0') + P('M4 19c5-2 11 2 16 0') + T('M4 5v14M20 5v14') + A('M4 12c5-2 11 2 16 0M12 5v14'),
   'add-blend-surface': P('M4 4v16h16') + CO(12, 12, 8) + A('M4 12a8 8 0 0 0 8 8') + D(12, 12, 1.4),
   'add-freeform': P('M4 9c3-2 5 2 8 0s5-2 8 0v8c-3-2-5 2-8 0s-5 2-8 0z') + T('M4 13c3-2 5 2 8 0s5-2 8 0M12 9v8') + A('M12 9V4M10 6l2-2 2 2'),
   'analysis-zebra': P('M4 6h16M4 10h16M4 14h16M4 18h16') + T('M3 4v16M21 4v16') + A('M6 20C9 8 15 8 18 4'),
@@ -520,6 +522,7 @@ export function featureIconName(type: string, op?: string): string {
     case 'compositeCurve': return 'add-composite-curve';
     case 'sweepSurface': return 'add-sweep-surface';
     case 'blendSurface': return 'add-blend-surface';
+    case 'boundarySurface': return 'add-boundary-surface';
     case 'freeform': return 'add-freeform';
     case 'insertPart': case 'importStep': return 'feature-part';
     case 'surfacePlanar': case 'surfaceExtrude': case 'surfaceRevolve': case 'surfaceOffset': case 'trimSurface': case 'fill': case 'extend': case 'pipeCut':

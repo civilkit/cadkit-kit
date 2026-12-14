@@ -1,9 +1,39 @@
 {
+  "0.8.44": [
+    {
+      "id": "boundary-surface",
+      "title": "Boundary surface: close a gap with one surface",
+      "blurb": "Pick four curves round a loop, or a sketch with four curves, and Surfaces > Boundary makes one four-sided surface through them. Make a side Tangent and name the face it should follow; the form tells you how far the sides lie from your curves and the angle to each neighbour.",
+      "guide": "/docs/cad/modelling/surfaces.html#boundary-surface",
+      "guideText": "Boundary surface"
+    },
+    {
+      "id": "exact-curvature",
+      "title": "Curvature maps you can read off",
+      "blurb": "The Gaussian and mean curvature maps now use exact values from the kernel, on surfaces as well as solids. Round the corners of a sheet with a 6 mm radius and the legend reads 0.083 per mm, one over twice the radius, with flat faces staying neutral.",
+      "guide": "/docs/cad/modelling/surfaces.html#surface-analysis",
+      "guideText": "Surface analysis"
+    },
+    {
+      "id": "close-gaps",
+      "title": "Sketch: Close gaps",
+      "blurb": "One click joins loose ends that nearly meet and closes the last two ends of an open outline with a line, and the status bar says what it did.",
+      "guide": "/docs/cad/sketching/tools.html#tool-close-gaps",
+      "guideText": "Close gaps"
+    },
+    {
+      "id": "perforate-open-area",
+      "title": "Perforate shows the open area",
+      "blurb": "The Perforate editor gives the share of the gridded area that is hole and updates it as you change the cell size or the wall between cells, so you can tune a vent for airflow or weight before you cut it.",
+      "guide": "/docs/cad/modelling/solids.html#cell-grid",
+      "guideText": "Perforate"
+    }
+  ],
   "0.8.43": [
     {
-      "id": "engine-crank-pistons",
-      "title": "Motion: an engine turns",
-      "blurb": "A full engine assembly with a Motion study: the crank, the connecting rods, the pistons, the flywheel and the cam sprocket move together as the crank turns. The study is solved once and the poses are saved with the file, so it plays without solving.",
+      "id": "engine-valves-train",
+      "title": "Motion: an engine turns, valves and all",
+      "blurb": "A full engine assembly with a Motion study: the crank, connecting rods, pistons and flywheel move together as the crank turns, and the cam now drives the valves. A table couple turns the crank angle into each rocker's swing and a slide joint moves each valve in its guide, so the camshaft, rockers, valves and springs follow the crank through the full two-revolution cycle. The study is solved once and the poses are saved with the file, so it plays without solving.",
       "guide": "/docs/cad/assemblies/motion.html#move-the-mechanism-with-the-sliders",
       "guideText": "Motion studies"
     },
@@ -542,7 +572,7 @@
     {
       "id": "dimension-radius-diameter",
       "title": "Flip a dimension between radius and diameter",
-      "blurb": "Hover a circle or arc dimension in a sketch and press the small R or Ø button at the end of its label to change it in place. It is one undo step; distances and angles have no such button.",
+      "blurb": "Hover a circle or arc dimension in a sketch and press the small R or \u00d8 button at the end of its label to change it in place. It is one undo step; distances and angles have no such button.",
       "guide": "/docs/cad/sketching/constraints.html#switch-radius-and-diameter",
       "guideText": "Switch radius and diameter"
     }

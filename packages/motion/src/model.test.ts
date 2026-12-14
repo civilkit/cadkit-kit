@@ -100,3 +100,68 @@ describe('between two frames', () => {
   });
 });
 
+
+describe('poseProblem: the solver budget', () => {
+  it('motionSolveBudgetExceeded reads as an over-constrained pose, not the generic message', async () => {
+    const { poseProblem } = await import('./model');
+    expect(poseProblem('motionSolveBudgetExceeded')).toMatch(/over-constrained/);
+    expect(poseProblem('motionSolveBudgetExceeded')).not.toBe(poseProblem('something else'));
+  });
+});
+
+describe('a stretched (display-only spring) part', () => {
+  const at = (o: number[], zAxis = [0, 0, 1]): Frame => ({ o, x: [1, 0, 0], y: [0, 1, 0], z: zAxis });
+  it('draws the part at place * T(about) * S(axis, s) * T(-about): the end at `about` stays, the far end goes s times as far', async () => {
+    const { poseDeltas, movePoint, moveDir } = await import('./model');
+    const from = at([0, 0, 0]), to = at([10, 0, 0]);
+    const d = poseDeltas([{ id: 'S', place: from }], { ok: true, places: [{ id: 'S', place: to, stretch: { axis: [0, 0, 1], about: [0, 0, 0], s: 3 } }] }).get('S')!;
+    expect(movePoint(d, [0, 0, 0])).toEqual([10, 0, 0]);
+    expect(movePoint(d, [0, 0, 5])).toEqual([10, 0, 15]);
+    expect(movePoint(d, [2, 0, 5])).toEqual([12, 0, 15]);   // across the axis nothing scales
+  });
+  it('a stretch about the middle of the part keeps the middle where it is', async () => {
+    const { poseDeltas, movePoint } = await import('./model');
+    const f = at([0, 0, 0]);
+    const d = poseDeltas([{ id: 'S', place: f }], { ok: true, places: [{ id: 'S', place: f, stretch: { axis: [0, 0, 1], about: [0, 0, 10], s: 2 } }] }).get('S')!;
+    expect(movePoint(d, [0, 0, 10])).toEqual([0, 0, 10]);
+    expect(movePoint(d, [0, 0, 20])).toEqual([0, 0, 30]);
+    expect(movePoint(d, [0, 0, 0])).toEqual([0, 0, -10]);
+  });
+  it('normals turn by the inverse transpose and stay unit length (a slanted face gets steeper in the stretch direction)', async () => {
+    const { poseDeltas, moveDir } = await import('./model');
+    const f = at([0, 0, 0]);
+    const d = poseDeltas([{ id: 'S', place: f }], { ok: true, places: [{ id: 'S', place: f, stretch: { axis: [0, 0, 1], about: [0, 0, 0], s: 4 } }] }).get('S')!;
+    const n = moveDir(d, [Math.SQRT1_2, 0, Math.SQRT1_2]);
+    expect(n[0]).toBeCloseTo(Math.SQRT1_2, 9);
+    expect(n[2]).toBeCloseTo(Math.SQRT1_2 / 4, 9);   // un-normalised: the z component shrinks by 1/s
+  });
+  it('a rigid part has no normal matrix; a stretch of exactly 1 is still marked stretched', async () => {
+    const { poseDeltas } = await import('./model');
+    const f = at([0, 0, 0]);
+    const rigid = poseDeltas([{ id: 'S', place: f }], { ok: true, places: [{ id: 'S', place: at([1, 0, 0]) }] }).get('S')!;
+    expect(rigid.n).toBeUndefined();
+    const one = poseDeltas([{ id: 'S', place: f }], { ok: true, places: [{ id: 'S', place: f, stretch: { axis: [0, 0, 1], about: [0, 0, 0], s: 1 } }] }).get('S');
+    expect(one?.n).toBeDefined();
+  });
+  it('blending two stretched poses is linear in the factor', async () => {
+    const { poseDeltas, lerpRigid, movePoint } = await import('./model');
+    const f = at([0, 0, 0]);
+    const mk = (s: number) => poseDeltas([{ id: 'S', place: f }], { ok: true, places: [{ id: 'S', place: f, stretch: { axis: [0, 0, 1], about: [0, 0, 0], s } }] }).get('S')!;
+    const mid = lerpRigid(mk(1.5), mk(2.5), 0.5);
+    expect(movePoint(mid, [0, 0, 10])[2]).toBeCloseTo(20, 9);
+  });
+});
+
+describe('contact keeps a stretched part rigid', () => {
+  it('rigidOnly of a stretched part is the plain placement motion; of a rigid one itself', async () => {
+    const { poseDeltas, rigidOnly, movePoint, deltaBetween } = await import('./model');
+    const from: Frame = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, to: Frame = { o: [10, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+    const st = poseDeltas([{ id: 'S', place: from }], { ok: true, places: [{ id: 'S', place: to, stretch: { axis: [0, 0, 1], about: [0, 0, 0], s: 3 } }] }).get('S')!;
+    expect(movePoint(st, [0, 0, 5])).toEqual([10, 0, 15]);              // drawn stretched
+    expect(movePoint(rigidOnly(st), [0, 0, 5])).toEqual([10, 0, 5]);    // contact sees the rigid spring
+    expect(rigidOnly(st)).toEqual(deltaBetween(from, to));
+    const rig = deltaBetween(from, to);
+    expect(rigidOnly(rig)).toBe(rig);
+  });
+});
+

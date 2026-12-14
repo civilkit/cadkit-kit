@@ -2789,6 +2789,127 @@
    ]
   },
   {
+   "id": "part.perforate",
+   "kind": "method",
+   "domain": "features",
+   "signature": ".perforate(on: FaceSel, o: PerforateOptions = {}): this",
+   "summary": "Grid of holes cut into a face as one feature.",
+   "description": "perforate(face('>Z'), { shape: 'circle', size: 4, web: 3, rows: 5, columns: 8 }) cuts a grid of vents or perforations as one cut: one history entry however many holes. shape is 'hex' (default), 'circle', 'rect' or 'slot'; size is the hole size (a number, or [width, height] for rect and slot); web is the wall left between holes (or give pitch: centre-to-centre); pattern 'stagger' shifts every second row (the honeycomb look), 'square' does not. Give rows and columns, or width and height of an area to fill with the most whole holes, else the whole face is filled. Whole holes only unless partial: true. depth 'through' (default) or a blind depth in mm; a solid body needs a blind depth. Each hole costs build time (about 0.03 s on a flat plate, 1000 holes at most): use fewer, larger holes while trying sizes.",
+   "parameters": [
+    {
+     "name": "on",
+     "type": "FaceSel",
+     "optional": false,
+     "description": "face(sel) of the flat face or cylinder wall to perforate"
+    },
+    {
+     "name": "o",
+     "type": "PerforateOptions",
+     "optional": true,
+     "default": "{}",
+     "description": "options object, see properties",
+     "properties": [
+      {
+       "name": "shape",
+       "type": "'hex' | 'circle' | 'rect' | 'slot'",
+       "optional": true,
+       "description": "'hex' | 'circle' | 'rect' | 'slot' (default 'hex')"
+      },
+      {
+       "name": "size",
+       "type": "Num | [Num, Num]",
+       "optional": true,
+       "description": "hole size in mm: a number, or [width, height] for 'rect' and 'slot' (a slot is [length, width])"
+      },
+      {
+       "name": "web",
+       "type": "Num",
+       "optional": true,
+       "description": "wall between neighbouring holes in mm (default half the hole size)"
+      },
+      {
+       "name": "pitch",
+       "type": "Num | [Num, Num]",
+       "optional": true,
+       "description": "centre-to-centre distance in mm, a number or [across, along] (wins over web)"
+      },
+      {
+       "name": "pattern",
+       "type": "'stagger' | 'square'",
+       "optional": true,
+       "description": "'stagger' (every second row shifted, default for hex) | 'square'"
+      },
+      {
+       "name": "margin",
+       "type": "Num",
+       "optional": true,
+       "description": "solid border kept round the grid in mm (border clearance)"
+      },
+      {
+       "name": "angle",
+       "type": "Num",
+       "optional": true,
+       "description": "turn the whole grid, degrees"
+      },
+      {
+       "name": "rows",
+       "type": "number",
+       "optional": true,
+       "description": "exactly this many rows (with columns)"
+      },
+      {
+       "name": "columns",
+       "type": "number",
+       "optional": true,
+       "description": "exactly this many columns (with rows)"
+      },
+      {
+       "name": "width",
+       "type": "Num",
+       "optional": true,
+       "description": "width of the area to fill in mm (instead of rows and columns)"
+      },
+      {
+       "name": "height",
+       "type": "Num",
+       "optional": true,
+       "description": "height of the area to fill in mm"
+      },
+      {
+       "name": "offset",
+       "type": "[Num, Num]",
+       "optional": true,
+       "description": "[dx, dy] shift of the area from the face middle in mm"
+      },
+      {
+       "name": "depth",
+       "type": "'through' | Num",
+       "optional": true,
+       "description": "'through' (default) or a blind depth in mm"
+      },
+      {
+       "name": "partial",
+       "type": "boolean",
+       "optional": true,
+       "description": "true to also cut holes that cross the face edge, trimmed to the face (flat faces)"
+      },
+      {
+       "name": "name",
+       "type": "string",
+       "optional": true,
+       "description": ""
+      }
+     ]
+    }
+   ],
+   "returns": "this",
+   "example": "part('Vented plate').sketch('front', (s) => s.rect(80, 50)).extrude(3).perforate(face('>Z'), { shape: 'circle', size: 4, web: 3, rows: 4, columns: 8 });",
+   "related": [
+    "part.holes.grid",
+    "part.cut"
+   ]
+  },
+  {
    "id": "part.pressPull",
    "kind": "method",
    "domain": "features",

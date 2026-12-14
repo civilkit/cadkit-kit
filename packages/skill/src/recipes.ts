@@ -278,6 +278,19 @@ part('Pocket grid')
     expected: { volume: 80 * 60 * 10 - 15 * 8 * 8 * 4, volumeTol: 1e-4, features: 4, valid: true },
   },
   {
+    id: 'perforated-plate',
+    title: 'Perforated plate: a grid of round holes in ONE feature',
+    intent: ['perforate', 'perforation', 'perforated', 'vent', 'vents', 'grille', 'mesh', 'honeycomb', 'holes.grid', 'speaker', 'pattern', 'many holes'],
+    description: 'perforate(face, {...}) cuts a whole grid of holes (circle, hex, rect or slot) as ONE feature: one history entry and one cut however many holes, so it is the way to vent a plate or an enclosure side. Give shape, size, web (wall between holes) and rows and columns (or width and height of an area). pattern "stagger" shifts every second row. Each hole costs build time (about 0.03 s on a flat plate, 1000 holes at most): try sizes with few large holes first. Use holes.grid when the holes need a hole standard (counterbore, thread); use a sketch loop plus cut for shapes the grid does not offer.',
+    kind: 'script',
+    code: `// 80 x 50 x 3 plate, 4 rows x 8 columns of 4 mm holes with 4 mm walls, 4 mm border
+part('Perforated plate')
+  .sketch('front', (s) => s.rect(80, 50))
+  .extrude(3)
+  .perforate(face('>Z'), { shape: 'circle', size: 4, web: 4, rows: 4, columns: 8, margin: 4 });`,
+    expected: { volume: 80 * 50 * 3 - 32 * PI * 4 * 3, volumeTol: 1e-3, features: 3, valid: true },
+  },
+  {
     id: 'boat-hull-loft',
     title: 'Boat hull: loft through four spline stations to a point bow',
     intent: ['loft', 'hull', 'boat', 'sections', 'stations', 'spline', 'blend sections', 'organic', 'transition', 'point', 'bow', 'apex'],

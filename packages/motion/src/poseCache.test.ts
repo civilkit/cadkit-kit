@@ -53,3 +53,16 @@ describe('solved pose cache', () => {
     expect(withCached({ solved: a }, 's1', null)).toBeUndefined();
   });
 });
+
+describe('the cache keeps a stretched part', () => {
+  it('a stretched part (with its normal matrix) survives encode and decode; a rigid one stays 12 numbers', () => {
+    const solved = { deltas: [new Map([['S', { r: [1, 0, 0, 0, 1, 0, 0, 0, 3], t: [0, 0, 1], n: [1, 0, 0, 0, 1, 0, 0, 0, 1 / 3] }], ['R', { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [1, 2, 3] }]])], contacts: [null], failed: [null] };
+    const c = encodeSolved(solved as never, 'k', 'v1', 0);
+    expect(c.frames[0]!.d.S!.length).toBe(21);
+    expect(c.frames[0]!.d.R!.length).toBe(12);
+    const back = decodeSolved(c)!;
+    expect(back.deltas[0]!.get('S')!.n![8]).toBeCloseTo(1 / 3, 8);
+    expect(back.deltas[0]!.get('S')!.r[8]).toBe(3);
+    expect(back.deltas[0]!.get('R')!.n).toBeUndefined();
+  });
+});

@@ -7,6 +7,7 @@ import { useSignals } from '../useSignals';
 import type { ChatSession } from './chatSession';
 import { shownFields, type CardEntry, type TurnCard } from './turnCard';
 import { Connect, StatusHeader, useConnect } from './Connect';
+import { AddModel, AnswersLine, LinkedAgents } from './ModelHelp';
 
 export interface ChatLink {
   state: Signal<LinkState>;
@@ -28,13 +29,19 @@ const toolLabel = (name: string): string => { const n = name.replace(/^app_/, ''
 
 /** The chat: the connect flow while no agent is linked (one view per state of the link), then the conversation under a status header. */
 export function ChatPanel(p: { session: ChatSession; link: ChatLink; origin?: string }): JSX.Element {
-  useSignals(() => { p.session.modelList.value; p.session.items.value; p.session.busy.value; p.session.model.value; p.session.context.value; p.link.state.value; p.link.allowEdit.value; });
+  useSignals(() => { p.session.modelList.value; p.session.others.value; p.session.items.value; p.session.busy.value; p.session.model.value; p.session.context.value; p.link.state.value; p.link.allowEdit.value; });
   const s = p.session;
   const origin = p.origin ?? (typeof location !== 'undefined' ? location.origin : '');
   const c = useConnect(p.link, origin);
   const [text, setText] = useState('');
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => { if (c.linked) void p.session.refreshModels(); }, [c.linked]);
+  // an agent that connects after this page did (and a key added meanwhile) shows up without a reload: ask again every 20 s while the panel is open and idle
+  useEffect(() => {
+    if (!c.linked) return;
+    const id = setInterval(() => { if (!p.session.busy.value && !document.hidden) void p.session.refreshModels(); }, 20_000);
+    return () => clearInterval(id);
+  }, [c.linked]);
   useEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [s.items.value]);
   const go = (): void => { const v = text; if (!v.trim() || s.busy.value) return; setText(''); void s.send(v); };
   if (!c.linked) return <Connect c={c} link={p.link} origin={origin} />;
@@ -51,6 +58,9 @@ export function ChatPanel(p: { session: ChatSession; link: ChatLink; origin?: st
           </select></label>
         <button class="rb-btn" title={t('chat.new.tip')} data-testid="chat-new" onClick={() => s.newChat()}>{t('chat.new')}</button>
       </div>
+      <AnswersLine session={s} />
+      <LinkedAgents session={s} />
+      <AddModel session={s} origin={origin} />
       <div class="chat-ctx" role="group" aria-label={t('chat.context')}>
         <span>{t('chat.context')}</span>
         {(['selection', 'view', 'comments'] as const).map((k) => (
@@ -79,7 +89,7 @@ export function ChatPanel(p: { session: ChatSession; link: ChatLink; origin?: st
           ? <button class="rb-btn" data-testid="chat-stop" onClick={() => s.stop()}>{t('chat.stop')}</button>
           : <button class="rb-btn" data-testid="chat-send" disabled={!text.trim()} onClick={go}>{t('chat.send')}</button>}
       </div>
-      <details class="chat-privacy tb-note"><summary>{t('chat.privacy.title')}</summary>{t('chat.privacy')}</details>
+      <details class="chat-privacy tb-note"><summary>{s.answerer.kind === 'claude' ? t('chat.privacy.title') : t('chat.privacy.title.provider', { provider: s.answerer.provider })}</summary>{s.answerer.kind === 'claude' ? t('chat.privacy') : t('chat.privacy.provider', { provider: s.answerer.provider })}</details>
     </div>
   );
 }

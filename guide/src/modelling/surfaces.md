@@ -20,7 +20,7 @@ How sheets look and behave:
 
 | Group | Commands |
 |---|---|
-| Surfaces > Create | **Planar surface**, **Extruded surface**, **Revolved surface**, **Lofted surface**, **Sweep surface**, **Blend surface** and **Fill surface** (Shift+I), each its own button |
+| Surfaces > Create | **Planar surface**, **Extruded surface**, **Revolved surface**, **Lofted surface**, **Sweep surface**, **Blend surface**, **Boundary surface** and **Fill surface** (Shift+I), each its own button |
 | Surfaces > Edit | **Offset surface**, **Extend surface** (Shift+X), **Trim surface**, **Knit**, **Thicken** and **Freeform**, each its own button |
 | Features > Modify | **Pipe cut** |
 | Features > Bodies | **Delete body** and **Delete face** |
@@ -97,6 +97,17 @@ The Editor warns when fewer or more than two faces are picked, when the two face
 | The side is undefined | One face lies in the surface of the other. Flip a side, or pick other faces |
 
 A closed blend (a full torus round a circular edge) can be knitted into a solid like any closed sheet.
+
+## Boundary surface
+
+Boundary surface makes one four-sided sheet through four curves that form a closed loop (a Coons patch, a smooth blend of the four sides). Use it to close a gap whose edges you already have.
+
+1. Pick the four edges in order round the loop, or have a sketch with four curves.
+2. Choose **Surfaces > Create > Boundary surface**.
+3. Check the order of the curves in the form: each one must start where the one before ends. The face normal follows this order (right-hand rule).
+4. For each boundary choose **Touching (G0)** or **Tangent (G1)**. A tangent boundary needs its neighbour face; an edge picked on a face uses that face.
+
+The tolerances are the largest distance of the sides from your curves (0.001 mm), the largest gap at a corner (0.00001 mm) and the largest tangent angle error (0.1 degrees). Curvature continuity (G2, G3) is not offered. If the curves do not meet, cross, fold the patch or are too detailed, the command says which boundary and where.
 
 ## Match surface
 

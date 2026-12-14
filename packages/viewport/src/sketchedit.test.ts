@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   planeCoords, planeToWorld, rayPlane, nearestSketchPoint,
-  sketchEditPolylines, sketchPointWorld, sketchFitView, sketchEditFit, lookAngleDeg, pointsInView,
+  sketchEditPolylines, sketchPointWorld, sketchFitView, sketchFitParts, sketchEditFit, lookAngleDeg, pointsInView,
 } from './sketchedit';
 import type { Frame } from './layers';
 
@@ -125,6 +125,31 @@ describe('lookNormalPose', () => {
   });
 });
 
+describe('lookNormalPose keeps the screen up of the view before the sketch', () => {
+  // a side face of a part (normal +X) whose own axes the kernel chose with x along world Y and y along world Z, or the other way round
+  const right = { o: [0, 0, 0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] };
+  const turned = { o: [0, 0, 0], x: [0, 0, -1], y: [0, 1, 0], z: [1, 0, 0] };   // the same face with its axes a quarter turn round
+  it('a vertical face stays upright (+Z up) whichever way its own axes run', () => {
+    expect(lookNormalPose(right, [0, 0, 0], 10, [0, 0, 1]).up).toEqual([0, 0, 1]);
+    const p = lookNormalPose(turned, [0, 0, 0], 10, [0, 0, 1]);
+    expect(p.up[2]).toBeCloseTo(1); expect(p.up[1]).toBeCloseTo(0);
+    expect(lookNormalPose(turned, [0, 0, 0], 10).up).toEqual([0, 1, 0]);   // without the previous view: the sketch's own Y, as before
+  });
+  it('a tilted previous up is projected into the face plane', () => {
+    const p = lookNormalPose(turned, [0, 0, 0], 10, [0.5, 0, 0.8]);
+    expect(p.up[0]).toBeCloseTo(0); expect(p.up[2]).toBeCloseTo(1);
+  });
+  it('a face seen from straight above (up along its normal) falls back to the sketch\'s own Y', () => {
+    const top = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+    expect(lookNormalPose(top, [0, 0, 0], 10, [0, 0, 1]).up).toEqual([0, 1, 0]);
+  });
+  it('a top face entered from a view that had +Y up the screen keeps +Y up', () => {
+    const top = { o: [0, 0, 0], x: [0, 1, 0], y: [-1, 0, 0], z: [0, 0, 1] };
+    const p = lookNormalPose(top, [0, 0, 0], 10, [0, 1, 0.3]);
+    expect(p.up[1]).toBeCloseTo(1); expect(p.up[0]).toBeCloseTo(0);
+  });
+});
+
 describe('lookAngleDeg', () => {
   it('is 0 looking straight at the plane from either side and grows as the view tilts', () => {
     expect(lookAngleDeg([0, 0, -5], [0, 0, 1])).toBeCloseTo(0);
@@ -156,6 +181,29 @@ describe('sketchFitView (Fit inside a sketch)', () => {
     const v = sketchFitView(sk([O, { id: 'a', x: 5, y: 5 }]), FRONT);
     expect(v.center[0]).toBeCloseTo(5);
     expect(v.radius).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('sketchFitView ignores a construction axis that runs far past the profile', () => {
+  const O = { id: 'O', x: 0, y: 0, fixed: true };
+  // a 10 x 4 mm slot outline plus a long construction line (the axis) from x = -400 to 400
+  const pts = [O, { id: 'a', x: 0, y: 0 }, { id: 'b', x: 10, y: 0 }, { id: 'c', x: 10, y: 4 }, { id: 'd', x: 0, y: 4 }, { id: 'x1', x: -400, y: 2 }, { id: 'x2', x: 400, y: 2 }];
+  const outline = [['e1', 'a', 'b'], ['e2', 'b', 'c'], ['e3', 'c', 'd'], ['e4', 'd', 'a']].map(([id, p1, p2]) => ({ id, type: 'line', p1, p2 }));
+  const axis = { id: 'e5', type: 'line', p1: 'x1', p2: 'x2', construction: true };
+  const sk = (entities: unknown[]) => ({ points: pts, entities, constraints: [] }) as never;
+  it('frames the profile, centred on it', () => {
+    const v = sketchFitView(sk([...outline, axis]), FRONT);
+    expect(v.center[0]).toBeCloseTo(5); expect(v.center[1]).toBeCloseTo(2);
+    expect(v.radius).toBeCloseTo(Math.hypot(10, 4) / 2);
+  });
+  it('a sketch of construction alone is framed whole', () => {
+    const v = sketchFitView(sk([axis]), FRONT);
+    expect(v.radius).toBeGreaterThan(300);
+  });
+  it('the points only the construction line uses are not Fit points either', () => {
+    const parts = sketchFitParts(sk([...outline, axis]), FRONT);
+    expect(parts.points.map((p) => p.id)).not.toContain('x1');
+    expect(parts.points.map((p) => p.id)).toContain('a');
   });
 });
 

@@ -28,7 +28,7 @@ const r9 = (x: number): number => +x.toPrecision(9);
 export function encodeSolved(s: Solved, key: string, kernel: string, at = Date.now()): CachedSolved {
   const frames: CachedFrame[] = s.deltas.map((m, i) => {
     const d: Record<string, number[]> = {};
-    for (const [id, g] of m) d[id] = [...g.r.map(r9), ...g.t.map(r9)];
+    for (const [id, g] of m) d[id] = [...g.r.map(r9), ...g.t.map(r9), ...(g.n ? g.n.map(r9) : [])];   // 12 numbers; 21 for a stretched part (with its normal matrix)
     const f: CachedFrame = { d };
     const c = s.contacts[i];
     if (c) f.c = [c.a, c.b, c.kind, r9(c.distance)];
@@ -51,8 +51,8 @@ export function decodeSolved(c: unknown): Solved | null {
     if (!f || typeof f !== 'object' || !f.d || typeof f.d !== 'object') return null;
     const m = new Map<string, Rigid>();
     for (const [id, v] of Object.entries(f.d)) {
-      if (!isNums(v, 12)) return null;
-      m.set(id, { r: v.slice(0, 9), t: v.slice(9) });
+      if (!isNums(v, 12) && !isNums(v, 21)) return null;
+      m.set(id, v.length === 21 ? { r: v.slice(0, 9), t: v.slice(9, 12), n: v.slice(12) } : { r: v.slice(0, 9), t: v.slice(9) });
     }
     deltas.push(m);
     contacts.push(f.c && f.c.length === 4 ? { a: f.c[0], b: f.c[1], kind: f.c[2], distance: f.c[3] } : null);

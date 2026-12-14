@@ -27,6 +27,11 @@ export interface ChatProvider {
   refreshModels?(): Promise<void>;
   /** A readable name for a model id the app has no translation for, such as `deepseek:deepseek-chat`. */
   modelLabel?(id: string): string;
+  /** What the service told the page about who else is there; all optional (a provider that does not know leaves them out). */
+  providerLabels?: Map<string, string>;
+  providers?: Array<{ id: string; label: string; models: string[] }>;
+  clients?: Array<{ name: string; version?: string; agoSec: number }>;
+  presets?: Array<{ id: string; label: string; keyEnv: string }>;
   /** Run one turn. Resolves after `done`; throws ChatError. A pressed Stop (signal) resolves quietly or throws code `aborted`. */
   send(turn: ChatTurn, onEvent: (e: ChatEvent) => void): Promise<void>;
 }

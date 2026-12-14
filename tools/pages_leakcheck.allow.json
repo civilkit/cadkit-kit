@@ -40,6 +40,29 @@
       "file": "bike-frame.webm",
       "match": ".@Z.NVZ",
       "reason": "random bytes inside the Bicycle frame clip's video data that fit the email pattern (found by hand: the string is not a name or an address)"
+    },
+    {
+      "id": "localhost-url",
+      "match": "localhost:11434",
+      "reason": "the Chat tab's Ollama example setting: Ollama's own default address on the user's computer, shown as text to copy into the local service's config, not an address of ours"
+    },
+    {
+      "id": "email",
+      "file": "whats-new/clips/fillet-corner-style.mp4",
+      "match": "i@g.Hc",
+      "reason": "random bytes inside a binary video file that happen to look like an email address (checked by hand: the surrounding bytes are video data, no text, no metadata)"
+    },
+    {
+      "id": "email",
+      "file": "whats-new/clips/fillet-corner-style.mp4",
+      "match": "6@i.On",
+      "reason": "random bytes inside a binary video file that happen to look like an email address (checked by hand: the surrounding bytes are video data, no text, no metadata)"
+    },
+    {
+      "id": "email",
+      "file": "whats-new/clips/sand3d-turned.mp4",
+      "match": "R@c.IP",
+      "reason": "random bytes inside a binary video file that happen to look like an email address (checked by hand: the surrounding bytes are video data, no text, no metadata)"
     }
   ]
 }

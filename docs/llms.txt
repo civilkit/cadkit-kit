@@ -219,6 +219,7 @@ Call forms: `part.m()` chains on the part, `s.m()` on the sketch builder `s`, th
 * `.moveBody(bodies, o?)`: Move, rotate or copy whole bodies (also a mirrored copy).
 * `.moveFace(faces, o)`: Push or pull faces; their neighbours follow (direct modelling).
 * `.nut(o)`: A hexagon nut (ISO 4032, 4035, 4033) as its own body.
+* `.perforate(on, o?)`: Grid of holes cut into a face as one feature.
 * `.pressPull(faces, o)`: Press Pull: continue a flat face straight out of the part, or into it.
 * `.refold()`: Refold an unfolded sheet.
 * `.revolve(angle?, o?)`: Revolve the last sketch about an axis (lathe parts, pulleys, flanges).
@@ -338,6 +339,7 @@ Call forms: `part.m()` chains on the part, `s.m()` on the sketch builder `s`, th
 * `rib-plate`: Plate reinforced with ribs (ribs as thin extrudes)
 * `tapered-boss-chamfer`: Tapered boss on a plate with a chamfered top edge
 * `pocket-grid`: Grid of rectangular pockets in one feature
+* `perforated-plate`: Perforated plate: a grid of round holes in ONE feature
 * `boat-hull-loft`: Boat hull: loft through four spline stations to a point bow
 * `swept-pipe`: Swept pipe along an arc path
 * `counterbored-plate`: Plate with a centre bore and four counterbored screw holes

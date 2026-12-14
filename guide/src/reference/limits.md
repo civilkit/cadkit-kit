@@ -24,7 +24,7 @@ The geometry kernel has its own, more technical list of limits in [the kernel gu
 
 ## Surfaces and analysis
 
-- There is no surface sweep, no offset surface, no surface-by-network, and no mesh-to-solid conversion.
+- There is no surface-by-network (Network, Coons or plate-fit), and Fill has no guide curves or strength. Surface sweep (Sweep with Surface on) and Offset surface exist.
 - Surface analysis (zebra, curvature maps, draft analysis, curvature comb) is computed on the displayed mesh, not on the exact surfaces. It does not compare continuity between faces.
 - **Extend surface** takes one border edge at a time.
 

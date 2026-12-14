@@ -10,7 +10,7 @@ import { agentBackend, McpProtocol, SERVER_INFO, type Backend } from './protocol
 import { withBridge } from './bridgeTools';
 import { loadAssetPolicy } from './assetPolicy';
 import { ChatRunner, CHAT_MODELS, validateChat, type ChatOptions } from './chat';
-import { LlmRunner, loadLlmProviders, type LlmProvider } from './llm';
+import { LLM_PRESETS, LlmRunner, loadLlmProviders, type LlmProvider } from './llm';
 import { clearState, stateDir, writeState } from './state';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
   });
   const llmProviders = (): LlmProvider[] => loadLlmProviders(process.env, dir);
   const llm = new LlmRunner({ providers: llmProviders, backend });
+  protocol.ignoreClients = () => chat.busy || llm.busy;
   const sse = new Set<ServerResponse>();
   let idle: NodeJS.Timeout | null = null;
   let closed = false;
@@ -126,7 +127,12 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       }
       if (req.method === 'GET' && url.pathname === '/bridge/models') {
         // the chat's model choices: the Claude aliases, and the models of every other provider that has a key here (never the key)
-        return send(res, 200, { claude: CHAT_MODELS, providers: llmProviders().map((p) => ({ id: p.id, label: p.label, models: p.models })) });
+        return send(res, 200, {
+          claude: CHAT_MODELS, providers: llmProviders().map((p) => ({ id: p.id, label: p.label, models: p.models })),
+          // other agents that spoke MCP to this service lately (names only), so the page can say they exist; and the presets that could be added
+          clients: protocol.mcpClients(),
+          presets: Object.entries(LLM_PRESETS).map(([id, p]) => ({ id, label: p.label, keyEnv: p.keyEnv })),
+        });
       }
       if (req.method === 'POST' && url.pathname === '/bridge/chat') {
         // the in-app chat: one Claude Code turn, streamed back as newline-delimited JSON (docs/agent-chat.md). Closing the request is Stop.

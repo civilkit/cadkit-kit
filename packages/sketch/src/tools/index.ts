@@ -34,6 +34,7 @@ export { pickOf, classify, resolve as resolveConstraint, refusal, angleSpec, app
 export { constructionTool, setConstruction, markNewAsConstruction, CONSTRUCTIBLE } from './construction';
 export { withExactEdges } from './exactEdges';
 export { convertEdgesTool } from './convertEdges';
+export { closeGapsTool, CLOSE_GAP_TOLERANCE } from './closeGaps';
 export { projectTool, projectEdges, edgeCurve, projectCurves, referenceChain, chainCurves, classifyCurve, edgesFor, edgeNear, flatten, type Projected, type ProjectRes } from './project';
 export { linearPatternTool, circularPatternTool, applyLinear, applyCircular, type LinearState, type CircularState } from './pattern';
 export { fitCurve, bsplineCurve, clampDegree, minCvPoints } from './splineMath';

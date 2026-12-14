@@ -63,7 +63,27 @@ export function agentBackend(a: AgentSession, tools: ToolDef[] = [...createTools
 export class McpProtocol {
   readonly queue = new SerialQueue();
   private initialized = false;
+  private readonly seen = new Map<string, { name: string; version?: string; at: number }>();
+  private lastSeen: string | null = null;
+  /** When this returns true, hellos and calls are not counted as another agent (the in-app chat's own Claude Code goes through this server too). */
+  ignoreClients: () => boolean = () => false;
   constructor(private readonly backend: Backend) {}
+
+  /** The MCP clients that said hello (initialize clientInfo) and were active within `withinMs`, newest first. Names only; nothing else about them is kept. */
+  mcpClients(withinMs = 30 * 60_000, now = Date.now()): Array<{ name: string; version?: string; agoSec: number }> {
+    return [...this.seen.values()].filter((c) => now - c.at <= withinMs).sort((a, b) => b.at - a.at)
+      .map((c) => ({ name: c.name, ...(c.version ? { version: c.version } : {}), agoSec: Math.round((now - c.at) / 1000) }));
+  }
+  private noteClient(info: unknown): void {
+    if (this.ignoreClients()) return;
+    const i = info as { name?: unknown; version?: unknown } | null;
+    if (!i || typeof i.name !== 'string' || !i.name.trim()) return;
+    const name = i.name.trim().slice(0, 60), version = typeof i.version === 'string' ? i.version.trim().slice(0, 30) : undefined;
+    const key = `${name}@${version ?? ''}`;
+    if (this.seen.size >= 16 && !this.seen.has(key)) { const old = [...this.seen.entries()].sort((a, b) => a[1].at - b[1].at)[0]; this.seen.delete(old[0]); }
+    this.seen.set(key, { name, ...(version ? { version } : {}), at: Date.now() });
+    this.lastSeen = key;
+  }
 
   /** Handle one parsed message (or a batch). Returns the response, or null for notifications. */
   async handle(msg: unknown): Promise<JsonRpcResponse | JsonRpcResponse[] | null> {
@@ -103,6 +123,7 @@ export class McpProtocol {
         case 'initialize': {
           const want = typeof p.protocolVersion === 'string' ? p.protocolVersion : SUPPORTED_VERSIONS[0];
           this.initialized = true;
+          this.noteClient(p.clientInfo);
           return ok({
             protocolVersion: SUPPORTED_VERSIONS.includes(want) ? want : SUPPORTED_VERSIONS[0],
             capabilities: { tools: { listChanged: false }, resources: { listChanged: false, subscribe: false } },
@@ -117,6 +138,8 @@ export class McpProtocol {
         case 'tools/call': {
           if (typeof p.name !== 'string') return fail(-32602, 'tools/call needs a string "name"');
           const name = p.name;
+          const last = this.lastSeen && !this.ignoreClients() ? this.seen.get(this.lastSeen) : undefined;
+          if (last) last.at = Date.now();
           const result = await this.queue.run(() => this.backend.call(name, p.arguments));
           return ok(result);
         }

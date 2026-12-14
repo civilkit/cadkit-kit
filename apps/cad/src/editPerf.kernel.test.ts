@@ -15,6 +15,14 @@ import { planSizeBox } from './handles/sizeBox';
 type Row = { step: string; type: string; tag: string; opts: string; ms: number; bytes: number };
 const rows: Row[] = [];
 let step = 'open';
+/** Kernel requests sent and not yet answered. */
+let active = 0;
+/** Wait until the kernel has been idle for two checks in a row (the drag's previews are coalesced and run one after another; how long that takes depends on the load of the box). */
+const idle = async (also: () => boolean = () => true, limitMs = 120_000): Promise<void> => {
+  const t0 = Date.now();
+  let quiet = 0;
+  while (quiet < 3 && Date.now() - t0 < limitMs) { await new Promise((r) => setTimeout(r, 100)); quiet = active === 0 && also() ? quiet + 1 : 0; }
+};
 
 const sessions: Session[] = [];
 afterEach(async () => { await Promise.all(sessions.splice(0).map((s) => s.close().catch(() => {}))); });
@@ -25,14 +33,17 @@ function instrument(s: Session): void {
   const orig = k.request.bind(k);
   k.request = async (m) => {
     const t0 = performance.now();
-    const r = await orig(m);
+    const at = step;   // the step the request was SENT in: on a loaded box a preview answers after the next step began, and it still belongs to the step that asked
+    active++;
+    let r: { result?: unknown; ok?: boolean };
+    try { r = await orig(m); } finally { active--; }
     const ms = performance.now() - t0;
     let bytes = 0;
     try { bytes = JSON.stringify(r.result ?? null, (_k, v) => (ArrayBuffer.isView(v) ? { n: (v as Float32Array).byteLength } : v)).length; } catch { /* circular or huge */ }
     const mesh = (r.result as { body?: { mesh?: Record<string, { data?: { byteLength: number } }> } } | undefined)?.body?.mesh;
     if (mesh) for (const v of Object.values(mesh)) bytes += v?.data?.byteLength ?? 0;
     const opts = m.opts ? JSON.stringify(m.opts) : '';
-    rows.push({ step, type: String(m.type), tag: String(m.tag ?? ''), opts: opts + (m.debug ? ' debug' : ''), ms: Math.round(ms), bytes });
+    rows.push({ step: at, type: String(m.type), tag: String(m.tag ?? ''), opts: opts + (m.debug ? ' debug' : ''), ms: Math.round(ms), bytes });
     return r;
   };
 }
@@ -70,7 +81,8 @@ describe('dome_cap editing: kernel request log', { skip: !process.env.CK_WASM },
     await time('hole OK', () => c.commit(ops));
     const hole = c.document()!.features.at(-1)! as unknown as { id: string };
     // size box handle on the hole: drag steps, then release
-    const runner = new HandleRunner({ preview: (o) => c.preview(o, 0), cancelPreview: () => c.cancelPreview(), commit: async (cm) => { await c.commit(cm.ops); } });
+    let previews = 0;   // previews of the handle that are running (the kernel counter alone is zero between two of them: the controller works in between, which on a loaded box took longer than the quiet checks)
+    const runner = new HandleRunner({ preview: (o) => { previews++; return c.preview(o, 0).finally(() => { previews--; }); }, cancelPreview: () => c.cancelPreview(), commit: async (cm) => { await c.commit(cm.ops); } });
     const plan = planSizeBox({ doc: c.document(), shapeId: hole.id, frameOf: (s) => c.sketchFrameOf(s), bodyBox: c.bodyBox(), mode: 'opposite' as never });
     if (plan) {
       const id = plan.specs.find((x) => x.id === 'u1')?.id ?? plan.specs[0].id;
@@ -79,7 +91,7 @@ describe('dome_cap editing: kernel request log', { skip: !process.env.CK_WASM },
         sink.onStart!(id);
         // pointer moves arrive faster than the kernel answers; the user then holds still on 15 before releasing
         for (const q of [13, 14, 15]) { sink.onDrag(id, q, [0, 0, 0]); await new Promise((r) => setTimeout(r, 20)); }
-        await new Promise((r) => setTimeout(r, 2500));
+        await idle(() => previews === 0);   // the user holds still on 15 until the preview of it is on screen (no fixed sleep: it raced the kernel on a loaded box)
       });
       await time('handle release', () => runner.commit(plan.commit(id, 15, [0, 0, 0])));
     } else {

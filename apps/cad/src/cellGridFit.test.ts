@@ -74,3 +74,36 @@ describe('Fit mode on a feature', () => {
     expect(Number(p.web)).toBeCloseTo(2, 1);
   });
 });
+
+import { buildSeconds } from './cellGrid';
+describe('how long a grid takes to build', () => {
+  it('says nothing for a quick grid and the measured time for a slow one', () => {
+    expect(buildSeconds(50)).toBeNull();
+    expect(buildSeconds(100)).toBe(3);
+    expect(buildSeconds(400)).toBe(12);
+    expect(buildSeconds(1000)).toBe(30);
+    expect(buildSeconds(undefined)).toBeNull();
+  });
+});
+
+import { cellArea, openPercent } from './cellGrid';
+describe('the open area of a grid', () => {
+  it('circle, hex, rect and slot cell areas', () => {
+    expect(cellArea('circle', 4, 4)).toBeCloseTo(Math.PI * 4, 6);
+    expect(cellArea('hex', 10, 10)).toBeCloseTo(Math.sqrt(3) / 2 * 100, 6);
+    expect(cellArea('rect', 3, 5)).toBe(15);
+    expect(cellArea('slot', 10, 4)).toBeCloseTo(6 * 4 + Math.PI * 4, 6);
+    expect(cellArea('star', 4, 4)).toBe(0);
+  });
+  it('uses the kernel pitch when there is one, else works it out from the wall', () => {
+    const eff = { shape: 'circle', size: 4, web: 4 };
+    expect(openPercent(eff, null)).toBeCloseTo(Math.PI * 4 / 64 * 100, 6);
+    expect(openPercent(eff, { cells: 1, columns: 1, rows: 1, shape: 'circle', surface: 'plane', pitch: [10, 10] })).toBeCloseTo(Math.PI * 4 / 100 * 100, 6);
+    expect(openPercent({ shape: 'circle', size: 4, pitch: [8, 5] }, null)).toBeCloseTo(Math.PI * 4 / 40 * 100, 6);
+  });
+  it('a honeycomb of touching-wall hexagons is mostly open, and a bad size says nothing', () => {
+    const p = openPercent({ shape: 'hex', size: 10, web: 1, stagger: true }, null)!;
+    expect(p).toBeGreaterThan(70); expect(p).toBeLessThan(100);
+    expect(openPercent({ shape: 'hex', size: 0 }, null)).toBeNull();
+  });
+});

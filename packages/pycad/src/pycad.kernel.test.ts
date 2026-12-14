@@ -446,8 +446,8 @@ s3d.assembly("a", s3d.group("lashing", s3d.at(ring, on=s3d.grid(15, px=7))))
     const one = f.volume! / 15 / (Math.PI * 9);
     expect(one).toBeGreaterThan(poly * 0.98);
     expect(one).toBeLessThan(poly * 1.12);
-    expect(Date.now() - t0).toBeLessThan(120_000);
-  }, 180_000);
+    expect(Date.now() - t0).toBeLessThan(240_000);   // about 70 s on a free box; the tier runs several jobs at once, so the guard is for a hang, not for a slow minute
+  }, 300_000);
   it('twenty leaves lofted through eight-sided stations, point to point, are valid solids of a tenth of the triangles of the smooth ones', async () => {
     const leaves = async (facets: number) => {
       const r = importPyCad(PRE + `with s3d.facets(${facets}, smooth=True):

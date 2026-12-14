@@ -37,6 +37,7 @@ import { listPick } from './listPick';
 import { fetchSurfaces, hasSurfaceFeatures, mergedView, surfaceNames, toViewSurfaces, withSurfaces } from './surfaceView';
 import { withSmoothEdges, markSmoothEdges } from './smoothEdges';
 import type { BodyMesh, ViewSurface } from '@kit/viewport';
+import { readCurvatureBodies, type ExactCurvatureBody } from '../../../packages/viewport/src/analysis';   // the pure reader only: the controller does not load the WebGL viewport
 import { openSheetEdges, withPartDefaults, type CosmeticKnurl, type InertiaFact } from '@kit/script';
 import { previewChecking, previewRefused, previewRefusal } from './previewState';
 import { userReason, diagnose, summaryLine, composeMessage, diagnoseErrors as diagnoseErrorList, featureStatuses, type Diagnosis } from '@kit/viewdata';
@@ -2328,6 +2329,8 @@ export class Controller {
   massProps(): Promise<MassRaw | null> { return this.inspect((s) => queryMass(s)); }
   /** The kernel's continuity check (G0 gap, G1 angle, G2 curvature difference) along the edges of `faces`, or of the whole body. Null without a kernel session or when the request fails. */
   continuity(faces: string[], q: { required: Level; whole: boolean }): Promise<ContReport | null> { return this.inspect((s) => queryContinuity(s, faces, q)); }
+  /** The kernel's exact curvature of the solid and of each surface body (its `curvatureMap`), for the Gaussian and mean maps. Null without a kernel session or when the request fails. */
+  curvatureMap(): Promise<ExactCurvatureBody[] | null> { return this.inspect(async (s) => readCurvatureBodies(await sessionQuery<unknown>(s, { type: 'curvatureMap' }))); }
   /** The kernel's measurement of one or two faces / edges. */
   measure(refs: Array<Record<string, unknown>>): Promise<KernelMeasure | null> { return this.inspect((s) => queryMeasure(s, refs)); }
   /**

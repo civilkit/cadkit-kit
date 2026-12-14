@@ -27,7 +27,7 @@ export const SLOTS: Record<string, string[]> = {
   plugins: ['add-plugin', 'community-hub'],
   reference: ['add-plane', 'add-axis', 'add-connector', 'add-helix', 'add-project-curve', 'add-edit-curve', 'add-offset-curve', 'add-composite-curve'],
   'delete-geom': ['add-delete-body', 'add-delete-face'],
-  'surface-new': ['add-surface-planar', 'add-surface-extrude', 'add-surface-revolve', 'add-surface-loft', 'add-sweep-surface', 'add-blend-surface'],
+  'surface-new': ['add-surface-planar', 'add-surface-extrude', 'add-surface-revolve', 'add-surface-loft', 'add-sweep-surface', 'add-blend-surface', 'add-boundary-surface'],
   'surface-reshape': ['add-fill', 'add-extend', 'add-offset-surface'],
   'surface-edit': ['add-match-surface', 'add-trim-surface', 'add-knit', 'add-thicken', 'add-freeform'],
   history: ['rebuild', 'rename', 'suppress-selected', 'delete-feature', 'roll-forward'],
@@ -80,7 +80,7 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
   ],
   // Surfaces: plain buttons, no dropdown (like Frame and Sheet metal), so every surface command is on show. The tool palette still groups them (RAIL_SECTIONS).
   Surfaces: [
-    { id: 'Create', entries: ['add-surface-planar', 'add-surface-extrude', 'add-surface-revolve', 'add-surface-loft', 'add-sweep-surface', 'add-blend-surface', 'add-fill'] },
+    { id: 'Create', entries: ['add-surface-planar', 'add-surface-extrude', 'add-surface-revolve', 'add-surface-loft', 'add-sweep-surface', 'add-blend-surface', 'add-boundary-surface', 'add-fill'] },
     { id: 'Edit', entries: ['add-offset-surface', 'add-extend', 'add-match-surface', 'add-trim-surface', 'add-knit', 'add-thicken', 'add-freeform'] },
   ],
   View: [

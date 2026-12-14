@@ -4,7 +4,7 @@
 import { computed, signal } from '@preact/signals-core';
 import {
   readNamedPoses, withNamedPose, withoutNamedPose, newPoseId, uniquePoseName, poseTargets, type NamedPose,
-  clampTransformToContactSets, createPlayer, resolveKeys, withKeyValue, describeStop, detectContactSetCollisions, FPS, firstIssue, frameTime, isSweep, latestOnly, lerpPose, newContactSetId, newStudyId, poseDeltas, poseRequestAt, rangeOf, readContactSets, readMotion, readStopOnContact, readStudies, solvedFrom, studyFrames, toggleContactSetMember as toggleMember, withContactSet, withKey, withoutContactSet, withoutKey, withoutStudy, withStudy,
+  clampTransformToContactSets, rigidOnly, createPlayer, resolveKeys, withKeyValue, describeStop, detectContactSetCollisions, FPS, firstIssue, frameTime, isSweep, latestOnly, lerpPose, newContactSetId, newStudyId, poseDeltas, poseRequestAt, rangeOf, readContactSets, readMotion, readStopOnContact, readStudies, solvedFrom, studyFrames, toggleContactSetMember as toggleMember, withContactSet, withKey, withoutContactSet, withoutKey, withoutStudy, withStudy,
   simplifyTrail, trailOf, cacheKey, cacheState, cachedOf, decodeSolved, encodeSolved, withCached, type CacheState, type TrailTarget, type V3 as V3m, NO_MOTION, followerOf, readCouples, readDriverCouples, readFollowers, type BodyMeshMap, type ContactReply, type ContactSet, type DriverSetting, type Ease, type Frame, type KernelDriver, type MotionDoc, type Player, type Rigid, type Solved, type SolveReply, type Study, type StudyIssue, type SweepReply, type LoopMode,
 } from '@kit/motion';
 import { t } from '../i18n';
@@ -34,6 +34,8 @@ export interface MotionDeps {
   copyToLimits(mate: string, min: number, max: number): Promise<string | null>;
   /** The value of a document variable expression (`=stroke/2`), for keys that hold one; null when it does not resolve. Without it keys keep their last number. */
   resolve?(expr: string): number | null;
+  /** How long a probe of the movable-parts search may take before it is given up (ms, default 15000). */
+  probeMs?: number;
   /** Keep the motion settings in the document (not an undo step). */
   save(m: MotionDoc): void;
   clip?: {
@@ -149,6 +151,13 @@ export function createMotionStore() {
     cache.value = sx === 'stale' && solvedHere.has(sd.id) ? 'none' : sx;   // an edit made in this session solves again when played: nothing to warn about
   };
   const dropSolved = () => { trailTarget.value = null; trailPicking.value = false; player?.pause(); player = null; token++; solved.value = null; playing.value = false; studyProblem.value = null; computing.value = false; refreshCache(); };
+  /** The nudge (degrees or mm) each driver is tried with to see which parts it moves: small, since a big one asks more of a mechanism that cannot move. */
+  const PROBE_STEP = 0.5, PROBE_MS = 15000;
+  const TIMED_OUT = Symbol('timed out');
+  const withLimit = <T,>(p: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> => new Promise((resolve) => { const id = setTimeout(() => resolve(TIMED_OUT), ms); p.then((v) => { clearTimeout(id); resolve(v); }, () => { clearTimeout(id); resolve(TIMED_OUT); }); });
+  let probeRun = 0;
+  /** The driver whose probe the kernel did not answer (the search for movable parts stopped there); null when all were answered. */
+  const probeStuck = signal<string | null>(null);
   const refreshDrivers = async () => {
     const d = need();
     const r = await d.solve([], { contact: false });
@@ -167,8 +176,13 @@ export function createMotionStore() {
     if (!p0?.ok) { movable.value = null; return; }
     const at0 = new Map(p0.places.map((x) => [x.id, x.place]));
     const out = new Set<string>();
+    const run = ++probeRun;
+    probeStuck.value = null;
     for (const dr of ds) {
-      const r = await d.solve([{ [dr.mate]: dr.value + 5 }], { contact: false });
+      if (run !== probeRun) return;   // a study is being solved (or the document changed): the rest of the probes are not asked, the study does not wait behind them
+      // a probe the kernel never answers (a solver that does not stop) must not hold the search for ever: it is given up, and the reason is shown
+      const r = await withLimit(d.solve([{ [dr.mate]: dr.value + PROBE_STEP }], { contact: false }), d.probeMs ?? PROBE_MS);
+      if (r === TIMED_OUT) { probeStuck.value = dr.mate; break; }
       const pz = r && 'poses' in r ? r.poses[0] : null;
       if (!pz?.ok) continue;
       for (const x of pz.places) { const f0 = at0.get(x.id); if (f0 && frameMoved(f0, x.place)) out.add(x.id); }
@@ -182,7 +196,7 @@ export function createMotionStore() {
 
   const store = {
     // state
-    autoKey, dragging, movable, pose, values, problem, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, cache, solvedChecked, computing, studyProblem, exporting, exported, selectedKey,
+    autoKey, dragging, movable, probeStuck, pose, values, problem, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, cache, solvedChecked, computing, studyProblem, exporting, exported, selectedKey,
     /** The saved motion record is the app's copy plus what was saved here since. */
     studies, study, contactSets, namedPoses, parts,
     trailTarget, trailPicking, trailShown, trailPath,
@@ -306,13 +320,14 @@ export function createMotionStore() {
         const prevXfs: Record<string, Rigid> = {};
         const nextXfs: Record<string, Rigid> = {};
         for (const id of parts()) {
-          prevXfs[id] = prevMap.get(id) ?? { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
-          nextXfs[id] = nextDeltas.get(id) ?? { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
+          prevXfs[id] = rigidOnly(prevMap.get(id) ?? { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] });
+          nextXfs[id] = rigidOnly(nextDeltas.get(id) ?? { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] });
         }
         if (stopOnContact.value) {
           let clampedAny = false;
           const clampedDeltas = new Map(nextDeltas);
-          for (const [id, targetRig] of nextDeltas) {
+          for (const [id, target] of nextDeltas) {
+            const targetRig = rigidOnly(target);   // a stretched spring is checked as the rigid part
             const startRig = prevXfs[id] ?? { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
             const res = clampTransformToContactSets(id, startRig, targetRig, enabledSets, meshes, prevXfs);
             if (res.clamped && res.contact) {
@@ -618,6 +633,7 @@ export function createMotionStore() {
         refreshCache();
         return null;
       }
+      probeRun++;   // the movable-parts probes still to be asked are dropped: the study goes first
       const mine = ++token;
       computing.value = true;
       studyProblem.value = null;

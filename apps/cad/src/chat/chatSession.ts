@@ -3,6 +3,7 @@
 import { signal } from '@preact/signals-core';
 import { t } from '../i18n';
 import { lastAgent } from './connectModel';
+import { answerer, prefillModel, type Answerer, type AgentClient, type Preset } from './modelInfo';
 import { ChatError, type ChatEvent, type ChatProvider } from './types';
 import type { TurnCard, TurnMark } from './turnCard';
 
@@ -53,6 +54,8 @@ export function createChatSession(d: ChatSessionDeps) {
   let chosen = false;
   const modelList = signal<string[]>([...d.provider.models]);
   const model = signal(savedModel && d.provider.models.includes(savedModel) ? savedModel : d.provider.models[0]);
+  /** What the service said about the others: linked agents (names) and the set-up providers; empty until the first refresh. */
+  const others = signal<{ clients: AgentClient[]; presets: Preset[]; providers: Array<{ id: string; label: string; models: string[] }> }>({ clients: [], presets: [], providers: [] });
   const context = signal<ChatContextOpts>({ selection: ctxSaved.selection === true, view: ctxSaved.view === true, comments: ctxSaved.comments === true });
   let seq = 1, resume: string | null = null, ctl: AbortController | null = null;
   const push = (i: DistributiveOmit<ChatItem, 'id'>): number => { const id = seq++; items.value = [...items.value, { ...i, id } as ChatItem]; return id; };
@@ -112,9 +115,18 @@ export function createChatSession(d: ChatSessionDeps) {
       if (!d.provider.refreshModels) return;
       await d.provider.refreshModels();
       modelList.value = [...d.provider.models];
+      others.value = { clients: d.provider.clients ?? [], presets: d.provider.presets ?? [], providers: d.provider.providers ?? [] };
       if (!chosen && savedModel && modelList.value.includes(savedModel)) model.value = savedModel;   // the saved choice was a provider's model that was not listed yet
       else if (!modelList.value.includes(model.value)) model.value = modelList.value[0];
+      // no choice made here (none this time, none saved): a linked agent that is a known provider's own app gets that provider's model
+      if (!chosen && !(savedModel && modelList.value.includes(savedModel))) {
+        const pre = prefillModel(others.value.clients, others.value.providers);
+        if (pre && modelList.value.includes(pre)) model.value = pre;
+      }
     },
+    others,
+    /** Who answers the next message: Claude Code on this computer, or a provider's model through the service. */
+    get answerer(): Answerer { return answerer(model.value, new Map(others.value.providers.map((p) => [p.id, p.label]))); },
     send, undoTurn,
     stop: () => ctl?.abort(),
     newChat: () => { ctl?.abort(); items.value = []; marks.clear(); resume = null; },

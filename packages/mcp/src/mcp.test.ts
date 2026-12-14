@@ -25,7 +25,7 @@ describe('MCP over stdio (--stdio-direct)', () => {
     let buf = '';
     child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(buf.slice(0, i)); buf = buf.slice(i + 1); } });
     const send = (m: unknown) => child.stdin.write(`${JSON.stringify(m)}\n`);
-    const wait = async (n: number) => { for (let i = 0; i < 600 && lines.length < n; i++) await new Promise((r) => setTimeout(r, 50)); return lines.map((l) => JSON.parse(l)); };
+    const wait = async (n: number) => { for (let i = 0; i < 2400 && lines.length < n; i++) await new Promise((r) => setTimeout(r, 50)); return lines.map((l) => JSON.parse(l)); };   // up to 2 minutes: the wasm loads and the first script runs slowly on a loaded box
 
     send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } });
     send({ jsonrpc: '2.0', method: 'notifications/initialized' });
@@ -36,6 +36,7 @@ describe('MCP over stdio (--stdio-direct)', () => {
     send({ jsonrpc: '2.0', id: 6, method: 'nonsense' });
     send({ jsonrpc: '2.0', id: 7, method: 'ping' });
     const out = await wait(7);
+    if (out.length < 7) child.kill();
     child.stdin.end();
     await new Promise((r) => child.once('exit', r));
 
@@ -57,7 +58,7 @@ describe('MCP over stdio (--stdio-direct)', () => {
     expect(byId.get(6).error.code).toBe(-32601);
     expect(byId.get(7).result).toEqual({});
     expect(out.length).toBe(7);                         // the notification got no answer
-  }, 60000);
+  }, 180000);
 
   it('protocol: parse errors, batches, unknown tools', async () => {
     const a = await AgentSession.open({ wasmPath: WASM });

@@ -32,7 +32,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
   };
   const s = useSig(() => ({
     drivers: store.drivers.value, values: store.values.value, motion: store.motion.value, found: store.found.value, finding: store.finding.value, clearance: store.clearance.value,
-    problem: store.problem.value, contact: store.contact.value, posed: store.pose.value !== null,
+    problem: store.problem.value, contact: store.contact.value, posed: store.pose.value !== null, stretched: [...(store.pose.value?.values() ?? [])].some((m) => !!m.n),
     poses: store.namedPoses(), contactSets: store.contactSets(), parts: store.parts(), stopOnContact: store.stopOnContact.value, activeContact: store.activeContact.value,
     trailPicking: store.trailPicking.value, trail: store.trailTarget.value !== null, trailShown: store.trailShown.value,
   }));
@@ -90,6 +90,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
               })}
             </>
           )}
+        {s.stretched ? <div class="asm-note" data-stretched>{t('motion.stretched')}</div> : null}
         {s.problem ? <div class="asm-note" role="alert">{s.problem === 'limitsFailed' ? t('motion.limitsFailed') : problemText(s.problem)}</div> : null}
         {s.contact ? (
           <div class="asm-note" role="alert" data-contact>

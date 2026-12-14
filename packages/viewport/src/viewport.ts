@@ -33,6 +33,7 @@ import type { HandleDragSink, HandleSpec } from './handles';
 export type { RefPlaneId } from './refplanes';
 import { applyBodyLook, makeBodyMaterial, styleSpec, edgeColor, edgePixels, HIDDEN_EDGE_OPACITY, effectiveLight, backgroundColors, frostFor, materialParams, DEFAULT_APPEARANCE, type BodyLook, type LightPreset, type BackgroundMode, type EdgeWidth, type Appearance } from './styles';
 import { installLook, type LookUniforms } from './lookshader';
+import { PoseTexture, installPose, installLinePose, installHullPose, vertexPartIds, segmentPartIds, type Rig } from './posedraw';
 import { onTexturesChanged } from './textures';
 import { buildStudioEnv } from './studioEnv';
 import { loadHdri, onHdriProviderChanged } from './hdri';
@@ -43,11 +44,11 @@ import { AnalysisLayer } from './analysisLayer';
 import { ContinuityLayer, type ContinuityPolyline } from './continuityLines';
 import { KnurlLayer } from './knurlview';
 import { MeshLayer, type MeshView } from './meshlayer';
-import { DEFAULT_ANALYSIS, sanitizeAnalysis, type AnalysisOptions, type Legend } from './analysis';
+import { DEFAULT_ANALYSIS, sanitizeAnalysis, type AnalysisOptions, type ExactCurvatureBody, type Legend } from './analysis';
 import { markerSegments, markerColor, MARKER_HALF_PX, ANCHOR_HALF_PX, type MarkerStyle } from './snapMarks';
 import { cursorFor, type CursorContext } from './cursorPolicy';
 import { adaptiveGrid } from './gridSpacing';
-import { planeToWorld, rayPlane, lookNormalPose, sketchEditPolylines, sketchEditFit, sketchPointWorld, lookAngleDeg, pointsInView, keepsSketchDrag } from './sketchedit';
+import { planeToWorld, rayPlane, lookNormalPose, sketchEditPolylines, sketchEditFit, sketchFitParts, sketchPointWorld, lookAngleDeg, pointsInView, keepsSketchDrag } from './sketchedit';
 import { threadHelix } from './threadHelix';
 
 export interface ViewFrame {
@@ -231,6 +232,8 @@ export class Viewport {
   private readonly continuity = new ContinuityLayer(this.scene);
   private readonly analysis = new AnalysisLayer(this.scene, (l) => this.opts.onAnalysisLegend?.(l));
   private analysisOpts: AnalysisOptions = DEFAULT_ANALYSIS;
+  /** The kernel's exact curvature of the body on screen (null: the display mesh's estimate is used). */
+  private exactCurv: ExactCurvatureBody[] | null = null;
   /** The colour attribute of the mesh without analysis (surface tints), and the polylines a comb is drawn over. */
   private baseTints: Float32Array | null = null;
   private combLines: number[][][] = [];
@@ -1399,15 +1402,15 @@ export class Viewport {
   sketchFullyVisible(): boolean | null {
     const v = this.sketchEdit;
     if (!v) return null;
-    const pts = v.sketch.points.filter((p) => !(p as { fixed?: boolean }).fixed);
+    const pts = sketchFitParts(v.sketch, v.frame as never).points.filter((p) => !p.fixed);
     if (!pts.length) return null;
     this.camera.updateMatrixWorld();
     const ndc = sketchPointWorld(pts, v.frame as never).map((p) => { const q = new THREE.Vector3(...p.xyz).project(this.camera); return [q.x, q.y, q.z]; });
     return pointsInView(ndc);
   }
 
-  /** Point the camera normal to the sketch plane, looking at its centre; with `fit` also at a distance that frames the whole sketch (as Fit does in a sketch). */
-  orientToSketch(fit = false): void {
+  /** Point the camera normal to the sketch plane, looking at its centre; with `fit` also at a distance that frames the whole sketch (as Fit does in a sketch). With `keepUp` (a sketch just started) the screen keeps the up direction it had, projected into the plane, instead of the sketch's own Y. */
+  orientToSketch(fit = false, keepUp = false): void {
     const v = this.sketchEdit;
     if (!v) return;
     const pts = v.sketch.points;
@@ -1433,7 +1436,8 @@ export class Viewport {
     const dist = this.camera.position.distanceTo(this.controls.target) || this.radius() * 3;
     this.controls.target.copy(c);
     // always from the plane's +normal side, with or without a body (see lookNormalPose)
-    const pose = lookNormalPose(v.frame as never, [c.x, c.y, c.z], dist);
+    const before = keepUp ? new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion) : null;
+    const pose = lookNormalPose(v.frame as never, [c.x, c.y, c.z], dist, before ? [before.x, before.y, before.z] : undefined);
     this.camera.up.set(...pose.up);
     this.camera.position.set(...pose.position);
     this.camera.lookAt(c);
@@ -1684,7 +1688,27 @@ export class Viewport {
     return { min: b.min.map((v, i) => Math.min(v, m.min[i])), max: b.max.map((v, i) => Math.max(v, m.max[i])) };
   }
 
+  /** Matrix-only drawing of a motion pose (docs: a study asks for a pose per frame; building the mesh again for each costs far more than the GPU). `rest` is the body
+   *  with its components at their assembled places; `pose` the rigid motion of each pose key (`keyOf` names the key that moves a face or an edge). The first call (or a new
+   *  `rest`) builds the body once with a part index on every vertex and edge segment; every later call with the same `rest` only writes the matrices. Returns false when the
+   *  body cannot be drawn so (transparent or textured bodies): the caller then draws the posed body with setBody. Picking and the section see the rest pose until setBody is called. */
+  setPosed(rest: ViewBody, pose: ReadonlyMap<string, Rig>, keyOf: (name: string) => string | null): boolean {
+    const pd = this.poseDraw;
+    if (pd && pd.rest === rest && this.lastBody === rest) { pd.pose = pose; pd.tex.set(pose, pd.comps); this.requestRender(); return true; }
+    this.poseWant = { rest, pose, keyOf };
+    this.setBody(rest);
+    this.poseWant = null;
+    return this.poseDraw !== null;
+  }
+  /** True while the drawn body is a rest body moved by matrices (setPosed). */
+  get posedDraw(): boolean { return this.poseDraw !== null; }
+  private poseWant: { rest: ViewBody; pose: ReadonlyMap<string, Rig>; keyOf: (name: string) => string | null } | null = null;
+  private poseDraw: { rest: ViewBody; tex: PoseTexture; comps: string[]; pose: ReadonlyMap<string, Rig>; keyOf: (name: string) => string | null } | null = null;
+
   setBody(body: ViewBody | null): void {
+    // a rebuild of the rest body (a look or a body-view change) draws it posed again
+    const pw = this.poseWant ?? (this.poseDraw && body === this.poseDraw.rest ? { rest: body, pose: this.poseDraw.pose, keyOf: this.poseDraw.keyOf } : null);
+    this.poseDraw = null;
     this.lastBody = body;
     this.clearBody();
     if (!body) { this.buildGroundGrid(null); this.applySection(); this.analysis.clearLegend(); this.requestRender(); return; }
@@ -1751,6 +1775,14 @@ export class Viewport {
     this.analysis.install(bodyMat);
     this.knurls.install(bodyMat);
     installLook(bodyMat, bodyMat.userData.lookU as LookUniforms);   // last: it chains the hooks above
+    let posed: { tex: PoseTexture; comps: string[]; segIds: Float32Array; creaseIds: () => Float32Array } | null = null;
+    if (pw && !tb.keys.length) {
+      const vp = vertexPartIds(g.ranges, g.positions.length / 3, pw.keyOf);
+      geo.setAttribute('aPart', new THREE.BufferAttribute(vp.ids, 1));
+      const segIds = segmentPartIds(merged.edges, vp.comps, pw.keyOf);
+      posed = { tex: new PoseTexture(vp.comps.length), comps: vp.comps, segIds, creaseIds: () => segmentPartIds(visibleEdges(merged.edges, false), vp.comps, pw.keyOf) };
+      installPose(bodyMat, posed.tex);
+    }
     geo.computeBoundingBox();
     // the sphere for culling and picking from the box (three would read every vertex again for it on the first frame)
     if (geo.boundingBox) geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
@@ -1759,8 +1791,11 @@ export class Viewport {
       bodyMat.userData.longAxis = sz.x >= sz.y && sz.x >= sz.z ? 'x' : sz.y >= sz.z ? 'y' : 'z';
       applyBodyLook(bodyMat, this.shownLook(), this.bodyFade(), this.baseTints !== null);
     }
+    this.analysis.hideExact();
     this.analysis.reset();
+    this.exactCurv = null;   // the exact curvature belongs to the body that was on screen; the app asks again for the new one
     this.mesh = new THREE.Mesh(geo, bodyMat);
+    if (posed) this.mesh.frustumCulled = false;   // the parts move out of the box they were measured in
     this.rawNormals = null;
     this.applyStudioNormals();
     this.scene.add(this.mesh);
@@ -1769,6 +1804,8 @@ export class Viewport {
     this.hull.raycast = () => { /* an outline is never picked */ };
     this.hull.userData.pickable = false;
     this.hull.renderOrder = -2;
+    if (posed) installHullPose(this.hull.material as THREE.ShaderMaterial, posed.tex);
+    if (posed) this.hull.frustumCulled = false;
     this.hullSize();
     this.scene.add(this.hull);
 
@@ -1776,24 +1813,28 @@ export class Viewport {
     if (seg.length) {
       const eg = new LineSegmentsGeometry();
       eg.setPositions(seg);
+      if (posed) eg.setAttribute('aPart', new THREE.InstancedBufferAttribute(posed.segIds, 1));
       this.edgeGeoAll = eg;
       const creased = edgeSegments(visibleEdges(merged.edges, false));
-      this.edgeGeoCrease = creased.length && creased.length < seg.length ? (() => { const g2 = new LineSegmentsGeometry(); g2.setPositions(creased); return g2; })() : null;
+      this.edgeGeoCrease = creased.length && creased.length < seg.length ? (() => { const g2 = new LineSegmentsGeometry(); g2.setPositions(creased); if (posed) g2.setAttribute('aPart', new THREE.InstancedBufferAttribute(posed.creaseIds(), 1)); return g2; })() : null;
       const px = edgePixels(this.edgeWidth), size = new THREE.Vector2(Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight));
       const em = new LineMaterial({ color: 0x2b3542, linewidth: px, worldUnits: false });
       const hm = new LineMaterial({ color: 0x2b3542, linewidth: px, worldUnits: false, depthTest: false, transparent: true, opacity: HIDDEN_EDGE_OPACITY });
       em.resolution.copy(size); hm.resolution.copy(size);
+      if (posed) { installLinePose(em, posed.tex); installLinePose(hm, posed.tex); }
       this.edgeMats = [em, hm];
       this.edgeLines = new LineSegments2(eg, em);
       this.edgeLines.userData.pickable = false;
       this.scene.add(this.edgeLines);
       this.hiddenEdgeLines = new LineSegments2(eg, hm);
       this.hiddenEdgeLines.userData.pickable = false;
+      if (posed) { this.edgeLines.frustumCulled = false; this.hiddenEdgeLines.frustumCulled = false; }
       this.hiddenEdgeLines.renderOrder = -1;
       this.scene.add(this.hiddenEdgeLines);
     }
     this.applyTangentEdges();
     this.grouped = g;
+    if (posed && pw) { posed.tex.set(pw.pose, posed.comps); this.poseDraw = { rest: pw.rest, tex: posed.tex, comps: posed.comps, pose: pw.pose, keyOf: pw.keyOf }; }
     this.edges = merged.edges;
     this.combLines = [...merged.edges.map((e) => e.pts), ...(body.sketches?.length ? sketchPolylines(shown(body.sketches) as never).flatMap((x) => x.polylines) : [])];
     this.buildIssueMeshes();
@@ -2008,11 +2049,22 @@ export class Viewport {
     this.requestRender();
   }
   getAnalysis(): AnalysisOptions { return this.analysisOpts; }
+  /** The kernel's exact curvature for the body on screen; the Gaussian and mean maps draw it instead of the estimate. Null goes back to the estimate. */
+  setExactCurvature(bodies: ExactCurvatureBody[] | null): void {
+    this.exactCurv = bodies && bodies.length ? bodies : null;
+    this.applyAnalysis();
+    this.requestRender();
+  }
+  /** True while the colour map on screen is the kernel's exact curvature. */
+  get exactCurvatureShown(): boolean { return this.analysis.exactShown; }
   private applyAnalysis(): void {
     const b = this.box;
     const size = b ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 1;
     const faces = ['shaded', 'translucent'].includes(styleSpec(this.look.style).faces);
+    this.analysis.hideExact();
     this.analysis.apply({ mesh: this.mesh, grouped: this.grouped, faces, tints: this.baseTints, o: this.analysisOpts, lines: this.combLines, size, combVisible: true, dragging: this.handleLayer.dragging });
+    const m = this.analysisOpts.mode;
+    if (this.exactCurv && faces && (m === 'gaussian' || m === 'mean')) this.analysis.showExact(this.mesh, this.exactCurv, m);
   }
 
   /** The environment of the reflections: the HDRI when one is chosen and loaded (loading starts here), else the built-in studio light. */

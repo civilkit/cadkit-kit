@@ -15,6 +15,8 @@ import { hasAutoName, featureLabel, refLabel, planeDefaultName } from './feature
 export { isOpenSketch, isClosedSketch, isPointSketch, hasCurves, isSurfaceFeature, hasAutoName, featureLabel, refLabel, planeDefaultName };
 import { combineBodyOps, refOf as bodyRefOf, type BodyTarget } from './bodyOps';
 import { cylinderOfFace } from './threadData';
+import { boundaryFromEdges, boundaryFromSketch, BOUNDARY_DEFAULTS } from './boundaryRules';
+import { curveEntities } from './surfaceRules';
 import { newCellGrid } from './cellGrid';
 import { subdBoxOps, subdBallOps, subdCylinderOps, subdPanelOps, canSubdPanel, panelPlan } from './subdCreators';
 import { axisLine, edgeRefs, faceNames, niceSize, patternSeed, type Box, type Ctx, type FeatureActions, type ViewEdge } from './featureCommands';
@@ -531,6 +533,16 @@ export function sweepSurfaceOps(c: Ctx): EditOp[] | null {
   const profile = sketches.find((f) => f.id === sel && isClosedSketch(f)) ?? sketches.filter(isClosedSketch).at(-1) ?? sketches.at(-1) ?? null;
   return profile ? [{ op: 'add', feature: { type: 'sweepSurface', profile: profile.id, path: path.id, frame: 'tangent', tolerance: 0.001 } }] : null;
 }
+/** A Coons patch through four boundary curves: the four picked edges (in the order picked), else the first four curves of the sketch that holds them (the selected one, else the last); G0, the continuity and tolerances are set in the form. */
+export function boundarySurfaceOps(c: Ctx): EditOp[] | null {
+  const edges = c.mode === 'edge' ? edgeRefs(c.selection, c.edges) : [];
+  let boundaries = boundaryFromEdges(edges.map((e) => ({ faces: e.faces, at: e.at as [number, number, number] })));
+  if (!boundaries) {
+    const sk = sketchWhere(c, (s) => curveEntities(c.doc, s.id).length >= 4);
+    boundaries = sk ? boundaryFromSketch(sk.id, curveEntities(c.doc, sk.id)) : null;
+  }
+  return boundaries ? [{ op: 'add', feature: { type: 'boundarySurface', boundaries, tolerance: BOUNDARY_DEFAULTS.tolerance } }] : null;
+}
 /** The default radius of a new blend: a tenth of the smallest dimension of the model, rounded. */
 const blendRadius = (c: Ctx): number => niceSize(c.box ?? surfaceBox(c), 0.1);
 /** A rolling-ball blend between two picked faces (of the part or of a sheet); the radius, the side of each face and the span are set in the form. */
@@ -736,6 +748,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-surface-loft', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && loftOps(c, true) !== null, ops: (c) => loftOps(c, true) },
   { id: 'add-sweep-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && sweepSurfaceOps(c) !== null, ops: sweepSurfaceOps },
   { id: 'add-blend-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && blendSurfaceOps(c) !== null, ops: blendSurfaceOps },
+  { id: 'add-boundary-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && boundarySurfaceOps(c) !== null, ops: boundarySurfaceOps },
   { id: 'add-fill', tab: 'Surfaces', group: 'Edit', keys: 'Shift+I', tip: true, enabled: (c) => doc(c) && fillOps(c) !== null, ops: fillOps },
   { id: 'add-match-surface', tab: 'Surfaces', group: 'Edit', tip: true, enabled: (c) => doc(c) && matchSurfaceOps(c) !== null, ops: matchSurfaceOps, refusal: () => t('why.matchSurface') },
   { id: 'add-extend', tab: 'Surfaces', group: 'Edit', keys: 'Shift+X', tip: true, enabled: (c) => doc(c) && extendOps(c) !== null, ops: extendOps },

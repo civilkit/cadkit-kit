@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Puts the What's new page and its clips live in about a minute, without rebuilding or smoke-testing the app.
-//   node tools/whats_new_push.mjs [--clips DIR] [--dry-run]
+//   node tools/whats_new_push.mjs [--clips DIR] [--allow-missing-clips a.mp4,b.webm] [--dry-run]
+// The clips come from the canonical store (tools/clip_store.mjs: --clips, $CK_CLIPS_DIR, or the nearest _clips-all-backup above the checkout); the page may not name a clip without a file.
 //
 // For "get the notes and videos up now". It takes the app that is already built in dist-pages-civilkit (the last preview or release build),
 // regenerates the What's new page from the checkout (CHANGELOG entries under "Unreleased" are shown as the next patch version, in the working
@@ -10,6 +11,7 @@
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { allowList, clipStoreDir, ensureClips } from './clip_store.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -46,6 +48,12 @@ try {
   let n = 0;
   for (const d of clipDirs) for (const f of readdirSync(d)) if (/\.(mp4|webm)$/.test(f)) { copyFileSync(join(d, f), join(dst, 'clips', f)); n++; }
   console.log(`whats-new push: page, posters and ${n} clip files copied into the build`);
+  // every clip of the canonical store goes in, and the page may not name a clip that has no file (it would 404 live)
+  const store = clipStoreDir(ROOT, opt('--clips'));
+  const ec = ensureClips({ whatsNewDir: dst, store, allow: allowList(a) });
+  console.log(`whats-new push: ${ec.copied} more clip files from ${store ?? '(no clip store found)'}; the page names ${ec.refs} clips`);
+  if (ec.allowedMissing.length) console.log(`whats-new push: allowed to be missing: ${ec.allowedMissing.join(', ')}`);
+  if (ec.missing.length) die(`the page names ${ec.missing.length} clip(s) that have no file, so they would 404 live:\n  - ${ec.missing.join('\n  - ')}\nPut them in the clip store (${store ?? '_clips-all-backup'}), re-record them, or remove their entries; --allow-missing-clips a.mp4,b.webm lets a known-lost one through.`);
   if (a.includes('--dry-run')) { console.log('whats-new push: --dry-run, not uploading'); process.exit(0); }
   const wr = process.env.WRANGLER || `${process.env.HOME}/.npm/_npx/32026684e21afda6/node_modules/.bin/wrangler`;
   const cmd = existsSync(wr) ? [wr, []] : ['npx', ['wrangler']];

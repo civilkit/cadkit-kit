@@ -77,6 +77,10 @@ Not built, because each needs a change in `packages/mcp` (or `desktop/`) and the
 * **Update available.** The service's version in the ping and a way to know the latest.
 * **Connected in another tab / a second agent's code.** Needs more than one link on the service; the panel keeps today's behaviour (a new code ends the current link).
 
+### Who answers, who is linked (Chat tab)
+
+`GET /bridge/models` also returns `clients` (the MCP clients that sent `initialize` or a tool call to the service in the last 30 minutes: name, version, seconds since; names only, nothing else is kept; the in-app chat's own Claude Code is not counted while a chat turn runs) and `presets` (id, label and key variable of the known providers). The Chat tab uses them for: the line "Answers come from ..." (Claude Code, or the provider and model), a note that another agent is linked and works in its own window (the pairing code only buys the page a session; an MCP client drives the app from its own window, and the panel cannot call it back), an "Add a model" section (environment variable or `~/.ck-cad/llm.json`, copy text per provider, restart command), a privacy title that follows the provider, and a preselected model when a linked client's name matches a set-up provider (only when no model was chosen or saved). Tests: `chat/chat.test.tsx`, `packages/mcp/src/protocol.clients.test.ts`.
+
 ## Privacy
 
 Sent to Claude, through the user's Claude Code: the message, the context boxes ticked (Selection: the selected ids; View: asks it to take a picture; Comments: the script saved with the part), and what the tools return (features, variables, pictures, the scripts it writes). Claude Code keeps its own session files on the user's computer, as it does for any use. Nothing is stored in the document.

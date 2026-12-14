@@ -71,25 +71,55 @@ export function sketchPointWorld(
 }
 
 /**
- * The camera for Look normal: `dist` along the plane's own +normal from `target`, up along the sketch's Y. The side never depends
- * on the body (an extruded sketch and a bare one read the same way, and the sketch is never seen mirrored from behind).
+ * The camera for Look normal: `dist` along the plane's own +normal from `target`. The side never depends on the body (an extruded sketch
+ * and a bare one read the same way, and the sketch is never seen mirrored from behind). Up is the sketch's Y, unless `keepUp` (the
+ * screen's up direction before the sketch was entered) lies well enough in the plane: then the view keeps that up (projected into the
+ * plane), so a vertical face looks upright as it did, whatever way the face's own axes were chosen.
  */
-export function lookNormalPose(frame: Frame, target: number[], dist: number): { position: [number, number, number]; up: [number, number, number]; dir: [number, number, number] } {
+export function lookNormalPose(frame: Frame, target: number[], dist: number, keepUp?: number[]): { position: [number, number, number]; up: [number, number, number]; dir: [number, number, number] } {
   const unit = (v: number[]): [number, number, number] => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
-  const z = unit(frame.z as number[]), up = unit(frame.y as number[]);
+  const z = unit(frame.z as number[]);
+  let up = unit(frame.y as number[]);
+  if (keepUp) {
+    const k = unit(keepUp), d = k[0] * z[0] + k[1] * z[1] + k[2] * z[2];
+    const inPlane = [k[0] - z[0] * d, k[1] - z[1] * d, k[2] - z[2] * d];
+    if (Math.hypot(inPlane[0], inPlane[1], inPlane[2]) >= KEEP_UP_MIN) up = unit(inPlane);   // a face seen edge-on from above (up along its normal) has no such direction: its own Y
+  }
   return { position: [target[0] + z[0] * dist, target[1] + z[1] * dist, target[2] + z[2] * dist], up, dir: [-z[0], -z[1], -z[2]] };
 }
+/** How much of the previous up must lie in the sketch plane (sine of the angle to the normal) for the view to keep it. */
+const KEEP_UP_MIN = 0.25;
 
 /** The view `Fit` frames in sketch mode: the sketch's own content (entities and its points, not the fixed origin point and not the body or the reference planes), else a 100 mm view around the plane origin. */
 export const DEFAULT_SKETCH_VIEW_MM = 100;
+/**
+ * The points and curves Fit frames. Construction geometry (a centreline or axis that runs far past the profile, dashed and never extruded)
+ * is left out when the sketch has real geometry, and so are the points only it uses; a sketch of construction alone is framed whole.
+ */
+export function sketchFitParts(sketch: SketchEditShape, frame: Frame): { polylines: Polyline[]; points: Array<{ id: string; x: number; y: number; fixed?: boolean }> } {
+  const pts = sketch.points as Array<{ id: string; x: number; y: number; fixed?: boolean }>;
+  const solid = sketch.entities.filter((e) => e.construction !== true);
+  if (!solid.length || solid.length === sketch.entities.length) return { polylines: sketchEditPolylines(sketch, frame), points: pts };
+  const ids = new Set(pts.map((p) => p.id));
+  const refs = (list: typeof solid): Set<string> => {
+    const out = new Set<string>();
+    const walk = (v: unknown): void => { if (typeof v === 'string') { if (ids.has(v)) out.add(v); } else if (Array.isArray(v)) v.forEach(walk); };
+    for (const e of list) for (const [k, v] of Object.entries(e)) if (k !== 'id') walk(v);
+    return out;
+  };
+  const used = refs(solid), only = refs(sketch.entities.filter((e) => e.construction === true));
+  return { polylines: sketchEditPolylines(sketch, frame, 'solid'), points: pts.filter((p) => used.has(p.id) || !only.has(p.id)) };
+}
+
 export function sketchFitView(
   sketch: SketchEditShape,
   frame: Frame,
 ): { center: [number, number, number]; radius: number; empty: boolean } {
   const xs: number[] = [], ys: number[] = [];
   const take = (u: number, v: number) => { if (Number.isFinite(u) && Number.isFinite(v)) { xs.push(u); ys.push(v); } };
-  for (const line of sketchEditPolylines(sketch, frame)) for (const p of line) { const uv = planeCoords(frame, p as [number, number, number]); take(uv[0], uv[1]); }
-  for (const p of sketch.points as Array<{ x: number; y: number; fixed?: boolean }>) {
+  const parts = sketchFitParts(sketch, frame);
+  for (const line of parts.polylines) for (const p of line) { const uv = planeCoords(frame, p as [number, number, number]); take(uv[0], uv[1]); }
+  for (const p of parts.points) {
     if (p.fixed && p.x === 0 && p.y === 0) continue;   // the origin point every sketch has
     take(p.x, p.y);
   }

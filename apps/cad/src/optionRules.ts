@@ -9,6 +9,7 @@ import { sheetManagedPaths } from './sheet/options';
 import { featureLabel } from './featureLabels';
 import { curveManaged } from './curveRules';
 import { procSurfaceManaged } from './procSurfaceRules';
+import { boundaryManaged } from './boundaryRules';
 import { axisChoices } from './revolveAxis';
 
 type Wire = Record<string, unknown>;
@@ -104,7 +105,7 @@ export function managedPaths(type: string): Set<string> {
     case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
     case 'rib': return new Set(['side', 'fillet', 'draft', 'target']);
     case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing', 'twist']);
-    case 'sweep': return new Set(['sketch', 'path', 'guides', 'twist', 'op', 'body', 'target']);
+    case 'sweep': return new Set(['sketch', 'path', 'guides', 'guideMode', 'twist', 'op', 'body', 'target']);
     case 'sphere': return new Set(['center', 'radius', 'op', 'body']);
     case 'cellGrid': return new Set(['shape', 'size', 'web', 'pitch', 'stagger', 'margin', 'angle', 'rows', 'columns', 'area', 'depth', 'keepPartial']);
     case 'combine': return new Set(['op', 'keepTools', 'pieces']);
@@ -115,7 +116,8 @@ export function managedPaths(type: string): Set<string> {
     case 'split': return new Set(['offset', 'flip', 'names', 'keep', 'target']);
     case 'lipJoint': return new Set(['offset', 'flip', 'names', 'target', 'tongue', 'height', 'width', 'widthRatio', 'inset', 'clearance']);
     case 'deleteBody': return new Set(['bodies']);
-    case 'fill': return new Set(['continuity', 'fairing', 'merge', 'patch', 'patchTolerance']);
+    case 'boundarySurface': return boundaryManaged();
+    case 'fill': return new Set(['continuity', 'fairing', 'merge', 'patch', 'patchTolerance', 'guideStrength']);
     case 'extend': return new Set(['distance', 'shape', 'end']);
     case 'lpattern': return new Set(['carryThreads', 'skip', ...['dir', 'count', 'spacing', 'reverse', 'distanceType', 'extent', 'to', 'toOffset'].flatMap((b) => [b, b + '2'])]);
     case 'curvepattern': return new Set(['carryThreads', 'skip', 'path', 'count', 'spacing', 'distanceType', 'extent', 'start', 'startFraction', 'flip', 'orientation']);

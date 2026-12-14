@@ -15,6 +15,7 @@
 //   node tools/deploy_site.mjs --kernel-repo DIR --wasm <.../ck-full-gate/<time>-<sha10>/ck_wasm.wasm> [--dry-run]            (release)
 //   node tools/deploy_site.mjs --content-only --kernel-repo DIR --wasm <the live kernel's full-gate ck_wasm.wasm> [--dry-run]    (release, content only)
 //   node tools/deploy_site.mjs --preview --kernel-repo DIR --wasm <any ck_wasm.wasm> [--dry-run]                              (preview)
+// Clips: copied from the canonical store (--clips DIR, $CK_CLIPS_DIR, or the nearest _clips-all-backup above the checkout); see tools/clip_store.mjs.
 // --dry-run runs the checks only and says what would happen. See docs/releasing.md.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, mkdtempSync, existsSync, appendFileSync, mkdirSync } from 'node:fs';
@@ -24,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { ciGate } from './ci_gate.mjs';
 import { INDEX_PATH, committedText, diffEntries, regenerateWhatsNew, untrackedFiles } from './gate_regen.mjs';
 import { contentOnlyDecision, readLiveVersion } from './gate_rules.mjs';
+import { allowList, clipStoreDir, ensureClips } from './clip_store.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const a = process.argv.slice(2);
@@ -73,6 +75,15 @@ if (a.includes('--dry-run')) { console.log('deploy: --dry-run, stopping before t
 
 const prof = mkdtempSync(join(tmpdir(), 'deploy-smoke-'));
 run('npm', ['run', 'build:pages'], { PAGES_CHANNEL: preview ? 'preview' : 'release', PAGES_DOCS: '1', PAGES_OUT: 'dist-pages-civilkit/cad', WASM_SRC: wasm, CK_REBUILD: kernelRepo });
+// every clip of the canonical store goes into the build and the page may not name a clip without a file: a deploy from a checkout that holds few clips
+// made every older video 404 (2026-11-26, 2026-12-14). Known-lost clips are let through only by name: --allow-missing-clips a.mp4,b.webm
+{
+  const store = clipStoreDir(ROOT, opt('--clips'));
+  const ec = ensureClips({ whatsNewDir: join(ROOT, 'dist-pages-civilkit/cad/whats-new'), store, allow: allowList(a) });
+  console.log(`deploy: ${ec.copied} clip files added from ${store ?? '(no clip store found)'}; the What's new page names ${ec.refs} clips`);
+  if (ec.allowedMissing.length) console.log(`deploy: allowed to be missing: ${ec.allowedMissing.join(', ')}`);
+  if (ec.missing.length) die(`the What's new page names ${ec.missing.length} clip(s) with no file, they would 404 live:\n  - ${ec.missing.join('\n  - ')}\nPut them in the clip store (${store ?? '_clips-all-backup'}), re-record them or remove their entries; --allow-missing-clips a.mp4,b.webm lets a known-lost one through.`);
+}
 // the kit tree is shared with other sessions: what was built is what version.json says, not what HEAD was when this script started
 const built = JSON.parse(readFileSync(join(ROOT, 'dist-pages-civilkit/cad/version.json'), 'utf8'));
 if (!preview && !String(built.kit).startsWith(out('git', ['rev-parse', '--short=12', 'HEAD']).slice(0, 12)) || (!preview && built.kit !== head)) die(`the kit commit moved during the build (checked ${head}, built ${built.kit}): nothing was deployed, run it again`);

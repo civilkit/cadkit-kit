@@ -531,3 +531,53 @@ describe('motion store: the trail of a point', () => {
     expect(store.trailTarget.value).toBeNull();
   });
 });
+
+describe('motion store: a probe the kernel never answers', () => {
+  const twoDrivers = { drivers: [{ mate: 'F3', kind: 'distance' as const, unit: 'mm' as const, value: 0 }, { mate: 'F4', kind: 'angle' as const, unit: 'deg' as const, value: 0 }] };
+  it('is given up after the time limit, the reason is kept, and the probes after it are not asked', async () => {
+    const f = fakeDeps();
+    const asked: Array<Record<string, number>[]> = [];
+    const store = createMotionStore();
+    store.attach({
+      ...f.deps, probeMs: 30,
+      solve: (poses, opts) => {
+        asked.push(poses);
+        if (poses.length === 0) return Promise.resolve({ ...twoDrivers, poses: [] });
+        if (poses[0] && 'F3' in poses[0]) return new Promise(() => { /* a solver that does not stop */ });
+        return f.deps.solve(poses, opts);
+      },
+    });
+    const release = store.use();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(store.probeStuck.value).toBe('F3');
+    expect(asked.some((p) => p[0] && 'F4' in p[0])).toBe(false);   // the search stopped at the stuck driver
+    expect(store.movable.value).toBeInstanceOf(Set);
+    release();
+  });
+
+  it('starting a study drops the probes still to be asked', async () => {
+    const f = fakeDeps();
+    const asked: string[] = [];
+    const hold: { answerF3?: () => void } = {};
+    const store = createMotionStore();
+    store.attach({
+      ...f.deps, probeMs: 5000,
+      solve: (poses, opts) => {
+        if (poses.length === 0) return Promise.resolve({ ...twoDrivers, poses: [] });
+        const k = poses[0] ? Object.keys(poses[0])[0] : '';
+        if (k) asked.push(k);
+        if (k === 'F3') return new Promise((res) => { hold.answerF3 = () => res(f.deps.solve(poses, opts) as never); });
+        return f.deps.solve(poses, opts);
+      },
+    });
+    const release = store.use();
+    await flush();
+    expect(asked).toEqual(['F3']);       // the first probe is in flight
+    store.newStudy();
+    void store.build(true);              // a study starts: F4 must not be probed afterwards
+    hold.answerF3?.();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(asked).not.toContain('F4');
+    release();
+  });
+});

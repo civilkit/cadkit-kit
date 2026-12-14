@@ -242,3 +242,46 @@ export function combSegments(polys: number[][][], size: number, scaleFactor = 1,
   }
   return { segments: Float32Array.from(out), maxCurvature: maxK };
 }
+
+// ---- exact curvature from the kernel ----
+
+/** One body of the kernel's `curvatureMap` reply: a triangle soup (3 floats per vertex in `positions` and `normals`, two per vertex in `k`: the principal curvatures k1 and k2). */
+export interface ExactCurvatureBody { id: string | null; positions: Float32Array; normals: Float32Array; k: Float32Array }
+
+/** Read the `bodies` of a `curvatureMap` reply (buffers may arrive as typed arrays or plain number arrays); entries that are not whole soups are left out. */
+export function readCurvatureBodies(raw: unknown): ExactCurvatureBody[] {
+  const bodies = (raw as { bodies?: unknown } | null)?.bodies;
+  if (!Array.isArray(bodies)) return [];
+  // a buffer arrives from the kernel client as { $buf, type, len, data } (data a typed array), or as a typed array or number array
+  const f32 = (v: unknown): Float32Array | null => {
+    const d = v && typeof v === 'object' && '$buf' in (v as object) ? (v as { data?: unknown }).data : v;
+    return d instanceof Float32Array ? d : ArrayBuffer.isView(d) || Array.isArray(d) ? Float32Array.from(d as unknown as ArrayLike<number>) : null;
+  };
+  const out: ExactCurvatureBody[] = [];
+  for (const b of bodies) {
+    const m = (b as { mesh?: Record<string, unknown>; id?: unknown } | null)?.mesh;
+    if (!m) continue;
+    const positions = f32(m.positions), normals = f32(m.normals), k = f32(m.k);
+    if (!positions || !normals || !k) continue;
+    const nv = positions.length / 3;
+    if (nv === 0 || !Number.isInteger(nv) || normals.length !== positions.length || k.length !== nv * 2) continue;
+    out.push({ id: typeof (b as { id?: unknown }).id === 'string' ? ((b as { id: string }).id) : null, positions, normals, k });
+  }
+  return out;
+}
+
+/** Colours and legend of the exact curvature of all `bodies` together (one scale, so two bodies are comparable): positions of every body joined in order. */
+export function exactCurvatureMap(bodies: ExactCurvatureBody[], mode: 'gaussian' | 'mean'): { positions: Float32Array; normals: Float32Array; colors: Float32Array; legend: Legend } | null {
+  const nv = bodies.reduce((a, b) => a + b.positions.length / 3, 0);
+  if (nv === 0) return null;
+  const positions = new Float32Array(nv * 3), normals = new Float32Array(nv * 3), k1 = new Float32Array(nv), k2 = new Float32Array(nv);
+  let at = 0;
+  for (const b of bodies) {
+    const n = b.positions.length / 3;
+    positions.set(b.positions, at * 3); normals.set(b.normals, at * 3);
+    for (let i = 0; i < n; i++) { k1[at + i] = b.k[i * 2]!; k2[at + i] = b.k[i * 2 + 1]!; }
+    at += n;
+  }
+  const r = curvatureColors(mode === 'gaussian' ? gaussianOf(k1, k2) : meanOf(k1, k2), mode);
+  return { positions, normals, colors: r.colors, legend: r.legend };
+}

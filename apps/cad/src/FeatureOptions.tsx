@@ -6,7 +6,7 @@ import { cutFromPatch, nextBodyName, opChoiceOf, opChoices, opPatch, targetBodie
 import { isValidFrame, makeIndependentConnectorPatch, makeIndependentPlanePatch } from './frozenPose';
 import { usedBodyNames } from './bodyOps';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import type { ComponentChildren, JSX } from 'preact';
+import { Fragment, type ComponentChildren, type JSX } from 'preact';
 import type { PartDoc } from '@ck/part-model';
 import { ChipList, RefHoverContext, EditorSection as Section, ExprInput, Icon, fmtNum, type ChipItem, type OptionsArgs, type OptionsResult, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from './i18n';
@@ -51,9 +51,12 @@ import {
   sketchInfos, surfaceInfos, sweepGuides, sweepGuidesPatch, tensionOf, tensionPatch, toggleKnit, loftCondition, loftConditionPatch, LOFT_COND_TYPES, LOFT_COND_LIVE, type LoftCond, type CurveRef, type SketchInfo,
 } from './surfaceRules';
 
+import {
+  BOUNDARY_CONTINUITIES, BOUNDARY_DEFAULTS, boundariesPatch, boundaryReadout, readoutNumber, boundaryNeedsFace, boundaryNeedsFour, boundaryRefs, continuityOf as boundaryContinuityOf, continuityPatch as boundaryContinuityPatch, neighbourOf, neighbourPatch,
+} from './boundaryRules';
 import { previewChecking, previewRefused, previewRefusal } from './previewState';
 import { enterFitPatch, fitInputs, fitPatch, isFit, suggestFit } from './cellGridFit';
-import { CELL_SHAPES, MAX_CELLS, countProblem, areaOf, areaPatch, fillOf, fillPatch, hasTwoSizes, isThrough as cellThrough, markerOf as cellMarkerOf, shapePatch as cellShapePatch, sizeOf as cellSizeOf, sizePatch as cellSizePatch, spacingOf, spacingPatch, type CellShape } from './cellGrid';
+import { CELL_SHAPES, MAX_CELLS, buildSeconds, countProblem, openPercent, areaOf, areaPatch, fillOf, fillPatch, hasTwoSizes, isThrough as cellThrough, markerOf as cellMarkerOf, shapePatch as cellShapePatch, sizeOf as cellSizeOf, sizePatch as cellSizePatch, spacingOf, spacingPatch, type CellShape } from './cellGrid';
 
 type Wire = Record<string, unknown>;
 type Change = (patch: Wire) => void;
@@ -478,6 +481,8 @@ function CellGridOptions(p: { eff: Wire; change: Change; actions?: ThinActions }
           ? <FieldWarn testid="cell-grid-count" text={cellProblem ? t(cellProblem.kind === 'none' ? 'opt.cellGrid.noCount' : 'opt.cellGrid.tooMany', { cells: cellProblem.kind === 'tooMany' ? cellProblem.cells : 0, max: MAX_CELLS }) : refusal ? refusal : t('opt.cellGrid.refused')} />
           : <Readout testid="cell-grid-count" rows={[[t('opt.cellGrid.ro.cells'), m ? t('opt.cellGrid.count', { cells: m.cells, columns: m.columns, rows: m.rows }) : t('opt.cellGrid.countWait')]]}
               tip={<InfoTip text={t(round ? 'opt.cellGrid.noteRound' : eff.keepPartial === true ? 'opt.cellGrid.notePartial' : 'opt.cellGrid.noteWhole')} testid="info-cells" />} />}
+      {!building && !refused && m && openPercent(eff, m) !== null ? <Readout testid="cell-grid-open" rows={[[t('opt.cellGrid.ro.open'), t('opt.cellGrid.open', { pct: +(openPercent(eff, m) ?? 0).toFixed(1) })]]} tip={<InfoTip text={t('opt.cellGrid.openNote')} testid="info-open" />} /> : null}
+      {!building && !refused && m && buildSeconds(m.cells) !== null ? <Readout testid="cell-grid-time" rows={[[t('opt.cellGrid.ro.time'), t('opt.cellGrid.time', { s: buildSeconds(m.cells) ?? 0 })]]} /> : null}
       {!building && !refused && m && eff.keepPartial === true && (m.partialCells || m.droppedSlivers) ? <Readout testid="cell-grid-trimmed" rows={[[t('opt.cellGrid.ro.trimmed'), t('opt.cellGrid.trimmed', { count: m.partialCells ?? 0, slivers: m.droppedSlivers ?? 0 })]]} /> : null}
     </Section>
   );
@@ -1095,6 +1100,7 @@ function SweepOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JS
           ))}
           <button type="button" class="fedit-pick" data-act="add" disabled={!guideSketches.length} onClick={addGuide}>{t('opt.sweep.addGuide')}</button>
         </div>
+        {guides.length ? <Select name="guideMode" label={t('opt.sweep.guideMode')} value={typeof eff.guideMode === 'string' ? eff.guideMode : 'scale'} options={[['scale', t('opt.sweep.guideMode.scale')], ['turn', t('opt.sweep.guideMode.turn')], ['stretch', t('opt.sweep.guideMode.stretch')]]} onChange={(v) => change({ guideMode: v === 'scale' ? undefined : v })} /> : null}
       </Section>
       <Section id="sweepOptions" title={t('opt.section.options')}>
         {!guides.length && (sweepTwistable(p.doc, eff) || (typeof eff.twist === 'number' && eff.twist !== 0)) ? <Num name="twist" label={t('opt.sweep.twist')} value={typeof eff.twist === 'number' ? eff.twist : 0} unit="°" onChange={(v) => change({ twist: Number(v) ? v : null })} /> : null}
@@ -1313,6 +1319,7 @@ function FillOptions(p: { eff: Wire; change: Change }): JSX.Element {
       <Select name="patch" label={t('opt.fill.patch')} value={patch} options={PATCHES.map((x): [string, string] => [x, t('opt.fill.patch.' + x)])} onChange={(v) => change(patchChoice(eff, v === 'nSided' ? 'nSided' : 'single'))} />
       <Select name="continuity" label={t('opt.fill.continuity')} value={continuityOf(eff)} options={continuitiesFor(patch).map((c): [string, string] => [c, t('opt.fill.continuity.' + c)])} onChange={(v) => change({ continuity: v })} />
       {nSided ? <Num name="patchTolerance" label={t('opt.fill.patchTolerance')} value={eff.patchTolerance ?? DEFAULT_PATCH_TOLERANCE} unit="mm" plain onChange={(v) => change({ patchTolerance: v })} /> : <Select name="fairing" label={t('opt.fill.fairing')} value={fairingOf(eff)} options={FAIRINGS.map((f): [string, string] => [f, t('opt.fill.fairing.' + f)])} onChange={(v) => change({ fairing: v === 'meowNURBS' ? null : v })} />}
+      {!nSided ? <Num name="guideStrength" label={t('opt.fill.guideStrength')} value={typeof eff.guideStrength === 'number' ? eff.guideStrength : 0.5} unit="" plain onChange={(v) => change({ guideStrength: Math.min(1, Math.max(0, Number(v))) })} /> : null}
       <Check name="merge" label={t('opt.fill.merge')} value={eff.merge !== false} onChange={(v) => change({ merge: v })} />
       {nSided ? <div class="fedit-hint-line" data-note="nSided">{t('opt.fill.nSidedNote')}</div> : null}
     </Section>
@@ -1603,6 +1610,62 @@ function ChainInput(p: { eff: Wire; change: Change; doc: PartDoc | null; id: str
         <button type="button" class="fedit-pick" data-act="add" disabled={!free.length} onClick={() => free.length && change(curvesPatch([...refs, free[0]]))}>{t('opt.editCurve.addCurve')}</button>
       </div>
     </Section>
+  );
+}
+
+function BoundarySurfaceOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; actions?: ThinActions }): JSX.Element {
+  const { eff, change, doc } = p;
+  const readout = boundaryReadout(p.actions?.marker?.(String(eff.id ?? '')));
+  const refs = boundaryRefs(eff);
+  const sketches = sketchInfos(doc).filter((s) => curveEntities(doc, s.id).length > 0);
+  const set = (next: Wire[]) => change(boundariesPatch(next));
+  const num = (key: 'tolerance' | 'gapTolerance' | 'angleTolerance', unit: string) =>
+    <Num name={key} label={key === 'tolerance' ? t('opt.boundary.tolerance') : key === 'gapTolerance' ? t('opt.boundary.gapTolerance') : t('opt.boundary.angleTolerance')} value={eff[key] ?? BOUNDARY_DEFAULTS[key]} unit={unit} plain onChange={(v) => change({ [key]: v })} />;
+  return (
+    <>
+      <Section id="boundaryCurves" title={t('opt.section.boundaryCurves')}>
+        <div class="fedit-order" data-path="boundaries">
+          <div class="fedit-fld-label">{t('opt.boundary.note')}</div>
+          {refs.map((r, i) => (
+            <Fragment key={i}>
+            <div class="fedit-order-row" data-index={i}>
+              <span class="fedit-order-n">{i + 1}</span>
+              {r.kind === 'sketchCurve' ? (
+                <>
+                  <SketchSelect name={`boundaries.${i}`} value={String(r.sketch)} list={sketches} onChange={(v) => set(retargetSketchCurve(doc, refs, i, { sketch: v }))} />
+                  <select data-path={`boundaries.${i}.entity`} value={String(r.entity)} onChange={(e) => set(retargetSketchCurve(doc, refs, i, { entity: (e.currentTarget as HTMLSelectElement).value }))}>
+                    {(() => { const ids = curveEntities(doc, String(r.sketch)); return (ids.includes(String(r.entity)) ? ids : [String(r.entity), ...ids]).map((id) => <option key={id} value={id}>{id}</option>); })()}
+                  </select>
+                </>
+              ) : <span class="fedit-ref-text" data-path={`boundaries.${i}`}>{curveRefLabel(doc, r) || t('opt.boundary.curve', { n: String(i + 1) })}</span>}
+            </div>
+            <div class="fedit-order-row" data-index={i} data-sub="continuity">
+              <span class="fedit-order-n" />
+              <select data-path={`continuity.${i}`} title={t('opt.boundary.continuity')} value={boundaryContinuityOf(eff, i)} onChange={(e) => change(boundaryContinuityPatch(eff, i, (e.currentTarget as HTMLSelectElement).value as 'G0' | 'G1'))}>
+                {BOUNDARY_CONTINUITIES.map((c) => <option key={c} value={c}>{t(c === 'G0' ? 'opt.boundary.G0' : 'opt.boundary.G1')}</option>)}
+              </select>
+              {boundaryContinuityOf(eff, i) === 'G1' ? (
+                <input type="text" data-path={`neighbours.${i}`} placeholder={t('opt.boundary.neighbour')} title={t('opt.boundary.neighbourNote')} value={neighbourOf(eff, i)} onChange={(e) => change(neighbourPatch(eff, i, (e.currentTarget as HTMLInputElement).value))} />
+              ) : null}
+            </div>
+            {readout && boundaryContinuityOf(eff, i) === 'G1' && readout.angles[i] !== null ? <div class="fedit-hint-line fedit-readout" data-readout={`angle.${i}`}>{t('opt.boundary.angle', { deg: readoutNumber(readout.angles[i]!) })}</div> : null}
+            </Fragment>
+          ))}
+        </div>
+        {boundaryNeedsFour(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="needFour">{t('opt.boundary.needFour', { count: String(refs.length) })}</div> : null}
+        {refs.some((_, i) => boundaryNeedsFace(eff, i)) ? <div class="fedit-note fedit-warn" role="alert" data-note="needFace">{t('opt.boundary.needFace')}</div> : null}
+      </Section>
+      {readout && readout.deviation !== null ? (
+        <Section id="boundaryResult" title={t('opt.section.boundaryResult')}>
+          <div class="fedit-hint-line" data-readout="deviation">{t('opt.boundary.deviation', { mm: readoutNumber(readout.deviation) })}</div>
+        </Section>
+      ) : null}
+      <Section id="boundaryTol" title={t('opt.section.boundaryTol')}>
+        {num('tolerance', 'mm')}
+        {num('gapTolerance', 'mm')}
+        {num('angleTolerance', '°')}
+      </Section>
+    </>
   );
 }
 
@@ -1909,6 +1972,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'projectCurve': return { hide, node: <ProjectCurveOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'editCurve': return { hide, node: <EditCurveOptions {...common} doc={doc} /> };
     case 'offsetCurve': return { hide, node: <OffsetCurveOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
+    case 'boundarySurface': return { hide, node: <BoundarySurfaceOptions {...common} doc={doc} actions={actions} /> };
     case 'compositeCurve': return { hide, node: <CompositeCurveOptions {...common} doc={doc} /> };
     case 'sweepSurface': return { hide, node: <SweepSurfaceOptions {...common} doc={doc} /> };
     case 'blendSurface': return { hide, node: <BlendSurfaceOptions {...common} actions={actions} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };

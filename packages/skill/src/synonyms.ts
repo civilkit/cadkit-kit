@@ -3,7 +3,8 @@
 // at HALF weight (a direct hit always beats a synonym hit). Words are matched after stemming; phrases are matched as substrings of
 // the lower-cased query. Keep groups small and about ONE idea: a group that mixes ideas pulls unrelated methods up.
 export const SYNONYM_GROUPS: string[][] = [
-  ['hole', 'bore', 'drill', 'drilled', 'counterbore', 'cbore', 'countersink', 'tap', 'perforate'],
+  ['hole', 'bore', 'drill', 'drilled', 'counterbore', 'cbore', 'countersink', 'tap'],
+  ['perforate', 'perforation', 'perforated sheet', 'vent', 'vents', 'ventilation', 'grille', 'grill', 'punch', 'mesh', 'honeycomb', 'speaker grille', 'cell grid'],
   ['boss', 'pad', 'extrude', 'extrusion', 'protrusion', 'stud', 'standoff', 'pillar', 'raise'],
   ['pocket', 'cutout', 'recess', 'cut', 'groove', 'notch', 'subtract', 'remove material', 'cut out'],
   ['round', 'fillet', 'blend', 'smooth', 'radius corner', 'soften'],

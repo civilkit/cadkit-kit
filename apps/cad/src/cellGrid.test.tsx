@@ -96,7 +96,7 @@ describe('Cell grid form', () => {
     expect(d.columns).toBe(9);
     expect(Number(d.size)).not.toBeCloseTo(6.35, 1);
   });
-  it('a flat face has the Keep cells cut by the face edge box (keepPartial); a round wall does not', () => {
+  it('a flat face has the Allow partial holes box (keepPartial); a round wall does not', () => {
     const flat = mount(feature(), { cells: 39, columns: 7, rows: 6, shape: 'hex', surface: 'plane' });
     const box = flat.q('[data-path="keepPartial"] input') as HTMLInputElement;
     expect(box.checked).toBe(false);

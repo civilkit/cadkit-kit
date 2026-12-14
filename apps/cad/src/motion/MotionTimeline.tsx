@@ -202,6 +202,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
             </label>
           ) : null}
           {issueText ? <div class="mtl-note" role="status" data-issue>{issueText}</div> : null}
+          {store.probeStuck.value ? <div class="mtl-note mtl-bad" role="alert" data-probe-stuck>{t('motion.probeStuck', { name: store.label(store.probeStuck.value) })}</div> : null}
           {s.problem && s.problem !== 'staleSolve' ? <div class="mtl-note mtl-bad" role="alert">{studyProblemText(s.problem)}</div> : null}
           {s.cache === 'stale' ? <div class="mtl-note mtl-bad" role="alert" data-stale>{t('motion.study.stale')}<button class="btn" data-resolve onClick={() => void store.resolve()}>{t('motion.study.resolve')}</button></div> : null}
           {s.cache === 'fresh' ? <div class="mtl-note" role="status" data-cached>{t('motion.study.cached')}<button class="btn" data-resolve onClick={() => void store.resolve()}>{t('motion.study.resolve')}</button></div> : null}

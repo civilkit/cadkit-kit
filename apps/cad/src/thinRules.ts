@@ -4,7 +4,7 @@
 // (thinExtrude.kernel.test.ts). A patch value of null means "remove this field" (same protocol as optionRules.ts).
 import type { PartDoc } from '@ck/part-model';
 import type { EditOp } from '@ck/session';
-import { closeGaps, findGaps, removeDuplicates, sketchOpenChains, sketchShapes, type SketchChain } from '@kit/sketch';
+import { CLOSE_GAP_TOLERANCE, closeGaps, findGaps, removeDuplicates, sketchOpenChains, sketchShapes, type SketchChain } from '@kit/sketch';
 
 type Wire = Record<string, unknown>;
 type Feat = { id: string; type: string; [k: string]: unknown };
@@ -143,7 +143,7 @@ const asDraft = (sk: object): never => {
 };
 
 /** Ends closer than this are joined by "Join loose ends" (mm). */
-export const JOIN_TOLERANCE = 0.5;
+export const JOIN_TOLERANCE = CLOSE_GAP_TOLERANCE;
 
 /** The edit that joins near loose ends of the sketch (coincident constraints) and drops lines drawn twice, with how many of each; null when there is nothing to do. */
 export function joinGapsOp(doc: PartDoc | null | undefined, sketchId: unknown): { op: EditOp; joined: number; duplicates: number } | null {

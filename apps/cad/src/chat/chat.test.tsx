@@ -312,3 +312,59 @@ describe('the what-changed card', () => {
     expect(s.items.value[s.items.value.length - 1]).toMatchObject({ kind: 'note' });
   });
 });
+
+describe('Chat: who answers, who is linked, adding a model', () => {
+  const reply = (extra: Record<string, unknown>) => (async () => new Response(JSON.stringify({ claude: ['sonnet'], providers: [], clients: [], presets: [], ...extra }), { status: 200 })) as unknown as typeof fetch;
+  const mk = (extra: Record<string, unknown>, store = mem()) => createChatSession({
+    provider: claudeCodeProvider({ endpoint: () => ({ port: 1, session: 'tok' }), fetch: reply(extra) }), context: () => ({ selection: [], script: '' }), storage: store });
+  const DEEPSEEK = { providers: [{ id: 'deepseek', label: 'DeepSeek', models: ['deepseek-chat'] }] };
+  const PRESETS = { presets: [{ id: 'deepseek', label: 'DeepSeek', keyEnv: 'DEEPSEEK_API_KEY' }, { id: 'kimi', label: 'Kimi', keyEnv: 'MOONSHOT_API_KEY' }] };
+
+  it('says Claude Code answers by default, and the provider and model when one is chosen', async () => {
+    const s = mk({ ...DEEPSEEK });
+    await s.refreshModels();
+    const { getByTestId } = render(<ChatPanel session={s} link={link()} />);
+    expect(getByTestId('chat-answers').textContent).toBe('Answers come from: Claude Code on this computer (Sonnet).');
+    s.setModel('deepseek:deepseek-chat');
+    await waitFor(() => expect(getByTestId('chat-answers').textContent).toBe('Answers come from: DeepSeek (deepseek-chat), through the service on this computer.'));
+  });
+  it('says another agent is linked when the service saw an MCP client, and says nothing when none', async () => {
+    const a = mk({ clients: [{ name: 'deepseek-app', agoSec: 5 }] }); await a.refreshModels();
+    const r = render(<ChatPanel session={a} link={link()} />);
+    expect(r.getByTestId('chat-linked').textContent).toContain('Another agent is linked: deepseek-app. It works in its own window');
+    cleanup();
+    const b = mk({}); await b.refreshModels();
+    expect(render(<ChatPanel session={b} link={link()} />).queryByTestId('chat-linked')).toBeNull();
+  });
+  it('Add a model: says only Claude is set up, and gives both ways with a copyable snippet and the restart command', async () => {
+    const s = mk({ ...PRESETS }); await s.refreshModels();
+    const { getByTestId, getByLabelText } = render(<ChatPanel session={s} link={link()} />);
+    expect(getByTestId('chat-addmodel-only').textContent).toBe('Only Claude models are set up here.');
+    expect(getByTestId('chat-addmodel-env').textContent).toBe('DEEPSEEK_API_KEY=<your key>');
+    expect(JSON.parse(getByTestId('chat-addmodel-json').textContent!)).toEqual({ providers: { deepseek: { apiKey: '<your key>' } } });
+    expect(getByTestId('chat-addmodel-restart').textContent).toContain('--stop');
+    fireEvent.change(getByLabelText('Provider'), { target: { value: 'ollama' } });
+    await waitFor(() => expect(getByTestId('chat-addmodel-json').textContent).toContain('11434'));
+  });
+  it('with a provider set up it does not say only Claude is set up', async () => {
+    const s = mk({ ...DEEPSEEK, ...PRESETS }); await s.refreshModels();
+    expect(render(<ChatPanel session={s} link={link()} />).queryByTestId('chat-addmodel-only')).toBeNull();
+  });
+  it('preselects the model of the provider a linked agent is, only when nothing was chosen or saved', async () => {
+    const extra = { ...DEEPSEEK, clients: [{ name: 'DeepSeek Desktop', agoSec: 3 }] };
+    const a = mk(extra); await a.refreshModels();
+    expect(a.model.value).toBe('deepseek:deepseek-chat');
+    const saved = mem(); saved.setItem('cad.chat.model', 'opus');
+    const b = mk(extra, saved); await b.refreshModels();
+    expect(b.model.value).toBe('opus');
+    const c = mk(extra); c.setModel('haiku'); await c.refreshModels();
+    expect(c.model.value).toBe('haiku');
+    const d = mk({ clients: [{ name: 'DeepSeek Desktop', agoSec: 3 }] }); await d.refreshModels();   // no key set up: stays on Claude
+    expect(d.model.value).toBe('sonnet');
+  });
+  it('the privacy line names the provider that answers', async () => {
+    const s = mk({ ...DEEPSEEK }); await s.refreshModels(); s.setModel('deepseek:deepseek-chat');
+    const { container } = render(<ChatPanel session={s} link={link()} />);
+    expect(container.querySelector('.chat-privacy summary')!.textContent).toBe('What is sent to DeepSeek');
+  });
+});

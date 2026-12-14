@@ -3,14 +3,16 @@
 export type V3 = [number, number, number];
 /** A kernel placement frame: origin and the images of the local x, y, z axes (local -> world). */
 export interface Frame { o: number[]; x: number[]; y: number[]; z: number[] }
-/** A rigid motion: rotation `r` (row-major 3x3) then translation `t`. */
-export interface Rigid { r: number[]; t: number[] }
+/** A rigid motion: rotation `r` (row-major 3x3) then translation `t`. A part the kernel shows stretched (a display-only spring) has a general 3x3 `r` and the matrix `n` that turns its normals (the inverse transpose of `r`); `n` is absent for a rigid motion. */
+export interface Rigid { r: number[]; t: number[]; n?: number[]; /** a stretched part also carries the plain rigid motion of its placement: contact, mass and exports keep the part rigid, only the drawing is stretched */ rigid?: { r: number[]; t: number[] } }
+/** A spring the kernel shows stretched along `axis` (a unit vector in the part's own frame) by the factor `s` about the point `about` (also in the part's frame). Display only: contact, mass and exports keep the rigid part. */
+export interface PoseStretch { axis: number[]; about: number[]; s: number; freeLength?: number; displayOnly?: boolean }
 
 /** A drivable mate as the kernel's `solvePoses` reports it: angles in degrees, distances in mm. `value` is the assembled value. */
 export interface KernelDriver { mate: string; kind: 'angle' | 'distance'; unit: 'deg' | 'mm'; value: number; /** gear, screw, rack and pinion: the two drivable mates it couples, leader first (left out when a side has none) */ couples?: [string, string]; /** the change of the second per change of the first, each in its own unit */ ratio?: number; /** screws: mm per turn, signed */ pitch?: number }
 /** The first thing a pose touches: two components (feature ids), `contact` when their surfaces cross, `near` when closer than the clearance. */
 export interface ContactReply { a: string; b: string; kind: 'contact' | 'near'; distance: number; at: number[] }
-export interface PoseReply { ok: boolean; places: Array<{ id: string; place: Frame }>; error?: string; mate?: string; contact?: ContactReply }
+export interface PoseReply { ok: boolean; places: Array<{ id: string; place: Frame; stretch?: PoseStretch }>; error?: string; mate?: string; contact?: ContactReply }
 export interface SolveReply { drivers: KernelDriver[]; poses: PoseReply[] }
 
 const IDENTITY: Rigid = { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
@@ -35,6 +37,18 @@ export function deltaBetween(from: Frame, to: Frame): Rigid {
   const rf = turn({ r, t: [0, 0, 0] }, f.t);
   return { r, t: [g.t[0] - rf[0], g.t[1] - rf[1], g.t[2] - rf[2]] };
 }
+/** The motion of a stretched part: a point of the part (its own frame, x) is drawn at `place * T(about) * S(axis, s) * T(-about) * x`, and it was drawn at `from * x`, so the world points move by `place * L * from^-1`. The normal matrix is the inverse transpose of the linear part. */
+export function stretchedDelta(from: Frame, to: Frame, st: PoseStretch): Rigid {
+  const len = Math.hypot(st.axis[0], st.axis[1], st.axis[2]) || 1, a = st.axis.map((v) => v / len), s = Number.isFinite(st.s) && st.s > 0 ? st.s : 1;
+  const A = [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => (i === j ? 1 : 0) + (s - 1) * a[i]! * a[j]!));
+  const Ai = [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => (i === j ? 1 : 0) + (1 / s - 1) * a[i]! * a[j]!));
+  const f = rigidOf(from), g = rigidOf(to), ft = transpose(f.r);
+  const M = mul(mul(g.r, A), ft), N = mul(mul(g.r, Ai), ft);
+  const ab = turn({ r: A, t: [0, 0, 0] }, st.about);                       // A * about
+  const rb = turn({ r: g.r, t: [0, 0, 0] }, [st.about[0]! - ab[0], st.about[1]! - ab[1], st.about[2]! - ab[2]]);   // R_to * (about - A about)
+  const Mt = turn({ r: M, t: [0, 0, 0] }, f.t);
+  return { r: M, t: [g.t[0]! + rb[0] - Mt[0], g.t[1]! + rb[1] - Mt[1], g.t[2]! + rb[2] - Mt[2]], n: N, rigid: deltaBetween(from, to) };
+}
 export const isIdentity = (m: Rigid, tol = 1e-9): boolean => m.r.every((v, i) => Math.abs(v - IDENTITY.r[i]) < tol) && m.t.every((v) => Math.abs(v) < tol);
 
 /** Per-component motion of a pose against the assembled placements (components that did not move are left out). */
@@ -44,15 +58,17 @@ export function poseDeltas(assembled: ReadonlyArray<{ id: string; place?: Frame 
   for (const p of pose.places) {
     const from = base.get(p.id);
     if (!isFrame(from) || !isFrame(p.place)) continue;
-    const d = deltaBetween(from, p.place);
-    if (!isIdentity(d)) out.set(p.id, d);
+    const d = p.stretch ? stretchedDelta(from, p.place, p.stretch) : deltaBetween(from, p.place);
+    if (!isIdentity(d) || d.n) out.set(p.id, d);
   }
   return out;
 }
 
 /** Move a point / turn a direction by a component's pose motion. */
+/** The motion contact checks use: the rigid placement of a stretched part (the kernel keeps the part rigid for contact), the motion itself for any other. */
+export const rigidOnly = (m: Rigid): Rigid => (m.rigid ? { r: m.rigid.r, t: m.rigid.t } : m);
 export const movePoint = (m: Rigid, p: number[]): V3 => apply(m, p);
-export const moveDir = (m: Rigid, v: number[]): V3 => turn(m, v);
+export const moveDir = (m: Rigid, v: number[]): V3 => turn(m.n ? { r: m.n, t: m.t } : m, v);
 
 /** Why a sweep ended: `reached` is the farthest value reached freely. */
 export interface SweepStop { reason: 'range' | 'limit' | 'contact' | 'solver' | 'branchJump'; value: number; mate?: string; bound?: 'min' | 'max'; bound_value?: number; a?: string; b?: string; near?: boolean; distance?: number; at?: number[]; error?: string; component?: string }
@@ -85,6 +101,7 @@ export function poseProblem(code: string): string {
   if (code === 'mateConflict') return 'The mates cannot all hold at this value: the motion would break one of them.';
   if (code === 'mateGeometry') return 'A mate in the chain has faces the solver cannot use.';
   if (code === 'mateFixed') return 'A fixed part would have to move.';
+  if (code === 'motionSolveBudgetExceeded') return 'This pose is over-constrained: the mates keep moving a part without closing, so the solver gave up. Drive one of the joints in the loop, not two.';
   return 'The mates cannot be solved at this value.';
 }
 
@@ -161,6 +178,10 @@ export function lerpRigid(a: Rigid | undefined, b: Rigid | undefined, u: number)
   const A = a ?? IDENTITY, B = b ?? IDENTITY;
   if (u <= 0) return A;
   if (u >= 1) return B;
+  if (A.n || B.n) {   // a stretched part: not a rotation, so no slerp; the matrices are blended entry by entry (frames a fraction of a step apart)
+    const mix = (x: number[], y: number[]): number[] => x.map((v, i) => v + u * (y[i]! - v));
+    return { r: mix(A.r, B.r), t: mix(A.t, B.t), n: mix(A.n ?? A.r, B.n ?? B.r) };
+  }
   return { r: fromQuat(slerp(toQuat(A.r), toQuat(B.r), u)), t: [A.t[0] + u * (B.t[0] - A.t[0]), A.t[1] + u * (B.t[1] - A.t[1]), A.t[2] + u * (B.t[2] - A.t[2])] };
 }
 

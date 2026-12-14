@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import type { Grouped } from './meshgeom';
 import {
-  combSegments, curvatureColors, draftColors, gaussianOf, meanOf, vertexCurvatures,
-  type AnalysisOptions, type Legend,
+  combSegments, curvatureColors, draftColors, exactCurvatureMap, gaussianOf, meanOf, vertexCurvatures,
+  type AnalysisOptions, type ExactCurvatureBody, type Legend,
 } from './analysis';
 
 const MODE_ID = { off: 0, zebra: 1, gaussian: 2, mean: 2, draft: 2 } as const;
@@ -13,6 +13,8 @@ const MODE_ID = { off: 0, zebra: 1, gaussian: 2, mean: 2, draft: 2 } as const;
 export class AnalysisLayer {
   private readonly uniforms = { uAnalysis: { value: 0 }, uDensity: { value: 12 }, uAxis: { value: new THREE.Vector3(0, 1, 0) } };
   private comb: THREE.LineSegments | null = null;
+  /** The kernel's exact curvature drawn in place of the body mesh (colour map modes only), and the mesh it hides. */
+  private exact: { mesh: THREE.Mesh; hidden: THREE.Mesh | null } | null = null;
   /** The legend of what is drawn now (null when nothing is). */
   legend: Legend | null = null;
   private curv: { grouped: Grouped; k1: Float32Array; k2: Float32Array } | null = null;
@@ -148,13 +150,42 @@ export class AnalysisLayer {
   /** The body is back after a preview: show the comb again. */
   endPreview(): void { if (this.comb) this.comb.visible = true; }
 
+  /**
+   * Draw the kernel's exact curvature (its own refined triangles, the values confirmed there) instead of the display mesh's estimate: the body mesh is
+   * hidden while the colour map shows, so nothing is drawn twice. Returns false (and draws nothing) when there is no usable data.
+   */
+  showExact(mesh: THREE.Mesh | null, bodies: ExactCurvatureBody[], mode: 'gaussian' | 'mean'): boolean {
+    this.hideExact();
+    const m = exactCurvatureMap(bodies, mode);
+    if (!m) return false;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3));
+    const e = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    e.frustumCulled = false;
+    this.scene.add(e);
+    if (mesh) mesh.visible = false;
+    this.exact = { mesh: e, hidden: mesh };
+    this.setLegend(m.legend);
+    return true;
+  }
+  /** Put the body mesh back and drop the exact one. */
+  hideExact(): void {
+    if (!this.exact) return;
+    this.scene.remove(this.exact.mesh); this.exact.mesh.geometry.dispose(); (this.exact.mesh.material as THREE.Material).dispose();
+    if (this.exact.hidden) this.exact.hidden.visible = true;
+    this.exact = null;
+  }
+  get exactShown(): boolean { return this.exact !== null; }
+
   /** Forget cached curvature (a new body). */
   reset(): void { this.curv = null; }
   private dropComb(): void {
     if (!this.comb) return;
     this.scene.remove(this.comb); this.comb.geometry.dispose(); (this.comb.material as THREE.Material).dispose(); this.comb = null;
   }
-  dispose(): void { this.dropComb(); this.curv = null; }
+  dispose(): void { this.dropComb(); this.hideExact(); this.curv = null; }
   /** The body went away: no legend. */
   clearLegend(): void { this.setLegend(null); }
 }

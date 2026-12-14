@@ -79,6 +79,8 @@ export interface Facts {
   /** the kernel's checkIntersection answer for need.intersection */
   intersection?: Record<string, unknown> | null;
 }
+/** Options of part.perforate (see its docs). */
+export interface PerforateOptions { shape?: 'hex' | 'circle' | 'rect' | 'slot'; size?: Num | [Num, Num]; web?: Num; pitch?: Num | [Num, Num]; pattern?: 'stagger' | 'square'; margin?: Num; angle?: Num; rows?: number; columns?: number; width?: Num; height?: Num; offset?: [Num, Num]; depth?: 'through' | Num; partial?: boolean; name?: string }
 export interface Step { line: number; label: string; /** feature name given by the script (`{ name }` option); a missing one is derived from the sketch it consumes */ name?: string; /** tree folder the step's features belong to (see part.group) */ group?: string; /** explicit per-step implicit-union override set by part({ autoFuse }) / part.autoFuse() */ autoFuse?: boolean; /** true on body-transform steps (moveBody without explicit body name, scale) that may bring separate lumps into overlap */ mayOverlap?: boolean; run(ctx: Ctx): EditOp[]; sk?: SketchBuilder; /** a read-back step: builds what was recorded, asks the kernel, resolves a script promise or checks an expectation */ read?(rt: ReadRuntime): Promise<void> }
 /** Options passed to `part(name, opts)`. */
 export interface PartOpts {
@@ -988,6 +990,50 @@ export class PartBuilder {
    */
   shell(open: FaceSel | FacesSel, thickness: Num): this {
     return this.add('shell', (ctx) => { const id = ctx.nextId(); ctx.lastFeature = id; return [{ op: 'add', feature: { type: 'shell', id, faces: resolveFacesSel(open, ctx.geo, ctx.warn).map((f) => f.id), thickness: ref(thickness) } }]; });
+  }
+  /**
+   * Grid of holes cut into a face as one feature.
+   *
+   * perforate(face('>Z'), { shape: 'circle', size: 4, web: 3, rows: 5, columns: 8 }) cuts a grid of vents or perforations as one cut: one history entry however many holes. shape is 'hex' (default), 'circle', 'rect' or 'slot'; size is the hole size (a number, or [width, height] for rect and slot); web is the wall left between holes (or give pitch: centre-to-centre); pattern 'stagger' shifts every second row (the honeycomb look), 'square' does not. Give rows and columns, or width and height of an area to fill with the most whole holes, else the whole face is filled. Whole holes only unless partial: true. depth 'through' (default) or a blind depth in mm; a solid body needs a blind depth. Each hole costs build time (about 0.03 s on a flat plate, 1000 holes at most): use fewer, larger holes while trying sizes.
+   * @domain features
+   * @param on face(sel) of the flat face or cylinder wall to perforate
+   * @param o.shape 'hex' | 'circle' | 'rect' | 'slot' (default 'hex')
+   * @param o.size hole size in mm: a number, or [width, height] for 'rect' and 'slot' (a slot is [length, width])
+   * @param o.web wall between neighbouring holes in mm (default half the hole size)
+   * @param o.pitch centre-to-centre distance in mm, a number or [across, along] (wins over web)
+   * @param o.pattern 'stagger' (every second row shifted, default for hex) | 'square'
+   * @param o.margin solid border kept round the grid in mm (border clearance)
+   * @param o.angle turn the whole grid, degrees
+   * @param o.rows exactly this many rows (with columns)
+   * @param o.columns exactly this many columns (with rows)
+   * @param o.width width of the area to fill in mm (instead of rows and columns)
+   * @param o.height height of the area to fill in mm
+   * @param o.offset [dx, dy] shift of the area from the face middle in mm
+   * @param o.depth 'through' (default) or a blind depth in mm
+   * @param o.partial true to also cut holes that cross the face edge, trimmed to the face (flat faces)
+   * @example
+   * part('Vented plate').sketch('front', (s) => s.rect(80, 50)).extrude(3).perforate(face('>Z'), { shape: 'circle', size: 4, web: 3, rows: 4, columns: 8 });
+   * @see part.holes.grid, part.cut
+   */
+  perforate(on: FaceSel, o: PerforateOptions = {}): this {
+    return this.add('perforate', (ctx) => {
+      const id = ctx.nextId(); ctx.lastFeature = id;
+      const f = resolveFaceSel(on, ctx.geo, ctx.warn);
+      const shape = o.shape ?? 'hex';
+      const size = o.size === undefined ? undefined : Array.isArray(o.size) ? [ref(o.size[0]), ref(o.size[1])] : ref(o.size);
+      const area = o.width !== undefined || o.height !== undefined || o.offset ? { ...(o.width !== undefined ? { width: ref(o.width) } : {}), ...(o.height !== undefined ? { height: ref(o.height) } : {}), ...(o.offset ? { offset: [ref(o.offset[0]), ref(o.offset[1])] } : {}) } : undefined;
+      return [{ op: 'add', feature: { type: 'cellGrid', id, face: f.id, shape,
+        ...(size !== undefined ? { size } : {}),
+        ...(o.web !== undefined ? { web: ref(o.web) } : {}),
+        ...(o.pitch !== undefined ? { pitch: Array.isArray(o.pitch) ? [ref(o.pitch[0]), ref(o.pitch[1])] : ref(o.pitch) } : {}),
+        ...(o.pattern !== undefined ? { stagger: o.pattern === 'stagger' } : {}),
+        ...(o.margin !== undefined ? { margin: ref(o.margin) } : {}),
+        ...(o.angle !== undefined ? { angle: ref(o.angle) } : {}),
+        ...(o.rows !== undefined ? { rows: o.rows } : {}), ...(o.columns !== undefined ? { columns: o.columns } : {}),
+        ...(area ? { area } : {}),
+        depth: o.depth === undefined ? 'through' : o.depth === 'through' ? 'through' : ref(o.depth),
+        ...(o.partial ? { keepPartial: true } : {}) } }];
+    });
   }
   /**
    * Repeat features along a direction, optionally as a 2D grid.
