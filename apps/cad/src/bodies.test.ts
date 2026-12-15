@@ -221,6 +221,34 @@ describe('splitBodies (3MF and GLB: one object per body)', () => {
     expect(splitBodies(mesh, [], 'Part', true)).toHaveLength(1);
     expect(splitBodies(null, rows, 'Part', true)).toEqual([]);
   });
+  it('splits a body by face looks when asked (one MeshBody per colour/finish, under the body name); without them it stays one body', () => {
+    const m2 = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 5, 1, 0, 5, 0, 1, 5], triFace: [0, 1], faceIds: ['F1.a', 'F1.b'] };
+    const r2 = [{ name: 'Plate', hidden: false, faces: ['F1.a', 'F1.b'], look: { color: '#ff0000', opacity: 0.5, finish: 'plastic' as const } }];
+    const split = splitBodies(m2, r2, 'Part', true, { 'F1.b': { color: '#00ff00', finish: 'chrome' }, 'F9.z': { color: '#0000ff' } });
+    expect(split.map((x) => x.name)).toEqual(['Plate', 'Plate']);
+    expect(split[0]).toMatchObject({ color: '#ff0000', opacity: 0.5, metallic: 0, roughness: 0.42 });
+    expect(Array.from(split[0].positions)).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    expect(split[1]).toMatchObject({ color: '#00ff00', opacity: 0.5, metallic: 1, roughness: 0.06 });
+    expect(Array.from(split[1].positions)).toEqual([0, 0, 5, 1, 0, 5, 0, 1, 5]);
+    expect(splitBodies(m2, r2, 'Part', true).map((x) => x.name)).toEqual(['Plate']);
+    expect(splitBodies(m2, r2, 'Part', true).map((x) => x.positions.length)).toEqual([18]);
+  });
+  it('carries a clear coat from the look to the MeshBody', () => {
+    expect(splitBodies(mesh, [{ name: 'Gloss', hidden: false, faces: ['F1.a'], look: { color: '#ff0000', clearcoat: 0.6 } }], 'Part', true)[0]).toMatchObject({ color: '#ff0000', clearcoat: 0.6 });
+    expect(splitBodies(mesh, [{ name: 'Plain', hidden: false, faces: ['F1.a'], look: { color: '#ff0000' } }], 'Part', true)[0].clearcoat).toBeUndefined();
+  });
+  it('exports a finish as metallic and roughness (chrome reads as metal in GLB); the look\'s own PBR values win', () => {
+    const fin = [
+      { name: 'Chrome', hidden: false, faces: ['F1.a'], look: { finish: 'chrome' as const } },
+      { name: 'Matte', hidden: false, faces: ['F2.a'], look: { finish: 'matte' as const, roughness: 0.5 } },
+      { name: 'Plain', hidden: false, faces: ['F9.a'], look: {} },
+    ];
+    const b = splitBodies(mesh, fin, 'Part', false);
+    expect(b[0]).toMatchObject({ metallic: 1, roughness: 0.06 });
+    expect(b[1]).toMatchObject({ metallic: 0, roughness: 0.5 });
+    expect(b[2].metallic).toBeUndefined();
+    expect(b[2].roughness).toBeUndefined();
+  });
   it('carries per-corner normals along', () => {
     const normals = mesh.positions.map((_, i) => (i % 3 === 2 ? 1 : 0));
     const b = splitBodies({ ...mesh, normals }, rows, 'Part', false);
@@ -294,5 +322,39 @@ describe('see-through bodies', () => {
     const next = withoutOpacity(fields);
     expect(next).toEqual({ a: { color: '#ff0000' }, c: { color: '#00ff00' } });   // b had nothing else: dropped
     expect(seeThrough({ appearance: next } as never)).toEqual([]);
+  });
+});
+
+import { withViewportDefaults } from './bodies';
+import { DEFAULT_APPEARANCE, finishParams } from '@kit/viewport';
+describe('export looks of an assembly: what the viewport draws', () => {
+  // the root body F2 and two bodies of the part inserted by F6 (its features F3 and F4); F5 has no look
+  const faceIds = ['F2.S1', 'F3.S.e1@F6.1', 'F4.S.e1@F6.1', 'F5.S1'];
+  const mesh = { positions: faceIds.flatMap((_, i) => [i * 5, 0, 0, i * 5 + 1, 0, 0, i * 5, 1, 0]), triFace: [0, 1, 2, 3], faceIds };
+  const bodies = faceIds.map((f) => ({ name: '@body:' + f, faces: [f], edges: [], surface: false }));
+  const fields = { appearance: { F2: { finish: 'brushed' as const }, 'F3@F6': { color: '#ff0000' }, 'F4@F6': { finish: 'chrome' as const, roughness: 0.5 }, F3: { color: '#999999' } } };
+  // the exported bodies by the face that made them (rows sort by origin: F2, F5, then the component's F3@F6, F4@F6)
+  const out = (f: (b: ReturnType<typeof splitBodies>[number]) => ReturnType<typeof splitBodies>[number] = (b) => b) => {
+    const rows = listBodies(bodies, fields);
+    const b = splitBodies(mesh, rows, 'Asm', false).map(f);
+    return Object.fromEntries(rows.map((r, i) => [r.faces[0].split('.')[0], b[i]]));
+  };
+  it('the file gets the look the viewport is given (viewSpec), body by body', () => {
+    const rows = listBodies(bodies, fields);
+    const spec = viewSpec(rows);
+    const b = splitBodies(mesh, rows, 'Asm', false);
+    rows.forEach((r, i) => expect(b[i].color).toBe(spec.looks[r.key]?.color));
+    const o = out();
+    expect(o.F3.color).toBe('#ff0000');                                   // the component's F3: 'F3@F6', not the root 'F3'
+    expect([o.F2.color, o.F4.color, o.F5.color]).toEqual([undefined, undefined, undefined]);
+    expect(o.F2).toMatchObject({ metallic: 0.9, roughness: 0.32 });      // finish to PBR
+    expect(o.F4).toMatchObject({ metallic: 1, roughness: 0.5 });         // explicit roughness wins over chrome's
+  });
+  it('a body with no look goes out in the viewport default; a body with a look keeps it', () => {
+    const o = out(withViewportDefaults);
+    const d = finishParams(undefined);
+    expect(o.F5).toMatchObject({ color: DEFAULT_APPEARANCE.color, metallic: d.metalness, roughness: d.roughness });
+    expect(o.F3).toMatchObject({ color: '#ff0000' });
+    expect(o.F2).toMatchObject({ color: DEFAULT_APPEARANCE.color, metallic: 0.9, roughness: 0.32 });
   });
 });

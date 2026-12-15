@@ -13,6 +13,8 @@ export interface LookActions {
   background(): BackgroundMode;
   setBackground(b: BackgroundMode): void;
   /** Studio render (contact shadow + AO on a still view); optional so a host without it shows no command */
+  /** Photo preview (the WebGPU ray-traced still of the current view): on or off, flip it, and whether a document is open. Optional so a host without it shows no command. */
+  photoPreview?: { on(): boolean; toggle(): void; enabled?(): boolean };
   studio?(): boolean;
   setStudio?(on: boolean): void;
   studioEdges?(): 'normal' | 'light' | 'none';
@@ -67,6 +69,7 @@ export function lookCommands(a: LookActions): Command[] {
   }
   for (const l of LIGHT_PRESETS) cmds.push({ id: `light-${l}`, label: t('light.' + l), tab: 'View', group: 'Lighting', pressed: () => a.light() === l, run: () => a.setLight(l) });
   for (const b of BACKGROUND_MODES) cmds.push({ id: `bg-${b}`, label: t('bg.' + b), tab: 'View', group: 'Background', pressed: () => a.background() === b, run: () => a.setBackground(b) });
+  if (a.photoPreview) { const pp = a.photoPreview; cmds.push({ id: 'photo-preview', label: t('cmd.photo-preview'), tip: t('tip.photo-preview'), tab: 'View', group: 'Render', keywords: 'render ray trace traced path tracer photo picture still webgpu preview', pressed: () => pp.on(), ...(pp.enabled ? { enabled: () => pp.enabled!() } : {}), run: pp.toggle }); }
   const { studio, setStudio } = a;
   if (studio && setStudio) cmds.push({ id: 'studio-render', label: t('cmd.studio-render'), tab: 'View', group: 'Background', pressed: studio, run: () => setStudio(!studio()) });
   const { studioEdges, setStudioEdges } = a;

@@ -77,9 +77,9 @@ Use STL for 3D printing and slicers, and OBJ for rendering programs.
 
 Use 3MF for 3D printing programs that read colours and several bodies, and GLB for web viewers, game engines and AR.
 
-- Both write one object per body, named as in the Bodies list, with the body's colour (and opacity) when it has one. 3MF also uses the same triangles as STL; GLB carries the viewport's smooth normals.
+- Both write one object per body, named as in the Bodies list, with the body's colour (and opacity) when it has one. Bodies of inserted parts keep the look the viewport draws; a body with no look of its own is written as the default light grey satin metal. 3MF also uses the same triangles as STL; GLB carries the viewport's smooth normals.
 - **3MF** is a zip file, in millimetres with Z up, as the model is. The watertight check of STL and OBJ applies.
-- **GLB** is a single binary glTF 2.0 file. glTF is in metres with Y up, so the part is scaled by 0.001 and turned so that the model's Z axis points up the file's Y axis (a 10 mm cube is 0.01 m). Metallic and roughness are written when you set them on the body; otherwise the material is a plain matt one.
+- **GLB** is a single binary glTF 2.0 file. glTF is in metres with Y up, so the part is scaled by 0.001 and turned so that the model's Z axis points up the file's Y axis (a 10 mm cube is 0.01 m). Metallic and roughness are written when you set them on the body or give it a finish (Chrome, Brushed, Plastic, Matte, Glass each write their own values, so a chrome body looks like metal in a viewer); otherwise the material is the default satin metal. Clear coat is written as KHR_materials_clearcoat, a body with a per-face look set is split into one object per look, and a body with an online-library texture carries its projected UVs and texture images.
 - **Only visible bodies** and the mesh quality and chord boxes of the Export menu apply to both.
 
 ## Reference meshes in mesh exports

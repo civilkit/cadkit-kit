@@ -41,6 +41,8 @@ export interface IoActions {
   openPrintPlate?(): void;
   /** Whether there is a solid/mesh to arrange on a print plate. */
   canPrintPlate?(): boolean;
+  /** Open the Render dialog: a path-traced PNG of the visible bodies from the current view (see render/). */
+  openRender?(): void;
 }
 
 export type ExportKind = 'step' | 'stl' | 'stl-ascii' | 'stl-bodies' | 'obj' | '3mf' | 'glb' | 'usdz' | 'html' | 'urdf' | 'dxf-sketch' | 'dxf-views' | 'script';
@@ -304,6 +306,7 @@ function ioCommands(io: IoActions, hasDocument: () => boolean): Command[] {
     { id: 'export', label: t('cmd.export'), tab: 'Home', group: 'File', enabled: hasDocument, run: io.openExportMenu },
     ...EXPORT_KINDS.map((k): Command => ({ id: `export-${k}`, label: t(`cmd.export-${k}`), tab: 'Home', group: 'Export', enabled: () => io.canExport(k), run: () => io.exportAs(k) })),
     ...(io.openPrintPlate ? [{ id: 'print-plate', label: t('cmd.print-plate'), tab: 'Home' as const, group: 'Export', keywords: 'slicer bambu orca prusa cura 3d print bed plate nest', enabled: () => (io.canPrintPlate ? io.canPrintPlate() : io.canExport('3mf')), run: io.openPrintPlate }] : []),
+    ...(io.openRender ? [{ id: 'export-render', label: t('cmd.render'), tip: t('tip.render'), tab: 'Home' as const, group: 'Export', keywords: 'render image picture png photo path tracer ray trace still', enabled: () => io.canExport('glb'), run: io.openRender }] : []),
     { id: 'sketch-from-dxf', label: t('cmd.sketch-from-dxf'), tab: 'Home', group: 'Sketch', enabled: hasDocument, keywords: 'import', run: io.sketchFromDxf },
     { id: 'sketch-from-svg', label: t('cmd.sketch-from-svg'), tab: 'Home', group: 'Sketch', enabled: hasDocument, keywords: 'import', run: io.sketchFromSvg },
   ];

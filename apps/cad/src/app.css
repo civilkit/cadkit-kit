@@ -2452,6 +2452,7 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .cont-head label { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-2); }
 .cont-head select { font-size: 11px; }
 .cont-spacer { flex: 1; }
+.cont-reset { border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 11px; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
 .cont-x { border: 0; background: transparent; color: var(--text-2); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .cont-badge { padding: 1px 8px; border-radius: 10px; font-weight: 600; font-size: 11px; color: #fff; background: #6b7280; }
 .cont-badge.good { background: #1a7f37; } .cont-badge.warn { background: #b7791f; } .cont-badge.bad { background: #cf222e; }

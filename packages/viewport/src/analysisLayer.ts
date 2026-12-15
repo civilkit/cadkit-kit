@@ -48,7 +48,7 @@ export class AnalysisLayer {
   #ifdef USE_COLOR
   if (uAnalysis == 2) {
     float shade = 0.72 + 0.28 * max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
-    gl_FragColor = vec4(vColor * shade, diffuseColor.a);
+    gl_FragColor = vec4(vColor.rgb * shade, diffuseColor.a);   // .rgb: three 0.187 declares vColor as vec4 (was vec3)
   }
   #endif`);
     };
@@ -149,6 +149,8 @@ export class AnalysisLayer {
   }
   /** The body is back after a preview: show the comb again. */
   endPreview(): void { if (this.comb) this.comb.visible = true; }
+  /** The legend of a preview that brings its own colours (a control net's exact curvature); null takes it away. */
+  setPreviewLegend(l: Legend | null): void { this.setLegend(l); if (this.comb) this.comb.visible = false; }
 
   /**
    * Draw the kernel's exact curvature (its own refined triangles, the values confirmed there) instead of the display mesh's estimate: the body mesh is

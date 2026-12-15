@@ -59,6 +59,12 @@ Display menu > Surface analysis, and Evaluate tab commands (`analysis-zebra` Alt
 - Curvature comb: teeth along edges and sketch curves, length proportional to curvature, the longest 12 percent of the model size
   times the Comb size slider, plus a line through the tooth tips.
 - Hidden-line and wireframe styles draw no faces, so only the comb shows there.
+- Control net (Evaluate > Surface analysis > Control net, `analysis-net`): pick a face and the kernel's `surfaceNet` gives its exact net
+  (a fitted one for a face that is not exactly one patch, with the fit deviation shown). The net is drawn as a cage; dragging a point
+  (in the view plane, or along X, Y or Z) redraws the surface from the moved net with the kernel's `netCurvature` (17 x 17 samples
+  while moving, 33 x 33 on release), coloured as the mean or Gaussian map with the scale of the net as it was before the drag.
+  Preview only: the part is not changed, Esc cancels a drag and Put the points back restores the net. Code: `netEdit.ts`,
+  `useNetEdit.ts`, `NetBar.tsx`, `packages/viewport/src/netmesh.ts`.
 
 ## Not done
 

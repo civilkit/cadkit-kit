@@ -4,7 +4,9 @@ import { basename, dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PartDoc } from '@ck/part-model';
 import type { MeshBody } from '@kit/io';
-import { bodyKey, bodyOrigin, lumps } from '@kit/snapshot';
+// the app's body rules (keys, origins, names, looks); bodies.ts loads no three.js, so the CLI runs without the viewport
+import { listBodies, readBodyFields, splitBodies } from '../../../apps/cad/src/bodies';
+import { SelModel, type SelEdge } from '../../../apps/cad/src/select/model';
 
 /** Locate ck_wasm.wasm: explicit `--wasm`, `CK_WASM`, beside the bundled CLI, or in the repo checkout. */
 export function resolveWasmPath(explicit?: string, env: Record<string, string | undefined> = process.env): string | undefined {
@@ -57,122 +59,48 @@ export interface EdgeLike {
   key?: string;
 }
 
-interface DocAppearanceShape {
-  name?: string;
-  features?: Array<Record<string, unknown>>;
-  appearance?: Record<string, { color?: string; colour?: string; opacity?: number; metallic?: number; roughness?: number }>;
-  bodyNames?: Record<string, string>;
+/** The kernel's body identity of a view (`bodyForView`): the mesh it indexes, the body index of each face and the name of each body. */
+export interface BodyIdentity {
+  mesh: MeshLike;
+  faceBody?: ArrayLike<number>;
+  bodyNames?: ReadonlyArray<string | null>;
 }
 
-const featureNum = (id: string): number => {
-  const m = /^F(\d+)/.exec(id);
-  return m ? Number(m[1]) : Infinity;
-};
-
 /**
- * Partition a tessellated kernel mesh into per-body `MeshBody[]` using edge connectivity (`@kit/snapshot` `lumps`)
- * and document names/appearances. Falls back to a single body when face/edge connectivity is absent.
+ * Split a tessellated kernel mesh into one `MeshBody` per body, with the app's own rules (apps/cad/src): the bodies are the selection
+ * model's (the kernel's body of each face when `ident` gives it, else faces joined by shared edges), and each body's key, origin, name and
+ * look come from `listBodies`, the rows the Bodies panel lists and the viewport draws. So a body of an inserted part has the origin
+ * 'F2@F6' and takes the look stored under that key. `mesh` may be a finer export mesh of the same faces than `ident.mesh`.
+ * Falls back to a single body when the mesh does not name its faces.
  */
 export function extractMeshBodies(
   mesh: MeshLike,
   edges: readonly EdgeLike[],
   doc: PartDoc,
+  ident?: BodyIdentity,
 ): MeshBody[] {
   const totalTris = Math.floor(mesh.positions.length / 9);
   if (totalTris === 0) return [];
 
-  const d = doc as unknown as DocAppearanceShape;
+  const d = doc as unknown as { name?: string; features?: Array<Record<string, unknown>> };
   const partName = d.name?.trim() || 'Part';
   const hasNormals = !!mesh.normals && mesh.normals.length >= totalTris * 9;
+  const normals = hasNormals ? mesh.normals : undefined;
 
-  if (!mesh.faceIds.length) {
-    return [{
-      name: partName,
-      positions: mesh.positions,
-      ...(hasNormals ? { normals: mesh.normals } : {}),
-    }];
-  }
+  if (!mesh.faceIds.length) return [{ name: partName, positions: mesh.positions, ...(normals ? { normals } : {}) }];
 
-  const faceGroups = lumps(mesh.faceIds, edges as unknown as Parameters<typeof lumps>[1]);
-  if (!faceGroups.length) {
-    return [{
-      name: partName,
-      positions: mesh.positions,
-      ...(hasNormals ? { normals: mesh.normals } : {}),
-    }];
-  }
-
-  const rows = faceGroups.map((faces) => ({
-    faces,
-    key: bodyKey(faces),
-    origin: bodyOrigin(faces),
-  }));
-  rows.sort(
-    (a, b) =>
-      (a.origin ? featureNum(a.origin) : Infinity) - (b.origin ? featureNum(b.origin) : Infinity) ||
-      (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
-  );
-
-  // Map each faceId to its body index.
-  const faceToBody = new Map<string, number>();
-  rows.forEach((r, bi) => {
-    for (const f of r.faces) faceToBody.set(f, bi);
+  const m = ident?.mesh ?? mesh;
+  const sel = new SelModel({
+    mesh: { positions: m.positions, normals: m.normals ?? [], triFace: m.triFace, faceIds: m.faceIds },
+    edges: edges as SelEdge[],
+    ...(ident?.faceBody ? { faceBody: ident.faceBody } : {}),
+    ...(ident?.bodyNames ? { bodyNames: ident.bodyNames } : {}),
   });
-
-  // Bucket triangles per body.
-  const posBuckets: number[][] = rows.map(() => []);
-  const norBuckets: number[][] = rows.map(() => []);
-  for (let t = 0; t < totalTris; t++) {
-    const fi = mesh.triFace[t];
-    const fid = mesh.faceIds[fi];
-    const bi = fid !== undefined ? (faceToBody.get(fid) ?? 0) : 0;
-    const o = t * 9;
-    const pb = posBuckets[bi];
-    for (let k = 0; k < 9; k++) pb.push(mesh.positions[o + k]);
-    if (hasNormals && mesh.normals) {
-      const nb = norBuckets[bi];
-      for (let k = 0; k < 9; k++) nb.push(mesh.normals[o + k]);
-    }
-  }
-
-  const feats = new Map((d.features ?? []).map((f) => [String(f.id), f]));
-  const bodyNames = d.bodyNames ?? {};
-  const appearance = d.appearance ?? {};
-  const perOrigin = new Map<string, number>();
-  for (const r of rows) if (r.origin) perOrigin.set(r.origin, (perOrigin.get(r.origin) ?? 0) + 1);
-  const seenOrigin = new Map<string, number>();
-
-  const out: MeshBody[] = [];
-  rows.forEach((r, i) => {
-    if (posBuckets[i].length < 9) return;
-    const f = r.origin ? feats.get(r.origin) : undefined;
-    const featLabel =
-      (typeof f?.body === 'string' && f.body.trim()) ||
-      (typeof f?.name === 'string' && f.name.trim()) ||
-      '';
-    let name = bodyNames[r.key]?.trim() || '';
-    if (!name && r.origin) {
-      const base = bodyNames[r.origin]?.trim() || featLabel;
-      if (base) {
-        const k = (seenOrigin.get(r.origin) ?? 0) + 1;
-        seenOrigin.set(r.origin, k);
-        name = (perOrigin.get(r.origin) ?? 1) > 1 ? `${base} ${k}` : base;
-      }
-    }
-    if (!name) name = rows.length === 1 ? partName : `Body ${i + 1}`;
-
-    const look = { ...(r.origin ? appearance[r.origin] : {}), ...appearance[r.key] };
-    const color = look.color ?? look.colour;
-    out.push({
-      name,
-      positions: Float32Array.from(posBuckets[i]),
-      ...(hasNormals ? { normals: Float32Array.from(norBuckets[i]) } : {}),
-      ...(typeof color === 'string' ? { color } : {}),
-      ...(typeof look.opacity === 'number' ? { opacity: look.opacity } : {}),
-      ...(typeof look.metallic === 'number' ? { metallic: look.metallic } : {}),
-      ...(typeof look.roughness === 'number' ? { roughness: look.roughness } : {}),
-    });
+  const bodies = sel.bodies();
+  const names = new Map((d.features ?? []).map((f) => [String(f.id), typeof f.name === 'string' ? f.name : null] as const));
+  const rows = listBodies(bodies, readBodyFields(doc), {
+    featureName: (id) => names.get(id) ?? null,
+    defaultName: (n) => (bodies.length === 1 ? partName : `Body ${n}`),
   });
-
-  return out;
+  return splitBodies({ positions: mesh.positions, ...(normals ? { normals } : {}), triFace: mesh.triFace, faceIds: mesh.faceIds }, rows, partName, false);
 }

@@ -7,6 +7,7 @@ import { exportUrdf, type UrdfBuildInput, type UrdfLinkInput, type UrdfMateInput
 import { meshToUsdz } from '../../../apps/cad/src/exportUsdz';
 import { meshToHtmlViewer } from '../../../apps/cad/src/exportHtmlViewer';
 import { fileStem } from '../../../apps/cad/src/exportFiles';
+import { withViewportDefaults } from '../../../apps/cad/src/bodies';
 import type { ExportQuality } from './args';
 import { extractMeshBodies } from './part';
 
@@ -18,7 +19,7 @@ type MassBody = { volume: number; area: number; com: number[]; inertia?: number[
 
 /** The slice of a Session the mesh exporters need (satisfied by `@ck/session` Session and the CLI's CliSession). */
 export interface ExportSessionLike {
-  bodyForView(): Promise<{ mesh: MeshLike & { positions: Float32Array }; edges: EdgesLike } | null | undefined>;
+  bodyForView(): Promise<{ mesh: MeshLike & { positions: Float32Array }; edges: EdgesLike; faceBody?: number[]; bodyNames?: Array<string | null> } | null | undefined>;
   exportMesh(opts: { quality?: ExportQuality; chord_mm?: number }): Promise<{ mesh: MeshLike & { positions: Float32Array }; chord?: number; chordRaised?: boolean; failed?: unknown[] }>;
   massProps(opts?: { bodies?: boolean }): Promise<{ bodies?: MassBody[] }>;
 }
@@ -132,7 +133,7 @@ export async function exportMeshFormat(
     };
   }
 
-  const meshBodies = extractMeshBodies(customMesh, view.edges, doc);
+  const meshBodies = extractMeshBodies(customMesh, view.edges, doc, view);
   if (!meshBodies.length) throw new ExportModelError('no_body', 'part has no mesh triangles to export');
   let bodies: number | undefined = meshBodies.length;
   let data: string | Uint8Array;
@@ -155,7 +156,8 @@ export async function exportMeshFormat(
       break;
     }
     case 'glb': {
-      const r = meshToGlb(meshBodies, { name: doc.name || stem });
+      // a body with no look goes out as the viewport draws it (as the app's GLB export does)
+      const r = meshToGlb(meshBodies.map(withViewportDefaults), { name: doc.name || stem });
       data = r.data; triangles = r.triangles; bodies = r.bodies;
       break;
     }

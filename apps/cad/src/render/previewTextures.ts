@@ -1,0 +1,100 @@
+// Surface textures for the GLBs that go to the renderers (the RT preview): a body whose look names a library texture carries its
+// maps in the GLB (meshToGlb writes TEXCOORD_0 and embeds the images) so the path tracer shades it as the viewport does.
+// The maps are the online library's 1K JPEGs (colour, roughness, OpenGL normal), served from its cache. The roughness map is
+// rewritten with a blue channel of 1: glTF reads roughness from green and metallic from blue, and a body's metallic is its own
+// scalar factor (MeshTexture.rough).
+
+import type { MeshBody, MeshTexture, TextureImage } from '@kit/io';
+import type { SurfaceTexture } from '@kit/viewport';
+import type { OnlineLibrary } from '../onlineLibrary';
+
+type Maps = Omit<MeshTexture, 'scale' | 'relief'>;
+
+const bytesOf = async (url: string): Promise<TextureImage> => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`texture map answered ${r.status}`);
+  const blob = await r.blob();
+  return { image: new Uint8Array(await blob.arrayBuffer()), mime: blob.type || 'image/jpeg' };
+};
+
+/** The roughness map as a glTF metallic-roughness image: blue set to 255 (white), re-encoded as PNG. Undefined when the browser
+ *  cannot decode or encode images here (the roughness then stays the material's factor). */
+async function roughnessMap(src: TextureImage): Promise<TextureImage | undefined> {
+  try {
+    const bmp = await createImageBitmap(new Blob([src.image as unknown as BlobPart], { type: src.mime }));
+    const w = bmp.width, h = bmp.height;
+    const off = typeof OffscreenCanvas !== 'undefined';
+    const cv = off ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const ctx = cv.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+    if (!ctx) { bmp.close?.(); return undefined; }
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close?.();
+    const img = ctx.getImageData(0, 0, w, h), d = img.data;
+    for (let i = 0; i < d.length; i += 4) d[i + 2] = 255;
+    ctx.putImageData(img, 0, 0);
+    const blob = off
+      ? await (cv as OffscreenCanvas).convertToBlob({ type: 'image/png' })
+      : await new Promise<Blob | null>((res) => (cv as HTMLCanvasElement).toBlob(res, 'image/png'));
+    if (!blob) return undefined;
+    return { image: new Uint8Array(await blob.arrayBuffer()), mime: blob.type || 'image/png' };
+  } catch { return undefined; }
+}
+
+const mapsCache = new Map<string, Promise<Maps | null>>();
+
+/** The maps of a Poly Haven texture id (decoded once per id). Null when the asset has no colour map; a failed fetch or an offline
+ *  library rejects, and the next call tries again. */
+function textureMaps(id: string, lib: Pick<OnlineLibrary, 'maps'>): Promise<Maps | null> {
+  let p = mapsCache.get(id);
+  if (!p) {
+    p = (async (): Promise<Maps | null> => {
+      const m = await lib.maps(id);
+      if (!m) return null;
+      const [map, rough, normal] = await Promise.all([
+        bytesOf(m.map),
+        m.rough ? bytesOf(m.rough).then(roughnessMap, () => undefined) : Promise.resolve(undefined),
+        m.normal ? bytesOf(m.normal).catch(() => undefined) : Promise.resolve(undefined),
+      ]);
+      return { ...map, ...(rough ? { rough } : {}), ...(normal ? { normal } : {}) };
+    })();
+    p.catch(() => { if (mapsCache.get(id) === p) mapsCache.delete(id); });
+    mapsCache.set(id, p);
+  }
+  return p;
+}
+
+/** The look's surface texture as a MeshTexture, or undefined when its maps are not available (library off and not cached, or the
+ *  fetch failed): the body is then drawn in its plain colour. */
+export async function previewTexture(tx: SurfaceTexture, lib: Pick<OnlineLibrary, 'maps'>): Promise<MeshTexture | undefined> {
+  const m = await textureMaps(tx.id, lib);
+  if (!m) return undefined;
+  return { ...m, scale: tx.scale ?? 400, ...(tx.relief !== undefined ? { relief: tx.relief } : {}) };
+}
+
+export interface PreviewTextureRow { name: string; hidden: boolean; look: { texture?: SurfaceTexture; clearcoat?: number } }
+
+/** The rows with the texture each body is drawn with in the viewport: a body with its own texture or clear coat has its own material
+ *  (the part's texture is not on it); every other body takes the part appearance's texture (Display > Appearance, kept in the view
+ *  settings, not in the document) — the one the viewport applies to its shared body material. `partTex` undefined: rows unchanged. */
+export function withPartTexture<T extends PreviewTextureRow>(rows: readonly T[], partTex: SurfaceTexture | undefined): readonly T[] {
+  if (!partTex) return rows;
+  return rows.map((r) => (r.look.texture || (r.look.clearcoat ?? 0) > 0 ? r : { ...r, look: { ...r.look, texture: partTex } }) as T);
+}
+
+/** The bodies with the surface textures of their looks attached (matched to their rows by name; a name shared by bodies with
+ *  different textures is left plain). Bodies whose texture is not available are returned unchanged. */
+export async function withPreviewTextures(bodies: readonly MeshBody[], rows: readonly PreviewTextureRow[], lib: Pick<OnlineLibrary, 'maps'>): Promise<MeshBody[]> {
+  const byName = new Map<string, SurfaceTexture | 'dup'>();
+  for (const r of rows) {
+    const tx = r.look.texture;
+    if (r.hidden || !tx) continue;
+    const prev = byName.get(r.name);
+    if (prev === 'dup') continue;
+    if (prev && (prev.id !== tx.id || prev.scale !== tx.scale || prev.relief !== tx.relief)) { byName.set(r.name, 'dup'); continue; }
+    byName.set(r.name, tx);
+  }
+  if (!byName.size) return [...bodies];
+  const texOf = new Map<string, MeshTexture | undefined>();
+  await Promise.all([...byName].map(async ([name, tx]) => { if (tx !== 'dup') texOf.set(name, await previewTexture(tx, lib).catch(() => undefined)); }));
+  return bodies.map((b) => { const t = texOf.get(b.name); return t ? { ...b, texture: t } : b; });
+}

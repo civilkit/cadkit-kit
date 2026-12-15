@@ -20,6 +20,8 @@ import { buildFolder, frozenPart, FOLDER_TAG, type FolderFormat } from './folder
 import { bakedDoc, recordsInFaces, type FaceFact } from './exportKnurl';
 import type { BakeCache } from './bakeCache';
 import { queryContinuity, type ContReport, type Level } from './continuity';
+import { isNetGrid, type NetGridData } from '@kit/viewport';
+import { isRefusal, readNet, type NetData, type NetRefusal } from './netEdit';
 import { queryInterference, queryIntersection, queryMass, queryMeasure, sessionQuery, type FaceRunItem, type Interference, type IntersectionCheck } from './inspect/kernel';
 import { keyOf, type LumpInfo } from './bodies';
 import { namesBodies } from './bodyOps';
@@ -2331,6 +2333,19 @@ export class Controller {
   continuity(faces: string[], q: { required: Level; whole: boolean }): Promise<ContReport | null> { return this.inspect((s) => queryContinuity(s, faces, q)); }
   /** The kernel's exact curvature of the solid and of each surface body (its `curvatureMap`), for the Gaussian and mean maps. Null without a kernel session or when the request fails. */
   curvatureMap(): Promise<ExactCurvatureBody[] | null> { return this.inspect(async (s) => readCurvatureBodies(await sessionQuery<unknown>(s, { type: 'curvatureMap' }))); }
+  /** The control net of face `face` (the kernel's `surfaceNet`), or the kernel's refusal. Null without a kernel session or when the request fails. */
+  faceNet(face: string): Promise<NetData | NetRefusal | null> {
+    return this.inspect(async (s) => { const r = await sessionQuery<unknown>(s, { type: 'surfaceNet', face }); return isRefusal(r) ? r : readNet(r); });
+  }
+  /** The exact curvature of a bare net on a `grid` (the kernel's `netCurvature`: stateless, cheap enough for every frame of a drag), or the kernel's refusal. Quiet on failure: a drag must not raise a notice per frame. */
+  async netCurvature(net: NetData, grid: [number, number]): Promise<NetGridData | NetRefusal | null> {
+    const s = this.session;
+    if (!s) return null;
+    try {
+      const r = await sessionQuery<unknown>(s, { type: 'netCurvature', degree: net.degree, knots: net.knots, size: net.size, points: net.points, ...(net.weights ? { weights: net.weights } : {}), grid });
+      return isRefusal(r) ? r : isNetGrid(r) ? r : null;
+    } catch { return null; }
+  }
   /** The kernel's measurement of one or two faces / edges. */
   measure(refs: Array<Record<string, unknown>>): Promise<KernelMeasure | null> { return this.inspect((s) => queryMeasure(s, refs)); }
   /**

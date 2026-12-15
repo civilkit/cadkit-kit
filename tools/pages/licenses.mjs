@@ -19,6 +19,7 @@ export const COMPONENTS = [
   { name: 'BOSL2 (shape definitions behind "BOSL2-based parts"; not BOSL2 and not endorsed by its authors)', licence: 'BSD-2-Clause', by: 'Revar Desmera', url: 'https://github.com/BelfrySCAD/BOSL2' },
   { name: 'SolidCraft UI icons', licence: 'MIT', by: 'SolidCraft contributors', url: 'https://github.com/tangency-labs/solidcraft' },
   { name: 'Foxtrot STEP mesher (large-file preview)', licence: 'MIT OR Apache-2.0', by: 'Formlabs and Matt Keeter', url: 'https://github.com/formlabs/foxtrot' },
+  { name: 'Jolteon path tracer (Render image command)', licence: 'MIT', by: 'Jolteon contributors', url: 'https://github.com/wrong-nebula/jolteon' },
   { name: 'quiddity (feature recognition from STEP)', licence: 'Apache-2.0', by: 'Betwixt Ltd', url: 'https://github.com/pzfreo/quiddity' },
   { name: 'brepkit (check, heal and STEP reader logic, adapted)', licence: 'MIT OR Apache-2.0', by: 'Andy Mai', url: 'https://github.com/andymai/brepjs' },
   { name: 'sldprt2step and open-sld-to-step (SolidWorks reader structure, rewritten)', licence: 'Apache-2.0', by: 'BlinkingSun; Jozo132', url: 'https://github.com/BlinkingSun/sldprt2step' },

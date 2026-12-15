@@ -1,4 +1,34 @@
 {
+  "0.8.45": [
+    {
+      "id": "net-curvature",
+      "title": "Drag a control point and watch the curvature",
+      "blurb": "Pick a face and choose Evaluate > Control net. The face's control points appear, and dragging one redraws the surface with exact curvature colours that follow as you move. A finer picture arrives on release. It is a preview: the part is not changed.",
+      "guide": "/docs/cad/modelling/surfaces.html#surface-analysis",
+      "guideText": "Surface analysis"
+    },
+    {
+      "id": "render-image",
+      "title": "Render, a live preview and a finished image",
+      "blurb": "Two ways to see the part as a picture. View ribbon > Render > Photo preview draws a ray-traced still over the viewport with WebGPU, lit by the same studio light and Neutral tone mapping as the 3D view; the Rendering properties panel on the left sets quality (8, 16 or 32 samples), resolution, exposure, environment light, backdrop blur, floor shadow and environment, a quick 2-sample frame follows while you adjust and then the full picture, and the bar shows the sample count, a spinner, a green check when ready and Save PNG. Export > Render image… makes a finished PNG on the processor from the current view, with light bouncing between the bodies and five quality levels: Preview, Realtime (the new default fast studio look), Draft (4 samples), Standard (12) and High (32), a floor shadow and a transparent background. Moving the view turns Photo preview off.",
+      "guide": "/docs/cad/assemblies/appearance.html#render-an-image",
+      "guideText": "Render an image"
+    },
+    {
+      "id": "render-materials",
+      "title": "Renders show the part's textures, face colours and clear coat",
+      "blurb": "Photo preview and Render image now shade the part as the 3D view draws it: a body's Poly Haven surface texture (colour, roughness and relief), per-face colours and finishes, and a body's clear coat go into the picture instead of only the body's flat colour. A walnut-veneered plate renders with its grain and glossy coat; the texture comes from the online library and stays in the browser cache like the viewport's.",
+      "guide": "/docs/cad/assemblies/appearance.html#the-bodies-list",
+      "guideText": "The Bodies list"
+    },
+    {
+      "id": "exported-colours",
+      "title": "Exported GLB files keep inserted-part colours",
+      "blurb": "A body of an inserted part kept its look in the 3D view but went out plain grey in a GLB export; it now keeps its colour and finish, from File > Export and from cadkit export --format glb. A body with no look of its own is written as the viewport draws it (the default light grey satin metal), per-face looks are split into separate bodies and clear coat is written.",
+      "guide": "/docs/cad/files/export.html#3mf-and-gltf-glb",
+      "guideText": "3MF and glTF (GLB)"
+    }
+  ],
   "0.8.44": [
     {
       "id": "boundary-surface",

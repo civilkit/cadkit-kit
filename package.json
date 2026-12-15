@@ -1,6 +1,6 @@
 {
   "name": "kit",
-  "version": "0.8.44",
+  "version": "0.8.45",
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
@@ -40,8 +40,10 @@
     "@types/node": "^22.0.0",
     "@types/three": "^0.170.0",
     "jsdom": "^25.0.0",
+    "oidn-webgpu": "^0.7.1",
     "preact": "^10.24.0",
-    "three": "^0.170.0",
+    "rayzee": "^12.16.0",
+    "three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^6.0.0",
     "vitest": "^2.1.0"

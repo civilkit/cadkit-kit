@@ -10,6 +10,8 @@ export interface AnalysisActions {
   toggleComb(): void;
   /** The continuity check (G1/G2 between faces): shown or not, and switch it. */
   continuity?: { on(): boolean; toggle(): void };
+  /** The control net of the picked face and the curvature of a dragged point: shown or not, and switch it. */
+  net?: { on(): boolean; toggle(): void };
   /** Whether there is anything to analyse (a body on screen). */
   hasBody(): boolean;
 }
@@ -28,5 +30,6 @@ export function analysisCommands(a: AnalysisActions): Command[] {
   }));
   cmds.push({ id: 'analysis-comb', label: t('cmd.analysis-comb'), tab: 'Evaluate', group: 'Surface analysis', keys: 'Alt+C', tip: t('tip.analysis-comb'), enabled: a.hasBody, pressed: a.comb, run: a.toggleComb });
   if (a.continuity) { const c = a.continuity; cmds.push({ id: 'analysis-continuity', label: t('cmd.analysis-continuity'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.analysis-continuity'), enabled: a.hasBody, pressed: c.on, run: c.toggle }); }
+  if (a.net) { const n = a.net; cmds.push({ id: 'analysis-net', label: t('cmd.analysis-net'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.analysis-net'), enabled: a.hasBody, pressed: n.on, run: n.toggle }); }
   return cmds;
 }

@@ -4,6 +4,16 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.45 - 2026-12-15
+
+- **Exported GLB files keep the colours of inserted parts.** A body of an inserted part kept its look in the viewport but went out grey in a GLB export; it now keeps its colour and finish, from File > Export and from `cadkit export --format glb`. A body with no look of its own is written as the viewport draws it (the default light grey satin metal) instead of matte grey, and the command line names bodies as the Bodies panel does.
+
+- **Photo preview.** View > Render > Photo preview shows the current view as a WebGPU ray-traced still over the viewport, with the same studio light and look as the 3D view. The Rendering properties panel on the left sets quality (8, 16 or 32 samples), resolution (Display or Fast), exposure, environment light, backdrop blur (at least 40% on the studio backdrop), floor shadow and environment; while you adjust, a quick 2-sample frame follows and then the full picture. The bar shows the sample count, a spinner, a green check when ready and Save PNG (encoded in a worker). Moving the view turns the preview off; hidden parts and bodies, the exploded view and pose are followed.
+
+- **Render image.** Export > Render image... (or type *render* in the command search) makes a PNG of the part in the browser, from the current view direction, with light bouncing between the bodies and each body's colour, finish, clear coat and texture. Five quality levels: Preview (a quick raster look in a second or two), Realtime (the default fast studio look, a few seconds), Draft (4 samples), Standard (12) and High (32); the path-traced qualities split the picture across a pool of workers and draw a soft floor shadow. The picture uses the same generated studio light and Neutral tone mapping as the 3D view; the dialog shows an estimated time and the time so far, and has a transparent background and a floor shadow as options. The renderer (about 1 MB) is downloaded on the first render and kept by the browser. GLB export now also writes each body's finish as metallic and roughness.
+
+- **Control net: drag a point and watch the exact curvature move.** Evaluate > Surface analysis > Control net draws the net of a picked face; dragging a point redraws the surface with its exact curvature colours while you move, and a finer picture on release. It is a preview only, the part is not changed, and Put the points back restores the net.
+
 ## 0.8.44 - 2026-12-14
 
 - **The Chat tab says who answers and who is linked.** Under the model choice a line reads "Answers come from: Claude Code on this computer (Sonnet)", or the provider and model when you pick one, and the privacy note names the same provider. When another agent (an MCP client such as a DeepSeek app) has used the service, a line says it is linked and works in its own window, apart from this chat. An "Add a model" section shows the two ways to give the service a key (an environment variable, or `~/.ck-cad/llm.json`) with text to copy for DeepSeek, Kimi, OpenRouter and Ollama, and the restart command; it says so when only Claude models are set up. If a linked agent is a known provider's own app and that provider has a key, its model is preselected until you choose one.

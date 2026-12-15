@@ -110,6 +110,7 @@ const cr = (p) => join(FW, 'crates', p);
 const bosl = readFileSync(join(ROOT, 'THIRD_PARTY.md'), 'utf8').match(/## BOSL2 licence[^\n]*\n[\s\S]*?```\n([\s\S]*?)```/);
 if (bosl) licences.push({ title: 'BSD 2-Clause: BOSL2', text: bosl[1] }); else console.warn('warning: BOSL2 licence text not found in THIRD_PARTY.md');
 addText('MIT licence: SolidCraft icons', join(ROOT, 'packages/ui/src/solidcraft/LICENSE-MIT'));
+addText('MIT licence: Jolteon path tracer (Render image)', join(ROOT, 'apps/cad/src/render/jolteon/LICENSE'));
 addText('SIL Open Font License 1.1: Barlow Condensed (built-in font "gauge")', cr('ck-text/fonts/OFL-BarlowCondensed.txt'));
 addText('SIL Open Font License 1.1: PT Serif (built-in font "engrave")', cr('ck-text/fonts/OFL-PTSerif.txt'));
 addText('MIT licence: brepkit (check, heal and STEP reader logic)', cr('ck-check/LICENSE-MIT'));
@@ -149,6 +150,8 @@ writeFileSync(join(OUT, '.nojekyll'), '');   // GitHub Pages: serve the assets/ 
 mkdirSync(join(OUT, 'icons'), { recursive: true });
 copyFileSync(join(ROOT, 'apps/cad/public/manifest.webmanifest'), join(OUT, 'manifest.webmanifest'));
 for (const f of readdirSync(join(ROOT, 'apps/cad/public/icons'))) copyFileSync(join(ROOT, 'apps/cad/public/icons', f), join(OUT, 'icons', f));
+// the Rayzee assets (Photo preview and Render image): the generated studio environment and the denoise weights (the app build has no public folder)
+if (existsSync(join(ROOT, 'apps/cad/public/rayzee'))) cpSync(join(ROOT, 'apps/cad/public/rayzee'), join(OUT, 'rayzee'), { recursive: true });
 // the What's new page (tools/make_whats_new.mjs writes it; its clips and posters sit beside it): served at <site>/whats-new/
 if (existsSync(join(ROOT, 'apps/cad/public/whats-new'))) cpSync(join(ROOT, 'apps/cad/public/whats-new'), join(OUT, 'whats-new'), { recursive: true });
 

@@ -14,6 +14,11 @@ describe('service worker of the published site', () => {
     expect(l).toEqual(['assets/index-abc.js', 'icons/icon-192.png', 'index.html', 'kernel/ck_wasm.wasm', 'manifest.webmanifest']);
   });
 
+  it('leaves the Jolteon renderer wasm out (fetched and stored on the first render), keeps the other bundled wasm and the render worker', () => {
+    const l = precacheList(['index.html', 'assets/jolteon-l430ttPV.wasm', 'assets/foxtrot_bg-Ab12.wasm', 'assets/render.worker-28ixYqpT.js']);
+    expect(l).toEqual(['assets/foxtrot_bg-Ab12.wasm', 'assets/render.worker-28ixYqpT.js', 'index.html']);
+  });
+
   it('is valid script that names the build and the files, and handles install, activate and fetch', () => {
     const src = swSource('abc123', ['index.html', 'assets/index-abc.js']);
     expect(() => new Function(src)).not.toThrow();

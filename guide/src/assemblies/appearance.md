@@ -169,6 +169,63 @@ A body with a texture or a clear coat is drawn on its own, so a texture shows on
 
 ![The Bodies tab with several bodies listed and one body selected after choosing the Glass preset, with its Appearance group visible.](../img/bodies-glass.png)
 
+## Photo preview
+
+**View > Render > Photo preview** (also in the command search) draws a ray-traced picture of the current view over the 3D view. It uses WebGPU, the same studio light as the 3D view and Neutral tone mapping, so metal, colours and the background look like the viewport.
+
+The bar at the top of the view shows the sample count and a spinner while it traces, a green check when the picture is ready, the quality, **Save PNG** and **Close**. While it is on, the **Rendering properties** panel opens as the **Render** tab on the left:
+
+| Setting | Choices |
+|---|---|
+| Quality | **Fast** (8 samples), **Standard** (16 samples, the default), **High** (32 samples). |
+| Resolution | **Display (screen pixels)**: traces at the screen's own pixels so text stays sharp (up to 9 megapixels); **Fast**: long side at most 2400 px. Changing it restarts the preview. |
+| Exposure | -2.0 to +2.0 EV. |
+| Environment light | 20% to 200%. |
+| Backdrop blur | How soft the studio backdrop is; the built-in studio is at least 40%. |
+| Floor shadow | A soft shadow under the part. |
+| Environment | **Studio (built in)** or the scene environment set in the Display panel. |
+
+Changing a setting keeps the last picture on screen: a quick 2-sample frame is drawn while you adjust, then the full picture once the setting has been still for a moment. A change to the model or to what the view shows (hidden parts and bodies, the exploded view, the pose, a texture) hides the overlay and renders the full picture when it has stopped changing. Moving or resizing the view turns the preview off; press **Photo preview** again for the new view. **Save PNG** writes the picture as it is shown.
+
+## Render an image
+
+**Export > Render image…** (also in the command search: type *render*) makes a picture of the part that looks more like a photo than the 3D view: light bounces between the bodies, metal reflects a soft studio around it, and the part casts a soft shadow on a floor. It is drawn from the direction you are looking at the part now, framed to fit, and saved as a PNG.
+
+The dialog has these settings:
+
+| Setting | Choices |
+|---|---|
+| Quality | **Preview** (a quick look in seconds, not a final render: no floor or soft shadows, and metal looks flat; it ignores **Floor shadow**), **Realtime** (a fast studio look: soft edges, no floor shadow; the default), **Draft** (4 samples per pixel), **Standard** (12), **High** (32). More samples give less grain and take longer. |
+| Size | 1024, 1600 or 2048 pixels on the long side. |
+| Shape | **4:3**, or **Same as the view** (the shape of the 3D view on your screen). |
+| Background | **Studio** (a soft light grey) or **Transparent** (a PNG with a see-through background, for putting the part on a page or slide). |
+| Floor shadow | A floor under the part that shows only the part's shadow. |
+
+Click **Render**. The first render downloads the renderer (about 1 MB) and the browser keeps it, so later renders start straight away; the dialog says so until then. The dialog shows the time so far and an estimate; **Cancel** stops it. When it is done the picture is shown; **Save PNG** saves it, **Change settings** goes back to the settings.
+
+What it uses: the visible bodies, each with its colour, finish, clear coat and texture (a body with no colour of its own is the default light grey satin metal of the 3D view), its per-face looks, and the camera direction of the view. Hidden bodies and reference meshes are left out, and sketches, edges and dimensions are not drawn.
+
+How long it takes: the picture is made on the computer's processor, in the background (the app stays usable); the path-traced qualities split the picture into tiles across a pool of workers. The dialog shows a range for the chosen settings, scaled to the picture's pixels. Measured on an Apple M1 laptop with the coupling-sample sample at 1600 × 1200:
+
+| Quality | About |
+|---|---|
+| Preview | 1 to 2 seconds |
+| Realtime | 3 to 6 seconds |
+| Draft | 7 to 13 seconds |
+| Standard | 17 to 30 seconds |
+| High | 32 to 55 seconds |
+
+A faster or slower computer changes this, and a bigger picture takes longer in proportion to its pixels. Preview uses a quicker kind of rendering (no path tracing), so it is for checking the view and the colours before a real render.
+
+Limits:
+
+- It runs on the processor only (no graphics card), so it is slower than the WebGPU Photo preview.
+- The longest side is at most 2048 pixels, because the whole picture is held in the browser's memory (about 95 bytes a pixel). A part with more than about 300,000 triangles gets a warning: it may be slow or run out of memory.
+- The look is the renderer's own: it is lit by its studio light, not by the Display menu's lighting, background, shaders or sky, so it does not match the 3D view exactly. See-through bodies may look different.
+- The renderer has no orthographic camera: an orthographic view is rendered in perspective (the dialog says so). A view from below the floor is raised to just above it when the floor is on.
+- The part is framed to fill about two thirds of the picture, seen from the direction of your view; the zoom of the view is not kept.
+- The renderer is [Jolteon](https://github.com/wrong-nebula/jolteon) (MIT licence), built to WebAssembly.
+
 ## Limits
 
 - Appearance changes, hiding and the Display menu are not undo steps.

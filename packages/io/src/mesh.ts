@@ -1,6 +1,22 @@
 /** The part of the viewer's mesh the writers need: three vertices per triangle, xyz per vertex, in millimetres. */
 export interface TriMesh { positions: ArrayLike<number> }
 
+/** Encoded image bytes (JPEG or PNG) of one texture map. */
+export interface TextureImage { image: Uint8Array; mime: string }
+
+/** A surface texture for a body: a colour map and optional maps for roughness and normals. glTF only: the texture coordinates are
+ *  generated from each vertex's position, projected along the axis of its normal, one tile per `scale` millimetres. */
+export interface MeshTexture extends TextureImage {
+  /** Real-world size of one tile, millimetres. */
+  scale: number;
+  /** Normal map strength, 0 to 1; default 0.5 (the map as photographed, glTF scale 1). */
+  relief?: number;
+  /** Roughness map in the glTF metallic-roughness layout: green is roughness, blue must be 1 (metallic is the material's factor). */
+  rough?: TextureImage;
+  /** OpenGL normal map (+Y up). */
+  normal?: TextureImage;
+}
+
 /** One body of a multi-body export: its triangles (and the per-corner normals when the mesh has them) and how it looks. */
 export interface MeshBody {
   name: string;
@@ -16,6 +32,12 @@ export interface MeshBody {
   metallic?: number;
   /** 0 to 1; glTF only. */
   roughness?: number;
+  /** 0 to 1 clear coat layer (glTF KHR_materials_clearcoat); glTF only. */
+  clearcoat?: number;
+  /** Roughness of the clear coat, 0 to 1 (default 0.1); glTF only. */
+  clearcoatRoughness?: number;
+  /** Surface texture (glTF only); replaces the colour when present. */
+  texture?: MeshTexture;
 }
 
 /** `#rgb` or `#rrggbb` as 0..255 channels (sRGB); null when it is not a hex colour. */

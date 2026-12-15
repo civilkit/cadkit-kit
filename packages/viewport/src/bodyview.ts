@@ -38,6 +38,20 @@ export function finishParams(f: Finish | undefined): { roughness: number; metaln
   }
 }
 
+/** The colour of a body with no look of its own (the part's default appearance; DEFAULT_APPEARANCE in styles.ts). */
+export const DEFAULT_BODY_COLOR = '#c3ccd8';
+export function isHex(v: unknown): v is string { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v); }
+/** A library texture of a look, strictly checked; undefined when it is not one. */
+export function sanitizeTexture(raw: unknown): SurfaceTexture | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  if (r.source !== 'polyhaven' || typeof r.id !== 'string' || !/^[a-z0-9_]{1,80}$/.test(r.id)) return undefined;
+  const txt = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined);
+  const scale = typeof r.scale === 'number' && isFinite(r.scale) ? Math.min(5000, Math.max(10, r.scale)) : undefined;
+  const relief = typeof r.relief === 'number' && isFinite(r.relief) ? Math.min(1, Math.max(0, r.relief)) : undefined;
+  return { source: 'polyhaven', id: r.id, ...(scale !== undefined ? { scale } : {}), ...(relief !== undefined ? { relief } : {}), ...(txt(r.name) ? { name: txt(r.name)! } : {}), ...(txt(r.author) ? { author: txt(r.author)! } : {}) };
+}
+
 export const clampUnit = (v: unknown): number | undefined => (typeof v === 'number' && isFinite(v) ? Math.min(1, Math.max(0, v)) : undefined);
 
 /** Roughness and metalness a look asks for: the PBR values when set, else its finish's, else null (the part's material stands). */

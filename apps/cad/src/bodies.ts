@@ -19,7 +19,8 @@
 import type { MeshBody } from '@kit/io';
 import type { Body } from './select/model';
 import { BODY_PREFIX } from './select/model';
-import { clampBodyOpacity, clampUnit, FINISHES, isHex, sanitizeTexture, type BodyLookSpec, type BodyViewSpec, type Finish } from '@kit/viewport';
+// the three.js-free half of the viewport (not the package index, which loads three.js): the headless CLI exports with these same rules
+import { clampBodyOpacity, clampUnit, DEFAULT_BODY_COLOR, FINISHES, finishParams, isHex, lookMaterial, sanitizeTexture, type BodyLookSpec, type BodyViewSpec, type Finish } from '../../../packages/viewport/src/bodyview';
 
 export type { BodyLookSpec, Finish };
 /** A feature id: F3 from the app, but a generated part may name its features anything (c6_F2, jk_j4c_P): any run without the separators a face name uses. */
@@ -262,37 +263,94 @@ export function visibleMesh(mesh: { positions: ArrayLike<number>; triFace?: Arra
   return out.length ? { positions: new Float32Array(out) } : null;
 }
 
-/** The mesh as one MeshBody per body (for 3MF and GLB): each body's triangles, its name and its look. Hidden bodies are left out when
- *  `visibleOnly`. Triangles that belong to no row (or all of them when the mesh does not say which face a triangle belongs to, or there
- *  are no rows) form one body called `fallback`. */
+/** The metallic and roughness a body exports with: its own PBR values, else its finish's (chrome, brushed, matte ...), else none (the format's default). */
+export function pbrOf(look: BodyLookSpec): { metallic?: number; roughness?: number } {
+  const m = lookMaterial(look);
+  return { ...(m.metalness !== null ? { metallic: m.metalness } : {}), ...(m.roughness !== null ? { roughness: m.roughness } : {}) };
+}
+
+/** A body with no look of its own is drawn in the viewport in the default body colour and satin metal; the GLB writer alone would make it a
+ *  matte grey, so a GLB (the file and the render) gets the viewport's defaults. Values the body has are kept. */
+export function withViewportDefaults(b: MeshBody): MeshBody {
+  const d = finishParams(undefined);
+  return { ...b, color: b.color ?? DEFAULT_BODY_COLOR, metallic: b.metallic ?? d.metalness, roughness: b.roughness ?? d.roughness };
+}
+
+/** A face-level look (colour, finish, metallic, roughness) laid over its body's look; the fields it sets win. */
+function faceLookOver(base: BodyLookSpec, fl: BodyLookSpec | undefined): BodyLookSpec {
+  if (!fl) return base;
+  const fm = lookMaterial(fl);
+  return {
+    ...base,
+    ...(fl.color !== undefined ? { color: fl.color } : {}),
+    ...(fl.finish !== undefined ? { finish: fl.finish } : {}),
+    ...(fm.metalness !== null ? { metallic: fm.metalness } : {}),
+    ...(fm.roughness !== null ? { roughness: fm.roughness } : {}),
+  };
+}
+/** Two looks that give the same MeshBody material. */
+function lookKeyOf(l: BodyLookSpec): string {
+  const p = pbrOf(l);
+  return `${l.color ?? ''}|${l.opacity ?? ''}|${l.clearcoat ?? 0}|${p.metallic ?? ''}|${p.roughness ?? ''}`;
+}
+
+/** The mesh as MeshBody entries (for 3MF and GLB): each body's triangles, its name and its look. Hidden bodies are left out when
+ *  `visibleOnly`. With `faceLooks` (face name -> look: faceAppearance, imported colours) a body whose faces have different looks is
+ *  split into one MeshBody per look, all under the body's name. Triangles that belong to no row (or all of them when the mesh does
+ *  not say which face a triangle belongs to, or there are no rows) form one body called `fallback`. */
 export function splitBodies(
   mesh: { positions: ArrayLike<number>; normals?: ArrayLike<number>; triFace?: ArrayLike<number>; faceIds?: string[] } | null,
   rows: readonly Pick<BodyRow, 'name' | 'hidden' | 'faces' | 'look'>[],
   fallback: string,
   visibleOnly: boolean,
+  faceLooks?: Record<string, BodyLookSpec>,
 ): MeshBody[] {
   if (!mesh || !mesh.positions.length) return [];
   const { triFace, faceIds, positions, normals } = mesh;
   if (!triFace || !faceIds || !rows.length) return [{ name: fallback, positions, ...(normals ? { normals } : {}) }];
   const owner = new Map<string, number>();
   rows.forEach((r, i) => { for (const f of r.faces) owner.set(f, i); });
-  const pos: number[][] = rows.map(() => []), nor: number[][] = rows.map(() => []);
+  type Group = { look: BodyLookSpec; pos: number[]; nor: number[] };
+  const groups: Array<Map<string, Group>> = rows.map(() => new Map());
+  const lastFace: Array<{ face: string; g: Group } | null> = rows.map(() => null);
   const restP: number[] = [], restN: number[] = [];
   for (let t = 0; t < triFace.length; t++) {
-    const i = owner.get(faceIds[triFace[t]]);
-    const [p, n] = i === undefined ? [restP, restN] : [pos[i], nor[i]];
+    const face = faceIds[triFace[t]];
+    const i = owner.get(face);
+    let p: number[], n: number[];
+    if (i === undefined) { p = restP; n = restN; }
+    else if (!faceLooks) {
+      let g = groups[i].get('');
+      if (!g) { g = { look: rows[i].look, pos: [], nor: [] }; groups[i].set('', g); }
+      p = g.pos; n = g.nor;
+    } else {
+      // triangles usually come grouped by face: the last face seen on the body finds its group again in one compare
+      let lf = lastFace[i];
+      if (!lf || lf.face !== face) {
+        const look = faceLookOver(rows[i].look, faceLooks[face]);
+        const key = lookKeyOf(look);
+        let g = groups[i].get(key);
+        if (!g) { g = { look, pos: [], nor: [] }; groups[i].set(key, g); }
+        lf = lastFace[i] = { face, g };
+      }
+      p = lf.g.pos; n = lf.g.nor;
+    }
     for (let k = t * 9; k < t * 9 + 9; k++) { p.push(positions[k]); if (normals) n.push(normals[k]); }
   }
   const out: MeshBody[] = [];
-  rows.forEach((r, i) => {
-    if (!pos[i].length || (visibleOnly && r.hidden)) return;
+  const push = (name: string, look: BodyLookSpec | null, p: number[], n: number[]): void => {
     out.push({
-      name: r.name, positions: Float32Array.from(pos[i]), ...(normals ? { normals: Float32Array.from(nor[i]) } : {}),
-      ...(r.look.color ? { color: r.look.color } : {}), ...(r.look.opacity !== undefined ? { opacity: r.look.opacity } : {}),
-      ...(r.look.metallic !== undefined ? { metallic: r.look.metallic } : {}), ...(r.look.roughness !== undefined ? { roughness: r.look.roughness } : {}),
+      name, positions: Float32Array.from(p), ...(normals ? { normals: Float32Array.from(n) } : {}),
+      ...(look?.color ? { color: look.color } : {}), ...(look?.opacity !== undefined ? { opacity: look.opacity } : {}),
+      ...(look?.clearcoat !== undefined && look.clearcoat > 0 ? { clearcoat: look.clearcoat } : {}),
+      ...(look ? pbrOf(look) : {}),
     });
+  };
+  rows.forEach((r, i) => {
+    if (visibleOnly && r.hidden) return;
+    for (const g of groups[i].values()) if (g.pos.length) push(r.name, g.look, g.pos, g.nor);
   });
-  if (restP.length) out.push({ name: fallback, positions: Float32Array.from(restP), ...(normals ? { normals: Float32Array.from(restN) } : {}) });
+  if (restP.length) push(fallback, null, restP, restN);
   return out;
 }
 

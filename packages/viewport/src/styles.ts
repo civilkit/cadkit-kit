@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { makeLookUniforms, type LookUniforms } from './lookshader';
 import { textureFor } from './textures';
+// the parts of a look that need no three.js live in bodyview (the headless exporters read them)
+import { DEFAULT_BODY_COLOR, isHex, sanitizeTexture } from './bodyview';
 
 export type DisplayStyle = 'shaded' | 'shadedEdges' | 'wireframe' | 'hiddenLines' | 'ghost';
 export const DISPLAY_STYLES: readonly DisplayStyle[] = ['shaded', 'shadedEdges', 'wireframe', 'hiddenLines', 'ghost'];
@@ -52,7 +54,7 @@ export interface ProceduralLook { kind: 'wood'; scale?: number; contrast?: numbe
 export interface SurfaceTexture { source: 'polyhaven'; id: string; scale?: number; /** strength of the normal map's relief, 0 (flat) to 1 (strong); 0.5 when not set */ relief?: number; name?: string; author?: string }
 export const DEFAULT_RELIEF = 0.5;
 export interface Appearance { color: string; material: MaterialPreset; pbr?: PbrParams; look?: ProceduralLook; texture?: SurfaceTexture }
-export const DEFAULT_APPEARANCE: Appearance = { color: '#c3ccd8', material: 'default' };
+export const DEFAULT_APPEARANCE: Appearance = { color: DEFAULT_BODY_COLOR, material: 'default' };
 /** The palette offered in the popover (hex). The first is the default body colour. */
 export const PALETTE: readonly string[] = ['#c3ccd8', '#d9dde3', '#5b6573', '#e8730c', '#d0463b', '#3f8f5f', '#2f6fd0', '#e0b030'];
 
@@ -67,7 +69,6 @@ export function materialParams(m: MaterialPreset): MaterialParams {
   }
 }
 
-export function isHex(v: unknown): v is string { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v); }
 /** The valid keys of a PBR record, each clamped to 0..1 (opacity not below 0.05); undefined when nothing valid is left. */
 export function sanitizePbr(raw: unknown): PbrParams | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
@@ -86,15 +87,6 @@ export function sanitizeProceduralLook(raw: unknown): ProceduralLook | undefined
   const num = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
   const scale = num(r.scale, 0.5, 50), contrast = num(r.contrast, 0, 1);
   return { kind: 'wood', ...(scale !== undefined ? { scale } : {}), ...(contrast !== undefined ? { contrast } : {}), ...(isHex(r.tone) ? { tone: r.tone.toLowerCase() } : {}), ...(r.axis === 'x' || r.axis === 'y' || r.axis === 'z' ? { axis: r.axis } : {}), ...(r.off === true ? { off: true } : {}) };
-}
-export function sanitizeTexture(raw: unknown): SurfaceTexture | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const r = raw as Record<string, unknown>;
-  if (r.source !== 'polyhaven' || typeof r.id !== 'string' || !/^[a-z0-9_]{1,80}$/.test(r.id)) return undefined;
-  const txt = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined);
-  const scale = typeof r.scale === 'number' && isFinite(r.scale) ? Math.min(5000, Math.max(10, r.scale)) : undefined;
-  const relief = typeof r.relief === 'number' && isFinite(r.relief) ? Math.min(1, Math.max(0, r.relief)) : undefined;
-  return { source: 'polyhaven', id: r.id, ...(scale !== undefined ? { scale } : {}), ...(relief !== undefined ? { relief } : {}), ...(txt(r.name) ? { name: txt(r.name)! } : {}), ...(txt(r.author) ? { author: txt(r.author)! } : {}) };
 }
 /** A light environment (HDRI) from an online library, used for the reflections instead of the built-in studio light. `name` and `author` are the credit. */
 export interface SceneEnvironment { source: 'polyhaven'; id: string; name?: string; author?: string }

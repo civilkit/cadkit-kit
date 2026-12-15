@@ -175,6 +175,7 @@ export const HELP: Record<string, HelpEntry> = {
   'wizard:case': { page: 'library/wizards.html', anchor: 'make-a-case' },
   'wizard:fasten': { page: 'library/wizards.html', anchor: 'adding-a-bolt-to-a-hole' },
   'wizard:knurl': { page: 'library/wizards.html', anchor: 'knurl' },
+  'wizard:render': { page: 'assemblies/appearance.html', anchor: 'render-an-image' },
   'wizard:cornerHoles': { page: 'modelling/holes.html', anchor: 'corner-holes' },
   'wizard:mesh': { page: 'files/import.html', anchor: 'mesh-files-stl-obj-glb-and-3mf-a-model-to-sketch-on' },
   'wizard:meshSolid': { page: 'files/import.html', anchor: 'convert-a-mesh-to-a-solid-preview' },

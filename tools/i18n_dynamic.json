@@ -381,6 +381,17 @@
   "opt.pattern.vec.y",
   "opt.pattern.vec.z"
  ],
+ "net.refused.+": [
+  "net.refused.surfaceNetNotExact",
+  "net.refused.surfaceNetPeriodic",
+  "net.refused.surfaceNetUnbounded",
+  "net.refused.surfaceNetMismatch",
+  "net.refused.surfaceNetFailed",
+  "net.refused.netKnotsInvalid",
+  "net.refused.netNotFinite",
+  "net.refused.notFound",
+  "net.refused.other"
+ ],
  "opt.fill.continuity.+": [
   "opt.fill.continuity.G0",
   "opt.fill.continuity.G1",

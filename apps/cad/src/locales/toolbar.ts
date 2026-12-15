@@ -2,7 +2,7 @@
 export const toolbarStrings: Record<string, string> = {
   'group.Sketch': 'Sketch', 'group.Pattern': 'Pattern', 'group.Appearance': 'Appearance', 'group.Expand': 'Expand', 'group.Style': 'Display style',
   'group.Create': 'Create', 'group.Modify': 'Modify', 'group.Edit': 'Edit', 'group.File': 'File', 'group.Export': 'Import / Export',
-  'group.Reference': 'Reference', 'group.Bodies': 'Bodies', 'group.Views': 'Views', 'group.Workspace': 'Workspace', 'group.Pick': 'Pick', 'group.Position': 'Position',
+  'group.Reference': 'Reference', 'group.Bodies': 'Bodies', 'group.Views': 'Views', 'group.Render': 'Render', 'group.Workspace': 'Workspace', 'group.Pick': 'Pick', 'group.Position': 'Position',
   'rail.label': 'Modelling tools', 'rail.history': 'Edit', 'rail.sketch': 'Sketch', 'rail.create': 'Create', 'rail.modify': 'Modify', 'rail.surfaces': 'Surfaces',
   'rail.pattern': 'Pattern', 'rail.inspect': 'Inspect', 'rail.assembly': 'Assembly', 'rail.select': 'Select', 'rail.context': 'For selection',
   'rail.context.tip': 'Commands that apply to what is selected',

@@ -118,6 +118,8 @@ const ICONS: Record<string, string> = {
   'export-obj': P(HEX) + T(Y) + D(12, 3) + D(19.8, 7.5) + D(19.8, 16.5) + D(12, 21) + D(4.2, 16.5) + D(4.2, 7.5) + D(12, 12),
   'export-3mf': P(HEX) + T(Y) + A('M8 10.5h3.5a1.5 1.5 0 0 1 0 3H8M8 13.5h3.8a1.5 1.5 0 0 1 0 3H8', 1.75),
   'print-plate': P('M3 15.5l9 4.5 9-4.5-9-4.5-9 4.5z') + A('M7.5 14v-3.5h4V14M13 13v-5h3.5V13', 1.6),
+  'export-render': P('M3 5h18v14H3z') + O(8.5, 9.5, 1.8) + A('M3 17l5-5 4 4 3-3 6 6', 1.6),   // a picture: the Render command
+  'photo-preview': P('M3 5h18v14H3z') + O(8.5, 9.5, 1.8) + A('M3 17l5-5 4 4 3-3 6 6', 1.6) + A('M18 2.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z', 1.2),   // a picture with a sparkle: Photo preview
   'export-glb': P(HEX) + T(Y) + D(12, 3) + D(12, 21) + A('M7 12h10', 2),
   'export-usdz': P(HEX) + T(Y) + A('M7.5 9.5V8h2M16.5 9.5V8h-2M7.5 14.5V16h2M16.5 14.5V16h-2', 1.75),
   'export-html': P(HEX) + T(Y) + A('M9.5 10 7 12l2.5 2M14.5 10 17 12l-2.5 2', 1.75),
@@ -367,6 +369,7 @@ const ICONS: Record<string, string> = {
   'analysis-mean': O(12, 12, 8) + T('M4 12h16') + A('M7 8c3 3 7 3 10 0') + A('M7 16c3-3 7-3 10 0'),
   'analysis-draft': P('M7 20V9l5-5 5 5v11z') + C('M12 4v16') + A('M7 9 4 6M17 9l3-3') + T('M3 20h18'),
   'analysis-continuity': P('M3 15C7 15 8 9 12 9') + P('M12 9C16 9 17 15 21 15') + A('M12 4v3M12 17v3'),
+  'analysis-net': T('M4 8c5-3 11 3 16 0M4 12c5-3 11 3 16 0M4 16c5-3 11 3 16 0M7 5v14M12 5v14M17 5v14') + D(7, 8.4) + D(12, 10) + D(17, 8.4) + A('M12 10v7M10 15l2 2 2-2'),
   'analysis-comb': P('M3 17C8 17 9 7 12 7s4 10 9 10') + A('M5 17l-.5 3M8 15l-1 4M10.5 11l-1.5 4M12 7V3M14 11l1.5 4M16 15l1 4M19 17l.5 3'),
   // ---- evaluate: measure, mass, interference, section
   measure: P('M4 17 17 4l3 3L7 20z') + T('M8 13l2 2M11 10l2 2M14 7l2 2') + D(4, 20),

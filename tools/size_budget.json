@@ -1,0 +1,15 @@
+{
+  "note": "A non-test source file may be at most maxLines lines. Files listed in budget are existing debt: they may not grow. When one shrinks, lower its number in the same commit. See tools/size_check.mjs.",
+  "maxLines": 1500,
+  "budget": {
+    "apps/cad/src/main.tsx": 2533,
+    "packages/pycad/src/interpret.ts": 3745,
+    "packages/viewport/src/viewport.ts": 3742,
+    "packages/ipt/src/index.ts": 3112,
+    "apps/cad/src/controller.ts": 2693,
+    "packages/solidcraft/src/import.ts": 2318,
+    "packages/script/src/recorder.ts": 2018,
+    "apps/cad/src/FeatureOptions.tsx": 1982,
+    "packages/aec/src/ifc.ts": 1516
+  }
+}

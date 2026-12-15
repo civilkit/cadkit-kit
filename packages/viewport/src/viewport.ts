@@ -824,12 +824,13 @@ export class Viewport {
     return { origin: [rc.ray.origin.x, rc.ray.origin.y, rc.ray.origin.z], dir: [rc.ray.direction.x, rc.ray.direction.y, rc.ray.direction.z] };
   }
   private cagePreview: THREE.Mesh | null = null;
+  private cagePreviewOwnColours = false;
   /** A triangle mesh shown instead of the model while the cage is dragged (the live preview); null puts the model back. */
-  setCagePreview(m: { positions: ArrayLike<number>; normals: ArrayLike<number>; indices: ArrayLike<number> } | null): void {
+  setCagePreview(m: { positions: ArrayLike<number>; normals: ArrayLike<number>; indices: ArrayLike<number>; colors?: ArrayLike<number>; legend?: Legend } | null): void {
     if (this.cagePreview) { this.scene.remove(this.cagePreview); this.cagePreview.geometry.dispose(); }
-    this.cagePreview = null;
+    this.cagePreview = null; this.cagePreviewOwnColours = false;
     const hideable = [this.mesh, this.hull, this.edgeLines, this.hiddenEdgeLines].filter(Boolean) as THREE.Object3D[];
-    if (!m) { for (const o of hideable) o.visible = o.userData.cageHidden === true ? true : o.visible; for (const o of hideable) delete o.userData.cageHidden; this.analysis.endPreview(); this.applyAnalysis(); this.requestRender(); return; }
+    if (!m) { for (const o of hideable) o.visible = o.userData.cageHidden === true ? true : o.visible; for (const o of hideable) delete o.userData.cageHidden; this.analysis.endPreview(); this.applyAnalysis(); this.applyOwnBodies(); this.applyGlassStyle(); this.requestRender(); return; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from(m.positions), 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from(m.normals), 3));
@@ -838,11 +839,21 @@ export class Viewport {
     const mat = base && 'clone' in base ? base.clone() : new THREE.MeshStandardMaterial({ color: '#9fb4c4', roughness: 0.5, metalness: 0.3 });
     (mat as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
     (mat as THREE.MeshStandardMaterial).vertexColors = false;
+    if (m.colors) {   // already coloured (the exact curvature of a control net): drawn as it is, with its own legend
+      g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from(m.colors), 3));
+      (mat as THREE.MeshStandardMaterial).dispose();
+      this.cagePreview = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      this.cagePreview.frustumCulled = false;
+      this.cagePreviewOwnColours = true;
+      this.analysis.setPreviewLegend(m.legend ?? null);
+    } else {
     this.cagePreview = new THREE.Mesh(g, mat);
     this.cagePreview.frustumCulled = false;
     this.analysis.applyPreview(this.cagePreview, this.analysisOpts, ['shaded', 'translucent'].includes(styleSpec(this.look.style).faces));
+    }
     this.scene.add(this.cagePreview);
     for (const o of hideable) if (o.visible) { o.userData.cageHidden = true; o.visible = false; }
+    this.enforceCagePreview();
     this.requestRender();
   }
 
@@ -2038,7 +2049,14 @@ export class Viewport {
     this.applyAnalysis();
     this.applyOwnBodies();
     this.applyGlassStyle();
+    this.enforceCagePreview();
     this.requestRender();
+  }
+
+  /** While a cage preview is drawn the bodies stay hidden, whatever re-applies the look (a drag's redraws showed them again). */
+  private enforceCagePreview(): void {
+    if (!this.cagePreview) return;
+    for (const o of [this.mesh, this.hull, this.edgeLines, this.hiddenEdgeLines, ...this.own.map((x) => x.mesh), ...this.glass.map((x) => x.mesh)]) if (o) o.visible = false;
   }
 
   /** Surface analysis (zebra, curvature maps, draft colours, curvature comb), viewer-only like the look. */
@@ -2046,6 +2064,7 @@ export class Viewport {
     this.analysisOpts = sanitizeAnalysis({ ...this.analysisOpts, ...o });
     this.applyAnalysis();
     this.applyOwnBodies();
+    this.enforceCagePreview();
     this.requestRender();
   }
   getAnalysis(): AnalysisOptions { return this.analysisOpts; }
@@ -2061,6 +2080,7 @@ export class Viewport {
     const b = this.box;
     const size = b ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 1;
     const faces = ['shaded', 'translucent'].includes(styleSpec(this.look.style).faces);
+    if (this.cagePreview && this.cagePreviewOwnColours) return;   // the preview brings its own colours and legend
     this.analysis.hideExact();
     this.analysis.apply({ mesh: this.mesh, grouped: this.grouped, faces, tints: this.baseTints, o: this.analysisOpts, lines: this.combLines, size, combVisible: true, dragging: this.handleLayer.dragging });
     const m = this.analysisOpts.mode;

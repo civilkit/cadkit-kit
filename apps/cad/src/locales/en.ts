@@ -28,6 +28,7 @@ import { helpStrings } from './help';
 import { shortcutStrings } from './shortcuts';
 import { pieStrings } from './pieMenu';
 import { continuityStrings } from './continuity';
+import { netStrings } from './netEdit';
 import { faceHistoryStrings } from './faceHistory';
 import { viewStrings } from './views';
 import { viewRailStrings } from './viewRail';
@@ -40,6 +41,7 @@ import { bearingStrings } from './bearing';
 import { bikeStrings } from './bike';
 import { impellerStrings } from './impeller';
 import { hubStrings } from './communityHub';
+import { renderStrings } from './render';
 
 /** English text of the CAD app (source of truth and fallback). Add a language by registering another catalogue. */
 export const en: Catalog = {
@@ -82,6 +84,7 @@ export const en: Catalog = {
   'cmd.open-script': 'Script',
   'app.leftTab.Script': 'Script',
   'app.leftTab.Bodies': 'Bodies',
+  'app.leftTab.Render': 'Render',
   'bodies.title': 'Bodies', 'bodies.list': 'Bodies of the part', 'bodies.count': '{count} bodies', 'bodies.hiddenCount': '{count} hidden',
   'bodies.madeBy': 'made by {name}',
   'bodies.empty': 'No solid yet.', 'bodies.pick': 'Select a body to change its colour, opacity or finish.',
@@ -1438,6 +1441,7 @@ export const en: Catalog = {
   ...shortcutStrings,
   ...pieStrings,
   ...continuityStrings,
+  ...netStrings,
   ...faceHistoryStrings,
   ...viewStrings,
   ...viewRailStrings,
@@ -1450,4 +1454,5 @@ export const en: Catalog = {
   ...bikeStrings,
   ...impellerStrings,
   ...hubStrings,
+  ...renderStrings,
 };

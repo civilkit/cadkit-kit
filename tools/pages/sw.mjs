@@ -19,9 +19,13 @@ export function buildId(files) {
 /** Files a lite install (phone, tablet) leaves out of the precache; the fetch handler stores them when they are first requested. */
 export const LITE_SKIP = 'kernel/';
 
-/** The files to store at install: the shell, not the samples (those are fetched when used). */
+/** Bundled files left out of the precache: big, and needed only by a command few visits use (the ~1 MB Jolteon renderer of Render image).
+ *  The fetch handler stores them the first time they are requested, so the next use does not download them again. */
+export const ON_DEMAND = [/^assets\/jolteon-[\w-]+\.wasm$/];
+
+/** The files to store at install: the shell, not the samples (those are fetched when used) and not the ON_DEMAND files. */
 export function precacheList(paths) {
-  return paths.filter((p) => p === 'index.html' || p === 'manifest.webmanifest' || p.startsWith('assets/') || p.startsWith('kernel/') || p.startsWith('icons/')).sort();
+  return paths.filter((p) => (p === 'index.html' || p === 'manifest.webmanifest' || p.startsWith('assets/') || p.startsWith('kernel/') || p.startsWith('icons/')) && !ON_DEMAND.some((r) => r.test(p))).sort();
 }
 
 export function swSource(id, precache, prefix = 'cadkit-') {
