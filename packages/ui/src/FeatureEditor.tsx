@@ -264,7 +264,7 @@ export function FeatureEditor(p: {
    *  chip per group (labelled with its edge count when it holds more than one) and the chip's x takes the whole group out. */
   edgeRuns?(edges: unknown[]): number[][] | null;
   /** The pointer is over an edge chip (the reference it stands for) or left it (null): the app lights that edge in the view. */
-  onChipHover?(ref: unknown | null): void;
+  onChipHover?(ref: unknown | null, group?: unknown[]): void;
   /** The pointer, the keyboard focus or a tap is on one reference of a field of the card (a face, a body, a vertex, a sketch, a path ... or null when it leaves):
    *  the app lights it in the view like a model hover. `path` is the field. */
   onRefHover?(path: string, item: unknown | null): void;
@@ -478,7 +478,7 @@ export function FeatureEditor(p: {
                               items={groups.map((g, gi): ChipItem => ({ key: String(g[0]), kind: 'edge', count: g.length, ...(p.refBroken?.('edges', items[g[0]]) ? { broken: true } : {}), title: listText('edges', [items[g[0]]]), label: edgeChipName(items[g[0]], gi, p.featureName) + (g.length > 1 ? ' ' + t('ui.editor.runEdges', { n: String(g.length) }) : '') }))}
                               removeLabel={(c) => (c.count ?? 1) > 1 ? t('ui.editor.removeRun') : t('ui.editor.removeEdge')}
                               onRemove={(c) => { const g = groups.find((x) => String(x[0]) === c.key)!; apply(f.path, items.filter((_, j) => !g.includes(j))); }}
-                              onHover={(c) => p.onChipHover?.(c && !c.broken ? items[Number(c.key)] : null)}
+                              onHover={(c) => p.onChipHover?.(c && !c.broken ? items[Number(c.key)] : null, c && !c.broken ? (groups.find((x) => String(x[0]) === c.key) ?? []).map((i) => items[i]) : undefined)}
                             />
                           </span>
                         ) : (

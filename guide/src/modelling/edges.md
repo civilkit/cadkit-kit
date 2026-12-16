@@ -35,6 +35,7 @@ A new fillet starts with a small radius: about 5% of the smallest dimension of t
 | Radius | Constant radius in mm. For the Chordal profile it is labelled Chord width. | About 5% of the smallest dimension |
 | Full round | Rolls a ball tangent to three planar faces between the two sides and removes the centre face. | Off |
 | Variable radius | Gives each edge a Start radius and an End radius that blend along it. The start is the end of the edge nearer where you picked it. These two fields take plain numbers, not expressions. | Off |
+| Radius points | With Variable radius on: **Add a radius point** puts a radius at a position along each edge (0 is the start end, 1 the far end), between the two end radii. The radius follows them in order. | None |
 | Radius runs | With Variable radius on: **Straight between the radii**, or **Smooth (no change at the ends)**, which eases in and out so the radius does not change abruptly where the fillet starts and ends. | Straight |
 | Two distances | Gives each face its own setback: **Distance on the first face** and **Distance on the second face**. The section is an ellipse (equal distances give the ordinary round). It works on straight edges between two flat faces; for other edges the box is greyed out with the reason, and a part that cannot be built is refused. Not combined with Variable radius or Full round. | Off |
 | Profile | The cross-section of the round (see below). | Circular |
@@ -53,7 +54,7 @@ A new fillet starts with a small radius: about 5% of the smallest dimension of t
 
 **Two distances.** Use it when a round should reach further along one face than the other, for example along a thin wall and a thick one. Swapping the two distances moves the longer reach to the other face.
 
-**Variable radius rules.** Edges that meet at a corner of a variable fillet need the same radius where they meet. A radius of 0 at one end is built as a very small radius.
+**Variable radius rules.** Edges that meet at a corner of a variable fillet need the same radius where they meet. Each end needs a radius above 0 (the editor keeps it at 0.01 or more; the kernel refuses a 0). The radius may change by at most 1 mm per mm of edge, radius points must be at least a thousandth of the edge apart, and only straight edges between flat faces take a varying radius.
 
 **Corners.** Where three rounded edges meet at a convex corner, the kernel adds a spherical patch. If edges meeting at a corner have different radii they end in a mitre, and the feature shows a warning.
 

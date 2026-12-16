@@ -100,3 +100,18 @@ ordinary neighbouring pixels (0.6).
   OM615 at 1600 x 1200, load 5 to 12). The patch is a candidate PR to upstream Jolteon (MIT).
 - **Realtime is the default quality** now (crisp at 100%, 7.3 s on the OM615, 2.7 to 4.7 s on the flange sample), with Preview,
   Draft, Standard and High beside it. `renderCompose.ts` (was `renderUpscale.ts`) only joins the tile pool's PNGs now.
+
+## 2026-12-16: the GPU path is the default; procedural wood grain reaches the renderers
+
+- **Render image uses the GPU path by default.** When `navigator.gpu.requestAdapter()` answers (`gpuSupport.ts`), the Render dialog
+  renders with Rayzee (Photo preview's WebGPU path tracer) straight to a buffer: its own `RayzeePreview` instance on a detached host,
+  quality Draft 8 / Standard 16 / High 32 samples per pixel (`GPU_QUALITIES`, `GPU_SPP`), 4:3 framed by `fitStillCamera` (the CPU
+  render's framing, in part coordinates) or "Same as the view" with the viewport camera as it is (orthographic included, through the
+  view's zoom). Transparent background uses Rayzee's `transparentBackground` and `preserveAlpha`; the floor is the ground catcher.
+  Without WebGPU — or if `start()` fails — the dialog falls back to the Jolteon worker path (and says so). The GPU renderer is kept
+  for another render at the same size and disposed when the size changes or the dialog closes.
+- **Wood grain in Photo preview, Render image and GLB export.** The procedural grain lives in the viewport fragment shader
+  (`lookshader.ts`), which a GLB cannot carry. `applyPartAppearance` now passes the look's grain on each row (`wood`), and
+  `withPreviewTextures` bakes a tileable wood image (`woodTexture.ts`: 16 rings per tile across v, streaks along u, the shader's
+  ring/wobble/streak recipe) with `MeshTexture.grainAxis` set to the look's axis or the model's longest side; `meshToGlb` turns the
+  texture's u onto that axis on the faces that contain it. A surface texture that loads still replaces the grain.

@@ -237,6 +237,12 @@ describe('splitBodies (3MF and GLB: one object per body)', () => {
     expect(splitBodies(mesh, [{ name: 'Gloss', hidden: false, faces: ['F1.a'], look: { color: '#ff0000', clearcoat: 0.6 } }], 'Part', true)[0]).toMatchObject({ color: '#ff0000', clearcoat: 0.6 });
     expect(splitBodies(mesh, [{ name: 'Plain', hidden: false, faces: ['F1.a'], look: { color: '#ff0000' } }], 'Part', true)[0].clearcoat).toBeUndefined();
   });
+  it('gives a Glass finish that is see-through a transmission for the GLB (KHR_materials_transmission)', () => {
+    const glass = splitBodies(mesh, [{ name: 'Lens', hidden: false, faces: ['F1.a'], look: { color: '#b9c7d6', opacity: 0.18, finish: 'glass' } }], 'Part', true)[0];
+    expect(glass).toMatchObject({ color: '#b9c7d6', opacity: 0.18, transmission: 0.82, metallic: 0, roughness: 0.04 });
+    expect(splitBodies(mesh, [{ name: 'Lens', hidden: false, faces: ['F1.a'], look: { color: '#b9c7d6', opacity: 1, finish: 'glass' } }], 'Part', true)[0].transmission).toBeUndefined();
+    expect(splitBodies(mesh, [{ name: 'Window', hidden: false, faces: ['F1.a'], look: { opacity: 0.4, finish: 'plastic' } }], 'Part', true)[0].transmission).toBeUndefined();
+  });
   it('exports a finish as metallic and roughness (chrome reads as metal in GLB); the look\'s own PBR values win', () => {
     const fin = [
       { name: 'Chrome', hidden: false, faces: ['F1.a'], look: { finish: 'chrome' as const } },

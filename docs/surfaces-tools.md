@@ -16,7 +16,7 @@ Tests: `surfaceRules.test.tsx`, `surfaceCreators.kernel.test.ts`, `surfaceSample
 | Blend surface (`add-blend-surface`) | | `blendSurface {faces, radius, tolerance}` | two picked faces |
 | Planar / Extruded / Revolved surface | | existing | closed sketch / any curves / sketch with axis line |
 | Fill surface (`add-fill`) | Shift+I | `fill {edges, continuity:'G0', merge:true}` | picked edges (edge mode), else the first open loop of the surface selected in the tree or owning a picked face |
-| Extend surface (`add-extend`) | Shift+X | `extend {edges, distance, shape:'same'}` | picked border edge, else the first open edge of the surface |
+| Extend surface (`add-extend`) | Shift+X | `extend {edges, distance, shape}` (`shape`: `same` by default, `linear` or `reflective` on free-form sheets; `soft` is built by the kernel but withheld in the editor until the owner decides what it should mean) | picked border edge, else the first open edge of the surface |
 | Trim surface | | `trimSurface` | see mapping below |
 | Knit | | `knit {surfaces, solid:false}` | see mapping below |
 | Thicken, Delete face | | existing | surface of a picked face / picked faces |
@@ -70,8 +70,10 @@ Display menu > Surface analysis, and Evaluate tab commands (`analysis-zebra` Alt
 
 - Surface sweep: the kernel answers `TODO(rebuild): surface sweep`; no command.
 - No kernel support yet for surfaceOffset, cutWithSurface, projectCurve, splitLine (all answer `TODO(rebuild) ... needs ck-ops`), so no creators.
-- Extend takes one border edge per feature: several adjacent edges answer `extendNotBoundary`; a wavy spline wall answers
-  "cannot be extended" at the default distance.
+- Extend takes one border edge per feature: several adjacent edges answer `extendNotBoundary`. A free-form (spline) sheet that
+  still has its four original sides extends in the shape chosen (Same as the surface, Straight, Mirrored); too long a distance
+  answers `extendFolds` ("curls back", "turns over", "breaks down") and the refusal says to shorten it. A shape other than
+  Same on a plane, cylinder or extrusion answers `notImplemented`.
 - fill guide curves and strength, freeform control-net handles, editCurve and rebuildFace editors, curve-driven pattern: no UI yet.
   Freeform and editCurve need handle editing in the viewport.
 - Analysis is on the displayed mesh (tessellation), not exact surfaces; continuity (G1/G2) between faces is shown by the Continuity check (Evaluate > Surface analysis), which asks the kernel; see docs/view-tools.md.

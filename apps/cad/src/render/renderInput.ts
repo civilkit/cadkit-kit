@@ -31,7 +31,7 @@ export function framePoints(bodies: readonly MeshBody[]): Float32Array {
 /** Null when there is nothing to render. `camera` is the viewport's cameraState() and `up` its up axis. */
 export function renderInputOf(
   bodies: readonly MeshBody[],
-  camera: { pos: [number, number, number]; target: [number, number, number]; ortho?: boolean } | null | undefined,
+  camera: { pos: [number, number, number]; target: [number, number, number]; ortho?: boolean; zoom?: number } | null | undefined,
   up: 'y' | 'z',
   viewPx: { width: number; height: number },
   partName: string,
@@ -42,6 +42,8 @@ export function renderInputOf(
   const glb = meshToGlb(live.map(withViewportDefaults), { name: partName });
   const centre: [number, number, number] = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
   // no camera (no viewport): an isometric view from the front right
-  const view: RenderView = camera ? { pos: camera.pos, target: camera.target, up, ...(camera.ortho ? { ortho: true } : {}) } : { pos: [centre[0] + 1, centre[1] - 1, centre[2] + 1], target: centre, up: 'z' };
+  const view: RenderView = camera
+    ? { pos: camera.pos, target: camera.target, up, ...(camera.ortho ? { ortho: true } : {}), ...(typeof camera.zoom === 'number' ? { zoom: camera.zoom } : {}) }
+    : { pos: [centre[0] + 1, centre[1] - 1, centre[2] + 1], target: centre, up: 'z' };
   return { glb: glb.data, box, triangles: glb.triangles, view, viewPx, partName, points: framePoints(live) };
 }

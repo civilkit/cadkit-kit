@@ -1,0 +1,1790 @@
+{
+ "format": "ck-part",
+ "version": 1,
+ "name": "new-kernel-features",
+ "features": [
+  {
+   "type": "surfacePatch",
+   "id": "F1",
+   "name": "Sheet for extend same",
+   "points": [
+    [
+     [
+      0.0,
+      0.0,
+      0
+     ],
+     [
+      0.0,
+      7.5,
+      1
+     ],
+     [
+      0.0,
+      15.0,
+      2
+     ],
+     [
+      0.0,
+      22.5,
+      1
+     ],
+     [
+      0.0,
+      30.0,
+      0
+     ]
+    ],
+    [
+     [
+      7.5,
+      0.0,
+      1
+     ],
+     [
+      7.5,
+      7.5,
+      3
+     ],
+     [
+      7.5,
+      15.0,
+      4
+     ],
+     [
+      7.5,
+      22.5,
+      3
+     ],
+     [
+      7.5,
+      30.0,
+      1
+     ]
+    ],
+    [
+     [
+      15.0,
+      0.0,
+      2
+     ],
+     [
+      15.0,
+      7.5,
+      4
+     ],
+     [
+      15.0,
+      15.0,
+      6
+     ],
+     [
+      15.0,
+      22.5,
+      4
+     ],
+     [
+      15.0,
+      30.0,
+      2
+     ]
+    ],
+    [
+     [
+      22.5,
+      0.0,
+      2
+     ],
+     [
+      22.5,
+      7.5,
+      4
+     ],
+     [
+      22.5,
+      15.0,
+      5
+     ],
+     [
+      22.5,
+      22.5,
+      4
+     ],
+     [
+      22.5,
+      30.0,
+      2
+     ]
+    ],
+    [
+     [
+      30.0,
+      0.0,
+      1
+     ],
+     [
+      30.0,
+      7.5,
+      2
+     ],
+     [
+      30.0,
+      15.0,
+      3
+     ],
+     [
+      30.0,
+      22.5,
+      2
+     ],
+     [
+      30.0,
+      30.0,
+      1
+     ]
+    ]
+   ],
+   "group": "Body 1: sheet, extend same"
+  },
+  {
+   "type": "extend",
+   "id": "F2",
+   "name": "Extend same 6 mm",
+   "edges": [
+    {
+     "faces": [
+      "F1.S.top"
+     ],
+     "at": [
+      0,
+      15,
+      2
+     ]
+    }
+   ],
+   "distance": 6,
+   "shape": "same",
+   "group": "Body 1: sheet, extend same"
+  },
+  {
+   "type": "surfacePatch",
+   "id": "F3",
+   "name": "Sheet for extend linear",
+   "points": [
+    [
+     [
+      50.0,
+      0.0,
+      0
+     ],
+     [
+      50.0,
+      7.5,
+      1
+     ],
+     [
+      50.0,
+      15.0,
+      2
+     ],
+     [
+      50.0,
+      22.5,
+      1
+     ],
+     [
+      50.0,
+      30.0,
+      0
+     ]
+    ],
+    [
+     [
+      57.5,
+      0.0,
+      1
+     ],
+     [
+      57.5,
+      7.5,
+      3
+     ],
+     [
+      57.5,
+      15.0,
+      4
+     ],
+     [
+      57.5,
+      22.5,
+      3
+     ],
+     [
+      57.5,
+      30.0,
+      1
+     ]
+    ],
+    [
+     [
+      65.0,
+      0.0,
+      2
+     ],
+     [
+      65.0,
+      7.5,
+      4
+     ],
+     [
+      65.0,
+      15.0,
+      6
+     ],
+     [
+      65.0,
+      22.5,
+      4
+     ],
+     [
+      65.0,
+      30.0,
+      2
+     ]
+    ],
+    [
+     [
+      72.5,
+      0.0,
+      2
+     ],
+     [
+      72.5,
+      7.5,
+      4
+     ],
+     [
+      72.5,
+      15.0,
+      5
+     ],
+     [
+      72.5,
+      22.5,
+      4
+     ],
+     [
+      72.5,
+      30.0,
+      2
+     ]
+    ],
+    [
+     [
+      80.0,
+      0.0,
+      1
+     ],
+     [
+      80.0,
+      7.5,
+      2
+     ],
+     [
+      80.0,
+      15.0,
+      3
+     ],
+     [
+      80.0,
+      22.5,
+      2
+     ],
+     [
+      80.0,
+      30.0,
+      1
+     ]
+    ]
+   ],
+   "group": "Body 2: sheet, extend linear"
+  },
+  {
+   "type": "extend",
+   "id": "F4",
+   "name": "Extend linear 6 mm",
+   "edges": [
+    {
+     "faces": [
+      "F3.S.top"
+     ],
+     "at": [
+      50,
+      15,
+      2
+     ]
+    }
+   ],
+   "distance": 6,
+   "shape": "linear",
+   "group": "Body 2: sheet, extend linear"
+  },
+  {
+   "type": "surfacePatch",
+   "id": "F5",
+   "name": "Sheet for extend reflective",
+   "points": [
+    [
+     [
+      100.0,
+      0.0,
+      0
+     ],
+     [
+      100.0,
+      7.5,
+      1
+     ],
+     [
+      100.0,
+      15.0,
+      2
+     ],
+     [
+      100.0,
+      22.5,
+      1
+     ],
+     [
+      100.0,
+      30.0,
+      0
+     ]
+    ],
+    [
+     [
+      107.5,
+      0.0,
+      1
+     ],
+     [
+      107.5,
+      7.5,
+      3
+     ],
+     [
+      107.5,
+      15.0,
+      4
+     ],
+     [
+      107.5,
+      22.5,
+      3
+     ],
+     [
+      107.5,
+      30.0,
+      1
+     ]
+    ],
+    [
+     [
+      115.0,
+      0.0,
+      2
+     ],
+     [
+      115.0,
+      7.5,
+      4
+     ],
+     [
+      115.0,
+      15.0,
+      6
+     ],
+     [
+      115.0,
+      22.5,
+      4
+     ],
+     [
+      115.0,
+      30.0,
+      2
+     ]
+    ],
+    [
+     [
+      122.5,
+      0.0,
+      2
+     ],
+     [
+      122.5,
+      7.5,
+      4
+     ],
+     [
+      122.5,
+      15.0,
+      5
+     ],
+     [
+      122.5,
+      22.5,
+      4
+     ],
+     [
+      122.5,
+      30.0,
+      2
+     ]
+    ],
+    [
+     [
+      130.0,
+      0.0,
+      1
+     ],
+     [
+      130.0,
+      7.5,
+      2
+     ],
+     [
+      130.0,
+      15.0,
+      3
+     ],
+     [
+      130.0,
+      22.5,
+      2
+     ],
+     [
+      130.0,
+      30.0,
+      1
+     ]
+    ]
+   ],
+   "group": "Body 3: sheet, extend reflective"
+  },
+  {
+   "type": "extend",
+   "id": "F6",
+   "name": "Extend reflective 6 mm",
+   "edges": [
+    {
+     "faces": [
+      "F5.S.top"
+     ],
+     "at": [
+      100,
+      15,
+      2
+     ]
+    }
+   ],
+   "distance": 6,
+   "shape": "reflective",
+   "group": "Body 3: sheet, extend reflective"
+  },
+  {
+   "type": "surfacePatch",
+   "id": "F7",
+   "name": "Sheet for extend soft",
+   "points": [
+    [
+     [
+      150.0,
+      0.0,
+      0
+     ],
+     [
+      150.0,
+      7.5,
+      1
+     ],
+     [
+      150.0,
+      15.0,
+      2
+     ],
+     [
+      150.0,
+      22.5,
+      1
+     ],
+     [
+      150.0,
+      30.0,
+      0
+     ]
+    ],
+    [
+     [
+      157.5,
+      0.0,
+      1
+     ],
+     [
+      157.5,
+      7.5,
+      3
+     ],
+     [
+      157.5,
+      15.0,
+      4
+     ],
+     [
+      157.5,
+      22.5,
+      3
+     ],
+     [
+      157.5,
+      30.0,
+      1
+     ]
+    ],
+    [
+     [
+      165.0,
+      0.0,
+      2
+     ],
+     [
+      165.0,
+      7.5,
+      4
+     ],
+     [
+      165.0,
+      15.0,
+      6
+     ],
+     [
+      165.0,
+      22.5,
+      4
+     ],
+     [
+      165.0,
+      30.0,
+      2
+     ]
+    ],
+    [
+     [
+      172.5,
+      0.0,
+      2
+     ],
+     [
+      172.5,
+      7.5,
+      4
+     ],
+     [
+      172.5,
+      15.0,
+      5
+     ],
+     [
+      172.5,
+      22.5,
+      4
+     ],
+     [
+      172.5,
+      30.0,
+      2
+     ]
+    ],
+    [
+     [
+      180.0,
+      0.0,
+      1
+     ],
+     [
+      180.0,
+      7.5,
+      2
+     ],
+     [
+      180.0,
+      15.0,
+      3
+     ],
+     [
+      180.0,
+      22.5,
+      2
+     ],
+     [
+      180.0,
+      30.0,
+      1
+     ]
+    ]
+   ],
+   "group": "Body 4: sheet, extend soft"
+  },
+  {
+   "type": "extend",
+   "id": "F8",
+   "name": "Extend soft 6 mm",
+   "edges": [
+    {
+     "faces": [
+      "F7.S.top"
+     ],
+     "at": [
+      150,
+      15,
+      2
+     ]
+    }
+   ],
+   "distance": 6,
+   "shape": "soft",
+   "group": "Body 4: sheet, extend soft"
+  },
+  {
+   "type": "sketch",
+   "id": "F9",
+   "name": "Box linear 1-6 sketch",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p0",
+     "x": 0,
+     "y": -60
+    },
+    {
+     "id": "p1",
+     "x": 40,
+     "y": -60
+    },
+    {
+     "id": "p2",
+     "x": 40,
+     "y": -40
+    },
+    {
+     "id": "p3",
+     "x": 0,
+     "y": -40
+    }
+   ],
+   "entities": [
+    {
+     "type": "line",
+     "id": "e1",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "type": "line",
+     "id": "e2",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "type": "line",
+     "id": "e3",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "type": "line",
+     "id": "e4",
+     "p1": "p3",
+     "p2": "p0"
+    }
+   ],
+   "constraints": [],
+   "group": "Box A: variable fillet 1-6 linear"
+  },
+  {
+   "type": "extrude",
+   "id": "F10",
+   "name": "Box linear 1-6",
+   "op": "newBody",
+   "body": "Box linear 1-6",
+   "sketch": "F9",
+   "end": "blind",
+   "depth": 20,
+   "group": "Box A: variable fillet 1-6 linear"
+  },
+  {
+   "type": "fillet",
+   "id": "F11",
+   "name": "Variable fillet 1 to 6 linear",
+   "filletType": "variable",
+   "radius": 1,
+   "radii": [
+    1,
+    6
+   ],
+   "edges": [
+    {
+     "faces": [
+      "F10.C1",
+      "F10.S.e1"
+     ],
+     "at": [
+      2,
+      -60,
+      20
+     ]
+    }
+   ],
+   "group": "Box A: variable fillet 1-6 linear"
+  },
+  {
+   "type": "sketch",
+   "id": "F12",
+   "name": "Box smooth 1-6 sketch",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p0",
+     "x": 50,
+     "y": -60
+    },
+    {
+     "id": "p1",
+     "x": 90,
+     "y": -60
+    },
+    {
+     "id": "p2",
+     "x": 90,
+     "y": -40
+    },
+    {
+     "id": "p3",
+     "x": 50,
+     "y": -40
+    }
+   ],
+   "entities": [
+    {
+     "type": "line",
+     "id": "e1",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "type": "line",
+     "id": "e2",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "type": "line",
+     "id": "e3",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "type": "line",
+     "id": "e4",
+     "p1": "p3",
+     "p2": "p0"
+    }
+   ],
+   "constraints": [],
+   "group": "Box B: variable fillet 1-6 smooth"
+  },
+  {
+   "type": "extrude",
+   "id": "F13",
+   "name": "Box smooth 1-6",
+   "op": "newBody",
+   "body": "Box smooth 1-6",
+   "sketch": "F12",
+   "end": "blind",
+   "depth": 20,
+   "group": "Box B: variable fillet 1-6 smooth"
+  },
+  {
+   "type": "fillet",
+   "id": "F14",
+   "name": "Variable fillet 1 to 6 smooth",
+   "filletType": "variable",
+   "radius": 1,
+   "radii": [
+    1,
+    6
+   ],
+   "radiusLaw": "smooth",
+   "edges": [
+    {
+     "faces": [
+      "F13.C1",
+      "F13.S.e1"
+     ],
+     "at": [
+      52,
+      -60,
+      20
+     ]
+    }
+   ],
+   "group": "Box B: variable fillet 1-6 smooth"
+  },
+  {
+   "type": "sketch",
+   "id": "F15",
+   "name": "Box points 1-4-2 sketch",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p0",
+     "x": 100,
+     "y": -60
+    },
+    {
+     "id": "p1",
+     "x": 140,
+     "y": -60
+    },
+    {
+     "id": "p2",
+     "x": 140,
+     "y": -40
+    },
+    {
+     "id": "p3",
+     "x": 100,
+     "y": -40
+    }
+   ],
+   "entities": [
+    {
+     "type": "line",
+     "id": "e1",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "type": "line",
+     "id": "e2",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "type": "line",
+     "id": "e3",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "type": "line",
+     "id": "e4",
+     "p1": "p3",
+     "p2": "p0"
+    }
+   ],
+   "constraints": [],
+   "group": "Box C: variable fillet 1-4-2 (inner point)"
+  },
+  {
+   "type": "extrude",
+   "id": "F16",
+   "name": "Box points 1-4-2",
+   "op": "newBody",
+   "body": "Box points 1-4-2",
+   "sketch": "F15",
+   "end": "blind",
+   "depth": 20,
+   "group": "Box C: variable fillet 1-4-2 (inner point)"
+  },
+  {
+   "type": "fillet",
+   "id": "F17",
+   "name": "Variable fillet 1 / 4 / 2 with an inner point",
+   "filletType": "variable",
+   "radius": 1,
+   "radii": [
+    1,
+    2
+   ],
+   "points": [
+    {
+     "at": 0.5,
+     "radius": 4
+    }
+   ],
+   "edges": [
+    {
+     "faces": [
+      "F16.C1",
+      "F16.S.e1"
+     ],
+     "at": [
+      102,
+      -60,
+      20
+     ]
+    }
+   ],
+   "group": "Box C: variable fillet 1-4-2 (inner point)"
+  },
+  {
+   "type": "sketch",
+   "id": "F18",
+   "name": "Box refusals sketch",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p0",
+     "x": 150,
+     "y": -60
+    },
+    {
+     "id": "p1",
+     "x": 190,
+     "y": -60
+    },
+    {
+     "id": "p2",
+     "x": 190,
+     "y": -40
+    },
+    {
+     "id": "p3",
+     "x": 150,
+     "y": -40
+    }
+   ],
+   "entities": [
+    {
+     "type": "line",
+     "id": "e1",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "type": "line",
+     "id": "e2",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "type": "line",
+     "id": "e3",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "type": "line",
+     "id": "e4",
+     "p1": "p3",
+     "p2": "p0"
+    }
+   ],
+   "constraints": [],
+   "group": "Box D: refused (too steep, points too close)"
+  },
+  {
+   "type": "extrude",
+   "id": "F19",
+   "name": "Box refusals",
+   "op": "newBody",
+   "body": "Box refusals",
+   "sketch": "F18",
+   "end": "blind",
+   "depth": 20,
+   "group": "Box D: refused (too steep, points too close)"
+  },
+  {
+   "type": "fillet",
+   "id": "F20",
+   "name": "REFUSED: radius changes too steeply",
+   "filletType": "variable",
+   "radius": 1,
+   "radii": [
+    1,
+    1
+   ],
+   "points": [
+    {
+     "at": 0.45,
+     "radius": 1
+    },
+    {
+     "at": 0.5,
+     "radius": 5
+    },
+    {
+     "at": 0.55,
+     "radius": 1
+    }
+   ],
+   "edges": [
+    {
+     "faces": [
+      "F19.C1",
+      "F19.S.e1"
+     ],
+     "at": [
+      152,
+      -60,
+      20
+     ]
+    }
+   ],
+   "group": "Box D: refused (too steep, points too close)"
+  },
+  {
+   "type": "fillet",
+   "id": "F21",
+   "name": "REFUSED: radius points too close",
+   "filletType": "variable",
+   "radius": 1,
+   "radii": [
+    2,
+    2
+   ],
+   "points": [
+    {
+     "at": 0.5,
+     "radius": 3
+    },
+    {
+     "at": 0.5004,
+     "radius": 3
+    }
+   ],
+   "edges": [
+    {
+     "faces": [
+      "F19.C1",
+      "F19.S.e3"
+     ],
+     "at": [
+      152,
+      -40,
+      20
+     ]
+    }
+   ],
+   "group": "Box D: refused (too steep, points too close)"
+  },
+  {
+   "type": "sketch",
+   "id": "F22",
+   "name": "Box corner mismatch sketch",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p0",
+     "x": 200,
+     "y": -60
+    },
+    {
+     "id": "p1",
+     "x": 240,
+     "y": -60
+    },
+    {
+     "id": "p2",
+     "x": 240,
+     "y": -40
+    },
+    {
+     "id": "p3",
+     "x": 200,
+     "y": -40
+    }
+   ],
+   "entities": [
+    {
+     "type": "line",
+     "id": "e1",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "type": "line",
+     "id": "e2",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "type": "line",
+     "id": "e3",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "type": "line",
+     "id": "e4",
+     "p1": "p3",
+     "p2": "p0"
+    }
+   ],
+   "constraints": [],
+   "group": "Box E: refused (radii differ at corner)"
+  },
+  {
+   "type": "extrude",
+   "id": "F23",
+   "name": "Box corner mismatch",
+   "op": "newBody",
+   "body": "Box corner mismatch",
+   "sketch": "F22",
+   "end": "blind",
+   "depth": 20,
+   "group": "Box E: refused (radii differ at corner)"
+  },
+  {
+   "type": "fillet",
+   "id": "F24",
+   "name": "REFUSED: radii differ at a shared corner",
+   "filletType": "variable",
+   "radius": 2,
+   "radii": [
+    2,
+    4
+   ],
+   "edges": [
+    {
+     "faces": [
+      "F23.C1",
+      "F23.S.e1"
+     ],
+     "at": [
+      202,
+      -60,
+      20
+     ]
+    },
+    {
+     "faces": [
+      "F23.C1",
+      "F23.S.e2"
+     ],
+     "at": [
+      240,
+      -58,
+      20
+     ]
+    }
+   ],
+   "group": "Box E: refused (radii differ at corner)"
+  },
+  {
+   "type": "sketch",
+   "id": "F25",
+   "name": "Cylinder sketch",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "c",
+     "x": 270,
+     "y": -50
+    }
+   ],
+   "entities": [
+    {
+     "type": "circle",
+     "id": "c1",
+     "c": "c",
+     "r": 10
+    }
+   ],
+   "constraints": [],
+   "group": "Cylinder: refused (variable radius on a curved edge)"
+  },
+  {
+   "type": "extrude",
+   "id": "F26",
+   "name": "Cylinder",
+   "op": "newBody",
+   "body": "Cylinder",
+   "sketch": "F25",
+   "end": "blind",
+   "depth": 20,
+   "group": "Cylinder: refused (variable radius on a curved edge)"
+  },
+  {
+   "type": "fillet",
+   "id": "F27",
+   "name": "REFUSED: variable radius on a curved edge",
+   "filletType": "variable",
+   "radius": 1,
+   "radii": [
+    1,
+    3
+   ],
+   "edges": [
+    {
+     "faces": [
+      "F26.C1",
+      "F26.S.c1"
+     ],
+     "at": [
+      280,
+      -50,
+      20
+     ]
+    }
+   ],
+   "group": "Cylinder: refused (variable radius on a curved edge)"
+  },
+  {
+   "type": "surfacePatch",
+   "id": "F28",
+   "name": "Sheet that turns back",
+   "degreeU": 3,
+   "degreeV": 1,
+   "points": [
+    [
+     [
+      0.0,
+      60.0,
+      0.0
+     ],
+     [
+      0.0,
+      70.0,
+      0.0
+     ]
+    ],
+    [
+     [
+      3.333333333333333,
+      60.0,
+      0.0
+     ],
+     [
+      3.333333333333333,
+      70.0,
+      0.0
+     ]
+    ],
+    [
+     [
+      6.666666666666666,
+      60.0,
+      1.6666666666666665
+     ],
+     [
+      6.666666666666666,
+      70.0,
+      1.6666666666666665
+     ]
+    ],
+    [
+     [
+      0.0,
+      60.0,
+      5.0
+     ],
+     [
+      0.0,
+      70.0,
+      5.0
+     ]
+    ]
+   ],
+   "group": "Sheet that turns back: refused extend"
+  },
+  {
+   "type": "extend",
+   "id": "F29",
+   "name": "REFUSED: extend 12 mm folds back",
+   "edges": [
+    {
+     "faces": [
+      "F28.S.top"
+     ],
+     "at": [
+      0.0,
+      65.0,
+      0
+     ]
+    }
+   ],
+   "distance": 12,
+   "group": "Sheet that turns back: refused extend"
+  },
+  {
+   "type": "surfacePatch",
+   "id": "F30",
+   "name": "Closing cylinder sheet (342 deg)",
+   "degreeU": 2,
+   "degreeV": 1,
+   "knotsU": [
+    0,
+    0,
+    0,
+    0.25,
+    0.25,
+    0.5,
+    0.5,
+    0.75,
+    0.75,
+    1,
+    1,
+    1
+   ],
+   "knotsV": [
+    0,
+    0,
+    1,
+    1
+   ],
+   "points": [
+    [
+     [
+      80.0,
+      70.0,
+      0
+     ],
+     [
+      80.0,
+      70.0,
+      10
+     ]
+    ],
+    [
+     [
+      80.0,
+      80.0,
+      0
+     ],
+     [
+      80.0,
+      80.0,
+      10
+     ]
+    ],
+    [
+     [
+      70.0,
+      80.0,
+      0
+     ],
+     [
+      70.0,
+      80.0,
+      10
+     ]
+    ],
+    [
+     [
+      60.0,
+      80.0,
+      0
+     ],
+     [
+      60.0,
+      80.0,
+      10
+     ]
+    ],
+    [
+     [
+      60.0,
+      70.0,
+      0
+     ],
+     [
+      60.0,
+      70.0,
+      10
+     ]
+    ],
+    [
+     [
+      60.0,
+      60.0,
+      0
+     ],
+     [
+      60.0,
+      60.0,
+      10
+     ]
+    ],
+    [
+     [
+      70.0,
+      60.0,
+      0
+     ],
+     [
+      70.0,
+      60.0,
+      10
+     ]
+    ],
+    [
+     [
+      80.0,
+      60.0,
+      0
+     ],
+     [
+      80.0,
+      60.0,
+      10
+     ]
+    ],
+    [
+     [
+      80.0,
+      70.0,
+      0
+     ],
+     [
+      80.0,
+      70.0,
+      10
+     ]
+    ]
+   ],
+   "weights": [
+    [
+     1,
+     1
+    ],
+    [
+     0.7071067811865476,
+     0.7071067811865476
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     0.7071067811865476,
+     0.7071067811865476
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     0.7071067811865476,
+     0.7071067811865476
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     0.7071067811865476,
+     0.7071067811865476
+    ],
+    [
+     1,
+     1
+    ]
+   ],
+   "uRange": [
+    0,
+    0.95
+   ],
+   "group": "Closing cylinder sheet: refused extend"
+  },
+  {
+   "type": "extend",
+   "id": "F31",
+   "name": "REFUSED: extend runs onto its own start",
+   "edges": [
+    {
+     "faces": [
+      "F30.S.top"
+     ],
+     "at": [
+      79.558632,
+      67.061881,
+      5
+     ]
+    }
+   ],
+   "distance": 8,
+   "group": "Closing cylinder sheet: refused extend"
+  },
+  {
+   "type": "sketch",
+   "id": "F32",
+   "name": "Flat sheet sketch",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p0",
+     "x": 110,
+     "y": 60
+    },
+    {
+     "id": "p1",
+     "x": 140,
+     "y": 60
+    },
+    {
+     "id": "p2",
+     "x": 140,
+     "y": 80
+    },
+    {
+     "id": "p3",
+     "x": 110,
+     "y": 80
+    }
+   ],
+   "entities": [
+    {
+     "type": "line",
+     "id": "e1",
+     "p1": "p0",
+     "p2": "p1"
+    },
+    {
+     "type": "line",
+     "id": "e2",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "type": "line",
+     "id": "e3",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "type": "line",
+     "id": "e4",
+     "p1": "p3",
+     "p2": "p0"
+    }
+   ],
+   "constraints": [],
+   "group": "Flat sheet: refused (linear shape)"
+  },
+  {
+   "type": "surfacePlanar",
+   "id": "F33",
+   "name": "Flat sheet",
+   "sketch": "F32",
+   "group": "Flat sheet: refused (linear shape)"
+  },
+  {
+   "type": "extend",
+   "id": "F34",
+   "name": "REFUSED: linear shape on a flat sheet",
+   "edges": [
+    {
+     "faces": [
+      "F33.P"
+     ],
+     "at": [
+      110,
+      70,
+      0
+     ]
+    }
+   ],
+   "distance": 5,
+   "shape": "linear",
+   "group": "Flat sheet: refused (linear shape)"
+  },
+  {
+   "type": "surfacePatch",
+   "id": "F35",
+   "name": "Sheet for extend up to a surface",
+   "points": [
+    [
+     [
+      160.0,
+      50.0,
+      0
+     ],
+     [
+      160.0,
+      57.5,
+      1
+     ],
+     [
+      160.0,
+      65.0,
+      2
+     ],
+     [
+      160.0,
+      72.5,
+      1
+     ],
+     [
+      160.0,
+      80.0,
+      0
+     ]
+    ],
+    [
+     [
+      167.5,
+      50.0,
+      1
+     ],
+     [
+      167.5,
+      57.5,
+      3
+     ],
+     [
+      167.5,
+      65.0,
+      4
+     ],
+     [
+      167.5,
+      72.5,
+      3
+     ],
+     [
+      167.5,
+      80.0,
+      1
+     ]
+    ],
+    [
+     [
+      175.0,
+      50.0,
+      2
+     ],
+     [
+      175.0,
+      57.5,
+      4
+     ],
+     [
+      175.0,
+      65.0,
+      6
+     ],
+     [
+      175.0,
+      72.5,
+      4
+     ],
+     [
+      175.0,
+      80.0,
+      2
+     ]
+    ],
+    [
+     [
+      182.5,
+      50.0,
+      2
+     ],
+     [
+      182.5,
+      57.5,
+      4
+     ],
+     [
+      182.5,
+      65.0,
+      5
+     ],
+     [
+      182.5,
+      72.5,
+      4
+     ],
+     [
+      182.5,
+      80.0,
+      2
+     ]
+    ],
+    [
+     [
+      190.0,
+      50.0,
+      1
+     ],
+     [
+      190.0,
+      57.5,
+      2
+     ],
+     [
+      190.0,
+      65.0,
+      3
+     ],
+     [
+      190.0,
+      72.5,
+      2
+     ],
+     [
+      190.0,
+      80.0,
+      1
+     ]
+    ]
+   ],
+   "group": "Sheet: refused (extend up to a surface)"
+  },
+  {
+   "type": "extend",
+   "id": "F36",
+   "name": "REFUSED: up to a surface on a spline sheet",
+   "edges": [
+    {
+     "faces": [
+      "F35.S.top"
+     ],
+     "at": [
+      160,
+      65,
+      2
+     ]
+    }
+   ],
+   "end": "surface",
+   "target": {
+    "id": "F33"
+   },
+   "group": "Sheet: refused (extend up to a surface)"
+  }
+ ]
+}

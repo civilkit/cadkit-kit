@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { MeshBody } from '@kit/io';
-import type { SurfaceTexture } from '@kit/viewport';
+import type { MeshBody, MeshTexture } from '@kit/io';
+import type { ProceduralLook, SurfaceTexture } from '@kit/viewport';
 import { withPartTexture, withPreviewTextures, type PreviewTextureRow } from './previewTextures';
+import type { woodTexture } from './woodTexture';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';   // only ever moved as bytes here
 const lib = (maps: Record<string, { map: string; rough?: string; normal?: string } | null>) => ({
@@ -40,6 +41,35 @@ describe('withPreviewTextures', () => {
   it('no textured rows: the bodies pass through unchanged', async () => {
     const bodies = [body('Oak')];
     expect(await withPreviewTextures(bodies, [row('Oak')], lib({}))).toEqual(bodies);
+  });
+
+  it('bakes procedural wood grain into a texture for bodies with the wood look, along the model\'s longest side or the look\'s axis', async () => {
+    const calls: Array<{ color: string; look: ProceduralLook; axis?: string }> = [];
+    const fake = (async (color: string, look: ProceduralLook, axis?: 'x' | 'y' | 'z'): Promise<MeshTexture> => {
+      calls.push({ color, look, axis });
+      return { image: new Uint8Array([137, 80, 78, 71]), mime: 'image/png', scale: (look.scale ?? 4) * 16, ...(axis ? { grainAxis: axis } : {}) };
+    }) as typeof woodTexture;
+    // a board 200 x 60 x 10 mm: its longest side is x
+    const board: MeshBody = { name: 'Board', positions: new Float32Array([0, 0, 0, 200, 0, 0, 0, 60, 10]) };
+    const grain: ProceduralLook = { kind: 'wood', scale: 4, contrast: 0.6, tone: '#3a2616' };
+    const rowOf = (wood?: ProceduralLook, texture?: SurfaceTexture): PreviewTextureRow => ({ name: 'Board', hidden: false, look: { color: '#e0b030', ...(texture ? { texture } : {}) }, ...(wood ? { wood } : {}) });
+    const out = await withPreviewTextures([board, body('Bolt')], [rowOf(grain), row('Bolt')], lib({}), fake);
+    expect(calls).toEqual([{ color: '#e0b030', look: grain, axis: 'x' }]);
+    expect(out[0].texture).toMatchObject({ mime: 'image/png', scale: 64, grainAxis: 'x' });
+    expect(out[1].texture).toBeUndefined();
+    // an explicit grain axis wins; the grain off (no wood on the row) or hidden leaves the body plain
+    calls.length = 0;
+    await withPreviewTextures([board], [rowOf({ ...grain, axis: 'z' })], lib({}), fake);
+    await withPreviewTextures([board], [{ ...rowOf(grain), hidden: true }], lib({}), fake);
+    await withPreviewTextures([board], [rowOf()], lib({}), fake);
+    expect(calls.map((c) => c.axis)).toEqual(['z']);
+    // a surface texture that loads replaces the grain; one that does not load leaves the grain showing (as the viewport draws it)
+    calls.length = 0;
+    const own = await withPreviewTextures([board], [rowOf(grain, { source: 'polyhaven', id: 'oak' })], lib({ oak: { map: PNG } }), fake);
+    expect(own[0].texture).toMatchObject({ scale: 400 });
+    expect(calls).toEqual([]);
+    const failed = await withPreviewTextures([board], [rowOf(grain, { source: 'polyhaven', id: 'nope' })], lib({}), fake);
+    expect(failed[0].texture).toMatchObject({ mime: 'image/png', grainAxis: 'x' });
   });
 });
 

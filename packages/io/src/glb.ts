@@ -13,10 +13,11 @@ const nToGltf = (x: number, y: number, z: number): [number, number, number] => [
 /** Binary glTF 2.0 (one .glb): POSITION, NORMAL (and TEXCOORD_0 + texture maps when the body has a texture) and 32-bit indices per
  *  body, one node and one material per body (colour, opacity, metallic and roughness from the body's look; a plain grey when it has
  *  none). Vertices are shared between triangles whose position and normal agree, so a smooth surface keeps its smooth normals and
- *  a sharp edge stays sharp. A textured body's UVs use the viewport's object-space projection: the dominant axis of the triangle's
- *  geometric normal picks the plane for all three of its corners (x: y,z; y: x,z; z: x,y) — a constant projection per triangle, so a
- *  curved surface has no corner pulling its triangle across planes — one tile per `texture.scale` millimetres, v flipped for glTF's
- *  top-left origin. Vertices are split where triangles on different planes meet. */
+ *  a sharp edge stays sharp. A textured body's UVs use the viewport's object-space projection: each corner's own normal picks its
+ *  projection plane (x: y,z; y: x,z; z: x,y), so a shared vertex of a smooth curved surface gets one UV on every triangle that
+ *  meets there — no split and no seam along a curve; a flat face without vertex normals uses its facet normal. One tile per
+ *  `texture.scale` millimetres, v flipped for glTF's top-left origin. Vertices are split only where a sharp edge (two normals) or a
+ *  change of plane at one vertex meets. */
 export function meshToGlb(bodies: readonly MeshBody[], opts: { name?: string } = {}): GlbResult {
   const live = bodies.filter((b) => Math.floor(b.positions.length / 9) > 0);
   const chunks: Uint8Array[] = [];
@@ -48,12 +49,6 @@ export function meshToGlb(bodies: readonly MeshBody[], opts: { name?: string } =
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let t = 0; t < nT; t++) {
       const fn = facetNormal(p, t);
-      // one projection plane per triangle (the dominant axis of its facet normal): corners of a smooth curved patch never mix planes
-      let axis = 0;
-      if (tex) {
-        const ax = Math.abs(fn[0]), ay = Math.abs(fn[1]), az = Math.abs(fn[2]);
-        axis = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
-      }
       for (let k = 0; k < 3; k++) {
         const o = t * 9 + k * 3;
         let n: [number, number, number] = b.normals ? [b.normals[o], b.normals[o + 1], b.normals[o + 2]] : fn;
@@ -61,7 +56,13 @@ export function meshToGlb(bodies: readonly MeshBody[], opts: { name?: string } =
         n = l > 0 ? [n[0] / l, n[1] / l, n[2] / l] : fn;
         const g = toGltf(Math.fround(p[o]), Math.fround(p[o + 1]), Math.fround(p[o + 2]));
         const gn = nToGltf(n[0], n[1], n[2]);
-        const kk = `${g[0]},${g[1]},${g[2]}|${gn.map((v) => Math.round(v * 1000)).join(',')}${tex ? `|${axis}` : ''}`;
+        // the plane of the corner's own normal: a shared vertex of a smooth curved surface has the same normal, so the same axis and UV
+        const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
+        const axis = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+        // a grain texture's u runs along the grain axis on the faces that contain it (the rings run across v)
+        const gAxis = tex?.grainAxis;
+        const swap = (axis === 0 && gAxis === 'z') || (axis === 1 && gAxis === 'z') || (axis === 2 && gAxis === 'y');
+        const kk = `${g[0]},${g[1]},${g[2]}|${gn.map((v) => Math.round(v * 1000)).join(',')}${tex ? `|${axis}${swap ? 's' : ''}` : ''}`;
         let vi = key.get(kk);
         if (vi === undefined) {
           vi = pos.length / 3; key.set(kk, vi);
@@ -69,8 +70,9 @@ export function meshToGlb(bodies: readonly MeshBody[], opts: { name?: string } =
           for (let a = 0; a < 3; a++) { if (g[a] < lo[a]) lo[a] = g[a]; if (g[a] > hi[a]) hi[a] = g[a]; }
           if (tex) {
             // the viewport's triplanar samples q = p / scale as texture2D(q.yz) (x), (q.xz) (y), (q.xy) (z) with v up (flipY images)
-            if (axis === 0) uv.push(p[o + 1] / ts, 1 - p[o + 2] / ts);
-            else if (axis === 1) uv.push(p[o] / ts, 1 - p[o + 2] / ts);
+            if (axis === 0) { if (swap) uv.push(p[o + 2] / ts, 1 - p[o + 1] / ts); else uv.push(p[o + 1] / ts, 1 - p[o + 2] / ts); }
+            else if (axis === 1) { if (swap) uv.push(p[o + 2] / ts, 1 - p[o] / ts); else uv.push(p[o] / ts, 1 - p[o + 2] / ts); }
+            else if (swap) uv.push(p[o + 1] / ts, 1 - p[o] / ts);
             else uv.push(p[o] / ts, 1 - p[o + 1] / ts);
           }
         }
@@ -107,6 +109,11 @@ export function meshToGlb(bodies: readonly MeshBody[], opts: { name?: string } =
     if (b.clearcoat !== undefined && coat > 0) {
       extensions.KHR_materials_clearcoat = { clearcoatFactor: coat, clearcoatRoughnessFactor: Math.min(1, Math.max(0, b.clearcoatRoughness ?? 0.1)) };
       usedExt.add('KHR_materials_clearcoat');
+    }
+    const trans = Math.min(1, Math.max(0, b.transmission ?? 0));
+    if (b.transmission !== undefined && trans > 0) {
+      extensions.KHR_materials_transmission = { transmissionFactor: trans };
+      usedExt.add('KHR_materials_transmission');
     }
     materials.push({
       name: b.name || `Body ${bi + 1}`,

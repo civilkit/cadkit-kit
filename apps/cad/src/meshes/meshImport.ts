@@ -2,7 +2,7 @@
 // the reader; the app wires the dialog and the controller around it.
 import { MeshReadError, readGlb, readObj, readStl, readThreeMf, StlError, UNIT_MM, type MeshCheck, type MeshFileRead, type MeshNote, type StlRead, type StlUnit, type StlWarning } from '@kit/io';
 import { t } from '../i18n';
-import { meshRecFromArrays, meshRecFromStl, nextMeshId, type MeshRec, type V3 } from './meshDoc';
+import { bytesToBase64, meshRecFromArrays, meshRecFromStl, nextMeshId, type MeshRec, type V3 } from './meshDoc';
 import { onGround } from './meshEdit';
 
 /** The file formats a reference mesh can be read from. */
@@ -114,7 +114,7 @@ export function buildRecord(bytes: Uint8Array, file: string, unit: StlUnit, exis
 export async function buildMeshRecord(kind: MeshKind, bytes: Uint8Array, file: string, unit: StlUnit, existing: MeshRec[], ground: 'y' | 'z' | null, mtl?: string, scale = 1, buffers?: Record<string, Uint8Array>): Promise<{ rec: MeshRec; read: StlRead | MeshFileRead }> {
   if (kind === 'stl') return buildRecord(bytes, file, unit, existing, ground, scale);
   const read = await readMesh(kind, bytes, unit, mtl, buffers);
-  let rec = meshRecFromArrays({ vertices: read.mesh.vertices, indices: read.mesh.indices, ...(read.tm ? { tm: read.tm } : {}) }, { id: nextMeshId(existing), name: meshNameOf(file), unit: read.unit, watertight: read.check.watertight, ...(read.mats ? { mats: read.mats.map((m) => ({ c: m.c, o: m.o })) } : {}) });
+  let rec = meshRecFromArrays({ vertices: read.mesh.vertices, indices: read.mesh.indices, ...(read.tm ? { tm: read.tm } : {}), ...(read.uvs ? { uvs: read.uvs } : {}) }, { id: nextMeshId(existing), name: meshNameOf(file), unit: read.unit, watertight: read.check.watertight, ...(read.mats ? { mats: read.mats.map((m) => ({ c: m.c, o: m.o, ...(m.metallic !== undefined ? { metallic: m.metallic } : {}), ...(m.roughness !== undefined ? { roughness: m.roughness } : {}), ...(m.clearcoat !== undefined ? { clearcoat: m.clearcoat } : {}), ...(m.tex ? { tex: { mime: m.tex.mime, image: bytesToBase64(m.tex.image) } } : {}) })) } : {}) });
   if (scale !== 1) rec = { ...rec, scale };
   if (ground) rec = onGround(rec, ground);
   return { rec, read };

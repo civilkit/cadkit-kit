@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FULL_ROUND_FACES, chamferTypeOf, endAllowsDraft, endAllowsTwist, filletFullRound, patchFilletFullRound, patchEndScale, endAllowsEndScale, endScaleOf, patchTwist, patchTwistCentre, twistCentreOf, endNeedsDepth, endNeedsObject, endsFor, filletProfileOf, hasOptions, managedPaths, objectRefChoices, objectRefLabel, objectRefPatch,
-  objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchRadii, patchRadiusLaw, radiusLawOf, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchStart, radiiOf, startAllowed, startOf,
+  objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchRadii, patchRadiusLaw, addPoint, patchPoints, pointsOf, removePoint, setPoint, MIN_END_RADIUS, radiusLawOf, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchStart, radiiOf, startAllowed, startOf,
   bothWaysOf, endHasBothWays, patchBothWays, cutMissOffers,
 } from './optionRules';
 import {
@@ -93,7 +93,7 @@ describe('fillet two distances', () => {
 describe('fillet', () => {
   it('variable radius keeps the radius as the first of two', () => {
     expect(patchFilletVariable({ radius: 3 }, true)).toEqual({ filletType: 'variable', radii: [3, 3], distance: null, distance2: null });
-    expect(patchFilletVariable({ filletType: 'variable', radii: [1, 4] }, false)).toEqual({ filletType: null, radii: null, radiusLaw: null, radius: 1 });
+    expect(patchFilletVariable({ filletType: 'variable', radii: [1, 4] }, false)).toEqual({ filletType: null, radii: null, radiusLaw: null, points: null, radius: 1 });
     expect(patchRadii({ radii: [1, 2] }, 1, 6)).toEqual({ radii: [1, 6] });
     expect(radiusLawOf({})).toBe('linear');
     expect(radiusLawOf({ radiusLaw: 'smooth' })).toBe('smooth');
@@ -251,5 +251,40 @@ describe('Direction 2 of a blind extrude', () => {
     expect(dir2Offered(base, 'blind', 'p0')).toBe(true);
     expect(dir2Offered(base, 'mid', 'p0')).toBe(false);
     expect(dir2Offered({ ...base, depth: 'w' }, 'blind', 'p0')).toBe(false);
+  });
+});
+
+describe('radius points of a variable fillet', () => {
+  it('reads the points of a feature and ignores anything that is not one', () => {
+    expect(pointsOf({})).toEqual([]);
+    expect(pointsOf({ points: [{ at: 0.5, radius: 3 }, null, 4, { at: 0.2 }] })).toEqual([{ at: 0.5, radius: 3 }]);
+  });
+  it('orders them along the edge and drops those the kernel would refuse (too near an end or each other)', () => {
+    expect(patchPoints([{ at: 0.7, radius: 2 }, { at: 0.2, radius: 3 }])).toEqual({ points: [{ at: 0.2, radius: 3 }, { at: 0.7, radius: 2 }] });
+    expect(patchPoints([{ at: 0.0005, radius: 2 }, { at: 0.5, radius: 3 }, { at: 0.5004, radius: 3 }, { at: 0.9995, radius: 3 }])).toEqual({ points: [{ at: 0.5, radius: 3 }] });
+    expect(patchPoints([])).toEqual({ points: null });
+  });
+  it('keeps an expression as written and does not reorder around it', () => {
+    expect(patchPoints([{ at: 'h/2', radius: 3 }, { at: 0.2, radius: 1 }])).toEqual({ points: [{ at: 'h/2', radius: 3 }, { at: 0.2, radius: 1 }] });
+  });
+  it('adds a point halfway at the mean radius, moves a second one aside, removes and edits by index', () => {
+    const eff = { filletType: 'variable', radii: [2, 4] };
+    expect(addPoint(eff)).toEqual({ points: [{ at: 0.5, radius: 3 }] });
+    const two = addPoint({ ...eff, points: [{ at: 0.5, radius: 3 }] });
+    expect(two.points).toEqual([{ at: 0.25, radius: 2.5 }, { at: 0.5, radius: 3 }]);   // the widest gap (the first one, on a tie), at the mean of its neighbours
+    expect(removePoint({ points: [{ at: 0.2, radius: 1 }, { at: 0.6, radius: 2 }] }, 0)).toEqual({ points: [{ at: 0.6, radius: 2 }] });
+    expect(removePoint({ points: [{ at: 0.2, radius: 1 }] }, 0)).toEqual({ points: null });
+    expect(setPoint({ points: [{ at: 0.6, radius: 2 }, { at: 0.2, radius: 1 }] }, 0, 'at', 0.1)).toEqual({ points: [{ at: 0.1, radius: 2 }, { at: 0.2, radius: 1 }] });
+  });
+  it('the default point goes in the widest gap at the mean of the radii beside it, so the kernel does not refuse it', () => {
+    const eff = { filletType: 'variable', radii: [1, 2], points: [{ at: 0.5, radius: 4 }] };
+    expect(addPoint(eff).points).toEqual([{ at: 0.25, radius: 2.5 }, { at: 0.5, radius: 4 }]);   // not (0.6, 1.5): that is a steep dip next to the 4 mm point; the two gaps tie, the first wins
+    const three = addPoint({ ...eff, ...addPoint(eff) });   // the next goes in the widest gap left, 0.5 to 1, at (4 + 2) / 2
+    expect((three.points as Array<{ at: number; radius: number }>).map((p) => [p.at, p.radius])).toEqual([[0.25, 2.5], [0.5, 4], [0.75, 3]]);   // each neighbour pair differs by at most what its own neighbours do
+    expect(addPoint({ filletType: 'variable', radii: [1, 6] })).toEqual({ points: [{ at: 0.5, radius: 3.5 }] });
+  });
+  it('never writes a 0 end radius, and turning variable radius off clears the points', () => {
+    expect(patchRadii({ radii: [2, 3] }, 1, 0)).toEqual({ radii: [2, MIN_END_RADIUS] });
+    expect(patchFilletVariable({ filletType: 'variable', radii: [1, 2], points: [{ at: 0.5, radius: 1 }] }, false)).toMatchObject({ points: null });
   });
 });

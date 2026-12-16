@@ -22,6 +22,12 @@ const nameOf = (id: Metric['id']): string => (id === 'gap' ? t('cont.gap') : id 
 
 function Row(p: { m: Metric }): JSX.Element {
   const m = p.m;
+  if (m.value === null || m.ratio === null) return (
+    <div class="cont-row cont-unmeasured" data-metric={m.id}>
+      <span class="cont-name">{nameOf(m.id)} <small>{m.level}</small></span>
+      <span class="cont-val" data-unmeasured="1">{t('cont.unmeasured')}</span>
+    </div>
+  );
   return (
     <div class="cont-row" data-metric={m.id}>
       <span class="cont-name">{nameOf(m.id)} <small>{m.level}</small></span>

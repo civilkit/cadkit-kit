@@ -40,7 +40,7 @@ export function loadBudget(root = repo) {
 /** Check the given relative file list (default: every measured file). Returns { violations, notes }. */
 export function check(root = repo, files = null) {
   const { maxLines, budget } = loadBudget(root);
-  const list = files ? files.filter((f) => !EXCLUDE.some((re) => re.test(f))) : sourceFiles(root);
+  const list = files ? files.filter((f) => /\.tsx?$/.test(f) && ROOTS.some((r) => f.startsWith(r + '/')) && !EXCLUDE.some((re) => re.test(f))) : sourceFiles(root);   // a staged .json or .html is not a source file
   const violations = [];
   const notes = [];
   for (const rel of list) {

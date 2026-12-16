@@ -51,6 +51,17 @@ describe('meshToGlb with a surface texture', () => {
     expect(plain.materials[0].extensions).toBeUndefined();
   });
 
+  it('writes a transmissive glass surface as KHR_materials_transmission and lists the extension', () => {
+    const { json } = parseGlb(meshToGlb([
+      { name: 'Glass', positions: cube(10), color: '#b9c7d6', opacity: 0.18, roughness: 0.04, metallic: 0, transmission: 0.82 },
+      { name: 'Solid', positions: cube(10) },
+    ]).data);
+    expect(json.extensionsUsed).toEqual(['KHR_materials_transmission']);
+    expect(json.materials[0].extensions).toEqual({ KHR_materials_transmission: { transmissionFactor: 0.82 } });
+    expect(json.materials[0].alphaMode).toBe('BLEND');
+    expect(json.materials[1].extensions).toBeUndefined();
+  });
+
   it('a colour map alone replaces the colour and keeps the scalar roughness; no maps at all leaves the GLB as before', () => {
     const { json } = parseGlb(meshToGlb([
       { name: 'A', positions: cube(10), color: '#ff0000', roughness: 0.7, texture: { ...img(4, 0), scale: 200 } },
@@ -67,7 +78,7 @@ describe('meshToGlb with a surface texture', () => {
     expect(plain.samplers).toBeUndefined();
   });
 
-  it('projects each triangle on one plane from its facet normal, even when its corner normals differ', () => {
+  it('projects each corner on the plane of its own normal, even when its corner normals differ', () => {
     // a triangle in the XY plane (facet normal +Z): its three corner normals point along x, y and z
     const scale = 100;
     const { bodies } = parseGlb(meshToGlb([{
@@ -75,34 +86,36 @@ describe('meshToGlb with a surface texture', () => {
       texture: { ...img(4, 0), scale },
     }]).data);
     const b = bodies[0];
-    // all three corners take the z-dominant plane: (x / scale, 1 - y / scale)
-    expect(Array.from(b.uvs!)).toEqual(expect.arrayContaining([0, 1]));
     for (let i = 0; i < b.positions.length / 3; i++) {
-      const kx = b.positions[i * 3] * 1000, ky = -b.positions[i * 3 + 2] * 1000;
-      expect(b.uvs![i * 2]).toBeCloseTo(kx / scale, 5);
-      expect(b.uvs![i * 2 + 1]).toBeCloseTo(1 - ky / scale, 5);
+      const kx = b.positions[i * 3] * 1000, ky = -b.positions[i * 3 + 2] * 1000, kz = b.positions[i * 3 + 1] * 1000;
+      const nx = b.normals[i * 3], ny = -b.normals[i * 3 + 2], nz = b.normals[i * 3 + 1];
+      const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+      const want = ax >= ay && ax >= az ? [ky / scale, 1 - kz / scale] : ay >= az ? [kx / scale, 1 - kz / scale] : [kx / scale, 1 - ky / scale];
+      expect(b.uvs![i * 2]).toBeCloseTo(want[0], 5);
+      expect(b.uvs![i * 2 + 1]).toBeCloseTo(want[1], 5);
     }
     expect(b.uvs!.length).toBe(6);
   });
 
-  it('splits a vertex where triangles on different planes meet, each corner keeping its own plane', () => {
-    // two triangles sharing the edge (0,0,0)-(10,0,0), with the same corner normals: one in the XY plane (z axis), one in the XZ plane (y axis)
+  it('keeps a smooth curved surface seam-free: a shared vertex keeps one position, normal and UV across planes', () => {
+    // two triangles sharing the edge (0,0,0)-(10,0,0); the shared corners have the same normals (x+ y diagonal), the outer corners normal y and z
     const scale = 100;
-    const n = [0, 0, 1, 0, 0, 1, 0, 0, 1];
+    const n = [1, 1, 0, 1, 1, 0, 0, 1, 0];
     const { bodies } = parseGlb(meshToGlb([{
-      name: 'S', positions: [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10], normals: n,
+      name: 'S', positions: [0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0, 0, 0, 10], normals: [...n, ...n.slice(0, 6), 0, 0, 1],
       texture: { ...img(4, 0), scale },
     }]).data);
     const b = bodies[0];
-    expect(b.positions.length / 3).toBe(6);   // the shared edge is stored twice: once per plane
-    for (let t = 0; t < 2; t++) {
-      for (let k = 0; k < 3; k++) {
-        const vi = b.indices[t * 3 + k];
-        const kx = b.positions[vi * 3] * 1000, ky = -b.positions[vi * 3 + 2] * 1000, kz = b.positions[vi * 3 + 1] * 1000;
-        const want = t === 0 ? [kx / scale, 1 - ky / scale] : [kx / scale, 1 - kz / scale];
-        expect(b.uvs![vi * 2]).toBeCloseTo(want[0], 5);
-        expect(b.uvs![vi * 2 + 1]).toBeCloseTo(want[1], 5);
-      }
+    expect(b.positions.length / 3).toBe(4);   // no split along the shared edge: every vertex is shared
+    expect(b.indices[0]).toBe(b.indices[3]);
+    expect(b.indices[1]).toBe(b.indices[4]);
+    for (let i = 0; i < b.positions.length / 3; i++) {
+      const kx = b.positions[i * 3] * 1000, ky = -b.positions[i * 3 + 2] * 1000, kz = b.positions[i * 3 + 1] * 1000;
+      const nx = b.normals[i * 3], ny = -b.normals[i * 3 + 2], nz = b.normals[i * 3 + 1];
+      const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+      const want = ax >= ay && ax >= az ? [ky / scale, 1 - kz / scale] : ay >= az ? [kx / scale, 1 - kz / scale] : [kx / scale, 1 - ky / scale];
+      expect(b.uvs![i * 2]).toBeCloseTo(want[0], 5);
+      expect(b.uvs![i * 2 + 1]).toBeCloseTo(want[1], 5);
     }
   });
 
@@ -118,6 +131,26 @@ describe('meshToGlb with a surface texture', () => {
       const want = ax >= ay && ax >= az ? [ky / scale, 1 - kz / scale] : ay >= az ? [kx / scale, 1 - kz / scale] : [kx / scale, 1 - ky / scale];
       expect(b.uvs![i * 2]).toBeCloseTo(want[0], 4);
       expect(b.uvs![i * 2 + 1]).toBeCloseTo(want[1], 4);
+    }
+  });
+
+  it('a grain texture (grainAxis) turns the texture u onto the grain axis on the faces that contain it, leaving the other faces as they were', () => {
+    const scale = 100;
+    for (const g of ['y', 'z'] as const) {
+      const { bodies } = parseGlb(meshToGlb([{ name: 'G', positions: cube(10), texture: { ...img(4, 0), scale, grainAxis: g } }]).data);
+      const b = bodies[0];
+      for (let i = 0; i < b.positions.length / 3; i++) {
+        const kx = b.positions[i * 3] * 1000, ky = -b.positions[i * 3 + 2] * 1000, kz = b.positions[i * 3 + 1] * 1000;
+        const nx = b.normals[i * 3], ny = -b.normals[i * 3 + 2], nz = b.normals[i * 3 + 1];
+        const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+        const axis = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+        // faces facing x: plane (y, z); facing y: (x, z); facing z: (x, y). On each, u runs along the grain axis when the face has it.
+        const want = axis === 0 ? (g === 'z' ? [kz / scale, 1 - ky / scale] : [ky / scale, 1 - kz / scale])
+          : axis === 1 ? (g === 'z' ? [kz / scale, 1 - kx / scale] : [kx / scale, 1 - kz / scale])
+            : (g === 'y' ? [ky / scale, 1 - kx / scale] : [kx / scale, 1 - ky / scale]);
+        expect(b.uvs![i * 2]).toBeCloseTo(want[0], 4);
+        expect(b.uvs![i * 2 + 1]).toBeCloseTo(want[1], 4);
+      }
     }
   });
 });

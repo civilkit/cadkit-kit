@@ -22,7 +22,11 @@ const GENERIC_CAUSE = /^(the value for .{1,40} is out of range|these [a-z ]{1,30
 const isGeneric = (c: string): boolean => GENERIC_CAUSE.test(c.trim());
 const hasSpecific = (r: DiagRoot): boolean => typeof r.params?.detail === 'string' && plainEnough(plainify(r.params.detail));
 
+/** An extend shape other than 'same' asked of a face that is not a free-form (spline) sheet: the kernel's detail is "extend shape other than same" (sent as `what`). */
+const extendShape = (r: DiagRoot): boolean => r.code === 'notImplemented' && /extend shape/i.test(['detail', 'what', 'message'].map((k) => String(r.params?.[k] ?? '')).join(' '));   // the kernel names the case in `what` (and `message`)
+
 export function reasonOf(r: DiagRoot): string {
+  if (extendShape(r)) return t('diag.reason.notImplemented.extendShape');
   if (smoothRim(r)) return t('diag.reason.blendUnsupported.spline');
   if (r.seat) return r.seat === 'fixed' ? t('diag.reason.seat.fixed') : t('diag.reason.seat.face');
   if (r.knurl) return r.knurl === 'fixed' ? t('diag.reason.knurl.fixed') : t('diag.reason.knurl.face');
@@ -115,6 +119,7 @@ export const maxSizeText = (m: MaxSize): string => (m.unit === 'deg' ? `${m.valu
 const GENERIC_ENTER = /^enter a value the field accepts\.?$/i;
 /** What to try, for a root error: the advice for its code, else generic advice; a refusal that names the largest size that builds says it first. */
 export function adviceOf(r: DiagRoot): string {
+  if (extendShape(r)) return t('diag.advice.notImplemented.extendShape');
   if (r.seat) return r.seat === 'fixed' ? t('diag.advice.seat.fixed') : t('diag.advice.seat.face');
   if (r.knurl) return r.knurl === 'fixed' ? t('diag.advice.knurl.fixed') : t('diag.advice.knurl.face');
   if (r.openLine) return t('diag.advice.noClosedProfile.openLine');

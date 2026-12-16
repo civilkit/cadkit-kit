@@ -1984,7 +1984,7 @@
    "id": "part.fillet",
    "kind": "method",
    "domain": "features",
-   "signature": ".fillet(on: EdgeSel, radius: Num | { name?: string; radius?: Num | Num[] | Record<string, Num>; variable?: [Num, Num] }): this",
+   "signature": ".fillet(on: EdgeSel, radius: Num | { name?: string; radius?: Num | Num[] | Record<string, Num>; variable?: [Num, Num]; law?: 'linear' | 'smooth'; points?: Array<[Num, Num]> }): this",
    "summary": "Round edges: one radius, a radius per edge, or a variable radius.",
    "description": "Rounds the edges chosen by edges(). radius is a number (constant), or an options object: { radius: number | number[] | {[edgeKey]: number} } where an array gives one radius per selected edge in selection order (its length must equal the edge count) and an object maps edge keys (like 'F2.C0|F2.S.l1#0', as listed by part.edges... or '*' for the rest) to radii; edges with different radii become one fillet feature per distinct radius, applied in order of increasing radius (so a sequence of fillets, not one simultaneous blend: edges that meet at a vertex can fail with blendOverflow, then give them the same radius). { variable: [near, far] } makes ONE fillet whose radius changes linearly along each selected edge from the end nearer the start to the far end. Fails when a radius is too big for the adjacent faces (blendOverflow). Fillet before shelling and before adding small features; select with edges('|Z') for the vertical edges of a block.",
    "parameters": [
@@ -1996,7 +1996,7 @@
     },
     {
      "name": "radius",
-     "type": "Num | { name?: string; radius?: Num | Num[] | Record<string, Num>; variable?: [Num, Num] }",
+     "type": "Num | { name?: string; radius?: Num | Num[] | Record<string, Num>; variable?: [Num, Num]; law?: 'linear' | 'smooth'; points?: Array<[Num, Num]> }",
      "optional": false,
      "description": "radius in mm (number or expr), or { radius, variable }"
     }

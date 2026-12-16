@@ -85,7 +85,7 @@ import { rebuildDropping } from './recognise/rebuild';
 import { ORIGINAL_BODY } from './referenceBody';
 import { recogniseInBrowser } from './recognise/quiddityClient';
 import { orientOf, SKP_MESH_MAX_FACES, SKP_ROT, skpMeshRecord } from './files/skpMesh';
-import { refMeshBodies } from './meshes/meshExport';
+import { refMeshBodies, refRenderBodies } from './meshes/meshExport';
 import { meshesOf, nextMeshId, pickMeshes, MESH_KEY, MeshRec } from './meshes/meshDoc';
 import { buildMeshRecord, guessUnit, probeMesh, MeshKind } from './meshes/meshImport';
 import type { StlUnit } from '@kit/io';
@@ -638,6 +638,13 @@ export function useFileActions(deps: FileDeps) {
     },
     failed: failKnurl,
   });
+  /** The body rows with the part appearance, the part texture and the face looks the view draws (GLB export and Render image). */
+  const lookedRows = (d: ReturnType<typeof controller.document>) => {
+    const base = bodyRowsFor(false);
+    const partApp = effectiveAppearance(lookStore.look.value, d?.name || 'part', appearanceOfMaterial((d as { material?: string } | null)?.material), matColour);
+    const rows = applyPartAppearance(withPartTexture(base, partApp.texture), partApp);
+    return { rows, faceLooks: viewFaceLooks(d, rows, controller.importedLook()?.faces) };
+  };
   const exportAs = async (kind: ExportKind) => {
     await controller.settled();   // an export is never made from a stored view
     const d = controller.document();
@@ -710,8 +717,13 @@ export function useFileActions(deps: FileDeps) {
         } finally { store.busy.value = false; }
       }
       else if (bodyKind) {
-        // a knurl-cut copy has other faces than the open part, so it goes out as one body; otherwise the bodies keep their names and colours
-        const bodies = splitBodies(full, bakedCount ? [] : bodyRowsFor(false), d.name || fileStem(d.name), exportVisible);
+        // a knurl-cut copy has other faces than the open part, so it goes out as a single body; otherwise the bodies keep their names and colours.
+        // GLB carries the part appearance, per-face looks and surface textures as the viewport draws them (the Render dialog uses the same rows)
+        let bodies = splitBodies(full, bakedCount ? [] : bodyRowsFor(false), d.name || fileStem(d.name), exportVisible);
+        if (kind === 'glb' && !bakedCount) {
+          const { rows: lookRows, faceLooks } = lookedRows(d);
+          bodies = await withPreviewTextures(splitBodies(full, lookRows, d.name || fileStem(d.name), exportVisible, faceLooks), lookRows, onlineLibrary);
+        }
         if (kind === '3mf') { store.busy.value = true; try { r = await exportThreeMf(bodies, d.name, refs); } finally { store.busy.value = false; } }
         else if (kind === 'stl-bodies') r = await exportStlBodies(bodies, d.name, refs);
         else if (kind === 'obj') r = exportObj(mesh, d.name, bodies, refs);
@@ -763,12 +775,11 @@ export function useFileActions(deps: FileDeps) {
     await controller.settled();
     const d = controller.document();
     if (!d) return;
-    const baseRows = bodyRowsFor(false);
-    const partApp = effectiveAppearance(lookStore.look.value, d.name || 'part', appearanceOfMaterial((d as { material?: string }).material), matColour);
-    const txRows = applyPartAppearance(withPartTexture(baseRows, partApp.texture), partApp);
-    const faceLooks = viewFaceLooks(d, txRows, controller.importedLook()?.faces);
+    const { rows: txRows, faceLooks } = lookedRows(d);
     // as the view shows it (hidden parts and bodies dropped, exploded / posed parts moved), with the looks and textures the viewport draws (embedded in the GLB)
-    const bodies = await withPreviewTextures(splitBodies(renderMeshNow(d), txRows, d.name || fileStem(d.name), true, faceLooks), txRows, onlineLibrary);
+    const kernel = await withPreviewTextures(splitBodies(renderMeshNow(d), txRows, d.name || fileStem(d.name), true, faceLooks), txRows, onlineLibrary);
+    // reference meshes (SketchUp, STL, OBJ, GLB, 3MF) are drawn in the view: they go into the picture too, with their materials
+    const bodies = [...kernel, ...refRenderBodies(meshesOf(d))];
     const input = renderInputOf(bodies, app.viewport?.cameraState(), app.viewport?.getUpAxis() ?? 'y', { width: host.current?.clientWidth ?? 0, height: host.current?.clientHeight ?? 0 }, d.name || 'part');
     if (!input) { showNotices([{ level: 'error', key: 'io.noBody' }]); return; }
     setRenderDlg(input);

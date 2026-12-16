@@ -101,7 +101,7 @@ export function managedPaths(type: string): Set<string> {
     case 'extrude': return new Set(['end', 'depth', 'flip', 'draft', 'draftOut', 'endRef', 'endOffset', 'start', 'startRef', 'startOffset', 'twist', 'twistCentre', 'endScale', 'thin', 'op', 'body', 'target']);
     case 'revolve': return new Set(['end', 'angle', 'flip', 'thin', 'op', 'body', 'target']);
     case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle', 'face', 'flip']);
-    case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
+    case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'points', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
     case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
     case 'rib': return new Set(['side', 'fillet', 'draft', 'target']);
     case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing', 'twist']);
@@ -219,17 +219,61 @@ export function radiiOf(eff: Wire): [number, number] {
 /** Variable radius on or off. Off keeps the first radius as the constant one. */
 export function patchFilletVariable(eff: Wire, on: boolean): Wire {
   if (on) return { filletType: 'variable', radii: radiiOf(eff), distance: null, distance2: null, ...(filletFullRound(eff) ? noFullRound : {}) };
-  return { filletType: null, radii: null, radiusLaw: null, radius: radiiOf(eff)[0] };
+  return { filletType: null, radii: null, radiusLaw: null, points: null, radius: radiiOf(eff)[0] };
 }
 /** How the radius runs along the edge of a variable fillet: straight between the radii (the default, left out of the feature) or smooth (no slope at the ends). */
 export type RadiusLaw = 'linear' | 'smooth';
 export const RADIUS_LAWS: RadiusLaw[] = ['linear', 'smooth'];
+/** The extend shapes the editor offers. The kernel also builds 'soft' (a curvature-continuous mirror); it is withheld until the owner has said what it should mean, but a saved one still opens and keeps its shape. */
+export const EXTEND_SHAPES = ['same', 'linear', 'reflective'] as const;
+export type ExtendShape = (typeof EXTEND_SHAPES)[number];
+export const extendShapeOf = (eff: { shape?: unknown }): string => (typeof eff.shape === 'string' && eff.shape ? eff.shape : 'same');
 export const radiusLawOf = (eff: Wire): RadiusLaw => (eff.radiusLaw === 'smooth' ? 'smooth' : 'linear');
 export const patchRadiusLaw = (law: RadiusLaw): Wire => ({ radiusLaw: law === 'smooth' ? 'smooth' : null });
+/** The smallest end radius the editor writes: the kernel refuses a 0 at an end of a variable fillet. */
+export const MIN_END_RADIUS = 0.01;
 export function patchRadii(eff: Wire, index: 0 | 1, value: number): Wire {
   const r = radiiOf(eff);
-  r[index] = value;
+  r[index] = Number.isFinite(value) ? Math.max(value, MIN_END_RADIUS) : value;
   return { radii: r };
+}
+
+/** Radius points inside the edge of a variable fillet: `at` is a fraction of the edge from the near end (0 to 1, exclusive), `radius` the radius there. Numbers or expressions. */
+export interface RadiusPoint { at: number | string; radius: number | string }
+/** The kernel refuses radius points closer than this fraction of the edge to each other or to an end. */
+export const MIN_POINT_GAP = 0.001;
+export function pointsOf(eff: Wire): RadiusPoint[] {
+  return (Array.isArray(eff.points) ? eff.points : []).filter((p): p is RadiusPoint => !!p && typeof p === 'object' && 'at' in p && 'radius' in p);
+}
+/** The points as a patch: ordered by position (when all are numbers), points too close to each other or to an end dropped, null when none are left. */
+export function patchPoints(pts: RadiusPoint[]): Wire {
+  const all = pts.every((p) => typeof p.at === 'number');
+  const sorted = all ? [...pts].sort((a, b) => (a.at as number) - (b.at as number)) : pts;
+  const kept: RadiusPoint[] = [];
+  for (const p of sorted) {
+    if (typeof p.at === 'number') {
+      const prev = kept.at(-1);
+      if (p.at < MIN_POINT_GAP || p.at > 1 - MIN_POINT_GAP || (prev && typeof prev.at === 'number' && p.at - prev.at < MIN_POINT_GAP)) continue;
+    }
+    kept.push(p);
+  }
+  return { points: kept.length ? kept : null };
+}
+/** A new point in the middle of the widest gap between the ends and the points already there, at the mean of the radii on either side of it (so it never makes
+ *  the radius change faster than its neighbours do: the kernel refuses a steep change). Points typed as expressions are left out of the reckoning. */
+export function addPoint(eff: Wire): Wire {
+  const [a, b] = radiiOf(eff);
+  const pts = pointsOf(eff).filter((p) => typeof p.at === 'number' && typeof p.radius === 'number').sort((p, q) => (p.at as number) - (q.at as number));
+  const knots: Array<{ at: number; radius: number }> = [{ at: 0, radius: a }, ...pts.map((p) => ({ at: p.at as number, radius: p.radius as number })), { at: 1, radius: b }];
+  let lo = knots[0], hi = knots[1];
+  for (let i = 1; i < knots.length - 1; i++) if (knots[i + 1].at - knots[i].at > hi.at - lo.at) { lo = knots[i]; hi = knots[i + 1]; }
+  const at = Math.round(((lo.at + hi.at) / 2) * 1000) / 1000;
+  if (at - lo.at < MIN_POINT_GAP || hi.at - at < MIN_POINT_GAP) return patchPoints(pointsOf(eff));   // no room left
+  return patchPoints([...pointsOf(eff), { at, radius: Math.round(((lo.radius + hi.radius) / 2) * 1000) / 1000 }]);
+}
+export const removePoint = (eff: Wire, i: number): Wire => patchPoints(pointsOf(eff).filter((_, k) => k !== i));
+export function setPoint(eff: Wire, i: number, field: 'at' | 'radius', value: number | string): Wire {
+  return patchPoints(pointsOf(eff).map((p, k) => (k === i ? { ...p, [field]: value } : p)));
 }
 /** Profile choice: conic needs `rho` (0..1 open), curvature needs `shape` (0.1..1); the other profiles carry neither. */
 export function patchFilletProfile(eff: Wire, profile: FilletProfile): Wire {

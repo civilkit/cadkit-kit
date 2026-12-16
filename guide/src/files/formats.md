@@ -15,7 +15,7 @@ All lengths are millimetres inside the app. Formats that carry other units are c
 | SketchUp | `.skp` | Open, drop, More file actions | A reference mesh saved with the part, with its colours (or a view-only surface model, your choice in the import box) | Scenes, text, dimensions, curves as true arcs |
 | STL | `.stl` | Open, drop, More file actions | A reference mesh saved with the part | Colours, textures |
 | OBJ | `.obj` | Open, drop (with its `.mtl` for colours), More file actions | A reference mesh saved with the part, with colours when the `.mtl` comes with it | Normals, textures, smoothing groups, lines; objects are joined into one mesh |
-| glTF binary | `.glb` | Open, drop, More file actions | A reference mesh saved with the part, with its colours (metres and Y up converted) | Textures, animation, vertex colours; compressed or multi-file glTF is refused |
+| glTF binary | `.glb` | Open, drop, More file actions | A reference mesh saved with the part, with its colours (metres and Y up converted) | The base colour texture is kept; roughness, normal, occlusion and glow textures, animation and vertex colours are not; compressed or multi-file glTF is refused |
 | 3MF | `.3mf` | Open, drop, More file actions | A reference mesh saved with the part, with its colours and unit | Textures, colour gradients, print supports; build items are joined into one mesh |
 | FreeCAD | `.FCStd` | Open, drop | An editable part for the features that map | Features that do not map; the rest of the document |
 | SolidCraft | `.solidcraft` | Open, drop | An editable part for the features that map | Features that do not map are kept as suppressed placeholders |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxOf, buildRenderScript, FRAME_FILL, planTiles, QUALITY_MODE, RENDER_QUALITIES, sceneBox, sceneTransform, tileCamera, tileGrid, type RenderBox, DEFAULT_RENDER_SETTINGS, estimateRange, MAX_RENDER_SIZE, renderResolution, sppFor, viewAngles, type RenderView } from './renderScene';
+import { boxOf, buildRenderScript, fitStillCamera, FRAME_FILL, GPU_QUALITIES, GPU_SPP, gpuQualityOf, gpuSamples, planTiles, QUALITY_MODE, RENDER_QUALITIES, sceneBox, sceneTransform, tileCamera, tileGrid, type RenderBox, DEFAULT_RENDER_SETTINGS, estimateRange, loadRenderSettings, MAX_RENDER_SIZE, renderResolution, RENDER_SETTINGS_KEY, saveRenderSettings, sppFor, viewAngles, type RenderView } from './renderScene';
 
 const box = { min: [0, 0, 0] as [number, number, number], max: [120, 90, 60] as [number, number, number] };
 const iso: RenderView = { pos: [100, -100, 100], target: [0, 0, 0], up: 'z' };
@@ -16,6 +16,19 @@ describe('render settings', () => {
     expect(QUALITY_MODE.preview.engine).toBe('fast');
     expect(QUALITY_MODE.realtime).toMatchObject({ engine: 'realtime', taa: 8, floor: false });
     expect(QUALITY_MODE.draft.floor).toBe(true);
+  });
+  it('render settings round-trip through device storage and bad values fall back to the defaults', () => {
+    const map = new Map<string, string>();
+    const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } };
+    expect(loadRenderSettings(storage)).toEqual(DEFAULT_RENDER_SETTINGS);
+    const s = { quality: 'high' as const, size: 2048, aspect: 'view' as const, background: 'transparent' as const, floor: false };
+    saveRenderSettings(s, storage);
+    expect(map.has(RENDER_SETTINGS_KEY)).toBe(true);
+    expect(loadRenderSettings(storage)).toEqual(s);
+    map.set(RENDER_SETTINGS_KEY, JSON.stringify({ quality: 'nope', size: 999, aspect: 'x', background: 'x', floor: 'x' }));
+    expect(loadRenderSettings(storage)).toEqual(DEFAULT_RENDER_SETTINGS);
+    map.set(RENDER_SETTINGS_KEY, '{bad');
+    expect(loadRenderSettings(storage)).toEqual(DEFAULT_RENDER_SETTINGS);
   });
   it('size is the long side: 4:3 landscape, or the shape of the view (portrait too); capped at 2048', () => {
     expect(renderResolution({ size: 1600, aspect: '4:3' })).toEqual({ width: 1600, height: 1200 });
@@ -224,5 +237,44 @@ describe('the scene script', () => {
   it('box of mesh bodies', () => {
     expect(boxOf([{ positions: [1, 2, 3, -1, 5, 0] }, { positions: [] }])).toEqual({ min: [-1, 2, 0], max: [1, 5, 3] });
     expect(boxOf([])).toBeNull();
+  });
+});
+
+describe('the GPU path (WebGPU path tracer in the Render dialog)', () => {
+  it('offers Draft 8, Standard 16 and High 32 samples per pixel; the CPU-only Preview and Realtime map to Standard', () => {
+    expect(GPU_QUALITIES).toEqual(['draft', 'standard', 'high']);
+    expect(GPU_SPP).toEqual({ draft: 8, standard: 16, high: 32 });
+    expect(GPU_QUALITIES.map(gpuSamples)).toEqual([8, 16, 32]);
+    expect(gpuQualityOf('preview')).toBe('standard');
+    expect(gpuQualityOf('realtime')).toBe('standard');
+    expect(gpuQualityOf('draft')).toBe('draft');
+    expect(gpuQualityOf('high')).toBe('high');
+  });
+  it('fitStillCamera keeps the view direction and frames the part centred to FRAME_FILL on its limiting side', () => {
+    for (const b of [{ min: [0, 0, 0], max: [120, 90, 60] }, { min: [-20, -30, 0], max: [200, 60, 300] }] as RenderBox[]) {
+      const c = fitStillCamera(iso, b, 4 / 3);
+      const d0 = norm3(iso.pos.map((v, i) => v - iso.target[i])), d1 = norm3(c.pos.map((v, i) => v - c.target[i]));
+      for (let i = 0; i < 3; i++) expect(d1[i]).toBeCloseTo(d0[i], 9);
+      const cov = coverage(b, c.pos, c.target, 45, 4 / 3);
+      expect(cov.fill).toBeGreaterThan(FRAME_FILL - 0.02);
+      expect(cov.fill).toBeLessThan(FRAME_FILL + 0.02);
+      expect(Math.abs(cov.cx)).toBeLessThan(0.02);
+      expect(Math.abs(cov.cy)).toBeLessThan(0.02);
+    }
+  });
+  it('fitStillCamera frames a Y-up view with its own up axis, and an orthographic view as the 1-degree camera the viewport uses', () => {
+    const b: RenderBox = { min: [0, 0, 0], max: [100, 60, 20] };
+    const yv: RenderView = { pos: [50, 100, 3], target: [50, 0, 3], up: 'y' };
+    const c = fitStillCamera(yv, b, 4 / 3);
+    // looking from +Y of the part with Y up: the 100 mm X extent is horizontal, 20 mm Z is vertical; direction kept
+    const d = norm3(c.pos.map((v, i) => v - c.target[i]));
+    expect(d[1]).toBeCloseTo(1, 9);
+    // orthographic view: a 1-degree camera placed much farther back than the 45-degree one
+    const pert = fitStillCamera(iso, b, 4 / 3), orth = fitStillCamera({ ...iso, ortho: true }, b, 4 / 3);
+    const dist = (c: { pos: number[]; target: number[] }) => Math.hypot(...c.pos.map((v, i) => v - c.target[i]));
+    expect(dist(orth)).toBeGreaterThan(dist(pert) * 20);
+    const cov = coverage(b, orth.pos, orth.target, 1, 4 / 3);
+    expect(cov.fill).toBeGreaterThan(FRAME_FILL - 0.02);
+    expect(cov.fill).toBeLessThan(FRAME_FILL + 0.02);
   });
 });

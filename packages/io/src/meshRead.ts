@@ -28,8 +28,10 @@ export class MeshReadError extends Error {
   constructor(readonly code: MeshReadErrorCode, message: string) { super(message); this.name = 'MeshReadError'; }
 }
 
-/** A colour of the file as the reference mesh keeps it: `#rrggbb` and an opacity 0..1. */
-export interface ReadMat { c: string; o: number }
+/** Encoded bytes of a texture map kept with a material (GLB base colour map). */
+export interface ReadTex { image: Uint8Array; mime: string }
+/** A colour of the file as the reference mesh keeps it: `#rrggbb` and an opacity 0..1. PBR finish values, when the file states them, and a base colour texture (GLB). */
+export interface ReadMat { c: string; o: number; metallic?: number; roughness?: number; clearcoat?: number; tex?: ReadTex }
 
 export interface MeshFileRead {
   format: MeshFormat;
@@ -39,6 +41,8 @@ export interface MeshFileRead {
   /** Colours used, and the colour index of each triangle (0xFFFF: none). Triangles are grouped by colour. Both absent when the file had no colours. */
   mats?: ReadMat[];
   tm?: Uint16Array;
+  /** Per corner UV pairs in triangle order (6 per triangle, after grouping by colour), when the file had TEXCOORD_0. */
+  uvs?: Float32Array;
   /** The unit the file's numbers were in (information; the vertices are millimetres). */
   unit: StlUnit;
   /** True when the file states its unit (GLB, 3MF), false when it does not (OBJ): then the reader's `unit` option scaled it. */
@@ -57,29 +61,54 @@ export interface MeshFileRead {
 export class TriSink {
   pos = new Float32Array(3000);
   mat = new Int32Array(1000);
+  /** per corner UV pairs (6 per triangle), when any primitive or face gives them */
+  uv = new Float32Array(2000);
+  hasUv = false;
   n = 0;
-  add(a: ArrayLike<number>, ao: number, b: ArrayLike<number>, bo: number, c: ArrayLike<number>, co: number, mat: number): void {
+  add(a: ArrayLike<number>, ao: number, b: ArrayLike<number>, bo: number, c: ArrayLike<number>, co: number, mat: number, uv?: { data: ArrayLike<number>; a: number; b: number; c: number }): void {
     if (this.n * 9 + 9 > this.pos.length) {
       const p = new Float32Array(this.pos.length * 2); p.set(this.pos); this.pos = p;
       const m = new Int32Array(this.mat.length * 2); m.set(this.mat); this.mat = m;
+      const u = new Float32Array(this.uv.length * 2); u.set(this.uv); this.uv = u;
     }
     const o = this.n * 9;
     for (let k = 0; k < 3; k++) { this.pos[o + k] = a[ao + k]; this.pos[o + 3 + k] = b[bo + k]; this.pos[o + 6 + k] = c[co + k]; }
+    const uo = this.n * 6;
+    if (uv) {
+      this.hasUv = true;
+      const d = uv.data;
+      this.uv[uo] = d[uv.a * 2]; this.uv[uo + 1] = d[uv.a * 2 + 1];
+      this.uv[uo + 2] = d[uv.b * 2]; this.uv[uo + 3] = d[uv.b * 2 + 1];
+      this.uv[uo + 4] = d[uv.c * 2]; this.uv[uo + 5] = d[uv.c * 2 + 1];
+    } else if (this.hasUv) this.uv.fill(0, uo, uo + 6);
     this.mat[this.n++] = mat;
   }
 }
 
-/** Colours by value: `#rrggbb` and opacity share one index. */
+/** Colours by value: `#rrggbb`, opacity and any finish values share one index. */
 export class MatTable {
   list: ReadMat[] = [];
   private by = new Map<string, number>();
-  add(rgb: ArrayLike<number>, opacity = 1): number {
+  add(rgb: ArrayLike<number>, opacity = 1, finish?: { metallic?: number; roughness?: number; clearcoat?: number }, tex?: ReadTex): number {
     const h = (v: number) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0');
     const c = `#${h(rgb[0])}${h(rgb[1])}${h(rgb[2])}`;
     const o = Math.round(Math.min(1, Math.max(0.05, opacity)) * 1000) / 1000;
-    const k = c + o;
+    const mat: ReadMat = { c, o };
+    const bits: number[] = [];
+    for (const key of ['metallic', 'roughness', 'clearcoat'] as const) {
+      const v = finish?.[key];
+      if (typeof v === 'number' && Number.isFinite(v)) { const r = Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000; mat[key] = r; bits.push(r); } else bits.push(-1);
+    }
+    let tk = '';
+    if (tex) {
+      let hsh = 0x811c9dc5;
+      for (let i = 0; i < tex.image.length; i++) hsh = Math.imul(hsh ^ tex.image[i], 0x01000193);
+      tk = `${tex.mime}:${tex.image.length}:${hsh >>> 0}`;
+      mat.tex = { image: tex.image, mime: tex.mime };
+    }
+    const k = `${c}|${o}|${bits.join('|')}|${tk}`;
     let i = this.by.get(k);
-    if (i === undefined) { i = this.list.length; this.list.push({ c, o }); this.by.set(k, i); }
+    if (i === undefined) { i = this.list.length; this.list.push(mat); this.by.set(k, i); }
     return i;
   }
 }
@@ -106,8 +135,15 @@ export function finishRead(sink: TriSink, mats: ReadMat[], o: { format: MeshForm
   const nT = mesh.indices.length / 3;
   const used = new Set<number>();
   const kept = new Int32Array(nT);
-  for (let t = 0, k = 0; t < fileTriangles; t++) if (keep[t]) { kept[k++] = sink.mat[t]; }
+  const keptFile = new Int32Array(nT);
+  for (let t = 0, k = 0; t < fileTriangles; t++) if (keep[t]) { kept[k] = sink.mat[t]; keptFile[k] = t; k++; }
   for (let t = 0; t < nT; t++) if (kept[t] >= 0) used.add(kept[t]);
+  let uvs: Float32Array | undefined;
+  const copyUv = (out: Float32Array, slot: number, fileTri: number) => { out.set(sink.uv.subarray(fileTri * 6, fileTri * 6 + 6), slot * 6); };
+  if (sink.hasUv) {
+    uvs = new Float32Array(nT * 6);
+    if (!used.size) for (let t = 0; t < nT; t++) copyUv(uvs, t, keptFile[t]);
+  }
   if (used.size) {
     if (used.size >= NO_MAT) { notes.push({ code: 'colourLimit' }); }
     else {
@@ -126,6 +162,7 @@ export function finishRead(sink: TriSink, mats: ReadMat[], o: { format: MeshForm
         const k = key(t), slot = start[k === NO_MAT ? outMats.length : k]++;
         idx[slot * 3] = mesh.indices[t * 3]; idx[slot * 3 + 1] = mesh.indices[t * 3 + 1]; idx[slot * 3 + 2] = mesh.indices[t * 3 + 2];
         tm[slot] = k;
+        if (uvs) copyUv(uvs, slot, keptFile[t]);
       }
       mesh.indices.set(idx);
     }
@@ -135,7 +172,7 @@ export function finishRead(sink: TriSink, mats: ReadMat[], o: { format: MeshForm
   for (let i = 0; i < v.length; i += 3) for (let c = 0; c < 3; c++) { if (v[i + c] < lo[c]) lo[c] = v[i + c]; if (v[i + c] > hi[c]) hi[c] = v[i + c]; }
   const check = checkIndexed(mesh.indices, v.length / 3);
   return {
-    format: o.format, name: o.name, mesh, ...(outMats && tm ? { mats: outMats, tm } : {}), unit: o.unit, unitFromFile: o.unitFromFile, parts: o.parts,
+    format: o.format, name: o.name, mesh, ...(outMats && tm ? { mats: outMats, tm } : {}), ...(uvs ? { uvs } : {}), unit: o.unit, unitFromFile: o.unitFromFile, parts: o.parts,
     triangles: nT, fileTriangles, degenerate: dropped, bbox: { min: lo, max: hi }, check: { ...check, degenerate: dropped }, notes,
   };
 }

@@ -15,6 +15,9 @@ export interface MeshTexture extends TextureImage {
   rough?: TextureImage;
   /** OpenGL normal map (+Y up). */
   normal?: TextureImage;
+  /** A grain texture (procedural wood): the part axis the grain runs along. The UV projection puts the texture's u along it on
+   *  every face that contains that axis (the rings run across v); unset: the projection's usual u (x, or y on faces facing x). */
+  grainAxis?: 'x' | 'y' | 'z';
 }
 
 /** One body of a multi-body export: its triangles (and the per-corner normals when the mesh has them) and how it looks. */
@@ -36,6 +39,8 @@ export interface MeshBody {
   clearcoat?: number;
   /** Roughness of the clear coat, 0 to 1 (default 0.1); glTF only. */
   clearcoatRoughness?: number;
+  /** 0 to 1 transmission (glTF KHR_materials_transmission, a physical glass surface); glTF only. */
+  transmission?: number;
   /** Surface texture (glTF only); replaces the colour when present. */
   texture?: MeshTexture;
 }

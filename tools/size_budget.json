@@ -2,7 +2,7 @@
   "note": "A non-test source file may be at most maxLines lines. Files listed in budget are existing debt: they may not grow. When one shrinks, lower its number in the same commit. See tools/size_check.mjs.",
   "maxLines": 1500,
   "budget": {
-    "apps/cad/src/main.tsx": 2533,
+    "apps/cad/src/main.tsx": 684,
     "packages/pycad/src/interpret.ts": 3745,
     "packages/viewport/src/viewport.ts": 3742,
     "packages/ipt/src/index.ts": 3112,

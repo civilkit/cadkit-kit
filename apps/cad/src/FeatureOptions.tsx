@@ -15,8 +15,8 @@ import { featureMemory, remembersType } from './featureMemory';
 import {
   CHAMFER_TYPES, FILLET_PROFILES, chamferTypeOf, commonPickFace, endAllowsDraft, endNeedsDepth, endAllowsTwist, endAllowsEndScale, endScaleOf, patchEndScale, endNeedsObject, endOf, endsFor, filletFullRound, filletProfileOf, filletVariable, FULL_ROUND_FACES, managedPaths, patchFilletFullRound, patchTwist, patchTwistCentre, twistCentreOf, twistOf,
   PRESS_CONTINUES, TAPER_TYPES, patchContinue, patchTaperAngle, patchTaperScale, patchTaperType, pressContinueEnabled, pressContinueOf, pressHasContinue, scaleTaperAngle, taperAngleOf, taperScaleOf, taperTypeOf, type PressContinue, type TaperType,
-  objectRefChoices, objectRefPatch, objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchRadii, patchRadiusLaw, radiusLawOf, RADIUS_LAWS, patchStart,
-  planeAxisChoices, planeAxisPatch, planeAxisValue, planeBaseChoices, planeBasePatch, planeBaseValue, planeNeeds, radiiOf, startAllowed, startOf,
+  objectRefChoices, objectRefPatch, objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchStart,
+  planeAxisChoices, planeAxisPatch, planeAxisValue, planeBaseChoices, planeBasePatch, planeBaseValue, planeNeeds, startAllowed, startOf,
   CONNECTOR_ROTATE_PRESETS, connectorAnchorChoices, connectorAnchorPatch, connectorAnchorValue, connectorOffsetOf, connectorRotateZOf, patchConnectorOffset, patchConnectorRotateZ,
   bothWaysOf, cutMissOffers, endHasBothWays, patchBothWays, dir1Of, dir2Of, dir2Offered, patchDirs,
   type ChamferType, type CutBodySide, type EndCondition, type FilletProfile, type FullRoundFace, type StartCondition,
@@ -29,6 +29,8 @@ import { sketchOpenChains } from '@kit/sketch';
 import { axisChoices } from './revolveAxis';
 import { rememberRoundPick, roundPickOf, setTangentChain, tangentChainOn } from './roundChain';
 import { sheetOptionsFor } from './sheet/SheetOptions';
+import { ExtendOptions } from './ExtendOptions';
+import { VariableRadii } from './RadiusPoints';
 import { loftAutoOrder, loftPointIssue } from './featureCreators';
 import { newNames, targetChoices } from './splitRules';
 import { carriesThreads, carryPatch, seedInfos, seedLabel } from './patternThreads';
@@ -798,7 +800,6 @@ function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pi
   const dists = distancesOf(eff);
   const blend = useBlendOptions(eff, 'fillet', p.actions);
   const profile = filletProfileOf(eff);
-  const radii = radiiOf(eff);
   const chord = profile === 'chord';
   const cornerWhy = cornerStyleRefusal(blend);
   return (
@@ -812,9 +813,7 @@ function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pi
         <div class="fedit-note" data-testid="fillet-distances-note">{t('opt.fillet.distances.note')}</div>
       </> : null}
       {!twoDist && variable ? <>
-        <Num name="radii0" label={t(chord ? 'opt.fillet.chord0' : 'opt.fillet.radius0')} value={radii[0]} unit="mm" plain onChange={(v) => change(patchRadii(eff, 0, Number(v)))} />
-        <Num name="radii1" label={t(chord ? 'opt.fillet.chord1' : 'opt.fillet.radius1')} value={radii[1]} unit="mm" plain onChange={(v) => change(patchRadii(eff, 1, Number(v)))} />
-        <Select name="radiusLaw" label={t('opt.fillet.law')} value={radiusLawOf(eff)} options={RADIUS_LAWS.map((l): [string, string] => [l, t('opt.fillet.law.' + l)])} onChange={(v) => change(patchRadiusLaw(v === 'smooth' ? 'smooth' : 'linear'))} />
+        <VariableRadii eff={eff} change={change} chord={chord} />
       </> : null}
       {!twoDist && !variable ? <Num name="radius" label={t(chord ? 'opt.fillet.chord' : 'opt.fillet.radius')} value={eff.radius} unit="mm" onChange={(v) => change({ radius: v })} /> : null}
       <Select name="profile" label={t('opt.fillet.profile')} value={profile} options={FILLET_PROFILES.map((f): [string, string] | [string, string, string] => { const why = profileRefusal(blend, f); return why ? [f, t('opt.fillet.profile.' + f), why] : [f, t('opt.fillet.profile.' + f)]; })} onChange={(v) => change(patchFilletProfile(eff, v as FilletProfile))} />
@@ -1322,15 +1321,6 @@ function FillOptions(p: { eff: Wire; change: Change }): JSX.Element {
       {!nSided ? <Num name="guideStrength" label={t('opt.fill.guideStrength')} value={typeof eff.guideStrength === 'number' ? eff.guideStrength : 0.5} unit="" plain onChange={(v) => change({ guideStrength: Math.min(1, Math.max(0, Number(v))) })} /> : null}
       <Check name="merge" label={t('opt.fill.merge')} value={eff.merge !== false} onChange={(v) => change({ merge: v })} />
       {nSided ? <div class="fedit-hint-line" data-note="nSided">{t('opt.fill.nSidedNote')}</div> : null}
-    </Section>
-  );
-}
-
-function ExtendOptions(p: { eff: Wire; change: Change }): JSX.Element {
-  return (
-    <Section id="extend" title={t('opt.section.extend')}>
-      <Num name="distance" label={t('opt.extend.distance')} value={p.eff.distance} unit="mm" onChange={(v) => p.change({ distance: v })} />
-      <div class="fedit-hint-line">{t('opt.extend.note')}</div>
     </Section>
   );
 }

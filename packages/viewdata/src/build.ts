@@ -1,7 +1,7 @@
 // What the viewer shows of a built part, as one value (`ViewData`), from the parts of a kernel reply. The app controller and the
 // agent tools both call these, so a view stored by either is the same thing. Pure: no kernel, no DOM.
 import { diagnose, type DiagFeature, type Diagnosis } from './errorSummary';
-import { adviceOf } from './diagnosticsText';
+import { adviceOf, reasonOf } from './diagnosticsText';
 import { limitsOf, mayHaveTip } from './taperLimit';
 import { hasSurfaceFeatures, toViewSurfaces, withSurfaces } from './surfaces';
 import type { FeatureStatus } from '@kit/store';
@@ -33,7 +33,12 @@ export function featureStatuses(features: Array<{ id: string }>, errors: Readonl
     if (!err) return { id: f.id, ok: true };
     const hint = hints.find((h) => h.feature === f.id && h.code === err.code);
     const root = diag.roots.find((r) => r.id === f.id);
-    const text = root && (!hint?.hint || hint.hint.includes('see the features field table')) ? adviceOf(root) : hint?.hint;
+    const advice = root && (!hint?.hint || hint.hint.includes('see the features field table')) ? adviceOf(root) : hint?.hint;
+    // the kernel's own cause (what is wrong, one plain sentence for this exact case) goes in front of the way out, so two refusals of one code that
+    // share one way out ("shorten the extension") still say apart what happened; it is left out when the text already carries it
+    const kCause = typeof err.params?.cause === 'string' ? err.params.cause.trim().replace(/[.\s]+$/, '') : '';
+    const cause = root && kCause && reasonOf(root).toLowerCase() === kCause.toLowerCase() ? kCause : '';
+    const text = cause && advice && !advice.toLowerCase().includes(cause.toLowerCase()) ? `${cause}. ${advice.charAt(0).toUpperCase()}${advice.slice(1)}` : advice;
     // a reference that no longer resolves: the kernel says which name is gone and what the model has instead (face ids to pick from)
     const own = (err.code === 'missingReference' || err.code === 'missingEdge') && root && typeof err.params?.hint === 'string' ? err.params.hint : '';
     return { id: f.id, ok: false, code: err.code, hint: own ? (text ? `${text} ${own}` : own) : text, params: err.params, blockedBy: diag.blockedBy[f.id] };

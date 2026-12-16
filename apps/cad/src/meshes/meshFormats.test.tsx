@@ -58,6 +58,37 @@ describe('probe and record', () => {
     expect(readMeshes([JSON.parse(JSON.stringify(rec))])[0].mats).toHaveLength(2);
     expect(meshesOf({ meshes: [rec] })).toHaveLength(1);
   });
+  it('GLB: roughness and normal textures are said not to be kept, the base colour one is', async () => {
+    const img = (n: number) => ({ image: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, n]), mime: 'image/png' });
+    const data = meshToGlb([{ name: 'Wood', positions: cube(10), color: '#ff0000', texture: { ...img(1), scale: 100, rough: img(2), normal: img(3) } }]).data;
+    const pr = await probeMesh('glb', data);
+    if (!pr.ok) throw new Error(pr.code);
+    expect(meshNoteLines(pr.probe.notes!)).toContain('Only the base colour texture is kept; the other textures (roughness, normal, occlusion, glow) are not.');
+  });
+  it('GLB: a base colour texture keeps its image, UVs and material run through the record', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]);
+    const data = meshToGlb([{ name: 'Wood', positions: cube(10), color: '#ff0000', texture: { image: png, mime: 'image/png', scale: 100 } }]).data;
+    const pr = await probeMesh('glb', data);
+    if (!pr.ok) throw new Error(pr.code);
+    expect(meshNoteLines(pr.probe.notes!).join(' ')).not.toMatch(/texture/i);   // a kept base colour texture is not reported as lost
+    const { rec } = await buildMeshRecord('glb', data, 'wood.glb', 'mm', [{ id: 'mesh1' } as never], null);
+    expect(rec.mats![0].tex).toEqual({ mime: 'image/png', image: Buffer.from(png).toString('base64') });
+    expect(typeof rec.uv).toBe('string');
+    expect(matRuns(rec)![0].tex).toEqual(rec.mats![0].tex);
+    const back = readMeshes([JSON.parse(JSON.stringify(rec))])[0];
+    expect(back.uv).toBe(rec.uv);
+    expect(back.mats![0].tex).toEqual(rec.mats![0].tex);
+  });
+  it('GLB: finish and clear coat travel into the reference mesh and its material runs', async () => {
+    const data = meshToGlb([{ name: 'Chrome', positions: cube(10), color: '#ff0000', metallic: 1, roughness: 0.15, clearcoat: 0.6 }]).data;
+    const pr = await probeMesh('glb', data);
+    if (!pr.ok) throw new Error(pr.code);
+    expect(pr.probe.colours).toBe(1);
+    const { rec } = await buildMeshRecord('glb', data, 'chrome.glb', 'mm', [], null);
+    expect(rec.mats).toEqual([{ c: '#ff0000', o: 1, metallic: 1, roughness: 0.15, clearcoat: 0.6 }]);
+    expect(matRuns(rec)).toEqual([{ start: 0, count: 12, color: '#ff0000', opacity: 1, metallic: 1, roughness: 0.15, clearcoat: 0.6 }]);
+    expect(readMeshes([JSON.parse(JSON.stringify(rec))])[0].mats).toEqual(rec.mats);
+  });
   it('3MF: units and colours from the file', async () => {
     const data = (await meshToThreeMf(bodies)).data;
     const pr = await probeMesh('3mf', data);

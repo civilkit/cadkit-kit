@@ -3,7 +3,7 @@ import { indexMesh, parseGlb, parseThreeMf, readGlb, readObj, readStl, readThree
 import { cube } from '../../../../packages/io/src/testmesh';
 import { exportGlb, exportObj, exportStl, exportThreeMf } from '../exportFiles';
 import { meshRecFromArrays, type MeshRec } from './meshDoc';
-import { mergeTriangles, refMeshBodies, refMeshPositions } from './meshExport';
+import { mergeTriangles, refMeshBodies, refMeshPositions, refRenderBodies } from './meshExport';
 
 /** A 1 mm cube as a reference mesh, placed: scaled by 2, turned 90 degrees about Z, moved to (10, 20, 30). */
 function placedCube(over: Partial<MeshRec> = {}): MeshRec {
@@ -33,6 +33,26 @@ describe('reference meshes as export bodies', () => {
     expect(bodies.map((b) => b.name)).toEqual(['Ref cube', 'Scan']);
     expect(bodies[0].color).toBe('#3366cc');
     expect(bodies.map((b) => b.positions.length / 9)).toEqual([12, 12]);
+  });
+  it('render bodies: a placed record in its colour and opacity; a record with materials becomes one body per run with finish', () => {
+    const plain = refRenderBodies([placedCube({ opacity: 0.4 }), placedCube({ id: 'm2', visible: false })]);
+    expect(plain).toHaveLength(1);
+    expect(plain[0]).toMatchObject({ name: 'Ref cube', color: '#3366cc', opacity: 0.4 });
+    const mesh = indexMesh(cube()).mesh;
+    const tm = Uint16Array.from({ length: 12 }, (_, t) => (t < 6 ? 0 : 1));
+    const rec = meshRecFromArrays({ vertices: mesh.vertices, indices: mesh.indices, tm }, {
+      id: 'skp', name: 'Chair', unit: 'mm', watertight: true,
+      mats: [{ c: '#ff0000', o: 1, metallic: 1, roughness: 0.2 }, { c: '#0000ff', o: 0.4, clearcoat: 0.6 }],
+    });
+    const placed: MeshRec = { ...rec, pos: [10, 20, 30], rot: [0, 0, 90], scale: 2, opacity: 0.5 };
+    const parts = refRenderBodies([placed]);
+    expect(parts.map((b) => [b.name, b.color, b.opacity, b.positions.length])).toEqual([
+      ['Chair', '#ff0000', 0.5, 54],
+      ['Chair', '#0000ff', 0.2, 54],
+    ]);
+    expect(parts[0]).toMatchObject({ metallic: 1, roughness: 0.2 });
+    expect(parts[1]).toMatchObject({ clearcoat: 0.6 });
+    expect(boxOf(parts[0].positions).max).toEqual(boxOf(parts[1].positions).max);
   });
   it('merge after the part, in order; nothing at all is null', () => {
     const refs = refMeshBodies([placedCube()]);

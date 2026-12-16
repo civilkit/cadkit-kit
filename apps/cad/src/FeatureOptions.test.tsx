@@ -438,7 +438,7 @@ describe('loft centre line and connectors', () => {
   it('the centre line is a list of the open sketches; choosing one sets it, None removes it', () => {
     const m = mountLoft(LOFT);
     const sel = m.container.querySelector('select[data-path="centreLine"]') as HTMLSelectElement;
-    expect([...sel.options].map((o) => o.value)).toEqual(['', 'S3']);
+    expect(Array.from(sel.options).map((o) => o.value)).toEqual(['', 'S3']);
     fireEvent.change(sel, { target: { value: 'S3' } });
     expect(m.drafts.at(-1)).toMatchObject({ centreLine: { sketch: 'S3' } });
     fireEvent.change(sel, { target: { value: '' } });
@@ -451,7 +451,7 @@ describe('loft centre line and connectors', () => {
     const doc2 = { features: [sk('S1', true), sk('S2', true), sk('S3', false), d3, cc, hx, { type: 'loft', id: 'F9', sketches: ['S1', 'S2'] }] } as never;
     const m = mount({ type: 'loft', id: 'F9', sketches: ['S1', 'S2'] }, { options: (a: never) => optionsFor(a, doc2) });
     const sel = m.container.querySelector('select[data-path="centreLine"]') as HTMLSelectElement;
-    expect([...sel.options].map((o) => o.value)).toEqual(['', 'S3', 'curve:P3', 'curve:C1', 'curve:H1']);
+    expect(Array.from(sel.options).map((o) => o.value)).toEqual(['', 'S3', 'curve:P3', 'curve:C1', 'curve:H1']);
     fireEvent.change(sel, { target: { value: 'curve:C1' } });
     expect(m.drafts.at(-1)).toMatchObject({ centreLine: { curve: 'C1' } });
     fireEvent.click(m.container.querySelector('[data-path="guides"] [data-act="add"]')!);
@@ -935,5 +935,50 @@ describe('reference plane modes (the kernel reads: offset: base+offset+flip; ang
     const keep = mountPlane({ mode: 'offset', axis: { kind: 'axis', axis: 'y' }, angle: 10 });
     fireEvent.change(keep.sel('mode'), { target: { value: 'angle' } });
     expect(keep.drafts.at(-1)).toEqual({ mode: 'angle' });   // what is set is kept: the draft changes only the mode
+  });
+});
+
+describe('extend options: the shape', () => {
+  const EXTEND = { type: 'extend', id: 'F3', edges: [{ kind: 'edge', id: 'F2.E1' }], distance: 5, shape: 'same' };
+  it('offers same, straight and mirrored; soft is withheld', () => {
+    const m = mount(EXTEND);
+    expect(m.q('distance')).not.toBeNull();
+    const sel = m.q('shape')!.querySelector('select') as HTMLSelectElement;
+    expect(Array.from(sel.options).map((o) => o.value)).toEqual(['same', 'linear', 'reflective']);
+    expect(m.container.textContent).not.toMatch(/Mirrored, smooth/);
+  });
+  it('choosing a shape writes it; choosing Same as the surface clears it', () => {
+    const m = mount(EXTEND);
+    fireEvent.change(m.q('shape')!.querySelector('select')!, { target: { value: 'linear' } });
+    expect(m.drafts.at(-1)).toEqual({ shape: 'linear' });
+    const n = mount({ ...EXTEND, shape: 'reflective' });
+    fireEvent.change(n.q('shape')!.querySelector('select')!, { target: { value: 'same' } });
+    expect(n.drafts.at(-1)).toEqual({ shape: null });
+  });
+  it('a feature saved with shape soft opens showing it and keeps the shape when the distance changes', () => {
+    const m = mount({ ...EXTEND, shape: 'soft' });
+    expect(m.q('shape')!.querySelector('select')!.value).toBe('soft');
+    expect(m.num('distance').value).toBe('5');
+    fireEvent.input(m.num('distance'), { target: { value: '8' } });
+    expect(m.drafts.at(-1)).toEqual({ distance: 8 });   // a patch of the distance only: the saved shape is left as it was
+  });
+});
+
+describe('fillet options: radius points', () => {
+  const VAR = { type: 'fillet', id: 'F4', filletType: 'variable', radii: [1, 3], edges: [{ faces: ['F2.S.a', 'F2.S.b'], at: [0, 0, 0] }] };
+  it('shows the points of a saved feature, adds one, edits one and removes one', () => {
+    const m = mount({ ...VAR, points: [{ at: 0.4, radius: 2 }] });
+    expect(m.q('points.0.at')!.querySelector('input')!.value).toBe('0.4');
+    expect(m.q('points.0.radius')!.querySelector('input')!.value).toBe('2');
+    fireEvent.click(m.container.querySelector('[data-act="add-point"]')!);
+    expect((m.drafts.at(-1) as { points: Array<{ at: number }> }).points.map((p) => p.at)).toEqual([0.4, 0.7]);   // the widest gap is 0.4 to the far end
+    fireEvent.input(m.q('points.0.radius')!.querySelector('input')!, { target: { value: '2.5' } });
+    expect(m.drafts.at(-1)).toEqual({ points: [{ at: 0.4, radius: 2.5 }, { at: 0.7, radius: 2.5 }] });
+    fireEvent.click(m.container.querySelector('[data-act="remove-point"]')!);
+    expect(m.drafts.at(-1)).toEqual({ points: [{ at: 0.7, radius: 2.5 }] });
+  });
+  it('shows no points table for a constant radius', () => {
+    const m = mount({ ...VAR, filletType: null, radii: null, radius: 2 });
+    expect(m.q('points')).toBeNull();
   });
 });

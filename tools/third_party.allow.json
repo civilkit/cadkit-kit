@@ -1,0 +1,4 @@
+{
+  "_": "Licences (SPDX ids) that may come in without a person looking. A dependency whose licence is not covered shows as a warning and stops --bump. 'A OR B' passes when either side is listed, 'A AND B' when both are.",
+  "allow": ["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "CC0-1.0", "BlueOak-1.0.0", "Zlib", "Python-2.0", "CC-BY-4.0", "OFL-1.1", "Apache-2.0 WITH LLVM-exception"]
+}

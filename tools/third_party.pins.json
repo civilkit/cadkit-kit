@@ -1,0 +1,7 @@
+{
+  "_": "Vendored or pinned things that no package manifest lists. ours = version or commit we built from; bump:false means the tool only reports them (a branch by hand). Kept in step with THIRD_PARTY.md.",
+  "pins": [
+    { "name": "Jolteon", "kind": "github-commit", "repo": "wrong-nebula/jolteon", "ours": "211fdc43be42782a6597f5432a77b14f6e5b5b29", "licence": "MIT", "bump": false },
+    { "name": "Foxtrot (upstream of our fork)", "kind": "github-release", "repo": "formlabs/foxtrot", "ours": null, "licence": "MIT OR Apache-2.0", "bump": false }
+  ]
+}

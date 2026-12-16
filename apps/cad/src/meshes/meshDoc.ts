@@ -35,9 +35,11 @@ export interface MeshRec {
   mats?: MeshMat[];
   /** with `mats`: base64 of the Uint16 material index of each triangle (0xFFFF: none, drawn in `color`). Triangles are sorted by material, so a material is one run. */
   m?: string;
+  /** base64 of the Float32 corner UVs (6 per triangle, triangle order), when the file had TEXCOORD_0 */
+  uv?: string;
 }
 
-export interface MeshMat { /** `#rrggbb` */ c: string; /** 0.05 .. 1 */ o: number }
+export interface MeshMat { /** `#rrggbb` */ c: string; /** 0.05 .. 1 */ o: number; /** PBR finish stated by the file (GLB): metallic, roughness, clear coat 0..1 */ metallic?: number; roughness?: number; clearcoat?: number; /** base colour texture (GLB): MIME type and base64 image bytes */ tex?: { mime: string; image: string } }
 /** the material index of a triangle that has none */
 export const NO_MAT = 0xffff;
 
@@ -92,7 +94,7 @@ function checksum16(m: Uint16Array): string {
 export const sigOf = (v: Float32Array, tm?: Uint16Array): string => `${v.length / 3}:${checksum(v)}${tm ? ':' + checksum16(tm) : ''}`;
 
 /** A record from typed arrays (millimetres): placed at the origin as it is, shown at once. `tm` and `mats`: a material per triangle. */
-export function meshRecFromArrays(a: { vertices: Float32Array; indices: Uint32Array; tm?: Uint16Array }, o: { id: string; name: string; unit: StlUnit; watertight: boolean; mats?: MeshMat[]; color?: string }): MeshRec {
+export function meshRecFromArrays(a: { vertices: Float32Array; indices: Uint32Array; tm?: Uint16Array; uvs?: Float32Array }, o: { id: string; name: string; unit: StlUnit; watertight: boolean; mats?: MeshMat[]; color?: string }): MeshRec {
   const v = a.vertices, i = a.indices, tris = i.length / 3;
   return {
     id: o.id, name: o.name, visible: true, opacity: 1, color: o.color ?? DEFAULT_MESH_COLOR, wire: false, unit: o.unit,
@@ -101,6 +103,7 @@ export function meshRecFromArrays(a: { vertices: Float32Array; indices: Uint32Ar
     v: bytesToBase64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)),
     i: bytesToBase64(new Uint8Array(i.buffer, i.byteOffset, i.byteLength)),
     ...(a.tm && o.mats?.length ? { mats: o.mats, m: bytesToBase64(new Uint8Array(a.tm.buffer, a.tm.byteOffset, a.tm.byteLength)) } : {}),
+    ...(a.uvs?.length === tris * 6 ? { uv: bytesToBase64(new Uint8Array(a.uvs.buffer, a.uvs.byteOffset, a.uvs.byteLength)) } : {}),
   };
 }
 
@@ -125,6 +128,7 @@ export function readMeshes(field: unknown): MeshRec[] {
       opacity: Math.min(1, Math.max(0.05, num(m.opacity, 1))), color: typeof m.color === 'string' && /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : DEFAULT_MESH_COLOR,
       wire: m.wire === true, unit, pos: vec(m.pos, [0, 0, 0]), rot: vec(m.rot, [0, 0, 0]), scale: Math.max(1e-6, num(m.scale, 1)),
       tris: num(m.tris, 0), verts: num(m.verts, 0), watertight: m.watertight === true, sig: typeof m.sig === 'string' ? m.sig : '', v: m.v, i: m.i,
+      ...(typeof m.uv === 'string' && /^[A-Za-z0-9+/=]+$/.test(m.uv) ? { uv: m.uv } : {}),
       ...readMats(m.mats, m.m),
     });
   }
@@ -134,7 +138,18 @@ export function readMeshes(field: unknown): MeshRec[] {
 /** The materials of a record, checked: both the list and the per-triangle indices must be there. */
 function readMats(mats: unknown, m: unknown): { mats?: MeshMat[]; m?: string } {
   if (!Array.isArray(mats) || !mats.length || typeof m !== 'string') return {};
-  const out = mats.map((x) => ({ c: hexColor((x as MeshMat | null)?.c) ?? DEFAULT_MESH_COLOR, o: Math.min(1, Math.max(0.05, num((x as MeshMat | null)?.o, 1))) }));
+  const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : undefined);
+  const out = mats.map((x) => {
+    const r = x as MeshMat | null;
+    const metallic = unit(r?.metallic), roughness = unit(r?.roughness), clearcoat = unit(r?.clearcoat);
+    const t = r?.tex as MeshMat['tex'] | undefined;
+    const tex = t && (t.mime === 'image/png' || t.mime === 'image/jpeg') && typeof t.image === 'string' && /^[A-Za-z0-9+/=]+$/.test(t.image) ? { mime: t.mime, image: t.image } : undefined;
+    return {
+      c: hexColor(r?.c) ?? DEFAULT_MESH_COLOR, o: Math.min(1, Math.max(0.05, num(r?.o, 1))),
+      ...(metallic !== undefined ? { metallic } : {}), ...(roughness !== undefined ? { roughness } : {}), ...(clearcoat !== undefined ? { clearcoat } : {}),
+      ...(tex ? { tex } : {}),
+    };
+  });
   return { mats: out, m };
 }
 
@@ -178,7 +193,7 @@ export function seedDecoded(rec: MeshRec, a: { vertices: Float32Array; indices: 
 }
 
 /** The runs of triangles of one material, for the viewer's groups (a record with `mats`; triangles are sorted by material, so a run is a material). */
-export interface MatRun { start: number; count: number; color: string; opacity: number }
+export interface MatRun { start: number; count: number; color: string; opacity: number; metallic?: number; roughness?: number; clearcoat?: number; tex?: { mime: string; image: string } }
 const runCache = new WeakMap<Decoded, MatRun[]>();
 export function matRuns(rec: MeshRec): MatRun[] | undefined {
   if (!rec.mats?.length) return undefined;
@@ -192,7 +207,9 @@ export function matRuns(rec: MeshRec): MatRun[] | undefined {
       let e = t + 1;
       while (e < tm.length && tm[e] === tm[t]) e++;
       const mat = tm[t] === NO_MAT ? undefined : rec.mats[tm[t]];
-      runs.push({ start: t, count: e - t, color: mat?.c ?? rec.color, opacity: mat?.o ?? 1 });
+      runs.push({ start: t, count: e - t, color: mat?.c ?? rec.color, opacity: mat?.o ?? 1,
+        ...(mat?.metallic !== undefined ? { metallic: mat.metallic } : {}), ...(mat?.roughness !== undefined ? { roughness: mat.roughness } : {}), ...(mat?.clearcoat !== undefined ? { clearcoat: mat.clearcoat } : {}),
+        ...(mat?.tex ? { tex: mat.tex } : {}) });
       t = e;
     }
     runCache.set(d, runs);

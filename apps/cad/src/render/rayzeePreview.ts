@@ -8,6 +8,7 @@
 import { openHeadless, configureAssets } from 'rayzee';
 import { NeutralToneMapping } from 'three';
 import { encodePng } from './pngEncode';
+import { webgpuAvailable } from './gpuSupport';
 
 export interface PreviewCamera { pos: [number, number, number]; target: [number, number, number]; zoom: number; ortho: boolean }
 
@@ -39,6 +40,8 @@ export interface PreviewSnapshot {
   backdropBlur?: number;
   /** Shadow-catching floor under the part (default on). */
   floorShadow?: boolean;
+  /** Transparent backdrop instead of the studio backdrop: the frame (and the PNG) keeps its alpha channel. */
+  transparent?: boolean;
   /** HDR environment URL; default the bundled studio light. */
   environment?: string;
 }
@@ -91,10 +94,7 @@ export class RayzeePreview {
 
   /** Whether this browser offers WebGPU (an adapter) — asked before any GPU memory is allocated. */
   static async supported(): Promise<boolean> {
-    try {
-      const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-      return !!gpu && !!(await gpu.requestAdapter());
-    } catch { return false; }
+    return webgpuAvailable();
   }
 
   /** Create the Rayzee app (headless: it renders to buffers, this class draws them) and load the studio environment. */
@@ -163,6 +163,7 @@ export class RayzeePreview {
     app.settings?.setMany({
       enableGroundCatcher: s.floorShadow !== false, groundCatcherHeight: s.groundY,
       exposure: s.exposure ?? 1, environmentIntensity: s.envIntensity ?? 1, backgroundBlurriness: s.backdropBlur ?? 0.6,
+      transparentBackground: !!s.transparent,
     }, { silent: true });
     const cam = app.cameraManager?.camera ?? app.camera;
     if (!cam) return;
@@ -189,7 +190,7 @@ export class RayzeePreview {
       if (this.gen !== my || this.disposed) return;
       await app.runFinalDenoise();
       if (this.gen !== my || this.disposed) return;
-      const f = await app.renderToBuffer({ source: 'display', colorSpace: 'srgb' });
+      const f = await app.renderToBuffer({ source: 'display', colorSpace: 'srgb', preserveAlpha: !!s.transparent });
       if (this.gen !== my || this.disposed) return;
       const px = new Uint8ClampedArray(f.width * f.height * 4);
       px.set(f.data.subarray(0, px.length));

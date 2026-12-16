@@ -11,7 +11,8 @@ export interface Tolerances { gap: number; angle: number; curvature: number; rat
 /** The kernel's own defaults (continuity.rs `Settings::default`): 0.01 mm, 0.1 degree, 5 % curvature, 10 % rate. */
 export const DEFAULT_TOL: Tolerances = { gap: 0.01, angle: 0.1, curvature: 0.05, rate: 0.1 };
 
-export interface ContSample { at: number[]; gap: number; angle: number; g2: number; g3: number | null; status: Status }
+/** One sample along an edge. gap, angle and g2 are null where the kernel did not measure them (a missing number is never read as 0, which would look perfect). */
+export interface ContSample { at: number[]; gap: number | null; angle: number | null; g2: number | null; g3: number | null; status: Status }
 export interface ContEdge {
   key: string; faces: string[]; kind: 'judged' | 'corner' | 'open'; status: Status | null; length: number;
   /** worst value over the edge per level: gap, angle, g2, g3 (null where not measured) */
@@ -26,7 +27,7 @@ const status = (v: unknown): Status | null => (v === 'ok' || v === 'warn' || v =
 function sampleOf(raw: unknown): ContSample | null {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
   if (!r || !Array.isArray(r.at) || r.at.length !== 3 || !r.at.every((x) => typeof x === 'number')) return null;
-  return { at: r.at as number[], gap: num(r.gap) ?? 0, angle: num(r.angle) ?? 0, g2: num(r.g2) ?? 0, g3: num(r.g3), status: status(r.status) ?? 'ok' };
+  return { at: r.at as number[], gap: num(r.gap), angle: num(r.angle), g2: num(r.g2), g3: num(r.g3), status: status(r.status) ?? 'ok' };
 }
 
 /** The kernel's reply as a report, tolerant of missing fields (a reply that is not one gives null). */
@@ -104,10 +105,11 @@ export function pickEdges(report: ContReport, plan: ContPlan): ContEdge[] {
 // ---- numbers to colours and words ----
 
 export interface Ratios { gap: number; angle: number; curvature: number; rate: number | null }
-/** How far a sample is over each tolerance (1 = exactly at it). Levels above `required` are not judged and count as 0. */
+/** How far a sample is over each tolerance (1 = exactly at it). Levels above `required` are not judged and count as 0. A judged level the kernel did not measure counts as 1 (at the tolerance: never green, never proof). */
 export function ratiosOf(s: ContSample, tol: Tolerances, required: Level): Ratios {
   const n = levelNo(required);
-  return { gap: s.gap / tol.gap, angle: n >= 1 ? s.angle / tol.angle : 0, curvature: n >= 2 ? s.g2 / tol.curvature : 0, rate: n >= 3 && s.g3 !== null ? s.g3 / tol.rate : null };
+  const q = (v: number | null, t: number): number => (v === null ? 1 : v / t);
+  return { gap: q(s.gap, tol.gap), angle: n >= 1 ? q(s.angle, tol.angle) : 0, curvature: n >= 2 ? q(s.g2, tol.curvature) : 0, rate: n >= 3 && s.g3 !== null ? s.g3 / tol.rate : null };
 }
 /** The worst ratio of a sample over the levels up to `required`: what colours it. */
 export function worstRatio(s: ContSample, tol: Tolerances, required: Level): number {
@@ -123,13 +125,14 @@ export function polylineOf(e: ContEdge, tol: Tolerances, required: Level): Polyl
 }
 
 export type MetricId = 'gap' | 'angle' | 'curvature' | 'rate';
-export interface Metric { id: MetricId; level: Level; /** worst value over the edge, in the unit shown */ value: number; /** the tolerance in the same unit */ tol: number; ratio: number; unit: 'mm' | 'deg' | '%' }
+export interface Metric { id: MetricId; level: Level; /** worst value over the edge, in the unit shown; null when the kernel did not measure this level */ value: number | null; /** the tolerance in the same unit */ tol: number; ratio: number | null; unit: 'mm' | 'deg' | '%' }
 /** The rows of the quality bar for one edge, for the levels up to `required`. */
 export function metricsOf(e: ContEdge, tol: Tolerances, required: Level): Metric[] {
   if (e.kind !== 'judged') return [];
   const n = levelNo(required);
   const out: Metric[] = [];
-  const add = (id: MetricId, level: Level, value: number | null, t: number, unit: Metric['unit'], scale = 1) => { if (value !== null) out.push({ id, level, value: value * scale, tol: t * scale, ratio: value / t, unit }); };
+  // a level up to G2 the kernel did not measure stays in the list as 'not measured'; the rate (G3) is optional and is left out when absent
+  const add = (id: MetricId, level: Level, value: number | null, t: number, unit: Metric['unit'], scale = 1) => { if (value !== null) out.push({ id, level, value: value * scale, tol: t * scale, ratio: value / t, unit }); else if (id !== 'rate') out.push({ id, level, value: null, tol: t * scale, ratio: null, unit }); };
   add('gap', 'G0', e.max[0], tol.gap, 'mm');
   if (n >= 1) add('angle', 'G1', e.max[1], tol.angle, 'deg');
   if (n >= 2) add('curvature', 'G2', e.max[2], tol.curvature, '%', 100);
@@ -155,7 +158,7 @@ export function worstEdge(edges: ContEdge[], tol: Tolerances, required: Level): 
   let best: ContEdge | null = null, bv = -1;
   for (const e of edges) {
     if (e.kind !== 'judged') continue;
-    const v = Math.max(0, ...metricsOf(e, tol, required).map((m) => m.ratio));
+    const v = Math.max(0, ...metricsOf(e, tol, required).map((m) => m.ratio ?? 1));
     if (v > bv) { bv = v; best = e; }
   }
   return best;

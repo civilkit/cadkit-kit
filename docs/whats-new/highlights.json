@@ -1,9 +1,39 @@
 {
+  "0.8.46": [
+    {
+      "id": "fillet-variable-law",
+      "title": "A variable fillet that straightens out or eases in and out",
+      "blurb": "Fillet's Variable radius lets an edge carry a radius that changes along its length: set a Start radius and an End radius, then choose Radius runs. Straight between the radii widens the blend evenly from one end to the other; Smooth (no change at the ends) eases in and out, so the blend does not change abruptly where the fillet starts and ends. Open the fillet in the feature tree and switch Radius runs to watch the blend follow.",
+      "guide": "/docs/cad/modelling/edges.html#fillet",
+      "guideText": "Fillet"
+    },
+    {
+      "id": "fillet-radius-points",
+      "title": "Radius points along a fillet",
+      "blurb": "A variable fillet can follow a table of radius points between its start and end radii: add a point, give its At position from 0 to 1 along the edge and the Radius there, and the blend follows the points in order — for example 1 mm at the start, 4 mm at the halfway point and 2 mm at the end. Open the fillet to move a point or change its radius, and the blend redraws as you edit.",
+      "guide": "/docs/cad/modelling/edges.html#fillet",
+      "guideText": "Fillet"
+    },
+    {
+      "id": "extend-shapes",
+      "title": "Extend a free-form sheet straight or mirrored",
+      "blurb": "Extend surface has a Shape setting: Same as the surface continues the sheet's own shape, smooth in curvature; Straight runs straight on from the edge, tangent to the sheet; and Mirrored mirrors the end of the sheet across the edge, tangent at the join. Straight and Mirrored work on free-form sheets that still have their four original sides; the extension stays one face with the sheet.",
+      "guide": "/docs/cad/modelling/surfaces.html#fill-and-extend",
+      "guideText": "Fill and extend"
+    },
+    {
+      "id": "render-gpu",
+      "title": "Render image on the graphics card, with the Photo preview look",
+      "blurb": "Export > Render image… now draws the picture on your computer's graphics card when the browser offers it, with the same studio light, floor shadow and transparent background as Photo preview, so a finished image takes seconds. Choose Draft (8 samples) for a quick picture, Standard (16) or High (32) for the cleanest; where the graphics card cannot be used, the processor renderer takes over as before.",
+      "guide": "/docs/cad/assemblies/appearance.html#render-an-image",
+      "guideText": "Render an image"
+    }
+  ],
   "0.8.45": [
     {
       "id": "net-curvature",
       "title": "Drag a control point and watch the curvature",
-      "blurb": "Pick a face and choose Evaluate > Control net. The face's control points appear, and dragging one redraws the surface with exact curvature colours that follow as you move. A finer picture arrives on release. It is a preview: the part is not changed.",
+      "blurb": "Pick a face and choose Evaluate > Control net (preview). The face's control points appear, and dragging one redraws the surface with exact curvature colours that follow as you move. A finer picture arrives on release. It only previews: the part is not changed, and an edit you want to keep is made with Freeform.",
       "guide": "/docs/cad/modelling/surfaces.html#surface-analysis",
       "guideText": "Surface analysis"
     },
@@ -602,7 +632,7 @@
     {
       "id": "dimension-radius-diameter",
       "title": "Flip a dimension between radius and diameter",
-      "blurb": "Hover a circle or arc dimension in a sketch and press the small R or \u00d8 button at the end of its label to change it in place. It is one undo step; distances and angles have no such button.",
+      "blurb": "Hover a circle or arc dimension in a sketch and press the small R or Ø button at the end of its label to change it in place. It is one undo step; distances and angles have no such button.",
       "guide": "/docs/cad/sketching/constraints.html#switch-radius-and-diameter",
       "guideText": "Switch radius and diameter"
     }

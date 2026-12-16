@@ -6,7 +6,7 @@ import { signal, effect } from '@preact/signals-core';
 import { appBuild, appVersion, buildText, loadAppVersion, versionLink } from './appVersion';
 import { availableLocales, locale as localeSignal, PSEUDO, setLocale } from '@kit/i18n';
 import { BODY, createStore, meshPointName, MODE_FILTER, type DisplayLayer, type PickFilterKind, type SelectionMode, type Workspace } from '@kit/store';
-import { Viewport, markerStyleFor, withoutOwned } from '@kit/viewport';
+import { mergeBodies, Viewport, markerStyleFor, withoutOwned } from '@kit/viewport';
 import type { BodyMesh, SketchPreviewShape, UpAxis, ViewBody } from '@kit/viewport';
 import { setIconSet, SignKey, OverlayHost, ProblemsContext, type Problem, type IconSet } from '@kit/ui';
 import { createWebPlatform, fileText } from '@kit/platform';
@@ -46,7 +46,7 @@ import { bodyNames, fastenerIssue, fastenerOps, openFastener as newFastener, typ
 import { adoptFrameLibraries, loadStoredLibrary } from './frame/frameUserLib';
 import { Sketch3dPanel, type Sketch3dHost, type Sketch3dResult } from './sketch3d/Sketch3dPanel';
 import { draftOf as sk3dDraftOf, emptyDraft as sk3dEmpty, normalPlane as sk3dNormalPlane, sketch3dCurves, sketch3dOps, type Draft3, type P3 as P3d, type SnapCandidate } from './sketch3d/model';
-import { meshesOf, bytesToBase64Async, matRuns, nextMeshId, matrixOf, decode as decodeMesh, pickMeshes, nearestOnMeshes, projectAlong, allWorldBox, worldBox, MESH_KEY, type MeshRec } from './meshes/meshDoc';
+import { meshesOf, base64ToBytes, bytesToBase64Async, matRuns, nextMeshId, matrixOf, decode as decodeMesh, pickMeshes, nearestOnMeshes, projectAlong, allWorldBox, worldBox, MESH_KEY, type MeshRec } from './meshes/meshDoc';
 import { meshSolidBody, meshSolidMeshes, useMeshSolid } from './meshes/useMeshSolid';
 import { DEFAULT_KNURL, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOps, knurlTarget, readCosmeticKnurls, startParams, type KnurlParams } from './knurl';
 import { pluginPoseMaps, readPluginJoints } from './pluginMotion';
@@ -307,7 +307,10 @@ export const shownBody = (b: ViewBody | null, rest = false): ViewBody | null => 
 export const renderMeshNow = (d: ReturnType<typeof controller.document>): BodyMesh | null => {
   const h = lookStore.hidden.value;
   if (h.body) return null;
-  let mesh = (shownBody(app.lastBody)?.mesh ?? controller.bodyFaces() ?? controller.bodyMesh()) as BodyMesh | null;
+  const shown = shownBody(app.lastBody);
+  // the solid with its surface bodies (sheets), as the viewport draws them (mergedView); hidden view-only ids drop their faces below
+  const kernel = shown ? (shown.surfaces?.length ? mergeBodies({ mesh: shown.mesh, edges: shown.edges ?? [] }, shown.surfaces).mesh : shown.mesh) : (controller.bodyFaces() ?? controller.bodyMesh());
+  let mesh = kernel as BodyMesh | null;
   if (!mesh) return null;
   if (h.ids.length) mesh = withoutOwned(mesh, [] as Array<{ key?: string }>, new Set(h.ids), (n) => viewOwner(n, d ? insertIds(d as never) : new Set())).mesh;
   return mesh;
@@ -322,7 +325,19 @@ export const applyMeshes = (): void => {
     const d = decodeMesh(m);
     void d.prepare();   // the picking tree is built now, in slices of a few ms, not on the first click
     const groups = matRuns(m);
-    return { id: m.id, key: m.id + '|' + m.sig, vertices: d.mesh.vertices, indices: d.mesh.indices, matrix: matrixOf(m), color: m.color, opacity: m.opacity, wire: m.wire, selected: m.id === app.meshOpen, box: worldBox(m), ...(groups ? { groups } : {}) };
+    // per-corner UVs (base64 Float32) when the file had a texture: one pair per index corner
+    let uvs: Float32Array | undefined;
+    if (m.uv) {
+      try {
+        const bytes = base64ToBytes(m.uv);
+        if (bytes.byteLength === d.mesh.indices.length * 8) {
+          const copy = new Uint8Array(bytes.byteLength); copy.set(bytes);
+          const f = new Float32Array(copy.buffer);
+          if (f.every(Number.isFinite)) uvs = f;
+        }
+      } catch { /* no UVs */ }
+    }
+    return { id: m.id, key: m.id + '|' + m.sig + '|' + (m.mats ?? []).map((x) => x.tex?.image.length ?? 0).join(',') + '|' + (m.uv?.length ?? 0), vertices: d.mesh.vertices, indices: d.mesh.indices, matrix: matrixOf(m), color: m.color, opacity: m.opacity, wire: m.wire, selected: m.id === app.meshOpen, box: worldBox(m), ...(groups ? { groups } : {}), ...(uvs ? { uvs } : {}) };
   }));
 };
 

@@ -47,7 +47,8 @@ export function nearestEdge(faces: string[], at: number[], edges: Edgeish[]): { 
   let best: { d: number; key: string } | null = null;
   for (const e of edges) {
     const pts = e.pts?.length ? e.pts : e.mid ? [e.mid] : null;
-    if (!e.key || !pts || e.faces?.length !== 2 || faces.length !== 2 || !faces.every((x) => e.faces!.includes(x))) continue;
+    // an edge between two faces is named by both; a border edge of a sheet has one face, and is named by that one alone (Extend, Fill, Thicken ...)
+    if (!e.key || !pts || !e.faces || e.faces.length !== faces.length || (faces.length !== 1 && faces.length !== 2) || !faces.every((x) => e.faces!.includes(x))) continue;
     const d = distToPolyline(at, pts);
     if (!best || d < best.d) best = { d, key: e.key };
   }
@@ -58,7 +59,7 @@ export function nearestEdge(faces: string[], at: number[], edges: Edgeish[]): { 
 export function refEdgeKey(r: unknown, edges: Edgeish[]): string | null {
   const x = r as Ref | null;
   const f = Array.isArray(x?.faces) ? (x!.faces as string[]) : null, at = Array.isArray(x?.at) ? (x!.at as number[]) : null;
-  return f && f.length === 2 && at && at.length === 3 ? nearestEdge(f, at, edges)?.key ?? null : null;
+  return f && (f.length === 1 || f.length === 2) && at && at.length === 3 ? nearestEdge(f, at, edges)?.key ?? null : null;
 }
 
 /** A feature's edge references (`{faces, at}`, as the kernel takes them) with the edges that continue them tangentially appended, read on

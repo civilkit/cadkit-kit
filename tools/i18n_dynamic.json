@@ -2756,5 +2756,15 @@
   "opt.combine.piece.outside",
   "opt.combine.piece.inside",
   "opt.combine.piece.tool"
+ ],
+ "opt.extend.shape.+": [
+  "opt.extend.shape.same",
+  "opt.extend.shape.linear",
+  "opt.extend.shape.reflective",
+  "opt.extend.shape.soft",
+  "opt.extend.shape.same.note",
+  "opt.extend.shape.linear.note",
+  "opt.extend.shape.reflective.note",
+  "opt.extend.shape.soft.note"
  ]
 }

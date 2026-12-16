@@ -3,7 +3,7 @@
 // (matrix or translation / rotation / scale per node), triangle-list primitives are read, base colour factors become colours.
 // Not read, and reported: other primitive modes, textures, vertex colours, animation, skins. Refused: Draco and meshopt compression,
 // buffers that are a separate file nobody supplied. A .gltf text file is read too: its buffers may be data URIs (base64) or .bin files handed in with `buffers`.
-import { MatTable, MeshReadError, TriSink, finishRead, type MeshFileRead, type MeshNote } from './meshRead';
+import { MatTable, MeshReadError, TriSink, finishRead, type MeshFileRead, type MeshNote, type ReadTex } from './meshRead';
 
 type Json = Record<string, any>;   // eslint-disable-line @typescript-eslint/no-explicit-any
 type M4 = number[];                 // column-major, as glTF
@@ -134,7 +134,44 @@ export function readGlb(input: Uint8Array | ArrayBuffer, opts: GlbReadOptions = 
   const notes: MeshNote[] = [];
   const table = new MatTable();
   const matCache = new Map<number, number>();
+  const usedTextures = new Set<number>(), usedImages = new Set<number>();
   let texturedMats = 0;
+  // base colour texture bytes of a glTF texture (embedded bufferView or data URI image); undefined when not readable
+  const textureOf = (ti: number | undefined): ReadTex | undefined => {
+    if (ti === undefined) return undefined;
+    const tx = (g.textures ?? [])[ti];
+    const si = tx?.source;
+    if (si === undefined) return undefined;
+    const img = (g.images ?? [])[si];
+    if (!img) return undefined;
+    try {
+      let image: Uint8Array | undefined;
+      if (img.bufferView !== undefined) {
+        const v = views[img.bufferView];
+        if (!v) return undefined;
+        const buf = bufferBytes(v.buffer ?? 0);
+        const off = v.byteOffset ?? 0, len = v.byteLength ?? 0;
+        if (!(len > 0) || off + len > buf.length) return undefined;
+        image = buf.slice(off, off + len);
+      } else if (typeof img.uri === 'string') {
+        const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(img.uri);
+        if (!m) return undefined;
+        if (m[2]) { const b = b64(m[3]); if (b) image = b; }
+        else { try { image = new TextEncoder().encode(decodeURIComponent(m[3])); } catch { /* bad uri */ } }
+        if (!image) return undefined;
+        const mime0 = (m[1] ?? '').toLowerCase();
+        const magic = image[0] === 0x89 && image[1] === 0x50 ? 'image/png' : image[0] === 0xff && image[1] === 0xd8 ? 'image/jpeg' : mime0;
+        if (magic !== 'image/png' && magic !== 'image/jpeg') return undefined;
+        usedTextures.add(ti); usedImages.add(si);
+        return { image, mime: magic };
+      }
+      if (!image) return undefined;
+      const mime = typeof img.mimeType === 'string' && (img.mimeType === 'image/png' || img.mimeType === 'image/jpeg') ? img.mimeType : (image[0] === 0x89 && image[1] === 0x50 ? 'image/png' : image[0] === 0xff && image[1] === 0xd8 ? 'image/jpeg' : '');
+      if (!mime) return undefined;
+      usedTextures.add(ti); usedImages.add(si);
+      return { image, mime };
+    } catch { return undefined; }
+  };
   const materialIndex = (mi: number | undefined): number => {
     if (mi === undefined) return -1;
     let c = matCache.get(mi);
@@ -143,11 +180,18 @@ export function readGlb(input: Uint8Array | ArrayBuffer, opts: GlbReadOptions = 
     c = -1;
     if (m) {
       const pbr = m.pbrMetallicRoughness ?? {};
-      if (pbr.baseColorTexture) texturedMats++;
-      const f: number[] | undefined = pbr.baseColorFactor;
+      const baseTex = pbr.baseColorTexture ? textureOf(pbr.baseColorTexture.index) : undefined;
+      if ((pbr.baseColorTexture && !baseTex) || pbr.metallicRoughnessTexture || m.normalTexture || m.occlusionTexture || m.emissiveTexture) texturedMats++;
+      // glTF's default base colour factor is white: a textured material without one keeps its texture on white
+      const f: number[] | undefined = Array.isArray(pbr.baseColorFactor) && pbr.baseColorFactor.length >= 3 ? pbr.baseColorFactor : baseTex ? [1, 1, 1, 1] : undefined;
       if (Array.isArray(f) && f.length >= 3) {
         const srgb = (x: number) => 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
-        c = table.add([srgb(f[0]), srgb(f[1]), srgb(f[2])], m.alphaMode === 'BLEND' || m.alphaMode === 'MASK' ? (f[3] ?? 1) : 1);
+        // finish values only when the file states them (glTF's defaults would turn plain colours into metal); clear coat from its extension
+        const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : undefined);
+        const metallic = unit(pbr.metallicFactor), roughness = unit(pbr.roughnessFactor);
+        const coat = unit(m.extensions?.KHR_materials_clearcoat?.clearcoatFactor);
+        c = table.add([srgb(f[0]), srgb(f[1]), srgb(f[2])], m.alphaMode === 'BLEND' || m.alphaMode === 'MASK' ? (f[3] ?? 1) : 1,
+          { ...(metallic !== undefined ? { metallic } : {}), ...(roughness !== undefined ? { roughness } : {}), ...(coat !== undefined && coat > 0 ? { clearcoat: coat } : {}) }, baseTex);
       }
     }
     matCache.set(mi, c);
@@ -184,11 +228,17 @@ export function readGlb(input: Uint8Array | ArrayBuffer, opts: GlbReadOptions = 
       if (prim.indices !== undefined) idx = readAccessor(prim.indices).data;
       else { const a = new Uint32Array(pos.count); for (let i = 0; i < a.length; i++) a[i] = i; idx = a; }
       const mat = materialIndex(prim.material);
+      let uvs: Float64Array | null = null;
+      if (prim.attributes.TEXCOORD_0 !== undefined) {
+        const acc = readAccessor(prim.attributes.TEXCOORD_0);
+        if (acc.n === 2) uvs = acc.data;
+      }
       const nT = Math.floor(idx.length / 3);
       for (let t = 0; t < nT; t++) {
         const a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2];
         if (!(a < pos.count && b < pos.count && c < pos.count)) throw new MeshReadError('badAccessor', 'an index points past the vertices');
-        if (flip) sink.add(w, a * 3, w, c * 3, w, b * 3, mat); else sink.add(w, a * 3, w, b * 3, w, c * 3, mat);
+        const uv = uvs ? (flip ? { data: uvs, a, b: c, c: b } : { data: uvs, a, b, c }) : undefined;
+        if (flip) sink.add(w, a * 3, w, c * 3, w, b * 3, mat, uv); else sink.add(w, a * 3, w, b * 3, w, c * 3, mat, uv);
         any = true;
       }
     }
@@ -217,7 +267,8 @@ export function readGlb(input: Uint8Array | ArrayBuffer, opts: GlbReadOptions = 
   }
   if (!sink.n) throw new MeshReadError('noTriangles', badMode ? 'the file has no triangle meshes (only points, lines, strips or fans)' : 'no triangle meshes in the file');
   if (sawNormals) notes.push({ code: 'normals' });
-  if (texturedMats || (g.textures ?? []).length || (g.images ?? []).length) notes.push({ code: 'textures' });
+  const unusedTex = (g.textures ?? []).some((_: unknown, i: number) => !usedTextures.has(i)) || (g.images ?? []).some((_: unknown, i: number) => !usedImages.has(i));
+  if (texturedMats || unusedTex) notes.push({ code: 'textures' });
   if (sawVertexColours) notes.push({ code: 'vertexColours' });
   if ((g.animations ?? []).length) notes.push({ code: 'animation', n: g.animations.length });
   const dedup = notes.filter((n, i) => notes.findIndex((m) => m.code === n.code) === i);

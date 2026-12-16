@@ -106,3 +106,23 @@ describe('what a selection asks for', () => {
     expect(planFor(['A', 'B|C#0'], false)).toBeNull();
   });
 });
+
+describe('a number the kernel did not measure is never read as perfect', () => {
+  it('keeps a missing gap, angle or curvature as null in a sample', () => {
+    const r = readReport({ edges: [{ key: 'A|B#0', kind: 'judged', samples: [{ at: [0, 0, 0], gap: 0.001 }] }] });
+    expect(r!.edges[0].samples[0]).toMatchObject({ gap: 0.001, angle: null, g2: null });
+  });
+  it('counts an unmeasured judged level as at the tolerance, so a line is never coloured green by it', () => {
+    const s = smp({ angle: null, g2: null });
+    expect(ratiosOf(s, DEFAULT_TOL, 'G2')).toMatchObject({ gap: 0, angle: 1, curvature: 1 });
+    expect(ratiosOf(s, DEFAULT_TOL, 'G0')).toMatchObject({ angle: 0, curvature: 0 });
+    expect(worstRatio(s, DEFAULT_TOL, 'G2')).toBe(1);
+  });
+  it('lists an unmeasured level of an edge as not measured and does not let it reach that level', () => {
+    const e = edge({ max: [0.005, null, null, null] });
+    const m = metricsOf(e, DEFAULT_TOL, 'G2');
+    expect(m.map((x) => [x.id, x.value])).toEqual([['gap', 0.005], ['angle', null], ['curvature', null]]);
+    expect(achievedLevel(e, DEFAULT_TOL)).toBe('G0');
+    expect(worstEdge([e], DEFAULT_TOL, 'G2')).toBe(e);
+  });
+});

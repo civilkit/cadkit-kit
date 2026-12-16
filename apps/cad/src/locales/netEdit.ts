@@ -1,8 +1,8 @@
 // Strings of the Control net command (netEdit.ts, NetBar.tsx, analysisCommands.ts).
 export const netStrings: Record<string, string> = {
-  'cmd.analysis-net': 'Control net',
-  'rb.analysis-net': 'Control net',
-  'tip.analysis-net': 'Pick one face: its control points are drawn, and dragging a point shows the surface and its curvature changing as you move. A preview only: the part is not changed.',
+  'cmd.analysis-net': 'Control net (preview)',
+  'rb.analysis-net': 'Control net (preview)',
+  'tip.analysis-net': 'Pick one face: its control points are drawn, and dragging a point shows the surface and its curvature changing as you move. A preview only: the part is not changed. Keep an edit with Freeform.',
   'net.title': 'Control net',
   'net.hint': 'Pick one face to see its control net.',
   'net.busy': 'Reading the control net…',

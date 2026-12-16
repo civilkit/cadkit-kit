@@ -923,14 +923,14 @@ export class PartBuilder {
    * @param on edges(sel) the edges to round
    * @param radius radius in mm (number or expr), or { radius, variable }
    * @param radius.radius number | number[] (per edge) | object (edge key to radius, '*' default)
-   * @param radius.variable [near, far] radii of a variable-radius fillet
+   * @param radius.variable [near, far] radii of a variable-radius fillet; with law ('linear' or 'smooth') and points [[at, radius], ...] (at 0 to 1 from the near end)
    * @example
    * part('Block').sketch('front', (s) => s.rect(40, 30)).extrude(20)
    *   .fillet(edges('|Z'), 4)
    *   .fillet(edges({ onFace: face('>Z') }), { radius: [2, 2, 1, 1, 1, 1, 1, 1] });
    * @see part.chamfer, edges, sketch.rrect
    */
-  fillet(on: EdgeSel, radius: Num | { name?: string; radius?: Num | Num[] | Record<string, Num>; variable?: [Num, Num] }): this {
+  fillet(on: EdgeSel, radius: Num | { name?: string; radius?: Num | Num[] | Record<string, Num>; variable?: [Num, Num]; law?: 'linear' | 'smooth'; points?: Array<[Num, Num]> }): this {
     return this.add('fillet', (ctx) => {
       const infos = resolveEdgeInfos(on.sel, ctx.geo, on.line, ctx.warn);
       const refs = infos.map((e) => ({ faces: [...e.faces!], at: [...e.mid!] }));
@@ -938,7 +938,7 @@ export class PartBuilder {
       const mk = (id: string, edges: typeof refs, extra: Record<string, unknown>): EditOp => ({ op: 'add', feature: { type: 'fillet', id, edges, ...extra } });
       if (o.variable) {
         const id = ctx.nextId(); ctx.lastFeature = id;
-        return [mk(id, refs, { radius: ref(o.variable[0]), filletType: 'variable', radii: o.variable.map((v) => ref(v)) })];
+        return [mk(id, refs, { radius: ref(o.variable[0]), filletType: 'variable', radii: o.variable.map((v) => ref(v)), ...(o.law === 'smooth' ? { radiusLaw: 'smooth' } : {}), ...(o.points?.length ? { points: o.points.map(([at, r]) => ({ at: ref(at), radius: ref(r) })) } : {}) })];
       }
       const r = o.radius;
       if (r === undefined) throw new SelectorError('fillet(): give a radius (a number, an array, an object) or variable: [near, far]', on.line);

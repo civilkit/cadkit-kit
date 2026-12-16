@@ -17,6 +17,8 @@ import { effectiveAppearance } from '../look';
 import { appearanceOfMaterial } from '../materials';
 import { library as onlineLibrary, online } from '../onlineRuntime';
 import { viewportContentRev } from '../startContent';
+import { meshesOf } from '../meshes/meshDoc';
+import { refRenderBodies } from '../meshes/meshExport';
 import { useSignals } from '../useSignals';
 import { renderInputOf } from './renderInput';
 import { PHOTO_SPP, photoPreviewOn, photoSettings, previewScale, setPhotoPreview, setPhotoSettings, type PhotoSpp } from './photoSettings';
@@ -133,7 +135,8 @@ export function PhotoPreview(p: { host: { current: HTMLDivElement | null }; matC
           // the body as the viewport draws it (hidden parts and bodies dropped, exploded / posed components moved), then the visible bodies with their looks
           const faceLooks = viewFaceLooks(d, txRows, controller.importedLook()?.faces);
           const bodies = splitBodies(renderMeshNow(d), txRows, d.name || fileStem(d.name), true, faceLooks);
-          const textured = await withPreviewTextures(bodies, txRows, onlineLibrary);
+          // reference meshes (SketchUp, STL, OBJ, GLB, 3MF) as the view draws them, with their materials
+          const textured = [...await withPreviewTextures(bodies, txRows, onlineLibrary), ...refRenderBodies(meshesOf(d))];
           if (stopped || targetSig !== my) return;
           // the scene's environment (Display > Appearance) when chosen; the bundled studio when there is none or it cannot be fetched
           let environment: string | undefined;

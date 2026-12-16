@@ -343,6 +343,8 @@ export function splitBodies(
       name, positions: Float32Array.from(p), ...(normals ? { normals: Float32Array.from(n) } : {}),
       ...(look?.color ? { color: look.color } : {}), ...(look?.opacity !== undefined ? { opacity: look.opacity } : {}),
       ...(look?.clearcoat !== undefined && look.clearcoat > 0 ? { clearcoat: look.clearcoat } : {}),
+      // the Glass finish is a physical glass surface in a GLB (KHR_materials_transmission), see-through as the opacity draws it
+      ...(look?.finish === 'glass' && look.opacity !== undefined && look.opacity < 1 ? { transmission: Math.round((1 - Math.min(1, Math.max(0, look.opacity))) * 1000) / 1000 } : {}),
       ...(look ? pbrOf(look) : {}),
     });
   };

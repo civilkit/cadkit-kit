@@ -115,6 +115,19 @@ describe('Jolteon wasm render (Node, single threaded)', () => {
     expect(img.rgba[c]).toBeGreaterThan(img.rgba[c + 2] * 2 + 10);   // the part at the centre is red, not the grey box
   }, 120_000);
 
+  it('renders a glass finish (KHR_materials_transmission) as a see-through surface', async () => {
+    const glassGlb = meshToGlb([{
+      name: 'Lens', positions: boxPositions(), color: '#b9c7d6', opacity: 0.18, roughness: 0.04, metallic: 0, transmission: 0.82,
+    }]).data;
+    const script = buildRenderScript({ ...DEFAULT_RENDER_SETTINGS, quality: 'draft', size: 128 }, view, boxOf(bodies)!);
+    const r = await runJolteon(wasm, glassGlb, PART_ALIAS, script);
+    expect(r.log).toMatch(/OK/);
+    const img = decodePng(r.png);
+    expect([img.width, img.height]).toEqual([128, 96]);
+    const c = ((img.height >> 1) * img.width + (img.width >> 1)) * 4;
+    expect(img.rgba[c]).toBeGreaterThan(0);   // the glass did not come out black or empty
+  }, 120_000);
+
   it('a script error comes back as an error with Jolteon\'s message', async () => {
     await expect(runJolteon(wasm, glb, PART_ALIAS, 'cam = camera(fov=40) | no_such_stage(1)\n')).rejects.toThrow(/Jolteon render/);
   }, 60_000);

@@ -1,13 +1,15 @@
 // The looks the viewport draws, resolved into what the renderers' GLB carries: the part appearance (Display > Appearance: colour,
 // material preset, PBR values, opacity, clear coat) under each body's own look, and the face-level looks (document faceAppearance
 // entries resolved to faces, overlaid by an imported file's own face colours).
-import type { Appearance } from '@kit/viewport';
+import type { Appearance, ProceduralLook } from '@kit/viewport';
 import { lookMaterial, materialParams } from '@kit/viewport';
 import { readBodyFields, resolveFaceLooks, type BodyLookSpec } from '../bodies';
 
 /** Apply the part appearance to the body rows, as the viewport's shared material does: a body's own colour, opacity, finish or PBR
- *  values win; the rest comes from the part's appearance. Clear coat is the body's, else the part appearance's. */
-export function applyPartAppearance<T extends { look: BodyLookSpec }>(rows: readonly T[], appearance: Appearance): T[] {
+ *  values win; the rest comes from the part's appearance. Clear coat is the body's, else the part appearance's. The procedural
+ *  wood grain (when it is on) rides on the row as `wood`: the previews bake it into a texture (previewTextures.ts). */
+export function applyPartAppearance<T extends { look: BodyLookSpec }>(rows: readonly T[], appearance: Appearance): Array<T & { wood?: ProceduralLook }> {
+  const wood = appearance.look && appearance.look.kind === 'wood' && !appearance.look.off ? appearance.look : undefined;
   const pbr = appearance.pbr ?? {};
   const preset = materialParams(appearance.material);
   const baseColor = appearance.color;
@@ -26,7 +28,7 @@ export function applyPartAppearance<T extends { look: BodyLookSpec }>(rows: read
       roughness: lm.roughness ?? baseRough,
       ...(coat > 0 ? { clearcoat: coat } : {}),
     };
-    return { ...r, look };
+    return { ...r, look, ...(wood ? { wood } : {}) };
   });
 }
 

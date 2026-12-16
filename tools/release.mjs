@@ -48,6 +48,8 @@ if (!dry) {
     if (dry) console.warn(`release (dry run): ${msg}`); else die(`${msg}\nFix it first.`);
   } else console.log('release: CI gate met');
 }
+// third-party versions and known vulnerabilities: information only, never blocks (a network failure shows as '?')
+spawnSync(process.execPath, [join(ROOT, 'tools', 'third_party_check.mjs')], { cwd: ROOT, stdio: 'inherit', timeout: 240000 });
 
 // the CHANGELOG: everything between "## Unreleased" and the previous release heading becomes this release
 const clPath = join(ROOT, 'CHANGELOG.md');

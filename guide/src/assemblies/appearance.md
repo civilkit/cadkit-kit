@@ -185,27 +185,29 @@ The bar at the top of the view shows the sample count and a spinner while it tra
 | Floor shadow | A soft shadow under the part. |
 | Environment | **Studio (built in)** or the scene environment set in the Display panel. |
 
-Changing a setting keeps the last picture on screen: a quick 2-sample frame is drawn while you adjust, then the full picture once the setting has been still for a moment. A change to the model or to what the view shows (hidden parts and bodies, the exploded view, the pose, a texture) hides the overlay and renders the full picture when it has stopped changing. Moving or resizing the view turns the preview off; press **Photo preview** again for the new view. **Save PNG** writes the picture as it is shown.
+Changing a setting keeps the last picture on screen: a quick 2-sample frame is drawn while you adjust, then the full picture once the setting has been still for a moment. A change to the model or to what the view shows (hidden parts and bodies, the exploded view, the pose, a texture) hides the overlay and renders the full picture when it has stopped changing. Moving or resizing the view turns the preview off; press **Photo preview** again for the new view. **Save PNG** writes the picture as it is shown. Surface bodies and the shown reference meshes (an imported STL, OBJ, GLB, 3MF or SketchUp mesh, with their colours, opacity and finish) are included as the view draws them. The procedural **Wood grain** look of Display > Appearance is followed too: the preview bakes the grain (ring spacing, contrast, grain colour and direction) into a wood texture for its renderer; a surface texture on a body still replaces the grain, as in the view.
 
 ## Render an image
 
 **Export > Render image…** (also in the command search: type *render*) makes a picture of the part that looks more like a photo than the 3D view: light bounces between the bodies, metal reflects a soft studio around it, and the part casts a soft shadow on a floor. It is drawn from the direction you are looking at the part now, framed to fit, and saved as a PNG.
 
+Where the browser offers WebGPU, the dialog renders on the graphics card with the same engine and look as Photo preview. Where it does not, or when the GPU renderer cannot start, it falls back to the processor renderer ([Jolteon](https://github.com/wrong-nebula/jolteon), MIT licence, built to WebAssembly, in a pool of workers) and says that it has.
+
 The dialog has these settings:
 
 | Setting | Choices |
 |---|---|
-| Quality | **Preview** (a quick look in seconds, not a final render: no floor or soft shadows, and metal looks flat; it ignores **Floor shadow**), **Realtime** (a fast studio look: soft edges, no floor shadow; the default), **Draft** (4 samples per pixel), **Standard** (12), **High** (32). More samples give less grain and take longer. |
+| Quality | On the GPU: **Draft** (8 samples per pixel), **Standard** (16, the default) or **High** (32). On the processor: **Preview** (a quick look in seconds, not a final render: no floor or soft shadows, and metal looks flat; it ignores **Floor shadow**), **Realtime** (a fast studio look: soft edges, no floor shadow; the default), **Draft** (4 samples), **Standard** (12), **High** (32). More samples give less grain and take longer. |
 | Size | 1024, 1600 or 2048 pixels on the long side. |
-| Shape | **4:3**, or **Same as the view** (the shape of the 3D view on your screen). |
+| Shape | **4:3** (the part framed to fill the picture from the view's direction), or **Same as the view** (the shape and the exact camera of the 3D view on your screen). |
 | Background | **Studio** (a soft light grey) or **Transparent** (a PNG with a see-through background, for putting the part on a page or slide). |
 | Floor shadow | A floor under the part that shows only the part's shadow. |
 
-Click **Render**. The first render downloads the renderer (about 1 MB) and the browser keeps it, so later renders start straight away; the dialog says so until then. The dialog shows the time so far and an estimate; **Cancel** stops it. When it is done the picture is shown; **Save PNG** saves it, **Change settings** goes back to the settings.
+Click **Render**. On the processor path the first render downloads the renderer (about 1 MB) and the browser keeps it, so later renders start straight away; the dialog says so until then (the GPU path downloads nothing). The dialog shows the progress (the sample count on the GPU, the time so far and an estimate on the processor); **Cancel** stops it. When it is done the picture is shown; **Save PNG** saves it, **Change settings** goes back to the settings.
 
-What it uses: the visible bodies, each with its colour, finish, clear coat and texture (a body with no colour of its own is the default light grey satin metal of the 3D view), its per-face looks, and the camera direction of the view. Hidden bodies and reference meshes are left out, and sketches, edges and dimensions are not drawn.
+What it uses: the visible bodies, each with its colour, finish, clear coat, texture and procedural Wood grain (a body with no colour of its own is the default light grey satin metal of the 3D view), its per-face looks, surface bodies (sheets), the shown reference meshes with their colours, opacity and finish, and the camera direction of the view. Hidden bodies and hidden reference meshes are left out, and sketches, edges and dimensions are not drawn. A see-through Glass finish is exported to the renderer as a physical glass surface (glTF transmission), so glass refracts and reflects instead of only blending.
 
-How long it takes: the picture is made on the computer's processor, in the background (the app stays usable); the path-traced qualities split the picture into tiles across a pool of workers. The dialog shows a range for the chosen settings, scaled to the picture's pixels. Measured on an Apple M1 laptop with the coupling-sample sample at 1600 × 1200:
+How long it takes: on the GPU path the still is traced on the graphics card, usually in a few seconds (it depends on the graphics card, the part and the samples). On the processor path the picture is made in the background (the app stays usable); the path-traced qualities split the picture into tiles across a pool of workers, and the dialog shows a range for the chosen settings, scaled to the picture's pixels. Measured on an Apple M1 laptop with the coupling-sample sample at 1600 × 1200 on the processor:
 
 | Quality | About |
 |---|---|
@@ -219,12 +221,12 @@ A faster or slower computer changes this, and a bigger picture takes longer in p
 
 Limits:
 
-- It runs on the processor only (no graphics card), so it is slower than the WebGPU Photo preview.
-- The longest side is at most 2048 pixels, because the whole picture is held in the browser's memory (about 95 bytes a pixel). A part with more than about 300,000 triangles gets a warning: it may be slow or run out of memory.
-- The look is the renderer's own: it is lit by its studio light, not by the Display menu's lighting, background, shaders or sky, so it does not match the 3D view exactly. See-through bodies may look different.
-- The renderer has no orthographic camera: an orthographic view is rendered in perspective (the dialog says so). A view from below the floor is raised to just above it when the floor is on.
-- The part is framed to fill about two thirds of the picture, seen from the direction of your view; the zoom of the view is not kept.
-- The renderer is [Jolteon](https://github.com/wrong-nebula/jolteon) (MIT licence), built to WebAssembly.
+- The GPU path needs WebGPU, and the processor path runs on the processor only (no graphics card), so the processor path is slower than the WebGPU Photo preview.
+- The longest side is at most 2048 pixels, because the whole picture is held in the browser's memory (about 95 bytes a pixel); the GPU path traces it directly. A part with more than about 300,000 triangles gets a warning: it may be slow or run out of memory.
+- The look is the renderer's own: it is lit by its studio light, not by the Display menu's lighting, background, shaders or sky, so it does not match the 3D view exactly. Plain opacity and glass transmission may still look a little different in a viewer.
+- The processor renderer has no orthographic camera: an orthographic view is rendered in perspective (the dialog says so). The GPU path keeps an orthographic view as the 3D view draws it. A view from below the floor is raised to just above it when the floor is on.
+- The part is framed to fill about two thirds of a 4:3 picture, seen from the direction of your view; the zoom of the view is not kept. **Same as the view** keeps the view's own framing and zoom.
+- The processor renderer is [Jolteon](https://github.com/wrong-nebula/jolteon) (MIT licence), built to WebAssembly; the GPU path is the Photo preview's WebGPU path tracer.
 
 ## Limits
 

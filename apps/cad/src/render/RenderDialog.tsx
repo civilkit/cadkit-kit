@@ -1,17 +1,41 @@
-// The Render dialog: settings, then a path-traced still of the part from the current view (Jolteon in a worker), then Save PNG.
+// The Render dialog: settings, then a path-traced still of the part from the current view, then Save PNG.
+// Two engines behind the same dialog: the GPU path (Rayzee over WebGPU — the engine and look of Photo preview) when this browser
+// offers WebGPU, and the CPU path (Jolteon wasm in a pool of workers) when it does not, or if the GPU renderer cannot start.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { HelpButton } from '../HelpButton';
 import { startRender, type RenderWorker } from './renderClient';
 import { JOLTEON_WASM_MB, jolteonCached, markJolteonFetched } from './jolteonAsset';
 import type { RenderInput } from './renderInput';
-import { buildRenderScript, DEFAULT_RENDER_SETTINGS, estimateRange, PART_ALIAS, planTiles, QUALITY_MODE, RENDER_QUALITIES, RENDER_SIZES, renderResolution, sppFor, TRIANGLE_WARN, type RenderSettings } from './renderScene';
+import { buildRenderScript, estimateRange, fitStillCamera, GPU_QUALITIES, GPU_SPP, gpuQualityOf, gpuSamples, loadRenderSettings, PART_ALIAS, planTiles, QUALITY_MODE, RENDER_QUALITIES, RENDER_SIZES, renderResolution, saveRenderSettings, sppFor, TRIANGLE_WARN, type GpuQuality, type RenderSettings } from './renderScene';
 import { startPoolRender, tileWorkers } from './renderPool';
+import { webgpuAvailable } from './gpuSupport';
+import type { PreviewSnapshot, PreviewStatus } from './rayzeePreview';
 import './render.css';
 
 type Phase = { kind: 'setup' } | { kind: 'running'; started: number } | { kind: 'done'; png: Uint8Array; url: string; seconds: number; width: number; height: number } | { kind: 'error'; message: string };
 
+/** What the dialog needs from a GPU still renderer: RayzeePreview (rayzeePreview.ts) in the app, a fake in the tests. */
+export interface GpuStill {
+  onStatus: ((s: PreviewStatus) => void) | null;
+  start(width: number, height: number): Promise<boolean>;
+  render(s: PreviewSnapshot): Promise<void>;
+  cancel(): void;
+  dispose(): void;
+  framePng(): Promise<Uint8Array | null>;
+}
+
+/** Loaded only when the GPU path runs, so a browser without WebGPU (and the CPU dialog tests) never load the ray tracer. */
+const defaultGpu = async (): Promise<GpuStill> => {
+  const { RayzeePreview } = await import('./rayzeePreview');
+  return new RayzeePreview(document.createElement('div'));
+};
+
+/** start() answered that no GPU renderer could start: fall back to the processor engine. */
+class NoGpuError extends Error {}
+
 const QUALITY_KEY: Record<RenderSettings['quality'], string> = { preview: 'render.quality.preview', realtime: 'render.quality.realtime', draft: 'render.quality.draft', standard: 'render.quality.standard', high: 'render.quality.high' };
+const GPU_QUALITY_KEY: Record<GpuQuality, string> = { draft: 'render.gpu.q.draft', standard: 'render.gpu.q.standard', high: 'render.gpu.q.high' };
 
 /** 45 -> '45 s', 130 -> '2 min 10 s' */
 const fmtSeconds = (s: number) => (s < 90 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`);
@@ -21,16 +45,22 @@ const pngName = (part: string) => `${(part || 'part').replace(/\.[a-z0-9]+$/i, '
 /** The one-off download note: shown until the renderer is known to be in the browser (unknown while the check runs: no note). */
 export const downloadNote = (cached: boolean | null): string | null => (cached === false ? t('render.download', { size: JOLTEON_WASM_MB }) : null);
 
-export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: Uint8Array): void; onClose(): void; spawn?: () => RenderWorker; isCached?: () => Promise<boolean>; onFetched?: () => void }) {
-  const [s, setS] = useState<RenderSettings>(DEFAULT_RENDER_SETTINGS);
+export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: Uint8Array): void; onClose(): void; spawn?: () => RenderWorker; isCached?: () => Promise<boolean>; onFetched?: () => void; gpuSupported?: () => Promise<boolean>; createGpu?: () => Promise<GpuStill> }) {
+  const [s, setS] = useState<RenderSettings>(() => loadRenderSettings());
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' });
   const [now, setNow] = useState(Date.now());
   const job = useRef<{ cancel(): void } | null>(null);
   const [cached, setCached] = useState<boolean | null>(null);
+  const [engine, setEngine] = useState<'cpu' | 'gpu'>('cpu');
+  const [gpuFailed, setGpuFailed] = useState(false);
+  const gpu = useRef<{ p: GpuStill; w: number; h: number } | null>(null);
+  const [gpuStep, setGpuStep] = useState<'loading' | { spp: number; target: number } | null>(null);
   useEffect(() => { let live = true; void (p.isCached ?? jolteonCached)().then((c) => { if (live) setCached(c); }, () => { if (live) setCached(false); }); return () => { live = false; }; }, []);
-  const set = <K extends keyof RenderSettings>(k: K, v: RenderSettings[K]) => setS((o) => ({ ...o, [k]: v }));
+  // the GPU path is the default wherever the browser offers WebGPU (an adapter); without it the processor path stays
+  useEffect(() => { let live = true; void (p.gpuSupported ?? webgpuAvailable)().then((ok) => { if (live && ok) setEngine('gpu'); }, () => {}); return () => { live = false; }; }, []);
+  const set = <K extends keyof RenderSettings>(k: K, v: RenderSettings[K]) => setS((o) => { const next = { ...o, [k]: v }; saveRenderSettings(next); return next; });
 
-  useEffect(() => () => { job.current?.cancel(); }, []);   // closing the dialog stops a render
+  useEffect(() => () => { job.current?.cancel(); try { gpu.current?.p.dispose(); } catch { /* gone */ } gpu.current = null; }, []);   // closing the dialog stops a render and frees the GPU renderer
   useEffect(() => { if (phase.kind !== 'running') return; const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, [phase.kind]);
   useEffect(() => () => { if (phase.kind === 'done') URL.revokeObjectURL(phase.url); }, [phase]);
   useEffect(() => {
@@ -43,8 +73,10 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
   const res = renderResolution(s, p.input.viewPx);
   const workers = tileWorkers();
   const est = estimateRange(s, p.input.viewPx, workers);
+  // the quality the dialog shows and runs: on the GPU, Preview and Realtime (CPU-only) map to Standard
+  const quality = engine === 'gpu' ? gpuQualityOf(s.quality) : s.quality;
 
-  const run = () => {
+  const runCpu = () => {
     // the path-traced qualities are split across a pool of workers when the browser can join PNGs and there are cores to spare;
     // otherwise (Preview, Realtime, a single core, a test) one worker renders the whole frame
     const plan = workers >= 2 ? planTiles(s, p.input.view, p.input.box, p.input.viewPx, p.input.points, workers) : null;
@@ -68,10 +100,87 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
       setPhase({ kind: 'done', png: r.png, url: URL.createObjectURL(new Blob([r.png as BlobPart], { type: 'image/png' })), seconds: Math.round((Date.now() - started) / 100) / 10, width: res.width, height: res.height });
     });
   };
-  const cancel = () => { job.current?.cancel(); job.current = null; setPhase({ kind: 'setup' }); };
+
+  /** The GPU path: the Photo preview engine (WebGPU path tracing + OIDN) rendering the still straight to a buffer, at the chosen size. */
+  const runGpu = async () => {
+    const out = renderResolution(s, p.input.viewPx);
+    const started = Date.now();
+    setNow(started);
+    setGpuStep('loading');
+    setPhase({ kind: 'running', started });
+    let cancelled = false;
+    let active: GpuStill | null = null;
+    const myJob = { cancel() { cancelled = true; active?.cancel(); } };
+    job.current = myJob;
+    const onStatus = (st: PreviewStatus) => {
+      if (cancelled || job.current !== myJob) return;
+      if (st.phase === 'loading') setGpuStep('loading');
+      else if (st.phase === 'progress') setGpuStep({ spp: st.spp, target: st.target });
+      else if (st.phase === 'done') setGpuStep({ spp: st.spp, target: st.spp });
+    };
+    try {
+      let g = gpu.current;
+      if (!g || g.w !== out.width || g.h !== out.height) {
+        try { g?.p.dispose(); } catch { /* gone */ }
+        gpu.current = null;
+        const pv = await (p.createGpu ?? defaultGpu)();
+        active = pv;
+        pv.onStatus = onStatus;
+        let ok = false;
+        try { ok = await pv.start(out.width, out.height); } catch { ok = false; }
+        if (!ok) {
+          try { pv.dispose(); } catch { /* gone */ }
+          active = null;
+          throw new NoGpuError();
+        }
+        if (cancelled || job.current !== myJob) { try { pv.dispose(); } catch { /* gone */ } return; }
+        g = gpu.current = { p: pv, w: out.width, h: out.height };
+      }
+      active = g.p;
+      g.p.onStatus = onStatus;
+      const view = p.input.view;
+      // 4:3 is framed as the CPU render frames it (the part centred and filling the frame, seen from the view's direction);
+      // "Same as the view" is the viewport camera itself, so the picture is exactly what Photo preview shows
+      const camera = s.aspect === '4:3'
+        ? { ...fitStillCamera(view, p.input.box, out.width / out.height, p.input.points), zoom: 1, ortho: !!view.ortho }
+        : { pos: view.pos, target: view.target, zoom: view.zoom ?? 1, ortho: !!view.ortho };
+      await g.p.render({
+        glb: p.input.glb, camera, up: view.up, width: out.width, height: out.height, offset: [0, 0],
+        groundY: p.input.box.min[2] / 1000,
+        modelKey: `render:${p.input.partName}:${p.input.glb.length}:${p.input.triangles}`,
+        samples: gpuSamples(s.quality),
+        exposure: 1, envIntensity: 1, backdropBlur: 0.6,
+        floorShadow: s.floor,
+        transparent: s.background === 'transparent',
+      });
+      if (cancelled || job.current !== myJob) return;
+      const png = await g.p.framePng();
+      if (!png) throw new Error('the GPU renderer produced no picture');
+      job.current = null;
+      setGpuStep(null);
+      setPhase({ kind: 'done', png, url: URL.createObjectURL(new Blob([png as BlobPart], { type: 'image/png' })), seconds: Math.round((Date.now() - started) / 100) / 10, width: out.width, height: out.height });
+    } catch (err) {
+      if (cancelled || job.current !== myJob) return;
+      job.current = null;
+      setGpuStep(null);
+      if (err instanceof NoGpuError) {
+        // WebGPU is reported but no GPU renderer could start: use the processor renderer instead
+        setEngine('cpu');
+        setGpuFailed(true);
+        runCpu();
+        return;
+      }
+      setPhase({ kind: 'error', message: (err as Error).message || String(err) });
+    }
+  };
+
+  const run = () => { if (engine === 'gpu') void runGpu(); else runCpu(); };
+  const cancel = () => { job.current?.cancel(); job.current = null; setGpuStep(null); setPhase({ kind: 'setup' }); };
 
   const row = (label: string, control: preact.ComponentChildren, tip?: string) => <label class="render-row" title={tip}><span>{label}</span>{control}</label>;
   const busy = phase.kind === 'running';
+  const gpuBusy = busy && engine === 'gpu';
+  const stepText = gpuStep === null || gpuStep === 'loading' ? t('render.gpu.loading') : t('render.gpu.running', { spp: gpuStep.spp, target: gpuStep.target });
   return (
     <div class="dlg-back" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) close(); }}>
       <div class="dlg discard-dlg render-dlg" role="dialog" aria-label={t('render.title')} data-testid="render-dlg">
@@ -85,10 +194,12 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
           ) : (
             <fieldset class="render-form" disabled={busy}>
               {row(t('render.quality'), (
-                <select data-testid="render-quality" value={s.quality} onChange={(e) => set('quality', (e.currentTarget as HTMLSelectElement).value as RenderSettings['quality'])}>
-                  {RENDER_QUALITIES.map((q) => <option key={q} value={q}>{t(QUALITY_KEY[q], { spp: sppFor(q) })}</option>)}
+                <select data-testid="render-quality" value={quality} onChange={(e) => set('quality', (e.currentTarget as HTMLSelectElement).value as RenderSettings['quality'])}>
+                  {engine === 'gpu'
+                    ? GPU_QUALITIES.map((q) => <option key={q} value={q}>{t(GPU_QUALITY_KEY[q], { spp: GPU_SPP[q] })}</option>)
+                    : RENDER_QUALITIES.map((q) => <option key={q} value={q}>{t(QUALITY_KEY[q], { spp: sppFor(q) })}</option>)}
                 </select>
-              ), t('render.quality.tip'))}
+              ), engine === 'gpu' ? t('render.gpu.tip') : t('render.quality.tip'))}
               {row(t('render.size'), (
                 <select data-testid="render-size" value={String(s.size)} onChange={(e) => set('size', Number((e.currentTarget as HTMLSelectElement).value))}>
                   {RENDER_SIZES.map((n) => <option key={n} value={String(n)}>{t('render.size.px', { size: n })}</option>)}
@@ -106,23 +217,26 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
                   <option value="transparent">{t('render.background.transparent')}</option>
                 </select>
               ))}
-              {row(t('render.floor'), <input type="checkbox" data-testid="render-floor" disabled={!QUALITY_MODE[s.quality].floor} checked={s.floor} onChange={(e) => set('floor', (e.currentTarget as HTMLInputElement).checked)} />, t('render.floor.tip'))}
-              <p class="render-note" data-testid="render-estimate">{t('render.estimate', { width: res.width, height: res.height, low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</p>
-              {s.quality === 'preview' ? <p class="render-note" data-testid="render-preview">{t('render.preview')}</p> : null}
-              {s.quality === 'realtime' ? <p class="render-note" data-testid="render-realtime">{t('render.realtime')}</p> : null}
-              {downloadNote(cached) ? <p class="render-note" data-testid="render-download">{downloadNote(cached)}</p> : null}
-              {p.input.view.ortho ? <p class="render-note" data-testid="render-ortho">{t('render.ortho')}</p> : null}
+              {row(t('render.floor'), <input type="checkbox" data-testid="render-floor" disabled={engine === 'cpu' && !QUALITY_MODE[s.quality].floor} checked={s.floor} onChange={(e) => set('floor', (e.currentTarget as HTMLInputElement).checked)} />, t('render.floor.tip'))}
+              <p class="render-note" data-testid="render-estimate">{engine === 'gpu'
+                ? t('render.gpu.estimate', { width: res.width, height: res.height })
+                : t('render.estimate', { width: res.width, height: res.height, low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</p>
+              {engine === 'cpu' && quality === 'preview' ? <p class="render-note" data-testid="render-preview">{t('render.preview')}</p> : null}
+              {engine === 'cpu' && quality === 'realtime' ? <p class="render-note" data-testid="render-realtime">{t('render.realtime')}</p> : null}
+              {engine === 'cpu' && downloadNote(cached) ? <p class="render-note" data-testid="render-download">{downloadNote(cached)}</p> : null}
+              {engine === 'cpu' && p.input.view.ortho ? <p class="render-note" data-testid="render-ortho">{t('render.ortho')}</p> : null}
+              {gpuFailed ? <p class="render-warn" role="status" data-testid="render-gpu-fallback">{t('render.gpu.fallback')}</p> : null}
               {p.input.triangles > TRIANGLE_WARN ? <p class="render-warn" role="alert" data-testid="render-tris">{t('render.manyTriangles', { count: p.input.triangles.toLocaleString() })}</p> : null}
             </fieldset>
           )}
           {busy ? (
             <div class="render-progress" data-testid="render-progress">
               <progress />
-              <span>{t('render.running', { seconds: Math.max(0, Math.round((now - phase.started) / 1000)), low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</span>
+              <span data-testid="render-progress-text">{gpuBusy ? stepText : t('render.running', { seconds: Math.max(0, Math.round((now - phase.started) / 1000)), low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</span>
             </div>
           ) : null}
           {phase.kind === 'error' ? <p class="render-warn" role="alert" data-testid="render-error">{t('render.failed', { message: phase.message })}</p> : null}
-          {phase.kind !== 'done' ? <small class="render-note">{t('render.note')}</small> : null}
+          {phase.kind !== 'done' ? <small class="render-note" data-testid="render-engine-note">{engine === 'gpu' ? t('render.gpu.note') : t('render.note')}</small> : null}
         </div>
         <div class="discard-actions">
           {busy ? <button class="rb-btn" data-testid="render-cancel" onClick={cancel}>{t('ui.cancel')}</button> : <button class="rb-btn" data-testid="render-close" onClick={close}>{t('ui.close')}</button>}

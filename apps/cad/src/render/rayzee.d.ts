@@ -28,7 +28,7 @@ declare module 'rayzee' {
     setCanvasSize(width: number, height: number): void;
     renderFrames(count: number, options?: { reset?: boolean }): Promise<void>;
     runFinalDenoise(): Promise<void>;
-    renderToBuffer(options: { source: string; colorSpace?: string }): Promise<RayzeeFrame>;
+    renderToBuffer(options: { source: string; colorSpace?: string; preserveAlpha?: boolean }): Promise<RayzeeFrame>;
     denoisingManager?: RayzeeDenoisingManager;
     settings?: { setMany(updates: Record<string, unknown>, options?: Record<string, unknown>): void };
     cameraManager?: { camera?: RayzeeCamera; controls?: { target: { set(x: number, y: number, z: number): void } } };

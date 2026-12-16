@@ -53,7 +53,7 @@ export const meshStrings: Record<string, string | Record<string, string>> = {
   'mesh.err.badXml': 'The model in the 3MF file could not be read.',
   'mesh.err.noMesh': 'The file has no triangle mesh.',
   'mesh.note.normals': 'Normals are not kept (the surface is shaded from its triangles).',
-  'mesh.note.textures': 'Textures are not kept.',
+  'mesh.note.textures': 'Only the base colour texture is kept; the other textures (roughness, normal, occlusion, glow) are not.',
   'mesh.note.smoothing': 'Smoothing groups are not kept.',
   'mesh.note.curves': 'Curves and free-form surfaces are not kept, only the polygon faces.',
   'mesh.note.lines': 'Lines and points are not kept.',

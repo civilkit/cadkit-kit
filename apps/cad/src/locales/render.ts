@@ -1,8 +1,17 @@
 // Strings of the Render command (render/RenderDialog.tsx).
 export const renderStrings: Record<string, string | Record<string, string>> = {
   'cmd.render': 'Render image…',
-  'tip.render': 'Make a path-traced picture of the part from the current view (studio light, soft floor shadow) and save it as a PNG.',
+  'tip.render': 'Make a path-traced picture of the part from the current view (studio light, soft floor shadow) and save it as a PNG. Uses the browser\'s GPU (WebGPU) when it has one, otherwise the processor.',
   'render.title': 'Render image',
+  'render.gpu.q.draft': 'Draft ({spp} samples)',
+  'render.gpu.q.standard': 'Standard ({spp} samples)',
+  'render.gpu.q.high': 'High ({spp} samples)',
+  'render.gpu.estimate': '{width} × {height} px · path traced on this computer\'s graphics card (WebGPU): usually a few seconds; it depends on the graphics card and the part.',
+  'render.gpu.running': 'Rendering on the GPU… {spp} of {target} samples',
+  'render.gpu.loading': 'Preparing the GPU renderer…',
+  'render.gpu.note': 'Renders on this computer\'s graphics card in the browser (WebGPU path tracing, the same engine and look as Photo preview).',
+  'render.gpu.fallback': 'The GPU renderer could not start, so this picture is being rendered on the processor instead.',
+  'render.gpu.tip': 'The GPU path tracer traces 8, 16 or 32 samples per pixel and denoises the picture; it is the Photo preview engine.',
   'render.quality': 'Quality',
   'render.quality.tip': 'Realtime is the crisp fast studio look; Draft, Standard and High path trace with more samples per pixel for true reflections, soft shadows and a floor (less grain, longer). At 100% zoom the path-traced picture needs Standard or more; Preview is only a quick look.',
   'render.preview': 'Preview is a quick look, not a final render: no floor or soft shadows, and metal looks flat. It ignores Floor shadow.',

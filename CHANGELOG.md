@@ -4,6 +4,25 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.46 - 2026-12-16
+
+- Edge chips on the border edge of a sheet (Extend, Fill, Thicken, Offset) light that edge and are no longer struck through as broken; the radius point that "Add a radius point" makes now goes in the widest gap at the mean of the radii beside it, so it previews without a refusal.
+- An imported GLB with a texture no longer shows white until the next view change, and the import box says what is kept: the base colour texture is, the other textures are not.
+- **Control net is labelled as a preview.** The command reads "Control net (preview)" and its tip and What's new text say that dragging a point changes nothing in the part; an edit you want to keep is made with Freeform.
+- Feature recognition from STEP uses quiddity 0.7.2 (was 0.5.3): more feature kinds are found (for example tapers), and the module is about 0.9 MB larger.
+- Fillet and Chamfer: pointing at an edge chip lights that edge in the view (all edges of a run chip), also once the preview has rounded it away
+- A failed feature in the tree says what happened (the kernel's own cause) as well as what to do, so two refusals with the same way out can be told apart.
+- Scripts: a variable fillet takes a radius law and radius points, fillet(edges, { variable: [1, 6], law: 'smooth', points: [[0.5, 4]] }); an extend shape that the face cannot take now gets its own plain message.
+- A variable fillet whose two edges meet at a corner with different radii now says so, and what to change.
+- The continuity bar says "not measured" for a level the kernel did not measure, instead of showing a perfect value.
+- Extend surface has a Shape setting: Same as the surface, Straight or Mirrored (the last two on free-form sheets), and says why when a shape cannot be used.
+- Variable radius fillet: radius points can be added along the edge, an end radius of 0 is no longer written (the kernel refuses it), and the guide says so.
+- **Render follow-ups.** File > Export glTF (GLB) now carries the part appearance, per-face looks, online-library surface textures and a see-through Glass finish's transmission (KHR_materials_transmission), and reading that GLB back keeps base colour textures with their UVs, metallic and roughness, and clear coat. Photo preview and Render image include surface bodies and shown reference meshes with their materials, smooth curved faces keep continuous texture UVs, and the Render dialog remembers its last settings.
+
+- **Render image on the GPU.** Where the browser offers WebGPU, Export > Render image... now renders with the same WebGPU path tracer and studio look as Photo preview: Draft (8 samples), Standard (16) or High (32), at the chosen size, 4:3 or the view's shape, with a studio or transparent background and the floor shadow. A browser without WebGPU, or one where the GPU renderer cannot start, falls back to the processor renderer (Jolteon in workers) as before. The GPU path keeps an orthographic view as the viewport draws it.
+
+- **Wood grain in Photo preview, Render image and GLB export.** Display > Appearance's procedural Wood grain was drawn only in the 3D view; the renderers' GLBs carried the plain colour. The grain (ring spacing, contrast, grain colour and direction) is now baked into a tiling wood texture the previews and the GLB apply the same way as a surface texture, and a body's own surface texture still replaces it as in the view.
+
 ## 0.8.45 - 2026-12-15
 
 - **Exported GLB files keep the colours of inserted parts.** A body of an inserted part kept its look in the viewport but went out grey in a GLB export; it now keeps its colour and finish, from File > Export and from `cadkit export --format glb`. A body with no look of its own is written as the viewport draws it (the default light grey satin metal) instead of matte grey, and the command line names bodies as the Bodies panel does.

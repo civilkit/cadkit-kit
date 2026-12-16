@@ -79,6 +79,29 @@ describe('adviceOf for blendUnsupported', () => {
   });
 });
 
+describe("the kernel's own words for the variable fillet refusals", () => {
+  // texts from the kernel's messages table (crates/ck-model/src/messages_table.rs); the kernel sends them as `cause` and `action` of the refusal
+  const CASES: Array<[string, string, string, string]> = [
+    ['variableRadiusMismatch', '', 'Two edges of this variable fillet meet at a corner with different radii there.', 'Give the edges the same radius at the corner they share.'],
+    ['blendUnsupported', 'variable radius', 'A variable fillet follows only straight edges between two flat faces.', 'Use a constant radius on this edge, or pick straight edges between flat faces.'],
+    ['blendUnsupported', 'its two faces are parallel', 'The two faces of this edge lie in one plane, so there is no corner to fillet or chamfer.', 'Pick an edge where the two faces meet at an angle.'],
+    ['blendUnsupported', 'changes too steeply', 'The radius changes too steeply between these radius points for the fillet to follow it.', 'Move the radius points further apart, or bring their radii closer together.'],
+    ['blendUnsupported', 'leave the end face', "The face at the end of this edge leans so far from square that the fillet can't be run out through it here.", 'Fillet the edge before making the slanted end face, or make that face less oblique.'],
+    ['blendUnsupported', 'cannot be checked independently', "The result of this variable fillet can't be checked where its edge ends or meets another, so it was not used.", 'Use a constant radius here, or fillet the edges that meet at a corner one at a time.'],
+    ['blendFailed', 'did not join the body', "The fillet's shape could not be joined to the body here.", 'Let the radius change more gently, or fillet this edge before the features it meets.'],
+  ];
+  it.each(CASES)('%s (%s) shows the kernel cause and action', (code, detail, cause, action) => {
+    const root = { code, params: { detail, cause, action } } as never;
+    expect(reasonOf(root)).toBe(cause.replace(/\.$/, ''));
+    expect(adviceOf(root)).toBe(action);
+  });
+  it('variableRadiusMismatch has a line of our own when the kernel sends no text', () => {
+    const root = { code: 'variableRadiusMismatch' } as never;
+    expect(reasonOf(root)).toBe('two edges of this variable fillet meet at a corner with different radii there');
+    expect(adviceOf(root)).toBe('Give the edges the same radius at the corner they share.');
+  });
+});
+
 import { userReason } from './userError';
 describe('userReason (a raw exception as a plain clause)', () => {
   it('maps known failures, keeps plain text, and hides the rest', () => {
@@ -127,5 +150,39 @@ describe('a chamfer says distance, not radius', () => {
     expect(composeMessage(root(), 'preview').action).toBe('Use a smaller distance.');
     expect(composeMessage(root({ maxRadius: 9.55 }), 'preview').action).toBe('Set the distance to 9.55 mm or less.');
     expect(composeMessage({ roots: [{ id: 'F3', label: 'fillet', code: 'blendTooLarge' }], consequences: [], blockedBy: {} } as never, 'preview').action).toBe('Use a smaller radius.');
+  });
+});
+
+describe('an extend shape on a face that is not a spline sheet', () => {
+  it('is recognised from the field the kernel really sends (`what`), not only `detail`', () => {
+    const root = { code: 'notImplemented', params: { what: 'extend shape other than same', message: 'extend shape other than same is not implemented yet', cause: "This option isn't available for the selected geometry.", action: 'Choose another option.' } } as never;
+    expect(adviceOf(root)).toBe('Use the shape Same as the surface on this sheet.');
+    expect(reasonOf(root)).toMatch(/free-form \(spline\) sheet/);
+  });
+  it('says what to do, from the kernel detail', () => {
+    const root = { code: 'notImplemented', params: { detail: 'extend shape other than same', cause: "This option isn't available for the selected geometry.", action: 'Choose another option.' } } as never;
+    expect(reasonOf(root)).toMatch(/free-form \(spline\) sheet/);
+    expect(adviceOf(root)).toBe('Use the shape Same as the surface on this sheet.');
+    expect(reasonOf({ code: 'notImplemented', params: { detail: 'something else', cause: "This option isn't available for the selected geometry." } } as never)).toBe("This option isn't available for the selected geometry");
+  });
+});
+
+import { featureStatuses } from './build';
+describe('a failed feature in the tree says what happened as well as what to do', () => {
+  const run = (id: string, params: Record<string, unknown>, hint: string) => {
+    const errors = [[id, { code: 'extendFolds', params }]] as const;
+    const diag = diagnose([{ id, code: 'extendFolds', params }], [{ id }] as never);
+    return featureStatuses([{ id }], errors, [{ feature: id, code: 'extendFolds', hint }] as never, diag)[0];
+  };
+  it('puts the kernel cause in front of the hint, so two refusals with one hint read apart', () => {
+    const a = run('R5', { cause: 'The extension would come back onto the surface, or within a small distance of it, away from the edge.', action: 'Shorten the extension.' }, 'extension folds the surface: shorten the extension');
+    const b = run('R6', { cause: 'The surface can\'t be continued this far in its own shape.', action: 'Shorten the extension.' }, 'extension folds the surface: shorten the extension');
+    expect(a.hint).toBe('The extension would come back onto the surface, or within a small distance of it, away from the edge. Extension folds the surface: shorten the extension');
+    expect(b.hint).toMatch(/^The surface can't be continued this far in its own shape\. /);
+    expect(a.hint).not.toBe(b.hint);
+  });
+  it('leaves the hint alone without a kernel cause or when it already says it', () => {
+    expect(run('R5', {}, 'shorten the extension').hint).toBe('shorten the extension');
+    expect(run('R5', { cause: 'Shorten', action: 'x' }, 'Shorten the extension').hint).toBe('Shorten the extension');
   });
 });

@@ -3,10 +3,13 @@
 // The maps are the online library's 1K JPEGs (colour, roughness, OpenGL normal), served from its cache. The roughness map is
 // rewritten with a blue channel of 1: glTF reads roughness from green and metallic from blue, and a body's metallic is its own
 // scalar factor (MeshTexture.rough).
+// A body with the procedural wood grain look (Display > Appearance) carries a wood image baked here (woodTexture.ts) as its
+// texture, unless it already has a texture (a texture replaces the grain in the viewport too, as in lookshader.ts).
 
 import type { MeshBody, MeshTexture, TextureImage } from '@kit/io';
-import type { SurfaceTexture } from '@kit/viewport';
+import type { ProceduralLook, SurfaceTexture } from '@kit/viewport';
 import type { OnlineLibrary } from '../onlineLibrary';
+import { longestAxis, woodTexture } from './woodTexture';
 
 type Maps = Omit<MeshTexture, 'scale' | 'relief'>;
 
@@ -71,7 +74,7 @@ export async function previewTexture(tx: SurfaceTexture, lib: Pick<OnlineLibrary
   return { ...m, scale: tx.scale ?? 400, ...(tx.relief !== undefined ? { relief: tx.relief } : {}) };
 }
 
-export interface PreviewTextureRow { name: string; hidden: boolean; look: { texture?: SurfaceTexture; clearcoat?: number } }
+export interface PreviewTextureRow { name: string; hidden: boolean; look: { color?: string; texture?: SurfaceTexture; clearcoat?: number }; wood?: ProceduralLook }
 
 /** The rows with the texture each body is drawn with in the viewport: a body with its own texture or clear coat has its own material
  *  (the part's texture is not on it); every other body takes the part appearance's texture (Display > Appearance, kept in the view
@@ -81,20 +84,41 @@ export function withPartTexture<T extends PreviewTextureRow>(rows: readonly T[],
   return rows.map((r) => (r.look.texture || (r.look.clearcoat ?? 0) > 0 ? r : { ...r, look: { ...r.look, texture: partTex } }) as T);
 }
 
-/** The bodies with the surface textures of their looks attached (matched to their rows by name; a name shared by bodies with
- *  different textures is left plain). Bodies whose texture is not available are returned unchanged. */
-export async function withPreviewTextures(bodies: readonly MeshBody[], rows: readonly PreviewTextureRow[], lib: Pick<OnlineLibrary, 'maps'>): Promise<MeshBody[]> {
+/** The bodies with the surface textures (or baked wood grain) of their looks attached (matched to their rows by name; a name
+ *  shared by bodies with different textures is left plain). Bodies whose texture is not available are returned unchanged. */
+export async function withPreviewTextures(bodies: readonly MeshBody[], rows: readonly PreviewTextureRow[], lib: Pick<OnlineLibrary, 'maps'>, bakeWood: typeof woodTexture = woodTexture): Promise<MeshBody[]> {
   const byName = new Map<string, SurfaceTexture | 'dup'>();
+  type Wood = { color: string; look: ProceduralLook; key: string; axis?: 'x' | 'y' | 'z' };
+  const woodByName = new Map<string, Wood | 'dup'>();
+  const modelAxis = longestAxis(bodies);
   for (const r of rows) {
+    if (r.hidden) continue;
     const tx = r.look.texture;
-    if (r.hidden || !tx) continue;
-    const prev = byName.get(r.name);
+    if (tx) {
+      const prev = byName.get(r.name);
+      if (prev !== 'dup') {
+        if (prev && (prev.id !== tx.id || prev.scale !== tx.scale || prev.relief !== tx.relief)) byName.set(r.name, 'dup');
+        else byName.set(r.name, tx);
+      }
+    }
+    // procedural wood grain: the body's texture, when it has one that loads, wins over it (as in the viewport's shader)
+    if (!r.wood) continue;
+    const color = r.look.color ?? '#cccccc';
+    const axis = r.wood.axis ?? modelAxis;
+    const key = `${color}|${axis}|${r.wood.scale ?? ''}|${r.wood.contrast ?? ''}|${r.wood.tone ?? ''}`;
+    const prev = woodByName.get(r.name);
     if (prev === 'dup') continue;
-    if (prev && (prev.id !== tx.id || prev.scale !== tx.scale || prev.relief !== tx.relief)) { byName.set(r.name, 'dup'); continue; }
-    byName.set(r.name, tx);
+    if (prev && prev.key !== key) woodByName.set(r.name, 'dup');
+    else woodByName.set(r.name, { color, look: r.wood, key, axis });
   }
-  if (!byName.size) return [...bodies];
-  const texOf = new Map<string, MeshTexture | undefined>();
+  if (!byName.size && !woodByName.size) return [...bodies];
+  const texOf = new Map<string, MeshTexture | undefined>(), woodOf = new Map<string, MeshTexture | undefined>();
   await Promise.all([...byName].map(async ([name, tx]) => { if (tx !== 'dup') texOf.set(name, await previewTexture(tx, lib).catch(() => undefined)); }));
-  return bodies.map((b) => { const t = texOf.get(b.name); return t ? { ...b, texture: t } : b; });
+  // the grain is baked only where no surface texture loaded: a texture replaces it in the viewport too
+  await Promise.all([...woodByName].map(async ([name, w]) => {
+    if (w === 'dup' || texOf.get(name)) return;
+    const t = await bakeWood(w.color, w.look, w.axis).catch(() => undefined);
+    if (t) woodOf.set(name, t);
+  }));
+  return bodies.map((b) => { const t = texOf.get(b.name) ?? woodOf.get(b.name); return t ? { ...b, texture: t } : b; });
 }

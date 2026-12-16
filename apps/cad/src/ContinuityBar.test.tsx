@@ -56,4 +56,11 @@ describe('ContinuityBar', () => {
   it('the marker sits at the ratio over twice the tolerance, clamped', () => {
     expect(markerPercent(0)).toBe(0); expect(markerPercent(1)).toBe(50); expect(markerPercent(2)).toBe(100); expect(markerPercent(30)).toBe(100); expect(markerPercent(-1)).toBe(0);
   });
+  it('says "not measured" for a level the kernel did not measure, with no meter and no marker', () => {
+    bar(view([edge([0.005, 0.05, null, null])]));
+    expect(screen.getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Gap', 'Tangent angle']);
+    const row = screen.getByTestId('continuity-bar').querySelector('[data-metric="curvature"]')!;
+    expect(row.textContent).toMatch(/not measured/);
+    expect(screen.getByTestId('continuity-badge').textContent).toBe('G1');
+  });
 });

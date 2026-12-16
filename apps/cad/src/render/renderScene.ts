@@ -22,6 +22,39 @@ export interface RenderSettings {
 export const DEFAULT_RENDER_SETTINGS: RenderSettings = { quality: 'realtime', size: 1600, aspect: '4:3', background: 'studio', floor: true };
 export const RENDER_QUALITIES: readonly RenderQuality[] = ['preview', 'realtime', 'draft', 'standard', 'high'];
 export const RENDER_SIZES: readonly number[] = [1024, 1600, 2048];
+
+/** The GPU path (Photo preview's WebGPU path tracer, Rayzee, in RenderDialog.tsx): it is a path tracer only, so the CPU raster
+ *  qualities Preview and Realtime have no GPU counterpart and map to Standard. Samples per pixel: Draft 8, Standard 16, High 32. */
+export type GpuQuality = 'draft' | 'standard' | 'high';
+export const GPU_QUALITIES: readonly GpuQuality[] = ['draft', 'standard', 'high'];
+export const GPU_SPP: Record<GpuQuality, number> = { draft: 8, standard: 16, high: 32 };
+export function gpuQualityOf(q: RenderQuality): GpuQuality {
+  return (GPU_QUALITIES as readonly string[]).includes(q) ? (q as GpuQuality) : 'standard';
+}
+/** Samples per pixel the GPU path traces for a (saved or chosen) quality: 8, 16 or 32. */
+export function gpuSamples(q: RenderQuality): number { return GPU_SPP[gpuQualityOf(q)]; }
+
+/** Where the Render dialog keeps its last settings on this device (like Photo preview's `cad.photo.settings`). */
+export const RENDER_SETTINGS_KEY = 'cad.render.settings';
+/** A saved or typed settings object: each field kept when it is valid, otherwise the default. */
+export function sanitizeRenderSettings(raw: unknown): RenderSettings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof RenderSettings, unknown>>;
+  const size = Number(r.size);
+  return {
+    quality: RENDER_QUALITIES.includes(r.quality as RenderQuality) ? r.quality as RenderQuality : DEFAULT_RENDER_SETTINGS.quality,
+    size: RENDER_SIZES.includes(size) ? size : DEFAULT_RENDER_SETTINGS.size,
+    aspect: r.aspect === 'view' ? 'view' : DEFAULT_RENDER_SETTINGS.aspect,
+    background: r.background === 'transparent' ? 'transparent' : DEFAULT_RENDER_SETTINGS.background,
+    floor: typeof r.floor === 'boolean' ? r.floor : DEFAULT_RENDER_SETTINGS.floor,
+  };
+}
+/** The Render dialog's last settings on this device; the defaults when none are stored or storage is unavailable. */
+export function loadRenderSettings(storage: Pick<Storage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): RenderSettings {
+  try { return sanitizeRenderSettings(JSON.parse(storage?.getItem(RENDER_SETTINGS_KEY) ?? 'null')); } catch { return { ...DEFAULT_RENDER_SETTINGS }; }
+}
+export function saveRenderSettings(s: RenderSettings, storage: Pick<Storage, 'setItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): void {
+  try { storage?.setItem(RENDER_SETTINGS_KEY, JSON.stringify(sanitizeRenderSettings(s))); } catch { /* private window: the setting lasts this session only */ }
+}
 /** The browser's cap on the long side: Jolteon needs about 95 bytes a pixel (200 MB at 1600 x 1200), all in one wasm memory. */
 export const MAX_RENDER_SIZE = 2048;
 /** Above this many triangles the dialog warns that the render will be slow and use a lot of memory. */
@@ -90,6 +123,8 @@ export interface RenderView {
   fov?: number;
   /** the view is orthographic: Jolteon's camera is perspective only, so the dialog says the render will be in perspective */
   ortho?: boolean;
+  /** the viewport camera's zoom (the orthographic view is a perspective camera at 1 degree seen through it); the GPU path uses it to match the view */
+  zoom?: number;
 }
 
 /** Bounding box of the part in millimetres (part coordinates). */
@@ -271,6 +306,43 @@ export function frameCamera(corners: readonly V3[], azDeg: number, elDeg: number
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
     // centre the outline: move the target sideways by the outline's offset (at the target's depth), then scale the distance to the fill
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    target = [target[0] + right[0] * cx * dist * tw + up[0] * cy * dist * th, target[1] + right[1] * cx * dist * tw + up[1] * cy * dist * th, target[2] + right[2] * cx * dist * tw + up[2] * cy * dist * th];
+    const extent = Math.max((x1 - x0) / 2, (y1 - y0) / 2);
+    dist *= extent / fill;
+  }
+  return { pos: [target[0] + dir[0] * dist, target[1] + dir[1] * dist, target[2] + dir[2] * dist], target };
+}
+
+/** The camera the GPU render uses for a picture whose shape differs from the view (the 4:3 export): the view's direction (from the
+ *  part towards the eye) and up axis are kept, and the camera is moved and aimed so the outline of the part (the points, or the box
+ *  corners) is centred and fills `fill` of the frame on its limiting side, as the CPU render frames a picture (frameCamera). In part
+ *  coordinates (millimetres). The vertical field of view is 45° (the viewport's perspective camera), or 1° for an orthographic view
+ *  (the viewport draws orthographic as a 1° perspective camera; the GPU camera takes it through its own 1° setting). */
+export function fitStillCamera(view: RenderView, box: RenderBox, aspect: number, points?: ArrayLike<number>, fill = FRAME_FILL): { pos: [number, number, number]; target: [number, number, number] } {
+  const eye = sub(view.pos, view.target);
+  const dir = Math.hypot(eye[0], eye[1], eye[2]) > 1e-9 ? norm(eye) : norm([1, -1, 1]);
+  const fwd: V3 = [-dir[0], -dir[1], -dir[2]];
+  const worldUp: V3 = view.up === 'z' ? [0, 0, 1] : [0, 1, 0];
+  const side = cross(fwd, worldUp);
+  const right = Math.hypot(side[0], side[1], side[2]) > 1e-6 ? norm(side) : norm(cross(fwd, [0, 0, 1]));
+  const up = norm(cross(right, fwd));
+  const corners: V3[] = [];
+  if (points && points.length >= 3) for (let i = 0; i + 2 < points.length; i += 3) corners.push([points[i], points[i + 1], points[i + 2]]);
+  else for (const x of [box.min[0], box.max[0]]) for (const y of [box.min[1], box.max[1]]) for (const z of [box.min[2], box.max[2]]) corners.push([x, y, z]);
+  const fovDeg = view.ortho ? 1 : 45;
+  const th = Math.tan((fovDeg * Math.PI) / 360), tw = th * aspect;
+  let target: V3 = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2];
+  const radius = Math.max(1e-6, Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) / 2);
+  let dist = radius / Math.max(1e-6, Math.sin(Math.atan(Math.min(th, tw))));
+  for (let it = 0; it < 8; it++) {
+    const pos: V3 = [target[0] + dir[0] * dist, target[1] + dir[1] * dist, target[2] + dir[2] * dist];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const c of corners) {
+      const r = sub(c, pos), z = Math.max(1e-6, dot(r, fwd));
+      const x = dot(r, right) / (z * tw), y = dot(r, up) / (z * th);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     target = [target[0] + right[0] * cx * dist * tw + up[0] * cy * dist * th, target[1] + right[1] * cx * dist * tw + up[1] * cy * dist * th, target[2] + right[2] * cx * dist * tw + up[2] * cy * dist * th];
     const extent = Math.max((x1 - x0) / 2, (y1 - y0) / 2);

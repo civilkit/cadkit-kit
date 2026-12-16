@@ -71,6 +71,8 @@ const dirty = !!out('git', ['status', '--porcelain', '--untracked-files=no']);
 let head = out('git', ['rev-parse', '--short=12', 'HEAD']) + (dirty ? '-dirty' : '');
 const branch = out('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
 console.log(preview ? `deploy: PREVIEW of kit ${head} (${branch}), NOT verified by the CI, channel=preview` : contentOnly ? `deploy: content-only over ${contentOver} for kit ${head}, kernel and wasm unchanged, channel=release` : `deploy: gate met for kit ${head}, kernel ${out('git', ['-C', kernelRepo, 'rev-parse', '--short=12', 'HEAD'])}`);
+// third-party versions and known vulnerabilities: information only, never blocks
+spawnSync(process.execPath, [join(ROOT, 'tools', 'third_party_check.mjs')], { cwd: ROOT, stdio: 'inherit', timeout: 240000 });
 if (a.includes('--dry-run')) { console.log('deploy: --dry-run, stopping before the build'); process.exit(0); }
 
 const prof = mkdtempSync(join(tmpdir(), 'deploy-smoke-'));

@@ -395,7 +395,7 @@ export class Viewport {
     this.scene.add(this.hemi);
     this.sun.position.set(1, 2, 1.5);
     this.scene.add(this.sun);
-    this.scene.add(this.refMeshes.group);
+    this.scene.add(this.refMeshes.group); this.refMeshes.onTexture = () => this.requestRender();
     try { this.envTex = buildStudioEnv(this.renderer); this.scene.environment = this.envTex; } catch { this.envTex = null; }   // no float targets: lit by the lamps alone
     this.setLighting(this.lightPreset);
     this.applyBackground();
@@ -2426,20 +2426,20 @@ export class Viewport {
   }
 
   /** The face or edge under the pointer: a lighter fill for a face, an amber thick line for an edge (selected ones keep their own look). */
-  setHover(name: string | null, force = false): void {
+  setHover(name: string | null, force = false, lines?: number[][][] | null): void {   // `lines`: polylines to light instead of a name (edges the view no longer holds, a Fillet card's)
     this.dropFat(this.hoverObj);
     this.hoverObj = null;
     this.requestRender();
-    if (!name || (!force && this.selectedNames.has(name))) return;
-    const vp = pointOfName(name);
+    if ((!name && !lines?.length) || (name && !force && this.selectedNames.has(name))) return;
+    const vp = name ? pointOfName(name) : null;
     if (vp) { this.hoverObj = this.vertexDots([vp], 0xffa21f); return; }
-    const ei = this.edgeIndex(name);
-    if (ei >= 0) {
-      const l = this.addFatLines([this.edges[ei].pts as never], 0xffa21f, this.hlWidth, true);
+    const ei = name ? this.edgeIndex(name) : -1;
+    if (lines?.length || ei >= 0) {
+      const l = this.addFatLines((lines?.length ? lines : [this.edges[ei].pts]) as never, 0xffa21f, this.hlWidth, true);
       if (l) { l.renderOrder = 6; this.hoverObj = l; }
       return;
     }
-    if (!this.grouped) return;
+    if (!this.grouped || !name) return;
     const pos: number[] = [], nor: number[] = [];
     const faces = new Set(this.expandNames([name]));
     for (const r of this.grouped.ranges) {

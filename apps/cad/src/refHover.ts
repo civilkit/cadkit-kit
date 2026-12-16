@@ -46,3 +46,16 @@ export function refLight(item: unknown, w: RefWorld): RefLight {
   }
   return { kind: 'none', broken: false };
 }
+
+/** The world polylines of the edges these references stand for, read on the edges of `w` (the body before the feature); null when any of them has none. */
+export function edgePolylines(items: unknown[], w: RefWorld): number[][][] | null {
+  const out: number[][][] = [];
+  for (const it of items) {
+    if (!it || typeof it !== 'object') return null;
+    const key = refEdgeKey(it, w.edges as never);
+    const e = key ? (w.edges as Array<{ key?: string; pts?: number[][] }>).find((x) => x.key === key) : undefined;
+    if (!e?.pts || e.pts.length < 2) return null;
+    out.push(e.pts);
+  }
+  return out.length ? out : null;
+}

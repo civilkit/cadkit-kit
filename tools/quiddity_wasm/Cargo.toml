@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # pinned exactly: the converter in tools/step_features reads this version's JSON schema ("recognition/6")
-quiddity = { version = "=0.5.3", default-features = false, features = ["json"] }
+quiddity = { version = "=0.7.2", default-features = false, features = ["json"] }
 wasm-bindgen = "=0.2.122"
 
 [profile.release]

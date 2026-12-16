@@ -24,6 +24,7 @@ export const continuityStrings: Record<string, string> = {
   'cont.open': 'An open edge with one face: there is nothing to compare.',
   'cont.worstOf': 'The worst of {n} edges',
   'cont.edgeOf': 'Edge between {a} and {b}',
+  'cont.unmeasured': 'not measured',
   'cont.exact': 'exact',
   'cont.atTol': 'tolerance',
   'cont.far': '2x and over',

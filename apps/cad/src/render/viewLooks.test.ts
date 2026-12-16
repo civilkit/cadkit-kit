@@ -24,6 +24,13 @@ describe('applyPartAppearance', () => {
     const glass = applyPartAppearance([{ name: 'G', look: {} as BodyLookSpec }], { ...DEFAULT_APPEARANCE, material: 'glass' })[0].look;
     expect(glass.opacity).toBe(materialParams('glass').opacity);
   });
+  it('carries the part\'s procedural wood grain on each row as `wood`, unless the grain is off', () => {
+    const rows = [{ name: 'Board', look: { color: '#e0b030' } as BodyLookSpec }];
+    const grain = { kind: 'wood' as const, scale: 6, contrast: 0.6, tone: '#4a2c1b', axis: 'x' as const };
+    expect(applyPartAppearance(rows, { ...DEFAULT_APPEARANCE, look: grain })[0].wood).toEqual(grain);
+    expect(applyPartAppearance(rows, { ...DEFAULT_APPEARANCE, look: { ...grain, off: true } })[0].wood).toBeUndefined();
+    expect(applyPartAppearance(rows, DEFAULT_APPEARANCE)[0].wood).toBeUndefined();
+  });
 });
 
 describe('viewFaceLooks', () => {

@@ -35,7 +35,7 @@ describe('readGlb round trip with our writer', () => {
     for (let k = 0; k < 3; k++) { expect(r.bbox.min[k]).toBeCloseTo(0, 3); expect(r.bbox.max[k]).toBeCloseTo(10, 3); }
     expect(volumeOf(r.mesh.vertices, r.mesh.indices)).toBeCloseTo(1000, 1);
     expect(r.check.watertight).toBe(true);
-    expect(r.mats).toEqual([{ c: '#336699', o: 1 }]);
+    expect(r.mats).toEqual([{ c: '#336699', o: 1, metallic: 0, roughness: 0.6 }]);
     expect(r.unit).toBe('m');
     expect(r.notes.map((n) => n.code)).toEqual(expect.arrayContaining(['normals', 'upAxisConverted']));
   });
@@ -50,7 +50,32 @@ describe('readGlb round trip with our writer', () => {
   });
   it('a body without colour reads as the default grey the writer gives it (a colour, not "none")', () => {
     const r = readGlb(meshToGlb([{ name: 'A', positions: cube(2) }]).data);
-    expect(r.mats).toEqual([{ c: '#cccccc', o: 1 }]);
+    expect(r.mats).toEqual([{ c: '#cccccc', o: 1, metallic: 0, roughness: 0.6 }]);
+  });
+  it('a base colour texture comes in with its bytes and the corner UVs; only the colour map is kept', () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    const r = readGlb(meshToGlb([{ name: 'T', positions: cube(10), texture: { image: png, mime: 'image/png', scale: 100 } }]).data);
+    expect(r.mats![0].tex?.mime).toBe('image/png');
+    expect(Array.from(r.mats![0].tex!.image)).toEqual(Array.from(png));
+    expect(r.uvs?.length).toBe(r.triangles * 6);
+    expect(r.uvs!.every(Number.isFinite)).toBe(true);
+    expect(r.notes.map((n) => n.code)).not.toContain('textures');
+    const other = readGlb(meshToGlb([{ name: 'T', positions: cube(10), texture: { image: png, mime: 'image/png', scale: 100, normal: { image: png, mime: 'image/png' } } }]).data);
+    expect(other.notes.map((n) => n.code)).toContain('textures');   // the normal map is not kept
+    // a file that omits baseColorFactor (the glTF default is white) still keeps its texture
+    const bare = meshToGlb([{ name: 'T', positions: cube(10), texture: { image: png, mime: 'image/png', scale: 100 } }]).data;
+    const parsed = JSON.parse(new TextDecoder().decode(bare.subarray(20, 20 + new DataView(bare.buffer).getUint32(12, true))));
+    delete parsed.materials[0].pbrMetallicRoughness.baseColorFactor;
+    const j = new TextEncoder().encode(JSON.stringify(parsed)), jl = (j.length + 3) & ~3;
+    const out = new Uint8Array(12 + 8 + jl + 8 + (bare.length - 20 - new DataView(bare.buffer).getUint32(12, true)));
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true); dv.setUint32(12, jl, true); dv.setUint32(16, 0x4e4f534a, true);
+    out.set(j, 20); out.fill(0x20, 20 + j.length, 20 + jl);
+    const oldJson = 20 + new DataView(bare.buffer).getUint32(12, true);
+    out.set(bare.subarray(oldJson), 20 + jl);
+    const noFactor = readGlb(out);
+    expect(noFactor.mats![0]).toMatchObject({ c: '#ffffff', o: 1, tex: { mime: 'image/png' } });
+    expect(Array.from(noFactor.mats![0].tex!.image)).toEqual(Array.from(png));
   });
 });
 
@@ -101,6 +126,15 @@ describe('readGlb by hand', () => {
     expect(r.mats).toEqual([{ c: '#bcbcbc', o: 0.25 }]);
     const none = readGlb(makeGlb(tri({ materials: [{ name: 'x' }] }, { mesh: 0 }, { material: 0 }), triBin));
     expect(none.mats).toBeUndefined();
+  });
+  it('finish values are kept when the file states them: metallic, roughness and the clear coat extension', () => {
+    const mats = [{ pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1], metallicFactor: 0.2, roughnessFactor: 0.35 }, extensions: { KHR_materials_clearcoat: { clearcoatFactor: 0.7 } } }];
+    const r = readGlb(makeGlb(tri({ materials: mats }, { mesh: 0 }, { material: 0 }), triBin));
+    expect(r.mats).toEqual([{ c: '#ff0000', o: 1, metallic: 0.2, roughness: 0.35, clearcoat: 0.7 }]);
+    const plain = readGlb(makeGlb(tri({ materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1] } }] }, { mesh: 0 }, { material: 0 }), triBin));
+    expect(plain.mats).toEqual([{ c: '#ff0000', o: 1 }]);
+    const finish = readGlb(meshToGlb([{ name: 'B', positions: cube(10), color: '#336699', metallic: 1, roughness: 0.2, clearcoat: 0.8 }]).data);
+    expect(finish.mats).toEqual([{ c: '#336699', o: 1, metallic: 1, roughness: 0.2, clearcoat: 0.8 }]);
   });
   it('lines and points are reported, not read; textures and animation are reported', () => {
     const doc = tri({ animations: [{}], images: [{}], textures: [{}] });
