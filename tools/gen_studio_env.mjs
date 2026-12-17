@@ -2,12 +2,15 @@
 // studio(d): a soft grey dome with six soft boxes) sampled as an equirectangular 1024 x 512 Radiance RGBE image for Photo preview
 // (Rayzee uses an environment image; the viewport builds the same light as a PMREM from a sphere shader). No third-party image is
 // used: the pixels come from our own studio function, so the file is covered by the repository licence alongside the code.
-//   node tools/gen_studio_env.mjs [out.hdr]
+//   node tools/gen_studio_env.mjs [out.hdr]        the studio light
+//   node tools/gen_studio_env.mjs --dark [out.hdr]  the Dark studio light and backdrop (dark_studio_env.hdr)
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const W = 1024, H = 512;
+const dark = process.argv.includes('--dark');
+const envOf = (d) => (dark ? darkStudio(d) : studio(d));
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -38,6 +41,30 @@ function studio(d) {
   add([2.6, 2.6, 2.6].map((v) => v * softbox(d, norm([-0.2, 0.42, -0.88]), Y, 0.4, 0.22, 0.05)));
   return c;
 }
+// Dark studio: a dark navy-to-slate seamless cyclorama lit by one large soft key from the upper left, a broad cool fill from the right and
+// a soft overhead glow. Seen from a framed iso view (camera above, looking down about 35 degrees), the lower hemisphere is the backdrop:
+// dark navy near the horizon (the top of the picture), a slate-blue pool around and behind the object, deepening to dark slate at the
+// bottom, so the floor and wall merge with no horizon line.
+function darkStudio(d) {
+  const h = d[1];
+  const navy = [0.0045, 0.007, 0.014], slate = [0.060, 0.085, 0.125], pool = [0.16, 0.205, 0.28], deep = [0.014, 0.021, 0.036];
+  let c;
+  if (h >= 0) c = mix(navy, [0.010, 0.015, 0.026], sm(0, 0.5, h));
+  else {
+    const t = -h;
+    c = mix(navy, slate, sm(0.22, 0.32, t));
+    c = mix(c, pool, sm(0.30, 0.44, t));
+    c = mix(c, deep, sm(0.50, 0.92, t));
+  }
+  c = c.slice();
+  const add = (s) => { c = c.map((v, i) => v + s[i]); };
+  add([4.4, 4.3, 4.15].map((v) => v * softbox(d, norm([0.50, 0.78, 0.38]), Y, 0.55, 0.42, 0.35)));   // large soft key, upper left
+  add([0.85, 0.92, 1.05].map((v) => v * softbox(d, norm([0.62, 0.30, -0.72]), Y, 0.85, 0.6, 0.5)));    // broad cool fill from the right
+  add([1.1, 1.12, 1.18].map((v) => v * softbox(d, norm([0.05, 0.98, 0.15]), Z, 0.85, 0.5, 0.45)));     // soft overhead glow
+  const up = sm(-0.05, 0.45, h) * (1 - 0.65 * sm(0.25, 0.95, h));
+  c = c.map((v, i) => v + [0.10, 0.12, 0.155][i] * up);
+  return c;
+}
 // Equirect: row 0 = zenith (+Y), column centre -Z (three's equirect mapping u = atan2(z, x) / 2pi + 0.5, v = asin(y) / pi + 0.5)
 const px = new Uint8Array(W * H * 4);
 for (let y = 0; y < H; y++) {
@@ -46,7 +73,7 @@ for (let y = 0; y < H; y++) {
     const u = (x + 0.5) / W; const az = (u - 0.5) * 2 * Math.PI;
     const ce = Math.cos(elev);
     const d = [ce * Math.cos(az), Math.sin(elev), ce * Math.sin(az)];
-    const [r, g, b] = studio(d);
+    const [r, g, b] = envOf(d);
     const m = Math.max(r, g, b);
     const o = (y * W + x) * 4;
     if (m < 1e-32) { px[o] = px[o + 1] = px[o + 2] = px[o + 3] = 0; continue; }
@@ -82,7 +109,7 @@ for (let y = 0; y < H; y++) {
   }
 }
 const buf = Buffer.concat(out);
-const def = resolve(dirname(fileURLToPath(import.meta.url)), '../apps/cad/public/rayzee/studio_env.hdr');
-const dest = resolve(process.argv[2] || def);
+const def = resolve(dirname(fileURLToPath(import.meta.url)), dark ? '../apps/cad/public/rayzee/dark_studio_env.hdr' : '../apps/cad/public/rayzee/studio_env.hdr');
+const dest = resolve(process.argv.slice(2).filter((a) => !a.startsWith('--'))[0] || def);
 writeFileSync(dest, buf);
 console.log('wrote', dest, buf.length, 'bytes');

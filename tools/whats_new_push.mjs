@@ -43,7 +43,8 @@ try {
   const dst = join(dist, 'whats-new');
   mkdirSync(join(dst, 'clips'), { recursive: true });
   copyFileSync(join(src, 'index.html'), join(dst, 'index.html'));
-  cpSync(join(src, 'posters'), join(dst, 'posters'), { recursive: true });
+  // a poster with a WebP (tools/whats_new_posters.mjs) goes as the WebP only: the page names that one, and the PNG original stays in git
+  cpSync(join(src, 'posters'), join(dst, 'posters'), { recursive: true, filter: (f) => !(f.endsWith('.png') && existsSync(f.replace(/\.png$/, '.webp'))) });
   const clipDirs = [join(src, 'clips'), opt('--clips') && resolve(opt('--clips'))].filter((d) => d && existsSync(d));
   let n = 0;
   for (const d of clipDirs) for (const f of readdirSync(d)) if (/\.(mp4|webm)$/.test(f)) { copyFileSync(join(d, f), join(dst, 'clips', f)); n++; }

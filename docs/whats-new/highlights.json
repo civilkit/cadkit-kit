@@ -1,4 +1,34 @@
 {
+  "0.8.47": [
+    {
+      "id": "freeform-net",
+      "title": "Drag a control net to reshape a face, and keep it as Freeform",
+      "blurb": "Evaluate > Surface analysis > Control net (preview) draws a net of control points over a face you pick: the net Freeform would make of it, with the card showing the number of points and their degree (for example 5 x 5 points, degree 3 x 3). Drag a middle point and the face bends as you move it, while the outer ring stays where it is. Keep as Freeform adds a Freeform feature with those moves to the tree; open the feature and the editor draws its net again, where dragging another point adds a row to the Point moves list.",
+      "guide": "/docs/cad/modelling/curves.html#freeform",
+      "guideText": "Freeform"
+    },
+    {
+      "id": "dark-studio",
+      "title": "Dark studio look for Photo preview and Render image",
+      "blurb": "Photo preview's Rendering properties and the GPU Render image dialog have a Look setting: choose Dark studio for a dark navy-to-slate backdrop with a soft pool of light around the part, a large soft key light and a cool fill, and a soft shadow under the part. Every part keeps its own colour, finish and texture, and the look uses the graphics card.",
+      "guide": "/docs/cad/assemblies/appearance.html#photo-preview",
+      "guideText": "Photo preview"
+    },
+    {
+      "id": "partial-insert",
+      "title": "An inserted part that does not build keeps its place",
+      "blurb": "When a feature of an inserted part fails, the component stays in the assembly, drawn in a pale amber as far as its part builds, next to the parts that build. Its row in the tree says so, and when the part cannot be shown at all the row gives the reason in plain words.",
+      "guide": "/docs/cad/assemblies/assemblies.html#when-an-inserted-part-does-not-build",
+      "guideText": "Assemblies"
+    },
+    {
+      "id": "partial-warnings",
+      "title": "Mass and parts list say when not every part builds",
+      "blurb": "While a component is shown only as far as its part builds, the bill of materials, Mass properties and Export each say which parts do not fully build. Their totals leave out what does not build, so a number is never mistaken for the whole assembly.",
+      "guide": "/docs/cad/assemblies/assemblies.html#bill-of-materials",
+      "guideText": "Bill of materials"
+    }
+  ],
   "0.8.46": [
     {
       "id": "fillet-variable-law",
@@ -10,7 +40,7 @@
     {
       "id": "fillet-radius-points",
       "title": "Radius points along a fillet",
-      "blurb": "A variable fillet can follow a table of radius points between its start and end radii: add a point, give its At position from 0 to 1 along the edge and the Radius there, and the blend follows the points in order — for example 1 mm at the start, 4 mm at the halfway point and 2 mm at the end. Open the fillet to move a point or change its radius, and the blend redraws as you edit.",
+      "blurb": "A variable fillet can follow a table of radius points between its start and end radii: add a point, give its At position from 0 to 1 along the edge and the Radius there, and the blend follows the points in order, for example 1 mm at the start, 4 mm at the halfway point and 2 mm at the end. Open the fillet to move a point or change its radius, and the blend redraws as you edit.",
       "guide": "/docs/cad/modelling/edges.html#fillet",
       "guideText": "Fillet"
     },
@@ -23,10 +53,10 @@
     },
     {
       "id": "render-gpu",
-      "title": "Render image on the graphics card, with the Photo preview look",
-      "blurb": "Export > Render image… now draws the picture on your computer's graphics card when the browser offers it, with the same studio light, floor shadow and transparent background as Photo preview, so a finished image takes seconds. Choose Draft (8 samples) for a quick picture, Standard (16) or High (32) for the cleanest; where the graphics card cannot be used, the processor renderer takes over as before.",
-      "guide": "/docs/cad/assemblies/appearance.html#render-an-image",
-      "guideText": "Render an image"
+      "title": "Photo preview in the view, and the same look for a rendered picture",
+      "blurb": "View ribbon > Render > Photo preview draws a ray-traced picture of the view right over the model: studio light, a soft floor shadow and reflections build up as the samples settle to the finished 16-sample picture, and Save PNG writes it. Moving the view turns the preview off; press it again for the new angle. The same engine and look now draw the picture in Export > Render image... on the computer's graphics card, at Draft (8), Standard (16) or High (32) samples, at the chosen size and shape; where the graphics card cannot be used, the processor renderer takes over as before.",
+      "guide": "/docs/cad/assemblies/appearance.html#photo-preview",
+      "guideText": "Photo preview"
     }
   ],
   "0.8.45": [

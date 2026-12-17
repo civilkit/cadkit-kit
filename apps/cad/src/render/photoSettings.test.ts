@@ -5,14 +5,17 @@ describe('photo preview settings', () => {
   it('sanitize keeps valid values, clamps ranges, drops junk and falls back to the defaults', () => {
     expect(sanitizePhotoSettings(null)).toEqual(PHOTO_DEFAULTS);
     expect(sanitizePhotoSettings({ spp: 12, exposureEv: 9, envIntensity: 0, backdropBlur: -1, floorShadow: 'yes', env: 'mars' }, 16))
-      .toEqual({ spp: 16, exposureEv: 2, envIntensity: 0.2, backdropBlur: 0.4, floorShadow: true, env: 'studio', resolution: 'display' });
+      .toEqual({ spp: 16, exposureEv: 2, envIntensity: 0.2, backdropBlur: 0.4, floorShadow: true, env: 'studio', resolution: 'display', look: 'studio' });
     expect(sanitizePhotoSettings({ resolution: 'fast' }).resolution).toBe('fast');
     expect(sanitizePhotoSettings({ resolution: 'huge' }).resolution).toBe('display');
     // the built-in studio backdrop never goes sharper than 40% (the raw studio HDRI is dark); a scene environment can be sharp
     expect(sanitizePhotoSettings({ backdropBlur: 0.05, env: 'studio' }).backdropBlur).toBe(0.4);
     expect(sanitizePhotoSettings({ backdropBlur: 0.05, env: 'scene' }).backdropBlur).toBe(0.05);
     expect(sanitizePhotoSettings({ spp: 32, exposureEv: -0.5, envIntensity: 1.25, backdropBlur: 0.35, floorShadow: false, env: 'scene', resolution: 'fast' }, 8))
-      .toEqual({ spp: 32, exposureEv: -0.5, envIntensity: 1.25, backdropBlur: 0.35, floorShadow: false, env: 'scene', resolution: 'fast' });
+      .toEqual({ spp: 32, exposureEv: -0.5, envIntensity: 1.25, backdropBlur: 0.35, floorShadow: false, env: 'scene', resolution: 'fast', look: 'studio' });
+    // Dark studio keeps its own backdrop blur (no studio minimum) and is a valid look; an unknown look falls back to Studio
+    expect(sanitizePhotoSettings({ look: 'dark', backdropBlur: 0.2, env: 'studio' })).toMatchObject({ look: 'dark', backdropBlur: 0.2 });
+    expect(sanitizePhotoSettings({ look: 'noir' }).look).toBe('studio');
     // a missing sample count takes the fallback (the old stored count), an invalid one too
     expect(sanitizePhotoSettings({ exposureEv: 0.4 }, 8).spp).toBe(8);
     expect(sanitizePhotoSettings({ spp: 7 }, 8).spp).toBe(8);

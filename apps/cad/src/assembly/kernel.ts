@@ -3,7 +3,8 @@
 import type { Session } from '@ck/session';
 
 export type AsmConnectorEntry = [string, { name?: string; o: number[]; x: number[]; y: number[]; z: number[] }];
-export interface AsmComponent { id: string; dof: number; place?: { o: number[]; x: number[]; y: number[]; z: number[] }; connectors?: AsmConnectorEntry[] }
+/** `partial`: the inserted part fails to build and is placed as far as it builds (its own `insertPartErrors` says which feature). */
+export interface AsmComponent { id: string; dof: number; place?: { o: number[]; x: number[]; y: number[]; z: number[] }; connectors?: AsmConnectorEntry[]; partial?: boolean }
 
 /** The `assembly` object of a regen reply asked with `opts.dofReport`: remaining freedom in total and per component, and the mates that are redundant or rejected. */
 export interface AsmReport {

@@ -8,6 +8,7 @@ export const norm = (s) => String(s).replace(/^line \d+: /, '').replace(/ \(\d+ 
 /** works / partial / fail, with the reasons. A note counts only when it says geometry was dropped or approximated (BENIGN notes do not). */
 const BENIGN = [
   /^split\(\) is made as a cut/,
+  /^dent\(\) hollows are cut as balls/,   // volumes match Sand3D within 2% on 24 of 27 programs (the rest fail or differ for other reasons)
   /^station\(\) sections without n are built as ellipses/,   // the documented default of station()
   /^superellipse( station\(\) sections|\(\) outlines) \(n other than/,   // a smooth outline through 24 points: the shape, sampled
   /^each joint adds a [\d.]+ mm "joint pin"/,   // how the app anchors a mate
@@ -17,6 +18,8 @@ const BENIGN = [
   /^merge\(\) is made as a join into the first shape/,   // the same outside; overlapping shells fused, as any later boolean on them does
   /^joint [^:]+: .+ moves inside .+, so it is made a part of its own/,
   /^a 3D spline with end tangents is followed through the 12 points a span Sand3D draws it with/,   // the points Sand3D's own spline() gives   // how a live joint is made when the moving piece sits inside its parent group
+  /^an? (wire|sweep) along a closed loop is made as two open sweeps joined/,
+  /^a wire through points with sharp corners is built as one straight piece between each two points and a ball in each corner, united into one body/,   // one ring body, a seam where the halves meet
   /^offset\(\) of an outline with arcs or splines follows it/,
   /^material '/, /^smooth\(\)/, /^a colour given as a function/, /^a surface that gives light/, /^material\(transmission/,
 ];

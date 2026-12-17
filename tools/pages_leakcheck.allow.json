@@ -63,6 +63,18 @@
       "file": "whats-new/clips/sand3d-turned.mp4",
       "match": "R@c.IP",
       "reason": "random bytes inside a binary video file that happen to look like an email address (checked by hand: the surrounding bytes are video data, no text, no metadata)"
+    },
+    {
+      "id": "email",
+      "file": "whats-new/clips/fillet-variable-law.mp4",
+      "match": "l@P.qe",
+      "reason": "six printable bytes of video data that happen to read like an e-mail address; the clip is a recording of the app, checked for personal text and paths, and holds none"
+    },
+    {
+      "id": "email",
+      "file": "whats-new/clips/render-gpu.webm",
+      "match": "K@4.nh",
+      "reason": "six printable bytes of video data that happen to read like an e-mail address; the clip is a recording of the app, checked for personal text and paths, and holds none"
     }
   ]
 }

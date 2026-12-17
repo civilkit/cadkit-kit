@@ -41,6 +41,20 @@ function fakeGpu() {
   return g;
 }
 
+/** A tiny valid GLB with one coloured material: Dark studio must pass it through untouched. */
+function miniGlb(): Uint8Array {
+  const g = { asset: { version: '2.0' }, images: [{ mimeType: 'image/png', bufferView: 0 }], textures: [{ source: 0 }], materials: [{ name: 'Red', pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1], baseColorTexture: { index: 0 } } }], meshes: [] };
+  const json = new TextEncoder().encode(JSON.stringify(g));
+  const jl = (json.length + 3) & ~3;
+  const out = new Uint8Array(20 + jl + 8);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.byteLength, true);
+  dv.setUint32(12, jl, true); dv.setUint32(16, 0x4e4f534a, true);
+  out.set(json, 20); out.fill(0x20, 20 + json.length, 20 + jl);
+  dv.setUint32(20 + jl, 0, true); dv.setUint32(24 + jl, 0x004e4942, true);
+  return out;
+}
+
 describe('RenderDialog', () => {
   it('renders with the chosen settings, shows the picture and saves it as <part>-render.png', async () => {
     const w = fakeWorker(), onSave = vi.fn();
@@ -171,6 +185,26 @@ describe('RenderDialog', () => {
     expect(onSave).toHaveBeenCalledWith('Bracket-render.png', new Uint8Array([137, 80, 78, 71]));
     cleanup();
     expect(g.disposed).toBe(1);
+  });
+
+  it('Dark studio on the GPU path renders with its preset and passes a coloured GLB through unchanged (own colours, materials and textures kept)', async () => {
+    const glb = miniGlb(), g = fakeGpu();
+    render(<RenderDialog input={{ ...input, glb }} onSave={vi.fn()} onClose={vi.fn()} spawn={() => fakeWorker()} gpuSupported={async () => true} createGpu={async () => g} isCached={async () => true} />);
+    await waitFor(() => expect((screen.getByTestId('render-quality') as HTMLSelectElement).value).toBe('standard'));
+    const look = screen.getByTestId('render-look') as HTMLSelectElement;
+    expect([...look.options].map((o) => [o.value, o.textContent])).toEqual([['studio', 'Studio'], ['dark', 'Dark studio']]);
+    fireEvent.change(look, { target: { value: 'dark' } });
+    fireEvent.click(screen.getByTestId('render-go'));
+    await waitFor(() => expect(screen.getByTestId('render-img')).toBeTruthy());
+    const s = g.snaps[0];
+    expect(s).toMatchObject({ look: 'dark', exposure: 1, envIntensity: 1, backdropBlur: 0.85, floorShadow: true, transparent: false });
+    expect(s.glb).toBe(glb);
+    expect(Array.from(s.glb as Uint8Array)).toEqual(Array.from(glb));
+    const jl = new DataView(s.glb.buffer, s.glb.byteOffset, s.glb.byteLength).getUint32(12, true);
+    const j = JSON.parse(new TextDecoder().decode(s.glb.subarray(20, 20 + jl)));
+    expect(j.materials).toEqual([{ name: 'Red', pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1], baseColorTexture: { index: 0 } } }]);
+    expect(j.textures).toEqual([{ source: 0 }]);
+    expect(j.images).toEqual([{ mimeType: 'image/png', bufferView: 0 }]);
   });
 
   it('GPU "Same as the view" renders the viewport camera itself (orthographic through its zoom), and a failed start falls back to the processor renderer', async () => {

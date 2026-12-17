@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  availableConnectors, bomCsv, bomItems, bomTotal, componentOfMateRef, componentOfName, componentRows, copyTurner, deleteComponentOps, dependentsOfComponent, explodeOffsets, instanceOfName, insertFeature, insertIds, mateComponents, placementOps, readExplode, refreshOps, suffixIds,
+  availableConnectors, bomCsv, bomItems, bomTotal, componentOfMateRef, componentOfName, componentRows, copyTurner, deleteComponentOps, dependentsOfComponent, explodeOffsets, instanceOfName, insertFeature, insertIds, mateComponents, partialNames, placementOps, readExplode, refreshOps, suffixIds,
 } from './model';
 
 const part = (name: string, material = 'steel') => ({ format: 'ck-part', version: 1, name, material, features: [{ type: 'sketch', id: 'F1' }] });
@@ -152,5 +152,16 @@ describe('mate connectors in assembly model', () => {
     expect(componentOfMateRef({ kind: 'connector', id: 'C_ASM' }, ins)).toBeNull();
     expect(mateComponents(doc as never, doc.features[4] as never)).toEqual(['I1', 'I2']);
     expect(dependentsOfComponent(doc as never, 'I2')).toEqual(['M1']);
+  });
+});
+
+describe('partialNames', () => {
+  it('names the components the kernel placed only as far as their part builds, in tree order', () => {
+    expect(partialNames(doc as never, [{ id: 'F3', partial: true }, { id: 'F2' }, { id: 'F1', partial: true }])).toEqual(['Block', 'Bolt 2']);
+  });
+  it('is empty without partial components, and falls back to the id when the feature is gone', () => {
+    expect(partialNames(doc as never, [{ id: 'F1' }])).toEqual([]);
+    expect(partialNames(null, undefined)).toEqual([]);
+    expect(partialNames(doc as never, [{ id: 'F9', partial: true }])).toEqual(['F9']);
   });
 });

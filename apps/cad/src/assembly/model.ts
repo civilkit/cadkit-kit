@@ -201,6 +201,15 @@ export function availableConnectors(doc: DocLike | null, components?: readonly C
 
 // ---- bill of materials ----------------------------------------------------------------------------------------------------
 
+/** The names of the components shown only as far as their part builds (`partial: true` in the regen's components), in tree order:
+ *  exports, mass and the parts list then cover less than the parts would, so they warn. */
+export function partialNames(doc: DocLike | null, comps: ReadonlyArray<{ id: string; partial?: boolean }> | null | undefined): string[] {
+  const ids = new Set((comps ?? []).filter((c) => c.partial === true).map((c) => c.id));
+  if (!ids.size) return [];
+  const named = (doc?.features ?? []).filter((f) => ids.has(f.id)).map((f) => String(f.name ?? (f.part as { name?: string } | undefined)?.name ?? f.id));
+  return named.length ? named : [...ids];
+}
+
 export interface BomItem { no: number; part: string; qty: number; components: string[]; massEach: number | null; massTotal: number | null; material: string }
 
 const partKey = (p: unknown): string => JSON.stringify(p ?? null);

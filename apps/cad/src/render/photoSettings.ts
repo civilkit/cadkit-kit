@@ -1,6 +1,7 @@
 // State and persisted settings of Photo preview (render/PhotoPreview.tsx draws the overlay, render/RenderPanel.tsx the left
 // "Rendering properties" panel). Kept apart from both components so either can read and change it.
 import { signal } from '@preact/signals-core';
+import { parseLook, type RenderLook } from './renderLook';
 
 export const PHOTO_SPP = [8, 16, 32] as const;
 export type PhotoSpp = (typeof PHOTO_SPP)[number];
@@ -25,9 +26,11 @@ export interface PhotoSettings {
   env: PhotoEnv;
   /** Trace at the screen's pixels (sharp) or at the fast 2400 px cap. */
   resolution: PhotoResolution;
+  /** Studio look (the part as the viewport draws it) or Dark studio (the part's own colours on a dark studio backdrop with soft lights). */
+  look: RenderLook;
 }
 
-export const PHOTO_DEFAULTS: PhotoSettings = { spp: 16, exposureEv: 0, envIntensity: 1, backdropBlur: 0.6, floorShadow: true, env: 'studio', resolution: 'display' };
+export const PHOTO_DEFAULTS: PhotoSettings = { spp: 16, exposureEv: 0, envIntensity: 1, backdropBlur: 0.6, floorShadow: true, env: 'studio', resolution: 'display', look: 'studio' };
 /** Most pixels a Display-resolution preview traces at (about 4000 x 2250): a 5K screen's 5120 x 2880 would be slower and heavier still. */
 export const MAX_PREVIEW_PIXELS = 9_000_000;
 /** The factor from the viewport's CSS pixels to the preview's traced pixels. Display follows the device pixel ratio (up to 2); Fast
@@ -51,15 +54,17 @@ export function sanitizePhotoSettings(raw: unknown, fallbackSpp: PhotoSpp = PHOT
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const spp = (PHOTO_SPP as readonly unknown[]).includes(r.spp) ? (r.spp as PhotoSpp) : fallbackSpp;
   const env: PhotoEnv = r.env === 'scene' ? 'scene' : 'studio';
+  const look: RenderLook = parseLook(r.look);
   const blur = r2(clamp(r.backdropBlur, 0, 1, PHOTO_DEFAULTS.backdropBlur));
   return {
     spp,
     exposureEv: r2(clamp(r.exposureEv, -2, 2, PHOTO_DEFAULTS.exposureEv)),
     envIntensity: r2(clamp(r.envIntensity, 0.2, 2, PHOTO_DEFAULTS.envIntensity)),
-    backdropBlur: env === 'studio' ? Math.max(STUDIO_MIN_BLUR, blur) : blur,
+    backdropBlur: env === 'studio' && look === 'studio' ? Math.max(STUDIO_MIN_BLUR, blur) : blur,
     floorShadow: typeof r.floorShadow === 'boolean' ? r.floorShadow : PHOTO_DEFAULTS.floorShadow,
     env,
     resolution: r.resolution === 'fast' ? 'fast' : 'display',
+    look,
   };
 }
 

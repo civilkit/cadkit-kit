@@ -21,7 +21,7 @@ describe('render settings', () => {
     const map = new Map<string, string>();
     const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } };
     expect(loadRenderSettings(storage)).toEqual(DEFAULT_RENDER_SETTINGS);
-    const s = { quality: 'high' as const, size: 2048, aspect: 'view' as const, background: 'transparent' as const, floor: false };
+    const s = { quality: 'high' as const, size: 2048, aspect: 'view' as const, background: 'transparent' as const, floor: false, look: 'dark' as const };
     saveRenderSettings(s, storage);
     expect(map.has(RENDER_SETTINGS_KEY)).toBe(true);
     expect(loadRenderSettings(storage)).toEqual(s);
@@ -164,7 +164,7 @@ describe('the scene script', () => {
     expect(rt).not.toContain('plane(');
   });
   it('follows the settings: no floor, transparent, high quality, 2048 in the view\'s shape', () => {
-    const s = buildRenderScript({ quality: 'high', size: 2048, aspect: 'view', background: 'transparent', floor: false }, iso, box, { width: 1000, height: 500 });
+    const s = buildRenderScript({ quality: 'high', size: 2048, aspect: 'view', background: 'transparent', floor: false, look: 'studio' }, iso, box, { width: 1000, height: 500 });
     expect(s).not.toContain('floor');
     expect(s).toContain('res=(2048, 1024), spp=32');
     expect(s).toContain('transparent=true');

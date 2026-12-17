@@ -45,7 +45,7 @@ describe('useNetEdit', () => {
     const { vp, cage, preview } = fakeViewport();
     render(<Probe host={{ revision: 0, faceNet, netCurvature }} store={store} face="F2.C1" vp={vp} />);
     await flush();
-    expect(faceNet).toHaveBeenCalledWith('F2.C1');
+    expect(faceNet).toHaveBeenCalledWith('F2.C1', expect.objectContaining({ degreeU: 3, spansU: 2 }));
     expect(netCurvature).toHaveBeenCalledWith(expect.anything(), REST_GRID);
     expect(cage.at(-1)!.shape!.points).toHaveLength(9);
     expect(preview.at(-1)!.colors!.length).toBe(REST_GRID[0] * REST_GRID[1] * 3);
@@ -116,5 +116,53 @@ describe('useNetEdit', () => {
     render(<Probe host={{ revision: 0, faceNet, netCurvature: async (_n, g) => grid(g) }} store={store} face="F2.C1" vp={vp} blocked />);
     await flush();
     expect(faceNet).not.toHaveBeenCalled();
+  });
+});
+
+describe('useNetEdit: a Freeform net', () => {
+  /** A 5 x 5 Freeform net (degree 3, 2 spans), flat. */
+  const ffNet = (): NetData => {
+    const points: V3[] = [];
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) points.push([i * 10, j * 10, 0]);
+    const k = [0, 0, 0, 0, 1, 2, 2, 2, 2];
+    return { face: 'F2.S.top', kind: 'bspline', degree: [3, 3], knots: [k, k], size: [5, 5], points, weights: null, ties: [], exact: true, freeform: { degreeU: 3, degreeV: 3, spansU: 2, spansV: 2 } };
+  };
+  it('offers "Keep as Freeform" once an inner point has moved, and keeping adds the feature', async () => {
+    const store = createNetStore(); store.on.value = true;
+    const keep = vi.fn(async () => true);
+    const { vp, cage } = fakeViewport();
+    render(<Probe host={{ revision: 0, faceNet: async () => ffNet(), netCurvature: async (_n: NetData, g: [number, number]) => grid(g), keepAsFreeform: keep }} store={store} face="F2.S.top" vp={vp} />);
+    await flush();
+    expect(store.view.value).toMatchObject({ state: 'ok', freeform: { degreeU: 3, spansU: 2 }, ringHeld: true });
+    expect(store.keeper.value).toBeNull();
+    const sink = cage.at(-1)!.sink as Sink;
+    await act(async () => { await sink.drag.end([12], [0, 0, 3]); });
+    expect(store.keeper.value).not.toBeNull();
+    await act(async () => { await store.keeper.value!(); });
+    expect(keep).toHaveBeenCalledWith([{ op: 'add', feature: { type: 'freeform', faces: ['F2.S.top'], degreeU: 3, degreeV: 3, spansU: 2, spansV: 2, edits: [{ points: [[2, 2]], dx: 0, dy: 0, dz: 3 }] } }]);
+  });
+  it('a ring point does not move and offers nothing to keep', async () => {
+    const store = createNetStore(); store.on.value = true;
+    const { vp, cage } = fakeViewport();
+    render(<Probe host={{ revision: 0, faceNet: async () => ffNet(), netCurvature: async (_n: NetData, g: [number, number]) => grid(g), keepAsFreeform: async () => true }} store={store} face="F2.S.top" vp={vp} />);
+    await flush();
+    const sink = cage.at(-1)!.sink as Sink;
+    await act(async () => { await sink.drag.end([0, 4, 20], [5, 5, 5]); });
+    expect(store.keeper.value).toBeNull();
+  });
+  it('the face\'s own net offers no Keep, and a change of the settings reads the net again with them', async () => {
+    const store = createNetStore(); store.on.value = true;
+    const faceNet = vi.fn(async () => net());
+    const { vp, cage } = fakeViewport();
+    const host = { revision: 0, faceNet, netCurvature: async (_n: NetData, g: [number, number]) => grid(g), keepAsFreeform: async () => true };
+    const r = render(<Probe host={host} store={store} face="F2.C1" vp={vp} />);
+    await flush();
+    await act(async () => { await (cage.at(-1)!.sink as Sink).drag.end([4], [0, 0, 1]); });
+    expect(store.keeper.value).toBeNull();
+    faceNet.mockClear();
+    store.settings.value = { degreeU: 3, degreeV: 3, spansU: 4, spansV: 2 };
+    r.rerender(<Probe host={host} store={store} face="F2.C1" vp={vp} />);   // the app re-renders on a signal; the probe does not
+    await flush();
+    expect(faceNet).toHaveBeenCalledWith('F2.C1', { degreeU: 3, degreeV: 3, spansU: 4, spansV: 2 });
   });
 });

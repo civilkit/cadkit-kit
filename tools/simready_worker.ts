@@ -43,6 +43,7 @@ async function run(file: string): Promise<Record<string, unknown>> {
     const f = await s.facts();
     out.volume = typeof f.volume === 'number' ? f.volume : null;
     out.faces = f.faces?.length ?? 0;
+    out.box = f.box ?? null;
     out.bodies = (f as unknown as { bodies?: unknown[] }).bodies?.length ?? null;
     out.stage = 'done';
   } catch (e) { out.stage = 'kernel'; out.error = (e instanceof Error ? e.message : String(e)).slice(0, 400); }

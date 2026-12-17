@@ -177,19 +177,22 @@ The bar at the top of the view shows the sample count and a spinner while it tra
 
 | Setting | Choices |
 |---|---|
+| Look | **Studio** (the light studio: the part as the viewport draws it) or **Dark studio** (a dark navy-to-slate backdrop with a soft pool of light around the part, a large soft key light and a cool fill). Dark studio changes only the backdrop and the lighting: every part keeps its own colour, finish and texture. It hides the Environment choice. |
 | Quality | **Fast** (8 samples), **Standard** (16 samples, the default), **High** (32 samples). |
 | Resolution | **Display (screen pixels)**: traces at the screen's own pixels so text stays sharp (up to 9 megapixels); **Fast**: long side at most 2400 px. Changing it restarts the preview. |
 | Exposure | -2.0 to +2.0 EV. |
 | Environment light | 20% to 200%. |
-| Backdrop blur | How soft the studio backdrop is; the built-in studio is at least 40%. |
+| Backdrop blur | How soft the studio backdrop is; the built-in Studio look is at least 40% (Dark studio has no minimum). |
 | Floor shadow | A soft shadow under the part. |
-| Environment | **Studio (built in)** or the scene environment set in the Display panel. |
+| Environment | With the Studio look: **Studio (built in)** or the scene environment set in the Display panel. |
 
 Changing a setting keeps the last picture on screen: a quick 2-sample frame is drawn while you adjust, then the full picture once the setting has been still for a moment. A change to the model or to what the view shows (hidden parts and bodies, the exploded view, the pose, a texture) hides the overlay and renders the full picture when it has stopped changing. Moving or resizing the view turns the preview off; press **Photo preview** again for the new view. **Save PNG** writes the picture as it is shown. Surface bodies and the shown reference meshes (an imported STL, OBJ, GLB, 3MF or SketchUp mesh, with their colours, opacity and finish) are included as the view draws them. The procedural **Wood grain** look of Display > Appearance is followed too: the preview bakes the grain (ring spacing, contrast, grain colour and direction) into a wood texture for its renderer; a surface texture on a body still replaces the grain, as in the view.
 
 ## Render an image
 
 **Export > Render image…** (also in the command search: type *render*) makes a picture of the part that looks more like a photo than the 3D view: light bounces between the bodies, metal reflects a soft studio around it, and the part casts a soft shadow on a floor. It is drawn from the direction you are looking at the part now, framed to fit, and saved as a PNG.
+
+The **Look** setting chooses the light and backdrop: **Studio** (the soft light grey studio) or **Dark studio** (a dark navy-to-slate backdrop with a soft pool of light around the part, a large soft key light and a cool fill, and a soft shadow under the part). Every part keeps its own colour, finish and texture in both looks.
 
 Where the browser offers WebGPU, the dialog renders on the graphics card with the same engine and look as Photo preview. Where it does not, or when the GPU renderer cannot start, it falls back to the processor renderer ([Jolteon](https://github.com/wrong-nebula/jolteon), MIT licence, built to WebAssembly, in a pool of workers) and says that it has.
 
@@ -198,6 +201,7 @@ The dialog has these settings:
 | Setting | Choices |
 |---|---|
 | Quality | On the GPU: **Draft** (8 samples per pixel), **Standard** (16, the default) or **High** (32). On the processor: **Preview** (a quick look in seconds, not a final render: no floor or soft shadows, and metal looks flat; it ignores **Floor shadow**), **Realtime** (a fast studio look: soft edges, no floor shadow; the default), **Draft** (4 samples), **Standard** (12), **High** (32). More samples give less grain and take longer. |
+| Look | On the GPU: **Studio** or **Dark studio** (the dark navy-to-slate backdrop with soft lights and a soft shadow under the part; every part keeps its own colour, finish and texture). The processor render always uses Studio. |
 | Size | 1024, 1600 or 2048 pixels on the long side. |
 | Shape | **4:3** (the part framed to fill the picture from the view's direction), or **Same as the view** (the shape and the exact camera of the 3D view on your screen). |
 | Background | **Studio** (a soft light grey) or **Transparent** (a PNG with a see-through background, for putting the part on a page or slide). |

@@ -16,6 +16,8 @@ export interface InspectProps {
   mass: MassView | null; massBusy: boolean; massStale: boolean; box: Box | null; hasSolid: boolean;
   /** surface bodies on screen: they have no volume, so mass covers the solid only */
   surfaces?: number;
+  /** components shown only as far as their part builds: mass covers only that */
+  partial?: string[];
   onMass(): void;
   measuring: boolean; onMeasure(): void; picks: Pick[]; /** reference mesh names by id, for the picks on a mesh */ meshNames?: Record<string, string>; outcome: Outcome | null; onClearPicks(): void; onCopy(text: string): void;
   interference: Interference | null; interferenceStale: boolean; interferenceBusy: boolean; onInterference(): void; onPair(a: string, b: string): void;
@@ -83,6 +85,7 @@ function MassCard(p: InspectProps): JSX.Element {
       <div class="insp-note">{p.material ? (p.densityKnown ? t('inspect.material', { name: p.material }) : t('inspect.density.unknown', { name: p.material })) : t('inspect.density.noMaterial')}</div>
       {!p.hasSolid ? <div class="empty">{t(p.surfaces ? 'inspect.mass.sheets' : 'inspect.mass.none')}</div> : null}
       {p.hasSolid && p.surfaces ? <div class="insp-note">{t('inspect.mass.sheetsAlso')}</div> : null}
+      {p.partial?.length ? <div class="insp-note warn">{t('inspect.mass.partial', { names: p.partial.join(', ') })}</div> : null}
       {p.massStale ? <div class="insp-note warn">{t('inspect.stale')}</div> : null}
       {lines.length ? <dl class="insp-rows">{lines.map(([k, v]) => <><dt>{k}</dt><dd class={v.includes('\n') ? 'insp-mat' : undefined}>{v}</dd></>)}</dl> : null}
       {m && m.bodies.length > 1 ? (

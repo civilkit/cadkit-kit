@@ -186,3 +186,11 @@ describe('a failed feature in the tree says what happened as well as what to do'
     expect(run('R5', { cause: 'Shorten', action: 'x' }, 'Shorten the extension').hint).toBe('Shorten the extension');
   });
 });
+
+describe('the Freeform refusals', () => {
+  it.each([['rebuildTooFine', /too fine/, /fewer spans/], ['rebuildPeriodicFace', /right round its surface/, /Pick a face/], ['rebuildFailed', /rebuilt as a net/, /more spans or a higher degree/]])('%s has its own reason and advice', (code, reason, advice) => {
+    const root = { code, params: {} } as never;
+    expect(reasonOf(root)).toMatch(reason as RegExp);
+    expect(adviceOf(root)).toMatch(advice as RegExp);
+  });
+});

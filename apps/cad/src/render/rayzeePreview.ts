@@ -9,6 +9,7 @@ import { openHeadless, configureAssets } from 'rayzee';
 import { NeutralToneMapping } from 'three';
 import { encodePng } from './pngEncode';
 import { webgpuAvailable } from './gpuSupport';
+import { DARK_ENV_FILE, type RenderLook } from './renderLook';
 
 export interface PreviewCamera { pos: [number, number, number]; target: [number, number, number]; zoom: number; ortho: boolean }
 
@@ -42,8 +43,10 @@ export interface PreviewSnapshot {
   floorShadow?: boolean;
   /** Transparent backdrop instead of the studio backdrop: the frame (and the PNG) keeps its alpha channel. */
   transparent?: boolean;
-  /** HDR environment URL; default the bundled studio light. */
+  /** HDR environment URL; default the bundled studio light (or the Dark studio environment when `look` is 'dark'). */
   environment?: string;
+  /** The look: 'studio' (default) or 'dark' (Dark studio's own backdrop and light; the part's colours are kept). */
+  look?: RenderLook;
 }
 
 /** What the preview is doing: nothing shown, loading the model or starting to trace, a denoised frame on the way to `target`
@@ -153,7 +156,7 @@ export class RayzeePreview {
       if (this.gen !== my || this.disposed) return;
     }
 
-    const envUrl = s.environment ?? STUDIO_ENV();
+    const envUrl = s.environment ?? (s.look === 'dark' ? assetUrl(DARK_ENV_FILE) : STUDIO_ENV());
     if (envUrl !== this.envUrl) {
       await app.loadEnvironment(envUrl);
       this.envUrl = envUrl;

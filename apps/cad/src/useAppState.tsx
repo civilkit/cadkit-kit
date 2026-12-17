@@ -42,7 +42,7 @@ import { mateEditorOpen } from './assembly/state';
 import { mateFeature, newDraft, draftProblem } from './assembly/mateKinds';
 import { pyPreview } from './files/pycadPreview';
 import { displayPanel } from './displayPanelState';
-import { effectiveAppearance, componentAppearances, LOOK_KEY } from './look';
+import { effectiveAppearance, componentAppearances, withPartialLook, LOOK_KEY } from './look';
 import { type CodeMode } from './ScriptPanel';
 import { findMaterial, loadUseColour, appearanceOfMaterial } from './materials';
 import { type PlateInfo } from './CornerHolesPanel';
@@ -577,12 +577,13 @@ export function useAppState(deps: AppStateDeps) {
   // an assembly shows each component in its own material's colour and finish (and the user's override of it)
   const compParts = ((controller.document()?.features ?? []) as Array<{ type: string; id: string; suppressed?: boolean; part?: { material?: string } }>)
     .filter((f) => f.type === 'insertPart' && f.part).map((f) => ({ id: f.id, material: f.part?.material ?? null }));
-  const compKey = compParts.map((c) => c.id + ':' + c.material).join('|') + '|' + JSON.stringify(lk.appearances) + '|' + useMatColour;
+  const partialIds = controller.components().filter((c) => c.partial === true).map((c) => c.id);   // shown as far as their part builds: drawn in the partial look
+  const compKey = compParts.map((c) => c.id + ':' + c.material).join('|') + '|' + JSON.stringify(lk.appearances) + '|' + useMatColour + '|' + partialIds.join(',');
   useEffect(() => {
     const vp = app.viewport;
     if (!vp) return;
     vp.setLook({ style: lk.style, ghostOpacity: lk.ghostOpacity, appearance });
-    vp.setComponentLooks(compParts.length ? componentAppearances(lk, partName, compParts, appearanceOfMaterial, useMatColour) : null);
+    vp.setComponentLooks(compParts.length ? withPartialLook(componentAppearances(lk, partName, compParts, appearanceOfMaterial, useMatColour), partialIds) : null);
     vp.setLighting(lk.light, lk.intensity, lk.reflections);
     vp.setEnvironment(lk.environment?.id ?? null);
     vp.setEdges(lk.edgeWidth, lk.silhouette);

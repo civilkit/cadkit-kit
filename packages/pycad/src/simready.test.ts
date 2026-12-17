@@ -136,9 +136,9 @@ asm = s3d.assembly("x", part())
   it('a pocket and a cut are aimed at their shape too; a single body needs no target', () => {
     const src = (two: boolean): string => PRE + `def part():
     a = s3d.box("a", 40, 40, 10)
-    a = s3d.pocket(a, s3d.rect(w=10, d=10), depth=2)
+    ${two ? 'b = s3d.at(s3d.box("b", 40, 40, 10), z=-20)\n    ' : ''}a = s3d.pocket(a, s3d.rect(w=10, d=10), depth=2)
     a = s3d.cut(a, s3d.at(s3d.box("c", 5, 5, 40), x=15, z=-20))
-    ${two ? 'b = s3d.at(s3d.box("b", 40, 40, 10), z=-20)\n    return s3d.group("g", a, b)' : 'return s3d.group("g", a)'}
+    ${two ? 'return s3d.group("g", b, a)' : 'return s3d.group("g", a)'}
 asm = s3d.assembly("x", part())
 `;
     const fs = inner(importPyCad(src(true))), a = fs.find((f) => f.name === 'a')!;
@@ -147,6 +147,16 @@ asm = s3d.assembly("x", part())
     const one = inner(importPyCad(src(false)));
     expect(one.some((f) => f.target || f.body)).toBe(false);
   });
+  it('a cut or join that reaches no other body has no target (the kernel loses a named target when a cut isolates a fragment of it)', () => {
+    const fs = inner(importPyCad(PRE + `def part():
+    a = s3d.box("a", 40, 40, 10)
+    b = s3d.at(s3d.box("b", 40, 40, 10), y=100)
+    a = s3d.cut(a, s3d.at(s3d.box("c", 5, 5, 40), x=15, z=-20))
+    return s3d.group("g", a, b)
+asm = s3d.assembly("x", part())
+`));
+    expect(fs.find((f) => f.name === 'c')!.target).toBeUndefined();
+  });
 });
 
 describe('pycad: a join into a body with a name keeps the name', () => {
@@ -154,7 +164,7 @@ describe('pycad: a join into a body with a name keeps the name', () => {
     const r = importPyCad(PRE + `def part():
     base = s3d.box("base", 100, 100, 10)
     arm = s3d.at(s3d.box("arm", 20, 20, 40), z=10)
-    arm = s3d.join(arm, s3d.at(s3d.box("fin", 60, 4, 30), z=10))
+    arm = s3d.join(arm, s3d.at(s3d.box("fin", 60, 4, 30), z=5))
     return s3d.group("g", base, arm)
 asm = s3d.assembly("x", part())
 `);
@@ -349,5 +359,109 @@ a = s3d.join(a, b)
 `);
     const fs = feats(r), a = fs.find((f) => f.name === 'a')!, fl = fs.find((f) => f.type === 'fillet')!;
     expect(pickedFrom(fl)).toEqual([a.id]);
+  });
+});
+
+describe('pycad: where a hole starts on its frame (Sand3D: where the axis enters the part)', () => {
+  const holeOf = (r: ReturnType<typeof importPyCad>): { f: F; at: number[] } => {
+    const fs = feats(r), f = fs.find((x) => x.type === 'hole')!;
+    return { f, at: worldPt(fs, f.sketch, { x: 0, y: 0 }) };
+  };
+  it('a blind hole on the floor of a cavity starts at that floor, not at the top of the body', () => {
+    const r = importPyCad(PRE + `b = s3d.extrude("b", s3d.rect(w=40, d=40), h=20)
+c = s3d.at(s3d.extrude("c", s3d.rect(w=20, d=20), h=20), z=8)
+b = s3d.cut(b, c)
+b = s3d.hole(b, d=4, depth=5, on=s3d.Frame(origin=(0, 0, 8)))
+`);
+    expect(r.report.skipped).toEqual([]);
+    const { f, at } = holeOf(r);
+    expect(f.end).toBe('blind');
+    expect(at[2]).toBeCloseTo(8, 6);
+  });
+  it('a frame inside the material goes up to the face the axis leaves by (here a sloped face)', () => {
+    const r = importPyCad(PRE + `b = s3d.extrude("w", s3d.poly([(0, 0), (40, 0), (40, 20), (0, 5)]), h=10, both=True)
+b = s3d.hole(b, d=4, depth=5, on=s3d.Frame(origin=(30, 5, 0), normal=(0, 1, 0)))
+`);
+    expect(r.report.skipped).toEqual([]);
+    const { at } = holeOf(r);
+    expect(at[1]).toBeCloseTo(5 + (15 / 40) * 30, 5);   // the sloped face at x = 30
+  });
+  it('a frame on a face that looks its way stays; a plain through hole still starts at the far box face', () => {
+    const r = importPyCad(PRE + `b = s3d.extrude("b", s3d.rect(w=40, d=40), h=20)
+b = s3d.hole(b, d=4, on=s3d.Frame(origin=(0, 0, 12)))
+`);
+    expect(holeOf(r).at[2]).toBeCloseTo(20, 6);
+    const r2 = importPyCad(PRE + `b = s3d.extrude("b", s3d.rect(w=40, d=40), h=20)
+b = s3d.hole(b, d=4, depth=3, on=s3d.Frame(origin=(0, 0, 20)))
+`);
+    expect(holeOf(r2).at[2]).toBeCloseTo(20, 6);
+  });
+  it('a sweep whose section has arcs has a box of its own size (a hole through it is placed on it, not a million units away)', () => {
+    const r = importPyCad(PRE + `profile = s3d.poly([s3d.arc(center=(0, 45), r=45, start=230, end=274), s3d.arc(center=(0, 45), r=43, start=274, end=230)])
+path = s3d.spline([(0, 0, 0), (0, 0, 100), (0, 0, 200)], tangents=((0, 0, 1), (0, 0, 1)))
+strip = s3d.sweep("strip", profile, path=path)
+strip = s3d.hole(strip, d=13, on=s3d.Frame(origin=(0, 45, 150), normal=(0, -1, 1)))
+strip = s3d.at(strip, rx=84, rz=3.7)
+`);
+    const { at } = holeOf(r);
+    expect(Math.max(...at.map(Math.abs))).toBeLessThan(1000);
+  });
+});
+
+describe('pycad: a shape with cuts of its own, joined into another', () => {
+  it('its cuts are taken from it alone, before the join (not from the body it is joined into)', () => {
+    const r = importPyCad(PRE + `plate = s3d.extrude("panel", s3d.rect(w=40, d=60), h=2)
+edge = s3d.extrude("rim", s3d.rect(w=44, d=64), h=1)
+inner = s3d.extrude("rim_void", s3d.rect(w=40, d=60), h=3)
+edge = s3d.cut(edge, s3d.at(inner, z=-1))
+plate = s3d.join(plate, edge)
+`);
+    expect(r.report.skipped).toEqual([]);
+    const cb = feats(r).filter((f) => f.type === 'combine');
+    expect(cb.map((c) => [c.op, c.target.body.replace(/ #\d+$/, ''), c.tools.map((t: F) => t.body.replace(/ #\d+$/, ''))])).toEqual([['cut', 'rim', ['rim_void']], ['union', 'panel', ['rim']]]);
+  });
+});
+
+describe('pycad: shell() of a loft whose outlines have end tangents', () => {
+  it('the hollow is drawn in with the outline, control points and all (it was refused as too thick)', () => {
+    const r = importPyCad(PRE + `def o(w, d):
+    return s3d.poly([(w/2, -d/2), (w/2, d/2 - 20), s3d.spline([(w/2, d/2 - 20), (0, d/2), (-w/2, d/2 - 20)], tangents=((0, 1), (0, -1))), (-w/2, -d/2)])
+
+def part():
+    b = s3d.loft("wall", o(100, 80), s3d.at(o(120, 90), z=60))
+    b = s3d.shell(b, t=4, open="end")
+    return b
+
+asm = s3d.assembly("x", part())
+`);
+    expect(r.report.skipped.join(' ')).not.toMatch(/shell\(\) was not made/);
+  });
+});
+
+describe('pycad: a closed-loop wire', () => {
+  it('a flat ring is one body (the halves united); a loop that crosses itself stays two halves', () => {
+    const ring = importPyCad(PRE + `r = s3d.wire("r", s3d.spline([(0, -20, 0), (20, 0, 0), (0, 20, 0), (-20, 0, 0)], loop=True), 3)
+asm = s3d.assembly("x", s3d.group("g", r))
+`);
+    expect(JSON.stringify(ring)).toMatch(/"type":"combine","id":"[^"]+","name":"Join bodies"/);
+    expect(ring.report.notes.join(' ')).toMatch(/two open sweeps joined/);
+    const eight = importPyCad(PRE + `r = s3d.wire("r", s3d.spline([(-30, 0, 0), (-10, 8, 0), (10, -8, 0), (30, 0, 0), (10, 8, 0), (-10, -8, 0)], loop=True), 3)
+asm = s3d.assembly("x", s3d.group("g", r))
+`);
+    expect(eight.report.notes.join(' ')).toMatch(/built as two halves/);
+  });
+});
+
+describe('pycad: a wire through points with sharp corners', () => {
+  it('with more than one bend it is one body (the pieces and corner balls united); a single bend stays pieces', () => {
+    const zig = importPyCad(PRE + `w = s3d.wire("w", path=[(0, 0, 0), (50, 0, 0), (50, 50, 0), (0, 50, 50)], d=4)
+asm = s3d.assembly("x", s3d.group("g", w))
+`);
+    expect(zig.report.notes.join(' ')).toMatch(/united into one body/);
+    expect((JSON.stringify(zig).match(/"name":"Join bodies"/g) ?? []).length).toBeGreaterThanOrEqual(1);
+    const vee = importPyCad(PRE + `w = s3d.wire("w", path=[(0, 0, 0), (50, 0, 40), (100, 0, 0)], d=4)
+asm = s3d.assembly("x", s3d.group("g", w))
+`);
+    expect(vee.report.notes.join(' ')).toMatch(/bodies of their own/);
   });
 });

@@ -29,6 +29,14 @@ Each command opens the **Outliner** tab of the left panel on the matching sectio
 
 Mates move components relative to each other. A component you leave unfixed can be moved by any mate that involves it; a fixed component never is.
 
+### When an inserted part does not build
+
+If a feature of the inserted part fails, the component keeps its place and is drawn in a pale amber as far as its part builds: the features that built are there, the failing ones are left out. Its row in the tree says "The inserted part has features that don't build; it is shown as far as it builds." Open the part and fix its errors to get the whole part back.
+
+Sometimes what the part builds cannot stand in for it, and the component is not shown at all. The row then ends with the reason: what it builds is not a valid solid, what it builds is too big to check, a feature of it ran out of time, its first solid feature did not build, or its place can't be found. The feature and error codes are under the row's **?** mark.
+
+While any component is shown this way, Export, Mass properties and the bill of materials say "Not every part builds", naming the components: their numbers leave out what does not build.
+
 ## Work with components
 
 Every component is a row in the Parts list: its name, the part it came from, and a badge for the degrees of freedom it has left ("1 DOF remaining", "fully defined", "fixed"). Click a row to select the component's faces in the model. The placement fields under a selected row change its X, Y, Z and turn; press **Apply placement**. Mates move the component again afterwards, so placement matters mostly for the starting position.
@@ -153,7 +161,7 @@ Only the edited component changes. Other instances of the same part are separate
 
 Choose **Bill of materials**. The list has one line per distinct part: No., Part, Qty, Material, Mass each and Mass total, plus a Total row. Components of the same inserted part count as one line; copies made by a component pattern count too, suppressed components do not. A click on a row selects the bodies of those components.
 
-Mass each is the volume of the part alone times the density of its material. If the material has no known density, the mass is left blank and a note says so. **Save CSV** writes `bom.csv` with the columns `No.,Part,Qty,Material,Mass each (g),Mass total (g)`; its rows end with CR LF, and a text that starts with `=`, `+`, `-` or `@` is written so that a spreadsheet shows it as text and never runs it as a formula. **Copy text** puts the same table on the clipboard as aligned plain text, ready to paste into an e-mail, and **Save text** writes it as `bom.txt`.
+Mass each is the volume of the part alone times the density of its material. If the material has no known density, the mass is left blank and a note says so. A part that does not build has no mass in the list either; the note under the list then names it (see [When an inserted part does not build](#when-an-inserted-part-does-not-build)). **Save CSV** writes `bom.csv` with the columns `No.,Part,Qty,Material,Mass each (g),Mass total (g)`; its rows end with CR LF, and a text that starts with `=`, `+`, `-` or `@` is written so that a spreadsheet shows it as text and never runs it as a formula. **Copy text** puts the same table on the clipboard as aligned plain text, ready to paste into an e-mail, and **Save text** writes it as `bom.txt`.
 
 ## Exploded view
 

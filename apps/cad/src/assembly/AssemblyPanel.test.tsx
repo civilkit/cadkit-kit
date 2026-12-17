@@ -275,6 +275,15 @@ describe('AssemblyPanel interference, BOM and explode', () => {
     fireEvent.click(pairs[0]);
     expect(calls.selects.at(-1)).toEqual(['F2.C0@F2.1', 'F2.C1@F1.1']);
   });
+  it('BOM: warns while a component is shown only as far as its part builds', async () => {
+    const { h } = host({ components: [{ id: 'F2', dof: 1, partial: true }] });
+    const r = mount(h, 'bom');
+    await waitFor(() => expect(r.container.querySelectorAll('.asm-bom-row').length).toBe(2));
+    expect(r.container.querySelector('.asm-note.warn')?.textContent).toMatch(/^Not every part builds \(.+\): the masses and the total leave out what does not build\.$/);
+    const plain = mount(host().h, 'bom');
+    await waitFor(() => expect(plain.container.querySelectorAll('.asm-bom-row').length).toBe(2));
+    expect(plain.container.querySelector('.asm-note.warn')).toBeNull();
+  });
   it('BOM: quantity by part, mass from volume and density, total, row click selects, CSV through saveFile', async () => {
     const { h, calls } = host();
     const r = mount(h, 'bom');

@@ -21,7 +21,7 @@ import { bakedDoc, recordsInFaces, type FaceFact } from './exportKnurl';
 import type { BakeCache } from './bakeCache';
 import { queryContinuity, type ContReport, type Level } from './continuity';
 import { isNetGrid, type NetGridData } from '@kit/viewport';
-import { isRefusal, readNet, type NetData, type NetRefusal } from './netEdit';
+import { isRefusal, type FreeformSettings, type NetData, type NetRefusal } from './netEdit'; import { faceNetOf } from './netSource';
 import { queryInterference, queryIntersection, queryMass, queryMeasure, sessionQuery, type FaceRunItem, type Interference, type IntersectionCheck } from './inspect/kernel';
 import { keyOf, type LumpInfo } from './bodies';
 import { namesBodies } from './bodyOps';
@@ -41,7 +41,7 @@ import { withSmoothEdges, markSmoothEdges } from './smoothEdges';
 import type { BodyMesh, ViewSurface } from '@kit/viewport';
 import { readCurvatureBodies, type ExactCurvatureBody } from '../../../packages/viewport/src/analysis';   // the pure reader only: the controller does not load the WebGL viewport
 import { openSheetEdges, withPartDefaults, type CosmeticKnurl, type InertiaFact } from '@kit/script';
-import { previewChecking, previewRefused, previewRefusal } from './previewState';
+import { previewChecking, previewRefused, previewRefusal } from './previewState'; import { previewLayers } from './previewLayers';
 import { userReason, diagnose, summaryLine, composeMessage, diagnoseErrors as diagnoseErrorList, featureStatuses, type Diagnosis } from '@kit/viewdata';
 import { setDocFields, type DocPatch } from './docFields';
 import { cosmeticOnly, LABEL_BUSY_MS } from './cosmeticOps';
@@ -988,13 +988,13 @@ export class Controller {
       return lim.tips.length ? { ...r, tip: lim.tips[0] } : r;
     }
     // a part with no solid yet (a helix, a plane, a sketch) builds fine and has nothing to mesh: show the candidate's curves, sketches and planes, so the editor's live preview follows each edit
-    if (r.ok && !r.body && r.layers) {
-      previewRefused.value = false;
-      previewRefusal.value = '';
+    const noSolid = r.ok && !r.body ? previewLayers(r) : null;   // a part of sheets from points has no layers: they are made here
+    if (noSolid) {
+      previewRefused.value = false; previewRefusal.value = '';
       // a part of sheets only (two surfaces being matched) has no solid either: its sheets come with the reply and are shown over the curves and planes
       const cand = applyOpsLocal(this.sdoc().features as unknown as Array<Record<string, unknown>>, ops) ?? this.sdoc().features;
       const sheets = r.surfaces !== undefined && hasSurfaceFeatures(cand as never) ? toViewSurfaces(r.surfaces) : [];
-      const view = (withSurfaces(r.layers as never, sheets) ?? r.layers) as unknown as ShownBody;
+      const view = (withSurfaces(noSolid as never, sheets) ?? noSolid) as unknown as ShownBody;
       this.show(view);
       this.previewView = withSmoothEdges(mergedView(view));
       return r;
@@ -2333,10 +2333,10 @@ export class Controller {
   continuity(faces: string[], q: { required: Level; whole: boolean }): Promise<ContReport | null> { return this.inspect((s) => queryContinuity(s, faces, q)); }
   /** The kernel's exact curvature of the solid and of each surface body (its `curvatureMap`), for the Gaussian and mean maps. Null without a kernel session or when the request fails. */
   curvatureMap(): Promise<ExactCurvatureBody[] | null> { return this.inspect(async (s) => readCurvatureBodies(await sessionQuery<unknown>(s, { type: 'curvatureMap' }))); }
-  /** The control net of face `face` (the kernel's `surfaceNet`), or the kernel's refusal. Null without a kernel session or when the request fails. */
-  faceNet(face: string): Promise<NetData | NetRefusal | null> {
-    return this.inspect(async (s) => { const r = await sessionQuery<unknown>(s, { type: 'surfaceNet', face }); return isRefusal(r) ? r : readNet(r); });
-  }
+  /** The control net of face `face` (the Freeform net, else the face's own: see netSource.ts), or the kernel's refusal. Null without a kernel session or when the request fails. */
+  /** "Keep as Freeform" of the Control net: the dragged moves as one Freeform feature (one undo step); true when it was added. */
+  keepAsFreeform(ops: Array<{ op: 'add'; feature: Record<string, unknown> }>): Promise<boolean> { return this.edit(ops as unknown as EditOp[], 'Keep as Freeform').then((r) => r.ok); }
+  faceNet(face: string, settings?: FreeformSettings): Promise<NetData | NetRefusal | null> { return this.inspect((s) => faceNetOf((m) => sessionQuery<unknown>(s, m), face, settings)); }
   /** The exact curvature of a bare net on a `grid` (the kernel's `netCurvature`: stateless, cheap enough for every frame of a drag), or the kernel's refusal. Quiet on failure: a drag must not raise a notice per frame. */
   async netCurvature(net: NetData, grid: [number, number]): Promise<NetGridData | NetRefusal | null> {
     const s = this.session;

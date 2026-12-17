@@ -9,6 +9,7 @@ import type { Box, InspectProps, SectionState } from './InspectPanel';
 import { STD_SECTION_NORMAL, type SectionSpec } from '@kit/viewport';
 import { t } from '../i18n';
 import { meshesOf } from '../meshes/meshDoc';
+import { partialNames, type DocLike } from '../assembly/model';
 
 /** What the Inspect tools need from the controller (a fake in tests). */
 export interface InspectHost {
@@ -19,6 +20,8 @@ export interface InspectHost {
   hasSolid?(): boolean;
   /** surface bodies on screen */
   surfaceBodies?(): Array<{ id: string }>;
+  /** an assembly's components from the last rebuild: one shown only as far as its part builds is `partial` */
+  components?(): ReadonlyArray<{ id: string; partial?: boolean }>;
   bodyEdges(): EdgeInfo[];
   bodyFaces(): FaceMesh | null;
   massProps(): Promise<MassRaw | null>;
@@ -161,6 +164,7 @@ export function useInspect(host: InspectHost, store: Store, getView: () => Inspe
   const props: InspectProps = {
     material, density, densityKnown: known !== null, onDensity: (d) => { if (Number.isFinite(d) && d >= 0) setDensity(d); },
     mass: massV, massBusy: mbusy, massStale: !!raw && raw.revision !== rev, box, hasSolid: hasSolid(), surfaces: host.surfaceBodies?.().length ?? 0,
+    partial: partialNames(host.document() as DocLike | null, host.components?.()),
     onMass: () => void runMass(),
     measuring, onMeasure: () => toggleMeasure(), picks, meshNames: Object.fromEntries(meshesOf(host.document()).map((m) => [m.id, m.name])), outcome: outcome && outcome.key === selKey ? outcome.out : null,
     onClearPicks: () => store.select([]),

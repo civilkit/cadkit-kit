@@ -10,6 +10,7 @@ import type { RenderInput } from './renderInput';
 import { buildRenderScript, estimateRange, fitStillCamera, GPU_QUALITIES, GPU_SPP, gpuQualityOf, gpuSamples, loadRenderSettings, PART_ALIAS, planTiles, QUALITY_MODE, RENDER_QUALITIES, RENDER_SIZES, renderResolution, saveRenderSettings, sppFor, TRIANGLE_WARN, type GpuQuality, type RenderSettings } from './renderScene';
 import { startPoolRender, tileWorkers } from './renderPool';
 import { webgpuAvailable } from './gpuSupport';
+import { DARK_PRESET, parseLook } from './renderLook';
 import type { PreviewSnapshot, PreviewStatus } from './rayzeePreview';
 import './render.css';
 
@@ -144,13 +145,14 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
       const camera = s.aspect === '4:3'
         ? { ...fitStillCamera(view, p.input.box, out.width / out.height, p.input.points), zoom: 1, ortho: !!view.ortho }
         : { pos: view.pos, target: view.target, zoom: view.zoom ?? 1, ortho: !!view.ortho };
+      const dark = s.look === 'dark';
       await g.p.render({
         glb: p.input.glb, camera, up: view.up, width: out.width, height: out.height, offset: [0, 0],
         groundY: p.input.box.min[2] / 1000,
-        modelKey: `render:${p.input.partName}:${p.input.glb.length}:${p.input.triangles}`,
+        modelKey: `render:${p.input.partName}:${p.input.glb.length}:${p.input.triangles}:${s.look}`,
         samples: gpuSamples(s.quality),
-        exposure: 1, envIntensity: 1, backdropBlur: 0.6,
-        floorShadow: s.floor,
+        exposure: 2 ** (dark ? DARK_PRESET.exposureEv : 0), envIntensity: dark ? DARK_PRESET.envIntensity : 1, backdropBlur: dark ? DARK_PRESET.backdropBlur : 0.6,
+        floorShadow: s.floor, look: s.look,
         transparent: s.background === 'transparent',
       });
       if (cancelled || job.current !== myJob) return;
@@ -200,6 +202,12 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
                     : RENDER_QUALITIES.map((q) => <option key={q} value={q}>{t(QUALITY_KEY[q], { spp: sppFor(q) })}</option>)}
                 </select>
               ), engine === 'gpu' ? t('render.gpu.tip') : t('render.quality.tip'))}
+              {engine === 'gpu' ? row(t('render.look'), (
+                <select data-testid="render-look" value={s.look} onChange={(e) => set('look', parseLook((e.currentTarget as HTMLSelectElement).value))}>
+                  <option value="studio">{t('render.look.studio')}</option>
+                  <option value="dark">{t('render.look.dark')}</option>
+                </select>
+              ), t('render.look.tip')) : null}
               {row(t('render.size'), (
                 <select data-testid="render-size" value={String(s.size)} onChange={(e) => set('size', Number((e.currentTarget as HTMLSelectElement).value))}>
                   {RENDER_SIZES.map((n) => <option key={n} value={String(n)}>{t('render.size.px', { size: n })}</option>)}
@@ -223,6 +231,7 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
                 : t('render.estimate', { width: res.width, height: res.height, low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</p>
               {engine === 'cpu' && quality === 'preview' ? <p class="render-note" data-testid="render-preview">{t('render.preview')}</p> : null}
               {engine === 'cpu' && quality === 'realtime' ? <p class="render-note" data-testid="render-realtime">{t('render.realtime')}</p> : null}
+              {engine === 'cpu' && s.look === 'dark' ? <p class="render-note" data-testid="render-look-cpu">{t('render.look.cpuNote')}</p> : null}
               {engine === 'cpu' && downloadNote(cached) ? <p class="render-note" data-testid="render-download">{downloadNote(cached)}</p> : null}
               {engine === 'cpu' && p.input.view.ortho ? <p class="render-note" data-testid="render-ortho">{t('render.ortho')}</p> : null}
               {gpuFailed ? <p class="render-warn" role="status" data-testid="render-gpu-fallback">{t('render.gpu.fallback')}</p> : null}

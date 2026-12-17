@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { zipRead } from '@kit/io';
-import { bodyFileNames, exportStlBodies, exportCkpart, exportGlb, exportObj, exportThreeMf, exportStep, exportStl, fileStem, meshRequest } from './exportFiles';
+import { bodyFileNames, exportStlBodies, exportCkpart, exportGlb, exportObj, exportThreeMf, exportStep, exportStl, fileStem, meshRequest, withPartialNotice } from './exportFiles';
 import { cube } from '../../../packages/io/src/testmesh';
 
 describe('exportFiles', () => {
@@ -115,5 +115,18 @@ describe('export history as a script', () => {
     expect(String(r.file!.data)).toMatch(/\.feature\(\{[\s\S]*"id": "F2"/);
     expect(r.notices.map((n) => n.key)).toEqual(['io.doneScript']);
     expect(exportScript({ features: [] }, 'x').file).toBeUndefined();
+  });
+});
+
+describe('withPartialNotice', () => {
+  const file = { name: 'asm.step', data: 'x', mime: 'model/step' };
+  const done = { level: 'info' as const, key: 'io.done', params: { name: 'asm.step', triangles: 12 } };
+  it('adds one warning naming the partial components when a file was written', () => {
+    expect(withPartialNotice({ file, notices: [done] }, ['Bracket', 'Pin'])).toEqual([done, { level: 'warn', key: 'io.partial', params: { names: 'Bracket, Pin' } }]);
+  });
+  it('adds nothing without partial components or without a file', () => {
+    expect(withPartialNotice({ file, notices: [done] }, [])).toEqual([done]);
+    const refused = { level: 'error' as const, key: 'io.noBody' };
+    expect(withPartialNotice({ notices: [refused] }, ['Bracket'])).toEqual([refused]);
   });
 });

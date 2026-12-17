@@ -85,6 +85,12 @@ export function solidFrame(s: { base: Frame; tr: [N, N, N]; rot: [number, number
   const M = matmul(s.base.axes(), rotmat(s.rot[0], s.rot[1], s.rot[2]));
   return new Frame(o, [M[0][2], M[1][2], M[2][2]], [M[0][1], M[1][1], M[2][1]]);
 }
+/** a shape with cuts of its own, joined into another (a rim cut hollow, then joined to a plate): its cuts are taken from it alone before the join, as Sand3D
+ *  does (cut from the merged body they would take away the plate too). `mem`: its members, the shape first; null when it has other operations */
+export function joinWithOwnCuts(mem: Array<[Solid, 'add' | 'cut' | 'intersect', BevelOp[]?]>, Finv: Frame): Att | null {
+  if (!mem.some(([, m], i) => i > 0 && m === 'cut') || mem.some(([, m, bev], i) => bev?.length || (i > 0 && m !== 'cut') || (i === 0 && m !== 'add'))) return null;
+  return { s: mem[0][0], kind: 'add', rel: compose(Finv, mem[0][0].base), with: mem.slice(1).map(([c]) => ({ s: c, rel: compose(Finv, c.base) })), minus: true };
+}
 export function cloneSolid(s: Solid): Solid {
   return { ...s, tr: [...s.tr] as [N, N, N], rot: [...s.rot], fid: undefined, bodyName: undefined, bb: undefined, info: undefined, caps: undefined, seams: undefined, attached: s.attached ? [...s.attached] : undefined };
 }
@@ -461,6 +467,7 @@ export class Builder {
         else if (en.t === 'ellipse') reach = Math.max(reach, Math.hypot(en.c[0].v, en.c[1].v) + Math.max(en.a.v, en.b.v));
         else if (en.t === 'line') reach = Math.max(reach, Math.hypot(en.a[0].v, en.a[1].v), Math.hypot(en.b[0].v, en.b[1].v));
         else if (en.t === 'spline') for (const q of en.pts) reach = Math.max(reach, Math.hypot(q[0].v, q[1].v));
+        else if (en.t === 'arc') reach = Math.max(reach, Math.hypot(en.c[0].v, en.c[1].v) + Math.hypot(en.a[0].v - en.c[0].v, en.a[1].v - en.c[1].v));   // (a turn of it can reach no farther than its circle)
         else reach = Math.max(reach, 1e6);
       }
     } else {
@@ -719,8 +726,59 @@ export class Builder {
     return missed;
   }
 
+  /** whether the world point lies in the material of `ob` once `ops` (the shapes joined into it, cut from it or intersected with it so far) are done:
+   *  null when the importer cannot tell (a shape it cannot read, or one with cuts of its own that the point is near) */
+  materialAt(ob: Solid, ops: Array<{ s: Solid; op: 'add' | 'cut' | 'intersect'; with?: Solid[] }>, p: number[]): boolean | null {
+    const or = (a: boolean | null, b: boolean | null): boolean | null => (a === true || b === true ? true : a === null || b === null ? null : false);
+    const and = (a: boolean | null, b: boolean | null): boolean | null => (a === false || b === false ? false : a === null || b === null ? null : true);
+    let r = this.holds(ob, p);
+    for (const o of ops) {
+      let h = this.holds(o.s, p);
+      if (o.with?.length) { h = and(h, null); if (h === false) continue; }   // a shape that is itself an intersection or has cuts of its own: only a miss is certain
+      r = o.op === 'add' ? or(r, h) : o.op === 'cut' ? and(r, h === null ? null : !h) : and(r, h);
+    }
+    return r;
+  }
+  /** where Sand3D starts a hole whose frame is at `o` facing `n`: the point of the frame's axis where it enters the part from the side the normal points to.
+   *  On a face looking that way it stays; inside the material it goes up to the face the axis leaves by; in the air it goes down to the first face it meets.
+   *  An axis that meets nothing leaves the frame where it is. Returns the distance along `n` (0 on a face), or null when the importer cannot tell. `inside` is the material test of the shape. */
+  entryAlong(inside: (p: number[]) => boolean | null, o: number[], n: number[], bb: [number[], number[]]): number | null {
+    const size = Math.max(1, ...[0, 1, 2].map((i) => bb[1][i] - bb[0][i])), e = 1e-6 * size;
+    const at = (t: number): number[] => o.map((c, i) => c + n[i] * t);
+    const below = inside(at(-e)), above = inside(at(e));
+    if (below === null || above === null) return null;
+    if (below && !above) return 0;                               // on a face that looks the way the normal points
+    // the distance the axis can run inside the box of the part, from the point
+    const reach = Math.hypot(...[0, 1, 2].map((i) => bb[1][i] - bb[0][i])) + Math.hypot(...[0, 1, 2].map((i) => Math.max(Math.abs(o[i] - bb[0][i]), Math.abs(o[i] - bb[1][i]))));
+    const step = reach / 4000, dir = above ? 1 : -1;             // inside: walk up to where the material ends; in the air: walk down to where it starts
+    const flipped = (t: number): boolean | null => { const m = inside(at(t)); return m === null ? null : m === !above; };
+    let prev = 0;
+    for (let k = 1; k * step <= reach; k++) {
+      const t = dir * k * step, f = flipped(t);
+      if (f === null) return null;
+      if (f) {
+        let lo = prev, hi = t;                                   // bisect where it changes between the last two samples
+        for (let j = 0; j < 50; j++) {
+          const mid = (lo + hi) / 2, g = flipped(mid);
+          if (g === null) return null;
+          if (g) hi = mid; else lo = mid;
+        }
+        return r9((lo + hi) / 2);
+      }
+      prev = t;
+    }
+    return 0;                                                    // the axis meets no face: the frame stays where it is
+  }
+
+  /** where Sand3D starts a hole of this shape from a frame, given the shapes joined, cut or intersected into it before the call (null: not known) */
+  entryFor(t: Solid, before: Array<{ s: Solid; op: 'add' | 'cut' | 'intersect' } | { verb: string }>): ((fr: Frame) => number | null) | undefined {
+    if (!t.bb) return undefined;
+    const prior = before.filter((x): x is { s: Solid; op: 'add' | 'cut' | 'intersect'; root?: Solid; with?: Solid[] } => 's' in x && (x as { root?: Solid }).root === t), bb = t.bb;
+    return (fr) => this.entryAlong((p) => this.materialAt(t, prior, p), fr.o.map((c) => c.v), fr.z, bb);
+  }
+
   /** `at`: the frames a hole or pocket is made on, as frames in the world */
-  hole(ob: Solid, d: N, frames: Frame[], pointLike: boolean, opts: { depth?: N; cbore?: [N, N]; csk?: [N, N] }): void {
+  hole(ob: Solid, d: N, frames: Frame[], pointLike: boolean, opts: { depth?: N; cbore?: [N, N]; csk?: [N, N]; /** how far along the normal Sand3D starts the hole from a frame (null: not known) */ entry?: (fr: Frame) => number | null }): void {
     this.emit(ob, 'add');
     if (!ob.bb) throw new Skip('a hole in a shape whose size is not known');
     const groups = new Map<string, Array<{ ef: Frame; fr: Frame }>>();
@@ -729,7 +787,12 @@ export class Builder {
       const a = axisOf(fr.z);
       let o: N[];
       let key: string;
-      if (a) {
+      // a blind hole, or one with a counterbore or countersink, is measured from where its axis enters the part (as Sand3D does), not from the box of the part
+      const t = !pointLike && opts.entry && (opts.depth || opts.cbore || opts.csk) ? opts.entry(fr) : null;
+      if (t !== null) {
+        o = t === 0 ? [...fr.o] : [0, 1, 2].map((i) => C(r9(fr.o[i].v + fr.z[i] * t)));
+        key = `${fr.z.map(r9).join(',')}|${r9(o[0].v * fr.z[0] + o[1].v * fr.z[1] + o[2].v * fr.z[2])}`;
+      } else if (a) {
         const ai = ['x', 'y', 'z'].indexOf(a.axis);
         const top = a.sign > 0 ? ob.bb[1][ai] : ob.bb[0][ai];
         o = [...fr.o]; o[ai] = C(top);

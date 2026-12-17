@@ -75,6 +75,7 @@ import { sketchRibbonGroups } from './SketchToolStrip';
 import { tabForSheetChange } from './sheet/model';
 import { RIBBON_LAYOUT, pluginCommandId, withGearIds, withPluginSlots, SKETCH_TAB, docKindOf, tabForKindChange, idleDuringEdit, isFileCommand, DocKind } from './toolbarModel';
 import { installOpenHook } from './openHook';
+import { installHandoff } from './handoff';
 import { saveSketchPrefs } from './sketchPrefs';
 import { t } from './i18n';
 import { progress, progressText } from './regenProfile';
@@ -360,7 +361,10 @@ export function useShellLayout(deps: ShellLayoutDeps) {
     if (lq) lq.setConsumer((p) => { if (p.files.length) void Promise.all(p.files.map((h) => h.getFile())).then((fs) => dropFilesRef.current(fs)); });
     // automation on a loopback page: window.ckOpenFile(blob, name) and ?open=<url> (openHook.ts); never on a published page
     installOpenHook({ loc: location, open: (fs) => dropFilesRef.current(fs), fetch: (u) => fetch(u), replaceUrl: (u) => history.replaceState(null, '', u), target: window as never, onError: (m) => store.notify(t('io.openUrlFailed', { message: m }), 'warn') });
-    return () => { removeEventListener('dragenter', enter); removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop); };
+    // a page that opened this app (the Sand3D showcase) can send a program: asked first, then imported like a dropped file (handoff.ts)
+    const offHandoff = installHandoff({ win: window, opener: window.opener, selfHostname: location.hostname, open: (fs) => dropFilesRef.current(fs),
+      ask: (info, run) => store.notify(t('io.handoff.ask', { name: info.name, site: info.origin }), 'info', { label: t('io.handoff.open'), run }, { ttl: 60000 }) });
+    return () => { offHandoff?.(); removeEventListener('dragenter', enter); removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop); };
   }, []);
   const [autoUpdate, setAutoUpdate] = useState(loadAutoUpdate);
   const changeAutoUpdate = (v: boolean) => { setAutoUpdate(v); saveAutoUpdate(v); };

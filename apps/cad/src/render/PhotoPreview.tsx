@@ -89,10 +89,11 @@ export function PhotoPreview(p: { host: { current: HTMLDivElement | null }; matC
         const looksKey = JSON.stringify([partApp, matColourRef.current, rawDoc?.appearance ?? null, rawDoc?.faceAppearance ?? null, controller.importedLook()?.faces ?? null]);
         const st = photoSettings.value;
         const sceneEnv = lookStore.look.value.environment;
-        const envId = st.env === 'scene' && sceneEnv ? sceneEnv.id : '';
+        const dark = st.look === 'dark';
+        const envId = !dark && st.env === 'scene' && sceneEnv ? sceneEnv.id : '';
         // the content key: a new value reloads the GLB into Rayzee (the view it is drawn from is fixed: viewKey above)
         const newContent = `${viewportContentRev.value}:${d?.name ?? ''}:${shownKey}:${texKey}:${looksKey}`;
-        const newLook = JSON.stringify([st.spp, st.exposureEv, st.envIntensity, st.backdropBlur, st.floorShadow, envId]);
+        const newLook = JSON.stringify([st.spp, st.exposureEv, st.envIntensity, st.backdropBlur, st.floorShadow, envId, st.look]);
         const sig = `${viewKey}|${newContent}|${newLook}`;
         if (newContent !== contentKey) {
           // first tick, or the model / what the view shows changed: hide the overlay and render the full picture once it has been still
@@ -147,7 +148,7 @@ export function PhotoPreview(p: { host: { current: HTMLDivElement | null }; matC
           const offset: [number, number] = [(shift.x * pw) / Math.max(1, cw), (shift.y * ph) / Math.max(1, ch)];
           await preview.render({
             glb: input.glb, camera: cam, up, width: pw, height: ph, offset, groundY: input.box.min[2] / 1000,
-            modelKey: contentKey, samples, interim,
+            modelKey: contentKey, samples, interim, look: st.look,
             exposure: 2 ** st.exposureEv, envIntensity: st.envIntensity, backdropBlur: st.backdropBlur, floorShadow: st.floorShadow,
             ...(environment ? { environment } : {}),
           });

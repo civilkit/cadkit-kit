@@ -104,7 +104,11 @@ Freeform rebuilds a face as a net of control points and lets you push some of th
 
 The note under the fields gives the size of the net: with the defaults the face is rebuilt as a 5 x 5 net of points, numbered from 0. Rebuilding alone does not change the shape.
 
+**Moving points in the view.** With **Evaluate > Surface analysis > Control net** on, pick a face: when the kernel can rebuild it as a Freeform net, that net is shown (the card says so, and has Degree U, Degree V, Spans U and Spans V fields for a finer one). Drag a point in the view and **Keep as Freeform** adds a Freeform feature with those moves, one Undo step. The points on the outer ring of the net stay where they are, because the face keeps its edge. For a cylinder, a rational face or a net too fine to check, the card shows the face's own net instead and says why; that one is a picture only.
+
 **Point moves**
+
+With the editor open on one face, its net is drawn in the view: drag an inner point and the move is added to the list below (the same points moved again add to their row). Points on the outer ring stay put.
 
 - **Add move** adds a row. **Points (column,row)** names the points to shift: `2,2`, or `2,2; 2,3` for several, counted from 0 in the corner of the net.
 - **Offset X**, **Offset Y** and **Offset Z** move them by that many millimetres. **Offset along** chooses the frame: the world axes, the face (X and Y along it, Z out of it), or a plane with **Plane**.

@@ -43,6 +43,11 @@ describe('InspectPanel with surface bodies', () => {
     const { container } = setup({ hasSolid: true, surfaces: 1 });
     expect(card(container, 'Mass properties').textContent).toContain('Mass counts the solid only');
   });
+  it('warns that mass counts only what builds while a component is partial', () => {
+    const { container } = setup({ hasSolid: true, partial: ['Bracket'] });
+    expect(card(container, 'Mass properties').textContent).toContain('Not every part builds (Bracket): mass counts only what builds.');
+    expect(card(setup({ hasSolid: true }).container, 'Mass properties').textContent).not.toContain('Not every part builds');
+  });
   it('nothing at all keeps the plain empty note', () => {
     const { container } = setup({ hasSolid: false });
     expect(card(container, 'Mass properties').textContent).toContain('No solid to measure.');

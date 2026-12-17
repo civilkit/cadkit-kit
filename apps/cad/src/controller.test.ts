@@ -1019,3 +1019,27 @@ describe('controller canUndo / canRedo (the always-drawn Undo and Redo buttons g
     expect(c.canRedo()).toBe(false);
   });
 });
+
+describe('controller preview of a part of sheets from points', () => {
+  it('draws the candidate sheets when the kernel answers with sheets and no layers (it has no sketch, curve or plane to put in them)', async () => {
+    const shown: unknown[] = [];
+    const view: ViewSink = { setBody(b) { shown.push(b); }, setHighlight() {}, setSketchEdit() {} };
+    const kernel: KernelFactory = { async open(doc: PartDoc) { return new Session(doc, { async request() { return { ok: true, result: { errors: [] } }; } }, 'agent', 't0'); } };
+    const c = new Controller({ store: createStore(), view, kernel });
+    const doc = { ...emptyPart('Sheets'), seq: 3, features: [
+      { type: 'surfacePatch', id: 'F1', points: [[[0, 0, 0], [0, 10, 0]], [[10, 0, 0], [10, 10, 0]]] },
+      { type: 'extend', id: 'F2', edges: [{ faces: ['F1.S.top'], at: [0, 5, 0] }], distance: 6 },
+    ] } as unknown as PartDoc;
+    await c.load(doc);
+    const sheet = ['F2', { box: { min: [-6, 0, 0], max: [10, 10, 0] }, faces: [{ id: 'F1.S.top', kind: 'spline', planar: false, meta: { feature: 'F1', surface: true } }], edges: [] }];
+    // the kernel's reply for a document with nothing but sheets: no body, no layers, the sheets
+    const s = (c as unknown as { session: Session }).session;
+    vi.spyOn(s, 'preview').mockResolvedValue({ ok: true, errors: [], hints: [], body: null, surfaces: [sheet], sketches: [], curves: [], planes: [], markers: [] } as never);
+    const before = shown.length;
+    const r = await c.preview([{ op: 'set', id: 'F2', path: 'distance', value: 12 }], 0);
+    expect(r.ok).toBe(true);
+    expect(r.hint).toBeUndefined();   // not the "preview failed" of a refused one
+    expect(shown.length).toBe(before + 1);
+    expect((shown.at(-1) as { surfaces?: unknown[] }).surfaces).toHaveLength(1);
+  });
+});

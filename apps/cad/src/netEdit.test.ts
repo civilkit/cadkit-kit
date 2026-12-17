@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cageOfNet, isRefusal, movedNet, pointsOfHit, readNet, refusalText, DRAG_GRID, REST_GRID, type NetData, type V3 } from './netEdit';
+import { cageOfNet, freeformEdits, isRefusal, isRingPoint, keepAsFreeformOps, movedNet, pointsOfHit, readFreeformNet, readNet, refusalText, whyText, DRAG_GRID, REST_GRID, type NetData, type V3 } from './netEdit';
 
 /** A 3 x 3 net, degree 2 both ways, over the unit square. */
 const net = (extra: Partial<NetData> = {}): NetData => {
@@ -70,5 +70,46 @@ describe('the rest', () => {
     expect(refusalText({ error: 'surfaceNetNotExact' })).toMatch(/no exact net/);
     expect(refusalText({ error: 'brandNew', cause: 'Something plain.' })).toBe('Something plain.');
     expect(refusalText({ error: 'brandNew' })).toMatch(/brandNew/);
+  });
+});
+
+describe('a Freeform net and "Keep as Freeform"', () => {
+  const ff = (): NetData => {
+    const points: V3[] = [];
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) points.push([i, j, 0]);
+    return { face: 'F2.S.top', kind: 'bspline', degree: [3, 3], knots: [[0, 0, 0, 0, 1, 2, 2, 2, 2], [0, 0, 0, 0, 1, 2, 2, 2, 2]], size: [5, 5], points, weights: null, ties: [], exact: true, freeform: { degreeU: 3, degreeV: 3, spansU: 2, spansV: 2 } };
+  };
+  it('reads the freeformNet answer as a Freeform net with its settings', () => {
+    const r = readFreeformNet({ ...ff(), spans: [2, 2], window: [[0, 1], [0, 1]], weights: null, maxDeviation: 1e-12 }, { degreeU: 3, degreeV: 3, spansU: 2, spansV: 2 });
+    expect(r?.freeform).toEqual({ degreeU: 3, degreeV: 3, spansU: 2, spansV: 2 });
+    expect(r?.size).toEqual([5, 5]);
+    expect(readFreeformNet({ error: 'rebuildFailed' }, { degreeU: 3, degreeV: 3, spansU: 2, spansV: 2 })).toBeNull();
+  });
+  it('knows the outer ring, and a drag leaves the ring points where they are', () => {
+    const n = ff();
+    expect([0, 4, 20, 24, 2, 10, 14].every((k) => isRingPoint(n, k))).toBe(true);
+    expect([6, 12, 18].some((k) => isRingPoint(n, k))).toBe(false);
+    const m = movedNet(n, [0, 12], [0, 0, 5]);
+    expect(m.points[0]).toEqual([0, 0, 0]);
+    expect(m.points[12]).toEqual([2, 2, 5]);
+  });
+  it('turns the moves into one edit per offset, in the world frame, 0-based, ring left out', () => {
+    const n = ff();
+    let m = movedNet(n, [6, 7], [0, 0, 2]);
+    m = movedNet(m, [12], [0, 1, 0]);
+    expect(freeformEdits(n, m)).toEqual([{ points: [[1, 1], [1, 2]], dx: 0, dy: 0, dz: 2 }, { points: [[2, 2]], dx: 0, dy: 1, dz: 0 }]);
+  });
+  it('the Keep op is one freeform feature with the net settings; nothing moved, or an own net, gives none', () => {
+    const n = ff();
+    expect(keepAsFreeformOps(n, n)).toBeNull();
+    const own: NetData = { ...n }; delete own.freeform;
+    expect(keepAsFreeformOps(own, movedNet(own, [12], [0, 0, 1]))).toBeNull();
+    expect(keepAsFreeformOps(n, movedNet(n, [12], [0, 0, 1]))).toEqual([{ op: 'add', feature: { type: 'freeform', faces: ['F2.S.top'], degreeU: 3, degreeV: 3, spansU: 2, spansV: 2, edits: [{ points: [[2, 2]], dx: 0, dy: 0, dz: 1 }] } }]);
+  });
+  it('says plainly why the Freeform net is missing', () => {
+    for (const e of ['invalidValue', 'rebuildTooFine', 'rebuildPeriodicFace', 'rebuildFailed']) {
+      expect(whyText({ error: e }).length).toBeGreaterThan(10);
+      expect(refusalText({ error: e })).not.toMatch(/could not be used/);
+    }
   });
 });

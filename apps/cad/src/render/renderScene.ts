@@ -7,6 +7,8 @@ export type RenderQuality = 'preview' | 'realtime' | 'draft' | 'standard' | 'hig
 export type RenderAspect = '4:3' | 'view';
 export type RenderBackground = 'studio' | 'transparent';
 
+import { parseLook, type RenderLook } from './renderLook';
+
 export interface RenderSettings {
   quality: RenderQuality;
   /** pixels on the long side of the image */
@@ -15,11 +17,13 @@ export interface RenderSettings {
   background: RenderBackground;
   /** a floor under the part that only shows its shadow (path-traced qualities only) */
   floor: boolean;
+  /** Studio look or Dark studio (the GPU path only). */
+  look: RenderLook;
 }
 
 /** Realtime is the default: a crisp, clean studio look in seconds (3 s to 6 s at 1600 x 1200 on an M1). Draft is the first path-traced
  *  picture (soft floor shadow) and Standard takes about twice as long as Draft. */
-export const DEFAULT_RENDER_SETTINGS: RenderSettings = { quality: 'realtime', size: 1600, aspect: '4:3', background: 'studio', floor: true };
+export const DEFAULT_RENDER_SETTINGS: RenderSettings = { quality: 'realtime', size: 1600, aspect: '4:3', background: 'studio', floor: true, look: 'studio' };
 export const RENDER_QUALITIES: readonly RenderQuality[] = ['preview', 'realtime', 'draft', 'standard', 'high'];
 export const RENDER_SIZES: readonly number[] = [1024, 1600, 2048];
 
@@ -46,6 +50,7 @@ export function sanitizeRenderSettings(raw: unknown): RenderSettings {
     aspect: r.aspect === 'view' ? 'view' : DEFAULT_RENDER_SETTINGS.aspect,
     background: r.background === 'transparent' ? 'transparent' : DEFAULT_RENDER_SETTINGS.background,
     floor: typeof r.floor === 'boolean' ? r.floor : DEFAULT_RENDER_SETTINGS.floor,
+    look: parseLook(r.look),
   };
 }
 /** The Render dialog's last settings on this device; the defaults when none are stored or storage is unavailable. */

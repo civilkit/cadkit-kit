@@ -30,7 +30,7 @@ import { dxfToSketch, svgToSketch } from '@kit/io';
 import { importDxfIntoSketch, importErrorNotice } from './dxfSketch';
 import { importSvgIntoSketch, svgErrorNotice } from './svgSketch';
 import { EXTRACT_KEYS, planExtract, planFolderExport, REFUSAL_KEYS, ExtractRefusal, FolderFormat } from './folderExport';
-import { fileStem, exportCkpart, exportGlb, exportObj, exportThreeMf, exportStlBodies, exportSketchDxf, exportScript, exportStep, exportStl, exportViewsDxf, meshRequest, type ExportNotice, type ExportResult } from './exportFiles';
+import { fileStem, exportCkpart, exportGlb, exportObj, exportThreeMf, exportStlBodies, exportSketchDxf, exportScript, exportStep, exportStl, exportViewsDxf, meshRequest, withPartialNotice, type ExportNotice, type ExportResult } from './exportFiles';
 import { buildUrdfInputFromDoc, exportUrdf } from './exportUrdf';
 import { exportUsdz } from './exportUsdz';
 import { exportHtmlViewer } from './exportHtmlViewer';
@@ -100,6 +100,7 @@ import { layout, narrowTablet } from './layoutMode';
 import { agentLink, app, asmState, autosaver, bodyRowsFor, bodyViewNow, busyNote, controller, files, importing, kernelBuild, kernelRouter, lookStore, meshesShown, motionState, newTabRec, platform, read, refreshMeshes, rejections, renderMeshNow, snapshots, store, TabRec, tabSet, timed, viewCache } from './appContext';
 import type { useWizards } from './useWizards';
 import type { useSketchSession } from './useSketchSession';
+import { partialNames, type DocLike } from './assembly/model';
 
 export type FileLate =
   Pick<ReturnType<typeof useSketchSession>, 'confirmSketch' | 'startNewSketch' | 'startEditing' | 'createFeature'> &
@@ -741,7 +742,7 @@ export function useFileActions(deps: FileDeps) {
         try { r = exportStep(bakedStep ?? (mesh ? await controller.exportStep(stepColors) : null), d.name); } finally { store.busy.value = false; }
       }
       if (r.file) await platform.saveFile(r.file.name, r.file.data, r.file.mime);
-      showNotices(r.notices);
+      showNotices(withPartialNotice(r, partialNames(d as unknown as DocLike, controller.components())));
       if (bakedCount && r.file) store.notify(t(bakedCached ? 'knurl.exportIncludedCached' : 'knurl.exportIncluded', { count: bakedCount, file: r.file.name }), 'info');
       // a cosmetic knurl that was not cut into the file (setting Off, the plain solid chosen, hidden bodies) is not in it: say so, and offer the real cut
       else if (recs.length && r.file) store.notify(t(hiddenMesh ? 'knurl.exportHidden' : 'knurl.exportWarn', { count: recs.length, file: r.file.name }), 'warn', { label: t('knurl.exportConvert'), run: () => { void convertCosmeticKnurls(); } });

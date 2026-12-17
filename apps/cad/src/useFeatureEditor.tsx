@@ -40,7 +40,8 @@ import { registerShapeSelect } from './shapeSelect';
 import { useTriBall } from './triball/useTriBall';
 import { componentOfName, insertIds } from './assembly/model';
 import { sketchShapes, shapeAtPoint, sketchOpenChains, defaultShapeIds, toggleRegion } from '@kit/sketch';
-import { app, controller, hlNames, motionState, store, timed } from './appContext';
+import { app, controller, hlNames, motionState, netStore, store, timed } from './appContext';
+import { useFreeformNet } from './useFreeformNet';
 import type { useSketchSession } from './useSketchSession';
 
 export type FeatureLate = Pick<ReturnType<typeof useSketchSession>, 'newFeatureRef' | 'offerJunction' | 'startEditing' | 'createFeature'>;
@@ -507,6 +508,8 @@ export function useFeatureEditor(deps: FeatureDeps) {
   // Edit SubD: a subdivision feature selected in the tree shows its cage and the card; the contextual handles stay off meanwhile
   const subdEdit = useSubdEdit({ controller, viewport: () => app.viewport, selectedId, commitInPlace: commitHandleOps, busy: !!sketching || !!editingId, onDone: () => setSelectedId(null) });
   subdActiveRef.current = subdEdit.active;
+  // Freeform editor: the net of its face with the edits applied; a dragged point becomes an edit in the draft (the Control net command keeps the cage when it is on)
+  useFreeformNet({ host: controller, vp: () => app.viewport, eff: editingFeature?.type === 'freeform' && !netStore.on.value ? { ...editingFeature, ...draft } : null, patch: (p) => setHandleInject((x) => ({ seq: (x?.seq ?? 0) + 1, patch: p })) });
   const handles = useHandles({
     controller, store, viewport: () => app.viewport, commands, sketchCommands: () => sketchCommandsRef.current,
     create: (ops) => createFeature(ops),

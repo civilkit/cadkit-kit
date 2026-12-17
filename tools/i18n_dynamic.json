@@ -381,6 +381,12 @@
   "opt.pattern.vec.y",
   "opt.pattern.vec.z"
  ],
+ "net.why.+": [
+  "net.why.invalidValue",
+  "net.why.rebuildTooFine",
+  "net.why.rebuildPeriodicFace",
+  "net.why.rebuildFailed"
+ ],
  "net.refused.+": [
   "net.refused.surfaceNetNotExact",
   "net.refused.surfaceNetPeriodic",
@@ -390,6 +396,10 @@
   "net.refused.netKnotsInvalid",
   "net.refused.netNotFinite",
   "net.refused.notFound",
+  "net.refused.invalidValue",
+  "net.refused.rebuildTooFine",
+  "net.refused.rebuildPeriodicFace",
+  "net.refused.rebuildFailed",
   "net.refused.other"
  ],
  "opt.fill.continuity.+": [
@@ -1157,6 +1167,13 @@
   "cmd.export-step",
   "cmd.export-stl",
   "cmd.export-stl-ascii"
+ ],
+ "diag.notPlaced.+": [
+  "diag.notPlaced.firstSolid",
+  "diag.notPlaced.invalid",
+  "diag.notPlaced.noPlace",
+  "diag.notPlaced.timedOut",
+  "diag.notPlaced.tooBig"
  ],
  "diag.reason.plane.missing.+": [
   "diag.reason.plane.missing.axis",

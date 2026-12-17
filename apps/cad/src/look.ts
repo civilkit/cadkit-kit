@@ -102,6 +102,15 @@ export function componentAppearances(
   return out;
 }
 
+/** A component shown only as far as its part builds: a pale amber, matte, whatever its material, so it reads as not the real part. */
+export const PARTIAL_LOOK: Appearance = { color: '#e9c46a', material: 'matte' };
+/** The component colours with every partial component (ids) drawn in `PARTIAL_LOOK`. */
+export function withPartialLook(m: ReadonlyMap<string, Appearance>, partial: readonly string[]): Map<string, Appearance> {
+  const out = new Map(m);
+  for (const id of partial) if (out.has(id)) out.set(id, PARTIAL_LOOK);
+  return out;
+}
+
 export const appearanceOf = (look: Look, part: string | undefined): Appearance => (part && look.appearances[part]) || DEFAULT_APPEARANCE;
 export const bodyLook = (look: Look, part: string | undefined): BodyLook => ({ style: look.style, ghostOpacity: look.ghostOpacity, appearance: appearanceOf(look, part) });
 

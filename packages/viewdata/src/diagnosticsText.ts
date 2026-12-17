@@ -25,7 +25,26 @@ const hasSpecific = (r: DiagRoot): boolean => typeof r.params?.detail === 'strin
 /** An extend shape other than 'same' asked of a face that is not a free-form (spline) sheet: the kernel's detail is "extend shape other than same" (sent as `what`). */
 const extendShape = (r: DiagRoot): boolean => r.code === 'notImplemented' && /extend shape/i.test(['detail', 'what', 'message'].map((k) => String(r.params?.[k] ?? '')).join(' '));   // the kernel names the case in `what` (and `message`)
 
+/** The kernel's `notPlaced` phrases (English, plain words) and their catalogue keys. */
+const NOT_PLACED: Record<string, string> = {
+  'what it builds is not a valid solid': 'invalid', 'what it builds is too big to check': 'tooBig', 'a feature of it ran out of time': 'timedOut',
+  'its first solid feature did not build': 'firstSolid', "its place can't be found": 'noPlace',
+};
+/** An inserted part that fails to build: shown as far as it builds (`shownFaces`), not shown and why (`notPlaced`), or the plain sentence.
+ *  `detail`, `innerDetail` ("J1 > F4: missingSketch"), `notPlacedDetail` and `shownFaces` stay in Details. */
+function insertPartReason(p: Record<string, unknown> | null | undefined): string {
+  const why = typeof p?.notPlaced === 'string' ? p.notPlaced.trim() : '';
+  if (why) {
+    const key = NOT_PLACED[why.toLowerCase()];
+    const words = key ? t('diag.notPlaced.' + key) : plainEnough(why) ? trimDot(why) : '';   // a phrase newer than this table: the kernel's words when plain
+    if (words) return t('diag.reason.insertPartErrors.notPlaced', { why: words });
+  }
+  if (typeof p?.shownFaces === 'number') return t('diag.reason.insertPartErrors.shown');
+  return t('diag.reason.insertPartErrors');
+}
+
 export function reasonOf(r: DiagRoot): string {
+  if (r.code === 'insertPartErrors') return insertPartReason(r.params);
   if (extendShape(r)) return t('diag.reason.notImplemented.extendShape');
   if (smoothRim(r)) return t('diag.reason.blendUnsupported.spline');
   if (r.seat) return r.seat === 'fixed' ? t('diag.reason.seat.fixed') : t('diag.reason.seat.face');

@@ -4,6 +4,18 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.47 - 2026-12-17
+
+- **Dark studio look for Photo preview and Render image.** Photo preview's Rendering properties and the GPU Render image dialog have a Look setting: Studio (the light studio as before) or Dark studio, a dark navy-to-slate backdrop with a soft pool of light around the part, a large soft key light and a cool fill, and a soft shadow under the part. Every part keeps its own colour, finish and texture; the look uses the graphics card, and the processor render uses Studio.
+- **An inserted part that fails to build keeps its place.** The component is shown as far as its part builds, in a pale amber, and its row says so; when it cannot be shown the message says why in plain words. Export, Mass properties and the bill of materials warn while any component is shown this way.
+- The bill of materials no longer says the material has no known density when a mass is missing for another reason (a part that does not build).
+- Edit in CAD hand-off: a page opened from civilkit.io or the CivilKit GitHub Pages site can send a Python (Sand3D) program to the app; the app asks first and imports it only when you press Open. Other sites are ignored.
+
+- **Control net shows the Freeform net, and Keep as Freeform.** The card shows the net Freeform would make of the face (with Degree and Spans fields for a finer one); drag points and press Keep as Freeform to add a Freeform feature with those moves (one Undo step). Where Freeform cannot rebuild the face the card shows the face's own net and says why; the new Freeform refusals (too fine, periodic face, cannot be rebuilt within tolerance) have plain texts.
+- **Freeform editor shows its net.** With a Freeform feature open on one face, the face's net is drawn in the view; drag an inner point and the move is written into the feature as a point edit (the same offset on the same points adds to the edit already there; outer-ring points do not move). Not checked in the app yet.
+- The live preview of Extend (and other edits) on a part made only of sheets from points now redraws the sheet as Distance or Shape changes, instead of keeping the committed shape until the tick.
+- The What's new page loads much less: the newest release is open with its clips and older ones sit in compact rows inside month groups, with a jump bar for the months, posters load only when their section opens (and are small WebP files), so the first view is about 0.6 MB instead of 21 MB. A link to a release or a clip opens its section.
+
 ## 0.8.46 - 2026-12-16
 
 - Edge chips on the border edge of a sheet (Extend, Fill, Thicken, Offset) light that edge and are no longer struck through as broken; the radius point that "Add a radius point" makes now goes in the widest gap at the mean of the radii beside it, so it previews without a refusal.

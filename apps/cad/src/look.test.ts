@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { componentAppearances, componentKey, LOOK_VERSION, sanitizeLook, DEFAULT_LOOK, withAppearance, appearanceOf, effectiveAppearance, hideSelection, NOTHING_HIDDEN, createLookStore, anyHidden, bodyLook } from './look';
+import { componentAppearances, componentKey, withPartialLook, PARTIAL_LOOK, LOOK_VERSION, sanitizeLook, DEFAULT_LOOK, withAppearance, appearanceOf, effectiveAppearance, hideSelection, NOTHING_HIDDEN, createLookStore, anyHidden, bodyLook } from './look';
 import type { LookActions } from './lookCommands';
+import type { Appearance } from '@kit/viewport';
 import { buildCommands, matchShortcut, type Actions } from './commands';
 
 describe('look state', () => {
@@ -179,5 +180,15 @@ describe('PBR values travel with the appearance', () => {
     const own = withAppearance(l, 'P', { pbr: { roughness: 0.2, clearcoat: 0.7 } });
     expect(appearanceOf(own, 'P').pbr).toEqual({ roughness: 0.2, clearcoat: 0.7 });
     expect(effectiveAppearance(own, 'P', m).pbr).toEqual({ roughness: 0.2, clearcoat: 0.7 });
+  });
+});
+
+describe('withPartialLook', () => {
+  it('draws only the partial components in the partial look', () => {
+    const red = { color: '#d0463b', material: 'plastic' as const }, blue = { color: '#2f6fd0', material: 'brushed' as const };
+    const m = withPartialLook(new Map<string, Appearance>([['F1', red], ['F2', blue]]), ['F2', 'F9']);
+    expect(m.get('F1')).toEqual(red);
+    expect(m.get('F2')).toEqual(PARTIAL_LOOK);
+    expect(m.has('F9')).toBe(false);   // not a component of this assembly
   });
 });

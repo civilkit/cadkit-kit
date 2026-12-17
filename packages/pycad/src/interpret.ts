@@ -1,7 +1,8 @@
 // Walks the syntax tree of a Python CAD program (never runs Python) and builds a part. Numbers stay symbolic: a program constant becomes a
 // document variable and every dimension written with it stays "=expression". Anything the importer does not understand is skipped and listed.
+import { flatLoop } from './loops';
 import type { Expr, Program, Stmt } from './ast';
-import { Builder, type LookJson, cloneSolid, isGroup, newSolid, solidFrame, type Att, type BevelOp, type Group, type Solid } from './builder';
+import { Builder, type LookJson, cloneSolid, joinWithOwnCuts, isGroup, newSolid, solidFrame, type Att, type BevelOp, type Group, type Solid } from './builder';
 import { buildAssembly, type JointRec } from './art';
 import { add, bsplineAt, C, circleLoop, centripetal3, compose, cross, div, dot, norm3, type V3, ellipseLoop, superellipseLoop, Frame, inverse, isN, isWorld, mul, N, neg, pathCurve, pathFrames, polyLoop, rectLoop, regularPolygon, Skip, slotLoop, splineWithTangents, sub, worldFrame, type Loop, type P2, type Profile } from './geom';
 import { lin } from './geom';
@@ -548,6 +549,11 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
    *  space, or with coords="parent" where it has been placed (as snap() gives them). A point further than r from the skin presses nothing.
    *  A shape it cannot be made on is kept without its dents and the report says so. */
   let dentCalls = 0, ringCalls = 0;
+  /** the two halves of a closed-loop wire: a flat ring is united into one body, any other loop stays two */ const ringOf = (halves: Solid[], flat: boolean, name: string): Solid | Group => {
+    if (flat) { absorbed.add(halves[1]); (halves[0].attached ??= []).push({ s: halves[1], kind: 'add', rel: new Frame([0, 0, 0]), batch: -(++ringCalls) }); note('wire-loop', 'a wire along a closed loop is made as two open sweeps joined where they meet (the kernel sweeps open paths only)'); return halves[0]; }
+    bundle(halves); note('wire-loop', 'a wire along a closed loop is built as two halves that meet end to end (two bodies): the kernel sweeps open paths only');
+    return { kind: 'group', name, members: halves, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
+  };
   function dentOf(target: Solid | Group, pv: V | undefined, rv: V | undefined, dv: V | undefined, cv: V | undefined, line: number): Solid | Group {
     const leave = (why: string): Solid | Group => { skipKeep(line, `dent() was not made (${why}): the shape is kept without its dents`); return target; };
     if (!isSolid(target)) return leave('it is pressed into a group: the importer dents one shape');
@@ -923,7 +929,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     const ents: Loop['ents'] = [];
     for (const e of l.ents) {
       if (e.t === 'line') ents.push({ t: 'line', a: sp(e.a), b: sp(e.b) });
-      else if (e.t === 'spline' && !e.cv) ents.push({ ...e, pts: e.pts.map(sp) });
+      else if (e.t === 'spline') ents.push({ ...e, pts: e.pts.map(sp), ...(e.cv ? { cv: e.cv.map(sp) } : {}) });   // a scaling moves a B-spline's control points the same way (the knots stay)
       else return null;
     }
     return { kind: l.kind, ents, ...(l.corners ? { corners: l.corners.map(sp) } : {}) };
@@ -1747,9 +1753,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
               const mid = Math.max(1, Math.floor(oriented.length / 2));
               const halves = oriented.length >= 2 ? [makeEntWire(oriented.slice(0, mid)), makeEntWire(oriented.slice(mid))] : [makeEntWire(oriented)];
               if (halves.length === 1) return halves[0];
-              bundle(halves);
-              note('wire-loop', 'a wire along a closed loop is built as two halves that meet end to end (two bodies): the kernel sweeps open paths only');
-              return { kind: 'group', name: nameOf(a[0]), members: halves, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
+              return ringOf(halves, true, nameOf(a[0]));
             } else throw new Skip('a wire along a 2D outline with a changing diameter or fillet');
           } else throw new Skip('a wire along something that is not a spline, an arc or a list of 3D points');
         }
@@ -1788,9 +1792,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
             const h1: Array<[number, number, number]> = [m0, ...P.slice(1, e1 + 1).map((q) => q as [number, number, number]), m1];
             const h2: Array<[number, number, number]> = [m1, ...P.slice(e1 + 1).map((q) => q as [number, number, number]), P[0] as [number, number, number], m0];
             const halves = [h1, h2].map((h) => { const w = newSolid('wire', nameOf(a[0]), { loops: [] }); w.path = h; w.straight = true; w.d = num(dv); w.filletR = filletR; w.verbs = ['wire']; return track(w); });
-            bundle(halves);
-            note('wire-loop', 'a wire along a closed loop is built as two halves that meet end to end (two bodies): the kernel sweeps open paths only');
-            return { kind: 'group', name: nameOf(a[0]), members: halves, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
+            return ringOf(halves, flatLoop(P), nameOf(a[0]));
           }
           const w = newSolid('wire', nameOf(a[0]), { loops: [] });
           w.path = path as Array<[number, number, number]>; w.straight = true; w.d = num(dv); w.filletR = filletR; w.verbs = ['wire'];
@@ -1808,12 +1810,12 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           }
           if (kink <= 30) { straight = false; note('wire-gentle', 'a wire through points whose corners are 30 degrees or less is swept along a smooth curve through the same points'); }
           else if (!Array.isArray(dv)) {
-            const d = num(dv), members: Solid[] = [];
+            const d = num(dv), members: Solid[] = [], one = path.length > 3;   // united into one body (each piece and ball joined to the first piece alone); a single bend (a V) stays pieces
             for (let i = 0; i + 1 < path.length; i++) { const w = newSolid('wire', nameOf(a[0]), { loops: [] }); w.path = [path[i], path[i + 1]] as Array<[number, number, number]>; w.d = d; w.verbs = ['wire']; members.push(track(w)); }
             for (let i = 1; i + 1 < path.length; i++) { const ball = newSolid('sphere', nameOf(a[0]), { loops: [] }); ball.d = d; ball.base = new Frame([path[i][0], path[i][1], path[i][2] - d.v / 2]); members.push(track(ball)); }
-            bundle(members);
-            note('wire-corners', 'a wire through points with sharp corners is built as one straight piece between each two points and a ball in each corner (bodies of their own)');
-            return { kind: 'group', name: nameOf(a[0]), members, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
+            if (one) for (const m of members.slice(1)) { absorbed.add(m); (members[0].attached ??= []).push({ s: m, kind: 'add', rel: new Frame([0, 0, 0]), batch: -(++ringCalls) }); } else bundle(members);
+            note('wire-corners', `a wire through points with sharp corners is built as one straight piece between each two points and a ball in each corner${one ? ', united into one body' : ' (bodies of their own)'}`);
+            return one ? members[0] : { kind: 'group', name: nameOf(a[0]), members, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
           }
         }
         if (loop) {
@@ -1840,9 +1842,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           ring.push(ring[0]);
           // (inside facets(n) each half is a loft through polygons, as any wire along a curve there: see below)
           const halves = [ring.slice(0, n + 1), ring.slice(n)].map((h) => { if (sidesHere()) return track(lawWire(nameOf(a[0]), h, false, [[C(0), num(dv)], [C(1), num(dv)]], undefined)); const w = newSolid('wire', nameOf(a[0]), { loops: [] }); w.path = h; w.d = num(dv); w.verbs = ['wire']; return track(w); });
-          bundle(halves);
-          note('wire-loop', 'a wire along a closed loop is built as two halves that meet end to end (two bodies): the kernel sweeps open paths only');
-          return { kind: 'group', name: nameOf(a[0]), members: halves, tr: [C(0), C(0), C(0)], rot: [0, 0, 0], base: worldFrame() } as Group;
+          return ringOf(halves, !sidesHere() && flatLoop(path), nameOf(a[0]));
         }
         if (Array.isArray(dv)) return track(lawWire(nameOf(a[0]), path, straight, dv, kw.tip));
         // a round wire along a curve costs the kernel some ten thousand triangles (hundreds of them are more than the view holds): where the program
@@ -2484,13 +2484,13 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
             adds.push({ s: mem[0][0], kind: 'cut', rel: compose(Finv, mem[0][0].base), with: mem.slice(1).map(([c]) => ({ s: c, rel: compose(Finv, c.base) })), minus: true });
             continue;
           }
+          const own = verb === 'join' ? joinWithOwnCuts(mem, Finv) : null; if (own) { adds.push(own); continue; }
           for (const [c, mop, bev] of mem) {
             if (verb === 'cut' && mop !== 'add') continue;
             adds.push({ s: c, kind: verb === 'join' && mop === 'add' ? 'add' : 'cut', rel: compose(Finv, c.base), ...(bev?.length ? { ops: bev } : {}) });
           }
         }
-        ops.forEach((o) => absorbed.add(o));
-        (t.attached ??= []).push(...adds);
+        ops.forEach((o) => absorbed.add(o)); (t.attached ??= []).push(...adds);
         built(`${verb} ${t.name}${ops.length ? ` with ${ops.map((o) => o.name).join(', ')}` : ''}`);
         return t;
       }
@@ -3497,7 +3497,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     return Math.round(top * 1e9) / 1e9;
   }
   /** `own`: the shape is a body of its own that is then joined into another (a hole or pocket is cut from that body alone) */
-  function runOp(bld: Builder, it: Extract<Item, { verb: string }>, rep0: Report = report, own = false): void {
+  function runOp(bld: Builder, it: Extract<Item, { verb: string }>, rep0: Report = report, own = false, all: Item[] = []): void {
     const t = it.target, a = it.a as V[], kw = it.kw as Record<string, V>;
     switch (it.verb) {
       case 'hole': {
@@ -3518,7 +3518,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           return;
         }
         bld.hole(t, d, frames, pl, {
-          depth: kw.depth !== undefined ? num(kw.depth) : undefined,
+          depth: kw.depth !== undefined ? num(kw.depth) : undefined, entry: bld.entryFor(t, all.slice(0, all.indexOf(it))),
           cbore: cb ? [num(vec(cb)[0]), num(vec(cb)[1])] : undefined,
           csk: csk ? (isN(csk) ? [csk, C(90)] : [num(vec(csk)[0]), num(vec(csk)[1])]) : undefined,
         });
@@ -3606,7 +3606,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     joinedInto = new Map();
     // (`edges`: the piece's own edges are as the importer names them; not after an intersect, or bevels of its own)
     const joinedTo = (root: Solid | undefined, s: Solid, edges = true): void => { if (root && s.fid) (joinedInto.get(root) ?? joinedInto.set(root, []).get(root)!).push({ s, edges }); };
-    const batchDone = new Set<number>();
+    const batchDone = new Set<string>(), rootIds = new Map<unknown, number>();   // (copies of a shape keep its batch numbers: one batch is one batch per root)
     // shapes that could not be made: what was to be cut from them, or made on them, is left out with them (a cut with no body to cut, or one that
     // would cut the other bodies)
     const failed = new Set<Solid>();
@@ -3623,7 +3623,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       if ('verb' in it) {
         if (empty.has(it.target)) continue;
         if (failed.has(it.target)) { rep.skipped.push(`line ${it.line}: ${it.verb}() on ${it.target.name || 'a shape'}, which was not made`); continue; }
-        try { runOp(bld, it, rep); } catch (e) { if (e instanceof Skip) rep.skipped.push(`line ${it.line}: ${e.message}`); else throw e; }
+        try { runOp(bld, it, rep, false, items); } catch (e) { if (e instanceof Skip) rep.skipped.push(`line ${it.line}: ${e.message}`); else throw e; }
         if (it.verb === 'split') cutInto.add(it.target);
         continue;
       }
@@ -3667,9 +3667,8 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       if (it.batch && (op === 'cut' || op === 'add')) {
         // the tools of one call cut as one boolean (dent()), or a shape joined to its own root alone (the second half of a ring loft): each
         // its own body, then one cut or join of all of them
-        if (batchDone.has(it.batch)) continue;
-        batchDone.add(it.batch);
-        const root = it.root, tools = items.filter((x): x is Extract<Item, { s: Solid }> => 's' in x && x.batch === it.batch && x.op === op).map((x) => x.s);
+        const bkey = `${it.batch}/${rootIds.get(it.root) ?? rootIds.set(it.root, rootIds.size).size - 1}`; if (batchDone.has(bkey)) continue; batchDone.add(bkey);
+        const root = it.root, tools = items.filter((x): x is Extract<Item, { s: Solid }> => 's' in x && x.batch === it.batch && x.root === it.root && x.op === op).map((x) => x.s);
         if (!root?.bodyName) { rep.skipped.push(`${s.name}: a cut from a shape that was not built`); continue; }
         try { for (const t of tools) bld.emit(t, 'newBody', true); } catch (e) { if (e instanceof Skip) { rep.skipped.push(`${s.name}: ${e.message}`); continue; } throw e; }
         bld.combine(op === 'cut' ? 'cut' : 'union', root.bodyName, tools.map((t) => t.bodyName!));
@@ -3694,8 +3693,8 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
       // a shape the program did not join to another is its own body (a group does not weld its members): the kernel does not have to try a union with everything before it
       const own = op === 'add' && (named.has(s) || (!it.root && !first));
       // joined to or cut from a shape whose body has a name: that body alone (an add into it would also fuse every other body it touches, and the
-      // fused body could then lose the name a later boolean refers to)
-      const target = !own && it.root?.bodyName ? it.root.bodyName : undefined;
+      // fused body could then lose the name a later boolean refers to). A cut that reaches no other body has no target: the kernel loses a named target when a cut isolates a fragment of it
+      const target = !own && it.root?.bodyName && !((op === 'cut' || items.some((x) => 's' in x && x.op === 'cut' && x.root === it.root)) && items.every((x) => !('s' in x && x.op === 'add' && !x.root && x.s !== it.root && x.s.bb) || bld.misses(s, (x as { s: Solid }).s.bb!))) ? it.root.bodyName : undefined;
       try { bld.emit(s, own ? 'newBody' : op, named.has(s), target); } catch (e) { if (e instanceof Skip) { rep.skipped.push(`${s.name}: ${e.message}`); if (!it.root) failed.add(s); continue; } throw e; }
       if (op === 'add') { first = false; if (!own) joinedTo(it.root, s); }
       if (op === 'add' && s.bb && it.root?.bb) it.root.bb = [it.root.bb[0].map((v, i) => Math.min(v, s.bb![0][i])), it.root.bb[1].map((v, i) => Math.max(v, s.bb![1][i]))];

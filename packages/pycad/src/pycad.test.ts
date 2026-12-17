@@ -530,15 +530,17 @@ describe('pycad: the organic verbs', () => {
     const mid = f.find((x) => x.type === 'sketch' && x.plane.id === pl.id)!;
     expect(mid.entities[0]).toMatchObject({ type: 'circle', r: 4 });
   });
-  it('a wire along a closed loop is two halves that meet end to end, each its own body; a wire along a list of points with a sharp corner is a straight piece between each two and a ball in the corner; with gentle corners it is one smooth sweep', () => {
+  it('a wire along a flat closed loop is two halves joined into one ring body; a wire along a list of points with a sharp corner is a straight piece between each two and a ball in the corner; with gentle corners it is one smooth sweep', () => {
     const r = importPyCad('import sand3d as s3d\ndef knot():\n    ring = s3d.wire("turn", s3d.spline([(0, -5, 0), (0, 0, 5), (0, 5, 0), (0, 0, -5)], loop=True), 2)\n    ring = s3d.at(ring, x=3)\n    s3d.material(ring, "fabric")\n    cinch = s3d.wire("cinch", [(-4, -6, -4), (4, -6, 4)], 1.5)\n    return s3d.group("knot", ring, cinch)\ns3d.assembly("a", knot())\n');
     expect(r.report.skipped).toEqual([]);
-    expect(r.report.notes.join(' ')).toMatch(/closed loop is built as two halves/);
+    expect(r.report.notes.join(' ')).toMatch(/closed loop is made as two open sweeps joined/);
     const part = feats(r).find((x) => x.type === 'insertPart')!;
     const sweeps = part.part.features.filter((x: any) => x.type === 'sweep');
     expect(sweeps).toHaveLength(3);
     // shapes the program did not join are bodies of their own: the kernel is not asked to unite each with all the ones before
-    expect(sweeps.map((x: any) => x.op)).toEqual(['add', 'newBody', 'newBody']);
+    expect(sweeps.map((x: any) => x.op)).toEqual(['newBody', 'newBody', 'newBody']);
+    // the second half is united with the first: one ring body
+    expect(part.part.features.filter((x: any) => x.type === 'combine' && x.op === 'union' && x.target?.body === 'turn #1')).toHaveLength(1);
     // the two halves share their end points: the ring is closed (moved by x = 3 with the at())
     const paths = part.part.features.filter((x: any) => x.type === 'sketch3d').slice(0, 2).map((x: any) => x.points.filter((q: any) => /^q/.test(q.id)));
     const end = (q: any) => [q.x, q.y, q.z];
@@ -953,5 +955,16 @@ s3d.assembly("a", ball, box, leaf)
     expect(small.report.notes.join(' ')).not.toMatch(/made lighter/);
     expect(small.report.lighter).toBeUndefined();
     expect(feats(small).find((x) => x.type === 'sketch' && x.entities.some((e: any) => e.type === 'ellipse'))).toBeTruthy();
+  });
+  it('copies of a flat ring each join their own two halves (a copy keeps the batch number of the original: fifteen rings are fifteen joins, not one)', () => {
+    const r = importPyCad(`import sand3d as s3d
+ring = s3d.wire("turn", s3d.spline([(0, -40, 0), (0, -32, 50), (0, 0, 50), (0, 32, 50), (0, 40, 0), (0, 32, -50), (0, 0, -50), (0, -32, -50)], loop=True), 6)
+s3d.assembly("a", s3d.group("lashing", s3d.at(ring, on=s3d.grid(15, px=7))))
+`);
+    const part = (r.part.features as Array<{ type: string; part: { features: any[] } }>).find((f) => f.type === 'insertPart')!.part;
+    const joins = part.features.filter((f) => f.type === 'combine' && f.op === 'union');
+    expect(part.features.filter((f) => f.type === 'sweep').length).toBe(30);
+    expect(joins.length).toBe(15);
+    expect(joins.every((j) => j.tools.length === 1)).toBe(true);
   });
 });

@@ -18,6 +18,12 @@ export interface MeshSource { positions: ArrayLike<number> }
 
 const noBody: ExportNotice = { level: 'error', key: 'io.noBody' };
 
+/** An export's notices plus a warning when a file was written while components are shown only as far as their part builds
+ *  (`partial`, their names): the file then has less than the parts would. */
+export function withPartialNotice(r: ExportResult, partial: readonly string[]): ExportNotice[] {
+  return r.file && partial.length ? [...r.notices, { level: 'warn', key: 'io.partial', params: { names: partial.join(', ') } }] : r.notices;
+}
+
 function meshNotices(check: MeshCheck, label: string, name: string): ExportNotice[] {
   const out: ExportNotice[] = [{ level: 'info', key: 'io.done', params: { name: label, triangles: check.triangles } }];
   if (!check.watertight) out.push({ level: 'warn', key: 'io.notWatertight', params: { name, open: check.openEdges, nonManifold: check.nonManifoldEdges } });

@@ -429,7 +429,7 @@ s3d.cut(ground, s3d.at(s3d.cylinder("probe", 2, 300), x=260, z=${zs[1] + dz}))
     expect(whole - (await probe(6))).toBeLessThan(1e-3);            // 6 above the snapped point: the probe is clear of the ground
     expect(whole - (await probe(-6))).toBeGreaterThan(Math.PI * 3);  // 6 below it: the probe bites
   });
-  it('a rope ring (a wire along a closed loop) is two swept halves whose volume is the ring\'s; thirty unjoined shapes are thirty bodies', async () => {
+  it('a rope ring (a wire along a closed loop) is two swept halves united into one body, whose volume is the ring\'s; fifteen of them in a grid are fifteen bodies', async () => {
     const r = importPyCad(PRE + `ring = s3d.wire("turn", s3d.spline([(0, -40, 0), (0, -32, 50), (0, 0, 50), (0, 32, 50), (0, 40, 0), (0, 32, -50), (0, 0, -50), (0, -32, -50)], loop=True), 6)
 s3d.assembly("a", s3d.group("lashing", s3d.at(ring, on=s3d.grid(15, px=7))))
 `);
@@ -439,7 +439,7 @@ s3d.assembly("a", s3d.group("lashing", s3d.at(ring, on=s3d.grid(15, px=7))))
     const s = await Session.open(part); sessions.push(s);
     expect((await s.regenReport()).errors).toEqual([]);
     const f = await s.facts();
-    expect(f.solids).toBe(30);
+    expect(f.solids).toBe(15);   // each flat ring is its two halves united (0e78feb7); a copy keeps its own join, so the fifteen stay fifteen
     // the length of the closed polygon through the points is a lower bound of the ring's; the smooth ring is a little longer
     const P = [[-40, 0], [-32, 50], [0, 50], [32, 50], [40, 0], [32, -50], [0, -50], [-32, -50]];
     const poly = P.reduce((acc, p, i) => acc + Math.hypot(p[0] - P[(i + 1) % 8][0], p[1] - P[(i + 1) % 8][1]), 0);

@@ -7,8 +7,9 @@ import { mateEditorOpen } from './state';
 import type { EditOp } from '@ck/session';
 import { InlineName, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from '../i18n';
+import { densityOf } from '../inspect/mass';
 import {
-  availableConnectors, bomCsv, bomItems, bomText, bomTotal, componentOfName, componentRows, deleteComponentOps, insertFeature, insertIds, mateComponents, NO_PLACEMENT, placementOps, refreshOps,
+  availableConnectors, bomCsv, bomItems, bomText, bomTotal, componentOfName, componentRows, deleteComponentOps, insertFeature, insertIds, mateComponents, NO_PLACEMENT, partialNames, placementOps, refreshOps,
   type ComponentRow, type DocLike, type ExplodeDir, type ExplodeState, type Placement, type V3,
 } from './model';
 import {
@@ -628,6 +629,7 @@ function BomSection({ host }: { host: AsmHost }): JSX.Element {
   }, [parts]);
   const items = bomItems(doc, (part) => vols.get(JSON.stringify(part)) ?? null);
   const total = bomTotal(items);
+  const partial = partialNames(doc, host.components);
   const save = async () => {
     const csv = bomCsv(items, [t('asm.bom.no'), t('asm.bom.part'), t('asm.bom.qty'), t('asm.bom.material'), `${t('asm.bom.massEach')} (g)`, `${t('asm.bom.massTotal')} (g)`], t('asm.bom.total'));
     await host.saveFile(t('asm.bom.file'), csv, 'text/csv');
@@ -660,7 +662,8 @@ function BomSection({ host }: { host: AsmHost }): JSX.Element {
           </table>
         )}
         {busy ? <div class="asm-note">{t('asm.bom.measuring')}</div> : null}
-        {items.some((i) => i.massEach === null) && !busy && items.length ? <div class="asm-note">{t('asm.bom.noMass')}</div> : null}
+        {items.some((i) => i.massEach === null && densityOf(i.material) === null) && !busy && items.length ? <div class="asm-note">{t('asm.bom.noMass')}</div> : null}
+        {partial.length ? <div class="asm-note warn" role="status">{t('asm.bom.partial', { names: partial.join(', ') })}</div> : null}
         <div class="asm-bar asm-bom-actions">
           <button class="btn" disabled={!items.length} onClick={() => void save()}>{t('asm.bom.csv')}</button>
           <button class="btn" disabled={!items.length} onClick={() => void copyText()}>{t('asm.bom.copyText')}</button>
