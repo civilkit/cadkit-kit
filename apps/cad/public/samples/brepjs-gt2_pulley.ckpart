@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "gt2-pulley",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -41,7 +42,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -1
   },
@@ -1872,7 +1873,7 @@
    "id": "F6",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -1905,7 +1906,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 6
   },
@@ -1947,7 +1948,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -6
   },
@@ -1989,7 +1990,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -7
   },
@@ -2032,7 +2033,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "offset": 7
   },

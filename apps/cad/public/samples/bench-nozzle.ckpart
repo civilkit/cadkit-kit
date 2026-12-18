@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "nozzle",
  "features": [
   {
@@ -8,28 +9,28 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "right"
    },
    "points": [
     {
      "id": "p1",
      "x": 0,
-     "y": 16.19
+     "y": -16.19
     },
     {
      "id": "p2",
-     "x": 60.53,
-     "y": 5.18
+     "x": -60.53,
+     "y": -5.18
     },
     {
      "id": "p3",
-     "x": 60.53,
-     "y": 8.05
+     "x": -60.53,
+     "y": -8.05
     },
     {
      "id": "p4",
      "x": 0,
-     "y": 19.06
+     "y": -19.06
     },
     {
      "id": "p5",
@@ -38,7 +39,7 @@
     },
     {
      "id": "p6",
-     "x": 10,
+     "x": -10,
      "y": 0
     }
    ],
@@ -91,7 +92,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "offset": -7.09
   },
@@ -133,7 +134,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "offset": -7.59
   },
@@ -176,7 +177,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "offset": -8.09
   },
@@ -190,8 +191,8 @@
    "points": [
     {
      "id": "p1",
-     "x": 21.025,
-     "y": 0
+     "x": 0,
+     "y": -21.025
     }
    ],
    "entities": [
@@ -221,7 +222,7 @@
    ],
    "axis": {
     "kind": "axis",
-    "axis": "x"
+    "axis": "z"
    },
    "count": 6,
    "angle": 360,

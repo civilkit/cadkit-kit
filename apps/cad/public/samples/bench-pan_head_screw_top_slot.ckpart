@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "pan head screw (top slot)",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -41,7 +42,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 40
   },
@@ -89,8 +90,8 @@
      ],
      "at": [
       -6,
-      43.6,
-      0
+      0,
+      43.6
      ]
     }
    ]
@@ -101,7 +102,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 43.6
   },
@@ -175,7 +176,7 @@
    "id": "F9",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -209,7 +210,7 @@
    "id": "F11",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "points": [
     {

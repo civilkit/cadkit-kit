@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calibrated, heightOf, mimeOfName, newUnderlay, parseField, pixelAt, pruneUnderlays, shapeOf, underlayFor, underlaysOf, withUnderlay, withoutUnderlay } from './underlay';
+import { calibrated, heightOf, isStdPlaneUnderlay, mimeOfName, newUnderlay, parseField, pixelAt, pruneUnderlays, shapeOf, stdPlaneFrame, underlayFor, underlayFrameOf, underlaysOf, withUnderlay, withoutUnderlay } from './underlay';
+import { UNDERLAY_ROW, treeUnderlayRows } from './underlayTree';
 
 const base = () => newUnderlay('F3', 'side.png', 'image/png', 'QUJD', 800, 400);
 
@@ -87,10 +88,21 @@ describe('shapeOf', () => {
   const frame = { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
   it('is the data URL and the placement; hidden or frameless gives nothing', () => {
     const s = shapeOf(base(), frame)!;
+    expect(s.id).toBe('u1');
     expect(s.url).toBe('data:image/png;base64,QUJD');
     expect([s.w, s.pxW, s.pxH, s.opacity]).toEqual([100, 800, 400, 0.5]);
     expect(shapeOf({ ...base(), visible: false }, frame)).toBeNull();
     expect(shapeOf(base(), null)).toBeNull();
     expect(shapeOf(null, frame)).toBeNull();
+  });
+  it('supports 3D standard-plane underlays and keeps them across sketch pruning and in the feature tree', () => {
+    const std = newUnderlay('right', 'side.png', 'image/png', 'QUJD', 800, 400, 'u_std');
+    expect(isStdPlaneUnderlay(std.sketch)).toBe(true);
+    expect(std.showIn3d).toBe(true);
+    expect(pruneUnderlays([base(), std], new Set()).map((u) => u.id)).toEqual(['u_std']);
+    expect(underlayFrameOf(std, null, null, () => null)).toEqual(stdPlaneFrame('right'));
+    const rows = treeUnderlayRows({ underlays: [std] });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: UNDERLAY_ROW + 'u_std', shown: true, editable: true });
   });
 });

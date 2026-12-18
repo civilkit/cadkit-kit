@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "hex_nut",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -95,7 +96,7 @@
    "id": "F3",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {

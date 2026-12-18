@@ -123,7 +123,7 @@ describe('impeller features', () => {
       const m = (i + 0.5) / p.stations;
       expect((s.plane as { id: string }).id).toBe(doc.features.find((f) => f.type === 'plane' && f.name === `Blade plane ${i + 1}`)!.id as string);
       const want = impellerSection(m, p);
-      expect(s.points[0].x).toBeCloseTo(want.quad[0][0], 5);
+      expect(s.points[0].x).toBeCloseTo(-want.quad[0][0], 5);   // x = -(axial position): built back disc down
       expect(s.points[3].y).toBeCloseTo(want.quad[3][1], 5);
     });
   });
@@ -133,7 +133,7 @@ describe('impeller features', () => {
     const splitSecs = doc.features.filter((f) => f.type === 'sketch' && String(f.name).startsWith('Splitter section'));
     expect(splitSecs).toHaveLength(splitterStationMs(p).length);
     const sPlane = doc.features.find((f) => f.type === 'plane' && f.name === 'Splitter plane 1') as { angle: number };
-    expect(sPlane.angle).toBeCloseTo(impellerSection(splitterStationMs(p)[0], p, 180 / p.splitterBlades).planeAngleDeg, 4);
+    expect(sPlane.angle).toBeCloseTo(180 - impellerSection(splitterStationMs(p)[0], p, 180 / p.splitterBlades).planeAngleDeg, 4);
   });
   it('the bore is dropped when it is 0, splitters off leave one loft, and a refused set throws ImpellerError', () => {
     const doc = impellerDocument(P({ boreDiameter: 0 })) as { features: Array<{ type: string }> };

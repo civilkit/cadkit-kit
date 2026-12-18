@@ -21,6 +21,10 @@
   --line: #d5d9e0; --line-soft: #e6e9ee;
   --text: #1c2129; --text-2: #5b6573;
   --title: #0a1017; --title-text: #e9ecf1;
+  /* controls on the (always dark) title bar: translucent white over --title, so they follow it */
+  --title-fill: #ffffff14; --title-fill-hover: #ffffff22; --title-fill-on: #ffffff2e; --title-line: #ffffff2a; --title-line-hover: #ffffff44; --title-text-on: #fff;
+  /* text on a status colour (--err, --warn badges); the toast is a dark card in every theme */
+  --on-status: #fff; --toast-bg: #1c2129; --toast-text: #fff; --toast-line: #6ea8ff;
   --ok: #2da44e; --warn: #b58100; --err: #d1242f;
   --vp-top: #cfd8e4; --vp-bottom: #fbfcfd;
   --dim-line: #7d6fd6; --dim-chip-bg: #2a2542; --dim-chip-text: #f1eefc;

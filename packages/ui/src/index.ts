@@ -25,7 +25,7 @@ export { ICON_SETS, DEFAULT_ICON_SET, asIconSet, setIconSet, getIconSet, type Ic
 export { Tip, placeTip, type TipSide } from './Tip';
 export { setNumpadMode, numpadEnabled, applyPadKey, PAD_ROWS } from './numpad';
 export { NumPad } from './PadKeys';
-export { ExprInput, switchKeyboard, VarsContext, useScope, errorText } from './ExprInput';
+export { ExprInput, switchKeyboard, VarsContext, MakeVarContext, useScope, errorText, type MakeVar } from './ExprInput';
 export * from './expr';
 export { SignKey, numberAttrs, textAttrs, searchAttrs, flipSign, flipFocusedSign, kindForMin, wantsSign, type NumberKind } from './keypad';
 export { EditorSection, loadCollapsed, rememberCollapsed } from './EditorSection';

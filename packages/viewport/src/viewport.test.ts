@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { Viewport } from './viewport';
+import { UnderlayLayer } from './underlayLayer';
 
 describe('viewport import', () => {
   it('Viewport is a function', () => {
@@ -137,8 +138,10 @@ describe('dispose frees what the viewport itself owns', () => {
     const envTex = new THREE.Texture(), bgTexture = new THREE.Texture(), map = new THREE.Texture();
     const grid = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial());
     const umat = new THREE.MeshBasicMaterial({ map }), ugeo = new THREE.PlaneGeometry(1, 1);
-    const underlay = { mesh: new THREE.Mesh(ugeo, umat), url: 'u' };
-    scene.add(grid, underlay.mesh);
+    const umesh = new THREE.Mesh(ugeo, umat);
+    const underlays = new UnderlayLayer(scene, () => {});
+    (underlays as unknown as { entries: Map<string, { mesh: THREE.Mesh; url: string; shape: unknown }> }).entries.set('u', { mesh: umesh, url: 'u', shape: {} });
+    scene.add(grid, umesh);
     scene.background = bgTexture; scene.environment = envTex;
     const spies = [envTex, bgTexture, map, grid.geometry, grid.material, ugeo, umat].map((o) => vi.spyOn(o as { dispose(): void }, 'dispose'));
     const refPlanes = { dispose: vi.fn() };
@@ -146,13 +149,13 @@ describe('dispose frees what the viewport itself owns', () => {
     const v = Object.create(Viewport.prototype) as Record<string, unknown> & { dispose(): void };
     Object.assign(v, { offTextures: null, offHdri: null, hdris: new Map(), disposed: false, retired: [], refMeshes: { dispose: vi.fn() }, raf: 5, cursorRaf: 6, tween: 7, sketchRefreshRaf: 8,
       dom: none(), viewCube: null, handleLayer: { dispose: vi.fn() }, cageLayer: { dispose: vi.fn() }, triball: { dispose: vi.fn() }, controls: { dispose: vi.fn() }, sectionView: { clear: vi.fn() },
-      setMeasure: vi.fn(), clearSketchOverlay: vi.fn(), clearBody: vi.fn(), renderer, scene, envTex, bgTexture, groundGrid: grid, underlay, refPlanes, requestRender: vi.fn() });
+      setMeasure: vi.fn(), clearSketchOverlay: vi.fn(), clearBody: vi.fn(), renderer, scene, envTex, bgTexture, groundGrid: grid, underlays, refPlanes, requestRender: vi.fn() });
     v.dispose();
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1);
     expect(refPlanes.dispose).toHaveBeenCalled();
     expect(v.tween).toBeNull();
     expect(v.groundGrid).toBeNull();
-    expect(v.underlay).toBeNull();
+    expect((underlays as unknown as { entries: Map<string, unknown> }).entries.size).toBe(0);
     expect(cancel).toHaveBeenCalledWith(7);
     expect(cancel).toHaveBeenCalledWith(8);
     expect(cancel).toHaveBeenCalledWith(5);
@@ -195,5 +198,55 @@ describe('clearBody and the silhouette hull geometry', () => {
   it('leaves the body geometry to the body mesh when the hull shares it (freed once)', () => {
     const r = clear((b) => b);
     expect(r.bodyDispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Edit SubD hides the body while a cage drag previews the surface, and in its Cage view. Whatever was hidden must come back when that ends,
+// also a body built in the meantime (a cage edit commits its rebuild before the preview is cleared).
+describe('cage preview and the Cage view hide the body, and give it back', () => {
+  type CageBare = Record<string, unknown> & { setCagePreview(m: unknown): void; setCageHideModel(h: boolean): void };
+  const obj = (visible = true) => ({ visible, userData: {} as Record<string, unknown> });
+  const cageBare = (): CageBare => {
+    const v = Object.create(Viewport.prototype) as CageBare;
+    Object.assign(v, {
+      mesh: obj(), hull: obj(), edgeLines: obj(), hiddenEdgeLines: obj(false), own: [], glass: [], cagePreview: null, cageHideModel: false, cagePreviewOwnColours: false,
+      scene: { add: vi.fn(), remove: vi.fn() }, analysis: { endPreview: vi.fn(), applyPreview: vi.fn(), setPreviewLegend: vi.fn() }, analysisOpts: {}, look: { style: 'shaded' },
+      applyAnalysis: vi.fn(), applyOwnBodies: vi.fn(), applyGlassStyle: vi.fn(), applyMeshLook: vi.fn(), requestRender: vi.fn(),
+    });
+    return v;
+  };
+  const preview = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2] };
+
+  it('a body rebuilt during the preview is shown when the preview ends', () => {
+    const v = cageBare();
+    v.setCagePreview(preview);
+    expect((v.mesh as { visible: boolean }).visible).toBe(false);
+    // the edit's rebuild lands while the preview is still on: a new body, hidden by the look pass
+    v.mesh = obj();
+    (v as unknown as { enforceCagePreview(): void }).enforceCagePreview();
+    expect((v.mesh as { visible: boolean }).visible).toBe(false);
+    v.setCagePreview(null);
+    expect((v.mesh as { visible: boolean }).visible).toBe(true);
+    expect((v.edgeLines as { visible: boolean }).visible).toBe(true);
+    expect((v.hiddenEdgeLines as { visible: boolean }).visible).toBe(false);   // off by the look before: stays off
+  });
+
+  it('leaving the Cage view shows the body again (not only its outline)', () => {
+    const v = cageBare();
+    v.setCageHideModel(true);
+    expect((v.mesh as { visible: boolean }).visible).toBe(false);
+    v.setCageHideModel(false);
+    expect((v.mesh as { visible: boolean }).visible).toBe(true);
+    expect((v.hull as { visible: boolean }).visible).toBe(true);
+  });
+
+  it('a drag in the Cage view keeps the body hidden when its preview ends', () => {
+    const v = cageBare();
+    v.setCageHideModel(true);
+    v.setCagePreview(preview);
+    v.setCagePreview(null);
+    expect((v.mesh as { visible: boolean }).visible).toBe(false);
+    v.setCageHideModel(false);
+    expect((v.mesh as { visible: boolean }).visible).toBe(true);
   });
 });

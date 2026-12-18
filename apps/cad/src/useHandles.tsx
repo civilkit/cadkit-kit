@@ -19,7 +19,8 @@ import { ContextMenu } from './ContextMenu';
 import { SNAP_PX } from './catalog/placer';
 import { t } from './i18n';
 import { whyNot } from './select/selectCommands';
-import { gestureHint, menuItems, selectionKind, type MenuItem } from './menuModel';
+import { gestureHint, menuItems, selectionKind, stripItems, type MenuItem } from './menuModel';
+import { SelectionStrip, stripPlace } from './SelectionStrip';
 import { safeStorage } from '@kit/platform';
 
 export interface HandlesDeps {
@@ -38,6 +39,10 @@ export interface HandlesDeps {
   selectedId?: string | null;
   sketching: boolean;
   enabled: boolean;
+  /** The tool strip beside a selection is on (Settings; default on). */
+  strip?: boolean;
+  /** A sketch region picked at rest: its strip (Extrude / Cut) shows instead of the selection's. */
+  restStrip?: { at: { x: number; y: number; box: DOMRect }; items: MenuItem[]; run(id: string): void } | null;
   /** The Thread editor is open on this thread: the length handle at its far end (see handles/threadHandle.ts). */
   thread?: ThreadHandleCtx | null;
   /** The Hole editor is open on a hole that sits on a face: the handle that slides it round the surface (see handles/holePlace.ts). */
@@ -196,5 +201,31 @@ export function useHandles(p: HandlesDeps) {
       onLock={(pt) => { setFieldsOpen(false); void runner.current!.commit(info.lockTo(pt)); }} />
   ) : null;
   const hintEl = hint ? <div class="handle-hint" role="status">{hint}</div> : null;
-  return { onContextMenu, menuEl, hintEl, aboutEl, fieldsEl, askEl: null };
+  // the tool strip beside a selection: placed where the last plain click on the canvas (no drag) let go
+  const [pickAt, setPickAt] = useState<{ x: number; y: number; sel: string; box: DOMRect } | null>(null);
+  useEffect(() => {
+    let down: { x: number; y: number; box: DOMRect } | null = null;
+    const onDown = (e: PointerEvent) => { down = e.target instanceof HTMLCanvasElement && e.button === 0 ? { x: e.clientX, y: e.clientY, box: e.target.getBoundingClientRect() } : null; };
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }   // an orbit or a box drag: no strip there
+      const x = e.clientX, y = e.clientY, box = down.box;
+      down = null;
+      setTimeout(() => setPickAt({ x, y, box, sel: ref.current.store.selection.value.join('|') }), 0);   // after the pick has updated the selection
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('pointerup', onUp, true);
+    return () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('pointerup', onUp, true); };
+  }, []);
+  const selNow = p.store.selection.value;
+  const stripOn = p.strip === true && !p.sketching && !p.editingId && !menu && !!pickAt && selNow.length > 0 && pickAt.sel === selNow.join('|');
+  const strip = stripOn ? stripItems(selectionKind(selNow, p.store.mode.value), p.commands, true, (id) => whyNot(id, p.store.mode.value, selNow)) : [];
+  const host = stripOn ? pickAt!.box : null;
+  const at = stripOn && host ? stripPlace(pickAt!.x, pickAt!.y, 8 + strip.reduce((n, i) => n + i.label.length * 6.5 + 20, 0), 34, host) : null;
+  const rs = p.restStrip && !menu ? p.restStrip : null;
+  const rsAt = rs ? stripPlace(rs.at.x, rs.at.y, 8 + rs.items.reduce((n, i) => n + i.label.length * 6.5 + 20, 0), 34, rs.at.box) : null;
+  const stripEl = rs && rsAt ? <SelectionStrip items={rs.items} left={rsAt.left} top={rsAt.top} onRun={rs.run} /> : at && strip.length ? (
+    <SelectionStrip items={strip} left={at.left} top={at.top}
+      onRun={(id) => { const c = ref.current.commands.find((x) => x.id === (id === 'move-body' ? 'triball' : id)); setPickAt(null); if (c && (c.enabled?.() ?? true)) c.run(); }} />
+  ) : null;
+  return { onContextMenu, menuEl, hintEl, aboutEl, fieldsEl, stripEl, askEl: null };
 }

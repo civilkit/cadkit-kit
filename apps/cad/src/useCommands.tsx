@@ -27,7 +27,8 @@ import { drawingHistory } from './drawing/history';
 import { resetLayout } from './useLayout';
 import { isExploded } from './assembly/model';
 import { savedViewsNow } from './useSavedViews';
-import { analysisStore, app, asmState, bodyRowsFor, continuityStore, controller, faceHistoryStore, netStore, files, lookStore, motionState, platform, shaderStore, SKETCH_LIVE_IDS, store, tabSet } from './appContext';
+import { rowOfName } from './bodies';
+import { analysisStore, app, asmState, bodyRowsFor, bodyViewNow, hlNames, continuityStore, controller, faceHistoryStore, netStore, files, lookStore, motionState, platform, shaderStore, SKETCH_LIVE_IDS, store, tabSet } from './appContext';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { SelectionMode } from '@kit/store';
 import type { PartDoc } from '@ck/part-model';
@@ -329,6 +330,20 @@ export function useCommands(deps: CommandsDeps) {
       revealInTree: { can: () => revealRef.current.canShow(), run: () => revealRef.current.show() },
     },
     selectBody: () => { store.mode.value = 'face'; app.viewport?.setPickMode('face'); store.select([BODY]); },
+    isolate: {
+      on: () => !!app.isolateKeep,
+      can: () => !!app.isolateKeep || store.selection.value.length > 0,
+      run: () => {
+        if (app.isolateKeep) app.isolateKeep = null;
+        else {
+          const rows = bodyRowsFor(true, { committed: true });
+          const keys = [...new Set(store.selection.value.map((n) => rowOfName(rows, n)?.key).filter((k): k is string => !!k))];
+          if (!keys.length) { store.notify(t('bodies.isolate.none'), 'info'); return; }
+          app.isolateKeep = keys;
+        }
+        app.viewport?.setBodyView(bodyViewNow()); app.viewport?.setHighlight(hlNames()); redraw((n) => n + 1);
+      },
+    },
     triball: { toggle: () => triRef.current?.toggle(), isOn: () => triRef.current?.on ?? false, canToggle: () => triRef.current?.canToggle() ?? false },
     mode: () => store.mode.value,
     toggleLayer: (l) => store.setDisplay(l, !store.display.value[l]),

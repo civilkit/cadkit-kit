@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { Icon } from '@kit/ui';
 import { t } from './i18n';
-import { parseField, type Underlay } from './underlay';
+import { isStdPlaneUnderlay, parseField, type StdUnderlayPlane, type Underlay } from './underlay';
 
 export type Calibration = { step: 'a' } | { step: 'b'; a: { x: number; y: number } } | { step: 'dist'; a: { x: number; y: number }; b: { x: number; y: number } };
 
@@ -22,6 +22,10 @@ export interface UnderlayPanelProps {
   onReplace(): void;
   onRemove(): void;
   onClose(): void;
+  /** horizontal offset from viewport left edge (follows editorCardLeft when left pane opens/closes) */
+  left?: number;
+  /** whether the image's sketch is currently open (Calibrate requires an open sketch) */
+  inSketch?: boolean;
 }
 
 const fmt = (v: number): string => String(Math.round(v * 1000) / 1000);
@@ -51,7 +55,7 @@ export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
   const cal = p.calibration;
   const apply = (): void => { const v = parseField(real); if (v !== null && v > 0) p.onCalibrateApply(v); };
   return (
-    <div class="fedit prop-wizard underlay-panel" data-testid="ul-panel" role="group" aria-label={t('ul.title')}>
+    <div class="fedit prop-wizard underlay-panel" data-testid="ul-panel" role="group" aria-label={t('ul.title')} style={p.left !== undefined ? { left: p.left } : undefined}>
       <div class="fedit-head">
         <Icon name="sketch-underlay" size={20} class="fedit-icon" />
         <div class="fedit-title">{t('ul.title')}</div>
@@ -81,6 +85,17 @@ export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
           </div>
         ) : (
           <>
+            {isStdPlaneUnderlay(u.sketch) ? (
+              <label class="fedit-fld ul-fld" data-path="plane">
+                <span class="fedit-fld-label">{t('ul.plane')}</span>
+                <select value={u.sketch} aria-label={t('ul.plane')} data-testid="ul-plane" disabled={u.locked}
+                  onChange={(e) => p.onChange({ sketch: (e.currentTarget as HTMLSelectElement).value as StdUnderlayPlane })}>
+                  <option value="front">{t('ul.plane.front')}</option>
+                  <option value="top">{t('ul.plane.top')}</option>
+                  <option value="right">{t('ul.plane.right')}</option>
+                </select>
+              </label>
+            ) : null}
             {num('w', t('ul.width'), 'mm', true)}
             {num('x', t('ul.x'), 'mm')}
             {num('y', t('ul.y'), 'mm')}
@@ -97,6 +112,10 @@ export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
               <input type="checkbox" checked={u.visible} data-testid="ul-visible" aria-label={t('ul.show')} onChange={(e) => p.onChange({ visible: (e.currentTarget as HTMLInputElement).checked })} />
               <span>{t('ul.show')}</span>
             </label>
+            <label class="fedit-fld sk3d-check" data-path="showIn3d">
+              <input type="checkbox" checked={u.showIn3d !== false} data-testid="ul-show3d" aria-label={t('ul.show3d')} onChange={(e) => p.onChange({ showIn3d: (e.currentTarget as HTMLInputElement).checked })} />
+              <span>{t('ul.show3d')}</span>
+            </label>
             <label class="fedit-fld sk3d-check" data-path="locked">
               <input type="checkbox" checked={u.locked} data-testid="ul-locked" aria-label={t('ul.lock')} onChange={(e) => p.onChange({ locked: (e.currentTarget as HTMLInputElement).checked })} />
               <span>{t('ul.lock')}</span>
@@ -107,7 +126,7 @@ export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
       </div>
       {cal ? null : (
         <div class="prop-nav ul-nav">
-          <button type="button" class="fedit-card-btn prop-create" data-testid="ul-calibrate" disabled={u.locked || !u.visible} title={u.locked ? t('ul.locked.tip') : t('ul.calibrate.tip')} onClick={p.onCalibrate}>{t('ul.calibrate')}</button>
+          <button type="button" class="fedit-card-btn prop-create" data-testid="ul-calibrate" disabled={u.locked || !u.visible || p.inSketch === false} title={u.locked ? t('ul.locked.tip') : p.inSketch === false ? t('ul.calibrate.sketchOnly') : t('ul.calibrate.tip')} onClick={p.onCalibrate}>{t('ul.calibrate')}</button>
           <button type="button" class="fedit-card-btn" data-testid="ul-replace" onClick={p.onReplace}>{t('ul.replace')}</button>
           <button type="button" class="fedit-card-btn" data-testid="ul-remove" onClick={p.onRemove}>{t('ul.remove')}</button>
         </div>

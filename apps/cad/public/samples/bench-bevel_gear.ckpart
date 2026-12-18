@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "bevel_gear",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -1738,7 +1739,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "offset": 12.85
   },
@@ -3485,7 +3486,7 @@
    "id": "F5",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -3517,7 +3518,7 @@
    "id": "F7",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {

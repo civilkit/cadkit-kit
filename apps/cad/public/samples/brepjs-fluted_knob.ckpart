@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "fluted-knob",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "points": [
     {
@@ -91,11 +92,20 @@
    "mode": "angle",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "axis": {
     "kind": "axis",
-    "axis": "z"
+    "point": [
+     0,
+     0,
+     0
+    ],
+    "dir": [
+     0,
+     -1,
+     0
+    ]
    },
    "angle": 9.462322208025617
   },
@@ -150,7 +160,7 @@
    ],
    "axis": {
     "kind": "axis",
-    "axis": "y"
+    "axis": "z"
    },
    "count": 16,
    "angle": 360,
@@ -162,7 +172,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -1
   },

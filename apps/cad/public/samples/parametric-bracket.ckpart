@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "parametric-bracket",
  "variables": [
   {
@@ -193,13 +194,13 @@
     },
     {
      "id": "h1",
-     "x": 15.0,
-     "y": 20.0
+     "x": 15,
+     "y": 20
     },
     {
      "id": "h2",
-     "x": 45.0,
-     "y": 20.0
+     "x": 45,
+     "y": 20
     }
    ],
    "entities": [
@@ -222,7 +223,7 @@
       "O",
       "h1"
      ],
-     "value": 15.0,
+     "value": 15,
      "expr": "width/4"
     },
     {
@@ -232,7 +233,7 @@
       "O",
       "h1"
      ],
-     "value": 20.0,
+     "value": 20,
      "expr": "depth/2"
     },
     {
@@ -242,7 +243,7 @@
       "O",
       "h2"
      ],
-     "value": 45.0,
+     "value": 45,
      "expr": "width*3/4"
     },
     {
@@ -252,7 +253,7 @@
       "O",
       "h2"
      ],
-     "value": 20.0,
+     "value": 20,
      "expr": "depth/2"
     }
    ]

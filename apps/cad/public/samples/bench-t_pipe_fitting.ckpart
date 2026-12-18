@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "t_pipe_fitting",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -40,7 +41,7 @@
    "id": "F3",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "points": [
     {
@@ -73,7 +74,7 @@
    "id": "F5",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "points": [
     {
@@ -105,7 +106,7 @@
    "id": "F7",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {

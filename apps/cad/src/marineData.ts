@@ -431,7 +431,7 @@ export function marineDocument(p: MarineParams, name = 'Marine propeller'): Reco
   const ids: Record<string, string> = {};
   let n = 1;
   for (const r of marineRoles(p)) ids[r] = `F${n++}`;
-  return { format: 'ck-part', version: 1, name, features: marineFeatures(p, ids), seq: n, rollback: null, material: 'bronze', counters: {} };
+  return { format: 'ck-part', version: 1, upAxis: 'z', name, features: marineFeatures(p, ids), seq: n, rollback: null, material: 'bronze', counters: {} };
 }
 
 // ---- the wizard's edit path: record, owner, ops (live preview), plan (commit) ----

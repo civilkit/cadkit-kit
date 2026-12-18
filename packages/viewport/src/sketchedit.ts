@@ -153,3 +153,11 @@ export const LOOK_NORMAL_TOLERANCE_DEG = 5;
 export function keepsSketchDrag(drag: string | null, was: { featureId: string } | null, next: { featureId: string; sketch: { points: Array<{ id: string }> } } | null): boolean {
   return !!drag && !!was && !!next && was.featureId === next.featureId && next.sketch.points.some((p) => p.id === drag);
 }
+
+/** The plane's point on the ray lies behind the camera, or behind a body hit at `bodyDist` along the ray (a sketch on a face still counts as seen). */
+export function planeHidden(origin: number[], dir: number[], frame: Frame, bodyDist: number | null): boolean {
+  const den = dir[0] * frame.z[0] + dir[1] * frame.z[1] + dir[2] * frame.z[2];
+  if (Math.abs(den) < 1e-12) return true;
+  const s = ((frame.o[0] - origin[0]) * frame.z[0] + (frame.o[1] - origin[1]) * frame.z[1] + (frame.o[2] - origin[2]) * frame.z[2]) / den;
+  return s < 0 || (bodyDist !== null && bodyDist < s - 1e-3 * Math.max(1, s));
+}

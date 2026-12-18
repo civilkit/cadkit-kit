@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "duct_elbow",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "points": [
     {
@@ -65,7 +66,7 @@
    "id": "F2",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -132,7 +133,7 @@
    "id": "F4",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -200,7 +201,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 11.445
   },

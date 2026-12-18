@@ -8,7 +8,7 @@ import type { UnderlayFrame, UnderlayShape } from '@kit/viewport';
 
 export interface Underlay {
   id: string;
-  /** the sketch (feature id) it lies on */
+  /** the sketch (feature id) or standard plane ('front' | 'top' | 'right') it lies on */
   sketch: string;
   name: string;
   mime: string;
@@ -22,10 +22,22 @@ export interface Underlay {
   y: number;
   rot: number;
   opacity: number;
-  /** a locked picture cannot be moved by the panel's fields or calibrated: it is a fixed reference */
+  /** a locked picture cannot be moved by the panel's fields, dragged, or calibrated: it is a fixed reference */
   locked: boolean;
   visible: boolean;
+  /** keep the picture visible outside Sketcher (in 3D / ISO / Ortho view); defaults to true */
+  showIn3d?: boolean;
 }
+
+export type StdUnderlayPlane = 'front' | 'top' | 'right';
+const STD_UNDERLAY_FRAMES: Record<StdUnderlayPlane, UnderlayFrame> = {
+  front: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] },
+  top: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0] },
+  right: { o: [0, 0, 0], x: [0, 0, -1], y: [0, 1, 0], z: [1, 0, 0] },
+};
+export const isStdPlaneUnderlay = (sketch: string): sketch is StdUnderlayPlane =>
+  sketch === 'front' || sketch === 'top' || sketch === 'right';
+export const stdPlaneFrame = (plane: StdUnderlayPlane): UnderlayFrame => STD_UNDERLAY_FRAMES[plane];
 
 export const UNDERLAY_KEY = 'underlays';
 /** What the panel takes: a picture of more than this is refused (the part file carries it as text, a third bigger). */
@@ -52,7 +64,7 @@ export function underlaysOf(doc: unknown): Underlay[] {
     const pxW = num(r.pxW, 0), pxH = num(r.pxH, 0), w = num(r.w, 0);
     if (!(pxW > 0 && pxH > 0 && w > 0)) continue;
     out.push({ id: str(r.id), sketch: str(r.sketch), name: str(r.name) || 'image', mime: str(r.mime), data: str(r.data), pxW, pxH, w, x: num(r.x, 0), y: num(r.y, 0), rot: num(r.rot, 0),
-      opacity: Math.min(1, Math.max(MIN_OPACITY, num(r.opacity, 0.5))), locked: r.locked === true, visible: r.visible !== false });
+      opacity: Math.min(1, Math.max(MIN_OPACITY, num(r.opacity, 0.5))), locked: r.locked === true, visible: r.visible !== false, showIn3d: r.showIn3d !== false });
   }
   return out;
 }
@@ -62,15 +74,30 @@ export const underlayFor = (list: Underlay[], sketch: string): Underlay | null =
 /** A new record, centred on the sketch's origin, its longest side START_SIZE mm. */
 export function newUnderlay(sketch: string, name: string, mime: string, data: string, pxW: number, pxH: number, id = 'u1'): Underlay {
   const w = pxW >= pxH ? START_SIZE : (START_SIZE * pxW) / pxH;
-  return { id, sketch, name, mime, data, pxW, pxH, w, x: 0, y: 0, rot: 0, opacity: 0.5, locked: false, visible: true };
+  return { id, sketch, name, mime, data, pxW, pxH, w, x: 0, y: 0, rot: 0, opacity: 0.5, locked: false, visible: true, showIn3d: true };
 }
 
-/** The list with this record in it (it replaces the one on the same sketch: one picture per sketch). */
-export const withUnderlay = (list: Underlay[], u: Underlay): Underlay[] => [...list.filter((x) => x.sketch !== u.sketch), u];
+/** The list with this record in it (replaces the one with the same id, or on the same sketch when adding a new sketch underlay). */
+export const withUnderlay = (list: Underlay[], u: Underlay): Underlay[] =>
+  [...list.filter((x) => x.id !== u.id && (isStdPlaneUnderlay(u.sketch) || x.sketch !== u.sketch)), u];
 export const withoutUnderlay = (list: Underlay[], id: string): Underlay[] => list.filter((x) => x.id !== id);
+export const underlayById = (list: Underlay[], id: string | null): Underlay | null => (id ? list.find((u) => u.id === id) ?? null : null);
 
-/** The records whose sketch is no longer in the part (a cancelled sketch leaves nothing behind). `keep` is the sketch being edited, not yet a feature. */
-export const pruneUnderlays = (list: Underlay[], featureIds: ReadonlySet<string>, keep?: string): Underlay[] => list.filter((u) => featureIds.has(u.sketch) || u.sketch === keep);
+/** The records whose sketch is no longer in the part (a cancelled sketch leaves nothing behind). Standard-plane images and `keep` always stay. */
+export const pruneUnderlays = (list: Underlay[], featureIds: ReadonlySet<string>, keep?: string): Underlay[] =>
+  list.filter((u) => isStdPlaneUnderlay(u.sketch) || featureIds.has(u.sketch) || u.sketch === keep);
+
+/** Resolve the 3D plane frame for an underlay (active sketch, saved sketch feature, or standard plane). */
+export function underlayFrameOf(
+  u: Underlay,
+  activeSketchId: string | null,
+  activeFrame: UnderlayFrame | null,
+  sketchFrameOf: (sketchId: string) => UnderlayFrame | null,
+): UnderlayFrame | null {
+  if (isStdPlaneUnderlay(u.sketch)) return stdPlaneFrame(u.sketch);
+  if (activeSketchId && u.sketch === activeSketchId && activeFrame) return activeFrame;
+  return sketchFrameOf(u.sketch);
+}
 
 /** Height in mm. */
 export const heightOf = (u: Underlay): number => (u.w * u.pxH) / u.pxW;
@@ -98,7 +125,7 @@ export function calibrated(u: Underlay, a: { x: number; y: number }, b: { x: num
 /** The shape the viewport draws, or null while the picture is hidden. */
 export function shapeOf(u: Underlay | null, frame: UnderlayFrame | null): UnderlayShape | null {
   if (!u || !frame || !u.visible) return null;
-  return { frame, url: `data:${u.mime};base64,${u.data}`, pxW: u.pxW, pxH: u.pxH, w: u.w, x: u.x, y: u.y, rot: u.rot, opacity: u.opacity };
+  return { id: u.id, frame, url: `data:${u.mime};base64,${u.data}`, pxW: u.pxW, pxH: u.pxH, w: u.w, x: u.x, y: u.y, rot: u.rot, opacity: u.opacity };
 }
 
 /** A field's text as a number; null when it is not one (the panel then leaves the record as it was). */

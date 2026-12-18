@@ -6,7 +6,8 @@
 //
 // Direction: a boss goes along the sketch normal, a cut against it, `flip` reverses either (see defaultFlip in @kit/sketch). Mid-plane
 // (symmetric) extrudes both ways: the arrow sits on the far face on the normal's side and the total changes twice as fast.
-// 'through' and the up-to ends have no depth to drag, so no arrow.
+// 'through' and the up-to ends have no depth to drag, so no arrow. With `autoOp` (a profile on a body), dragging back through the
+// plane swaps Add and Cut instead, and the number says which it is now.
 import type { EditOp } from '@ck/session';
 import { V, type HandleSpec, type Vec3 } from '@kit/viewport';
 import { t } from '../i18n';
@@ -25,6 +26,9 @@ export interface DepthArrowCtx {
   frame: Frame3;
   /** The centre of the profile in the sketch plane. */
   centre: { u: number; v: number; hu?: number };
+  /** The profile is drawn on a body's face and the op is Add or Cut: a drag back through the sketch plane switches Add and Cut (into the body
+   *  cuts, out of it adds; Shapr3D's live boolean) instead of turning the same op round. */
+  autoOp?: boolean;
   /** The depth at which a tapered extrude closes to a tip. */
   tipLimit?: number;
   /** The ops that preview this draft patch (depth, flip) together with the rest of the card's draft. */
@@ -46,23 +50,27 @@ export function depthArrowSession(c: DepthArrowCtx): HandleSession | null {
   const axis: Vec3 = V.mul(c.frame.z, sign).map((x) => x + 0) as Vec3;   // + 0: no negative zeros
   const k = mid ? 2 : 1;                 // a mid-plane total moves twice as far as the far face does
   const capAt = (q: number): Vec3 => worldOf(c.frame, c.centre.u, c.centre.v, sign * (mid ? q / 2 : q));
-  const arrow: HandleSpec = { id: 'depth', kind: 'arrow', origin: capAt(c.depth), axis, base: c.depth, scale: k, sizePx: 90, unit: 'mm', color: ACCENT, label: t('handles.depthArrow.label') };
+  const arrow: HandleSpec = { id: 'depth', kind: 'arrow', origin: capAt(c.depth), axis, base: c.depth, scale: k, sizePx: 90, unit: 'mm', color: ACCENT, label: t('handles.depthArrow.label'), typable: true };
   // the number sits at the profile's edge on the end cap, off the arrow it belongs to
   const labelAt = (q: number): Vec3 => worldOf(c.frame, c.centre.u + (c.centre.hu ?? 0), c.centre.v, sign * (mid ? q / 2 : q));
-  const label = (q: number): HandleSpec => ({ id: 'depthLabel', kind: 'label', origin: labelAt(q), axis, text: t('handles.depth', { v: fmt(Math.abs(q)) }), forId: 'depth', color: ACCENT, label: t('sizebox.label.tip') });
+  const swaps = !!c.autoOp && !mid && (c.op === 'add' || c.op === 'cut');
+  const opAt = (q: number): 'add' | 'cut' | 'intersect' => (swaps && q < 0 ? (c.op === 'add' ? 'cut' : 'add') : c.op);
+  const words = (q: number, tip = false): string => swaps ? t(opAt(q) === 'cut' ? 'handles.depth.cut' : 'handles.depth.add', { v: fmt(Math.abs(q)) }) + (tip ? ' ' + t('handles.depth.tipNote') : '') : t(tip ? 'handles.depth.tip' : 'handles.depth', { v: fmt(Math.abs(q)) });
+  const label = (q: number): HandleSpec => ({ id: 'depthLabel', kind: 'label', origin: labelAt(q), axis, text: words(q), forId: 'depth', color: ACCENT, label: t('sizebox.label.tip') });
 
   /** The draft patch for a dragged total: a drag back through the sketch plane is the same extrude the other way round. */
   const patch = (q0: number): Record<string, unknown> | null => {
     const q = clampToTip(q0, c.tipLimit).value;
     if (Math.abs(q) < MIN_SIZE) return null;
     if (q > 0) return { depth: round2(q) };
+    if (swaps) return { depth: round2(-q), op: opAt(q) };
     return mid ? { depth: round2(-q) } : { depth: round2(-q), flip: c.flip ? null : true };
   };
   return {
     kind: 'extrude-depth', target: c.id, specs: [arrow, label(c.depth)],
     preview: (_id, q) => { const p = patch(q); return p ? c.ops(p) : null; },
     commit: (_id, q) => { const p = patch(q); return p ? { ops: [], create: false, draft: p, ...(clampToTip(q, c.tipLimit).clamped ? { notice: t('tip.limited', { h: fmt(c.tipLimit!) }) } : {}) } : null; },
-    format: (_id, q) => { const c2 = clampToTip(q, c.tipLimit); return t(c2.atTip ? 'handles.depth.tip' : 'handles.depth', { v: fmt(Math.abs(c2.value)) }); },
+    format: (_id, q) => { const c2 = clampToTip(q, c.tipLimit); return words(c2.value, c2.atTip); },
     live: (_id, q) => [label(clampToTip(q, c.tipLimit).value)],
     step: () => niceStep(c.depth!),
   };
@@ -70,4 +78,4 @@ export function depthArrowSession(c: DepthArrowCtx): HandleSession | null {
 
 /** A string that changes whenever the arrow must be rebuilt (the value, the direction, the profile). */
 export const depthArrowKey = (c: DepthArrowCtx | null | undefined): string =>
-  c ? [c.id, c.op, c.end, c.depth, c.flip, c.centre.u, c.centre.v, c.centre.hu ?? '', c.frame.o.join(','), c.frame.z.join(','), c.tipLimit ?? ''].join('|') : '';
+  c ? [c.id, c.op, c.autoOp ? 'a' : '', c.end, c.depth, c.flip, c.centre.u, c.centre.v, c.centre.hu ?? '', c.frame.o.join(','), c.frame.z.join(','), c.tipLimit ?? ''].join('|') : '';

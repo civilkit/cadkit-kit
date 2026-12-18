@@ -13,6 +13,8 @@ export interface PanelToolsProps {
   /** the mirror is on but the half does not touch the plane: the image stands apart as a second panel (a note, not a refusal) */
   mirrorApart?: boolean;
   thickness: string; onThickness(v: string): void; side: 'back' | 'front'; onSide(s: 'back' | 'front'): void;
+  /** soften sharp creases & tight bends and apply the typed thickness in one undo step */
+  onRelaxThickness?(): void;
   /** the sections the panel was made from are known (Rebuild from sections is offered) */
   canRebuild: boolean;
   /** the cage differs from the one the sections give: a rebuild replaces hand edits, so it asks once more */
@@ -26,8 +28,11 @@ export interface PanelToolsProps {
 }
 export interface PanelReport { faces: number; exactFaces: number; normalDeviation?: number; thicknessMin?: number; thicknessMax?: number; thickness?: number; fromSections: boolean }
 
+export type SubdDisplay = 'both' | 'cage' | 'skin';
+
 export interface SubdPanelProps {
   panel?: PanelToolsProps;
+  display?: SubdDisplay; onDisplay?(d: SubdDisplay): void;
   mode: CageMode; onMode(m: CageMode): void;
   selected: number; onClear(): void;
   step: string; onStep(v: string): void; onMove(axis: 0 | 1 | 2, sign: 1 | -1): void;
@@ -41,7 +46,9 @@ export interface SubdPanelProps {
 
 const AXES = ['X', 'Y', 'Z'] as const;
 const MODES: CageMode[] = ['point', 'edge', 'face'];
+const DISPLAYS: SubdDisplay[] = ['both', 'cage', 'skin'];
 const modeLabel = (m: CageMode): string => (m === 'point' ? t('subd.mode.point') : m === 'edge' ? t('subd.mode.edge') : t('subd.mode.face'));
+const displayLabel = (d: SubdDisplay): string => (d === 'both' ? t('subd.view.both') : d === 'cage' ? t('subd.view.cage') : t('subd.view.skin'));
 const hintFor = (m: CageMode): string => (m === 'point' ? t('subd.hint.point') : m === 'edge' ? t('subd.hint.edge') : t('subd.hint.face'));
 
 export function SubdPanel(p: SubdPanelProps) {
@@ -57,6 +64,13 @@ export function SubdPanel(p: SubdPanelProps) {
         <div class="fedit-title">{t('subd.title')}</div>
         <button type="button" class="fedit-cancel" onClick={p.onDone} title={t('subd.done')} aria-label={t('subd.done')}><Icon name="close" size={20} /></button>
       </div>
+      {p.onDisplay ? (
+        <EditorSection id="subd.view" title={t('subd.sec.view')}>
+          <div class="subd-seg" role="radiogroup" aria-label={t('subd.view')}>
+            {DISPLAYS.map((d) => <button key={d} type="button" class={'fedit-card-btn' + ((p.display ?? 'both') === d ? ' on' : '')} role="radio" aria-checked={(p.display ?? 'both') === d} data-display={d} onClick={() => p.onDisplay!(d)}>{displayLabel(d)}</button>)}
+          </div>
+        </EditorSection>
+      ) : null}
       <EditorSection id="subd.selection" title={t('subd.sec.selection')} help={t('subd.help')}>
         <div class="subd-seg" role="radiogroup" aria-label={t('subd.mode')}>
           {MODES.map((m) => <button key={m} type="button" class={'fedit-card-btn' + (p.mode === m ? ' on' : '')} role="radio" aria-checked={p.mode === m} data-mode={m} onClick={() => p.onMode(m)}>{modeLabel(m)}</button>)}
@@ -138,13 +152,18 @@ function PanelSection(props: { p: PanelToolsProps; num(v: string, on: (v: string
       {p.mirror && p.mirrorApart ? <div class="thread-hint" role="status" data-testid="subd-mirror-apart">{t('subd.panel.mirrorApart')}</div> : null}
       {num(p.thickness, p.onThickness, t('subd.panel.thickness'))}
       {thin ? (
-        <label class="fedit-fld" data-path="side">
-          <span class="fedit-fld-label">{t('subd.panel.side')}</span>
-          <select value={p.side} aria-label={t('subd.panel.side')} onChange={(e) => p.onSide(e.currentTarget.value as 'back' | 'front')}>
-            <option value="back">{t('subd.panel.side.back')}</option>
-            <option value="front">{t('subd.panel.side.front')}</option>
-          </select>
-        </label>
+        <>
+          <label class="fedit-fld" data-path="side">
+            <span class="fedit-fld-label">{t('subd.panel.side')}</span>
+            <select value={p.side} aria-label={t('subd.panel.side')} onChange={(e) => p.onSide(e.currentTarget.value as 'back' | 'front')}>
+              <option value="back">{t('subd.panel.side.back')}</option>
+              <option value="front">{t('subd.panel.side.front')}</option>
+            </select>
+          </label>
+          {p.onRelaxThickness ? (
+            <button type="button" class="fedit-card-btn subd-wide" data-act="relax-thickness" title={t('subd.panel.relaxThick.tip')} onClick={p.onRelaxThickness}>{t('subd.panel.relaxThick')}</button>
+          ) : null}
+        </>
       ) : <div class="thread-hint">{t('subd.panel.sheet')}</div>}
       {r ? (
         <div class="subd-report" data-testid="subd-report">

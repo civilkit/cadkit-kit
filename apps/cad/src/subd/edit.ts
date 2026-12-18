@@ -133,6 +133,61 @@ export function thicknessOps(f: SubdFeatureLike, t: number, side: 'back' | 'fron
   return replaceOps(f, open ? { op: 'surface' } : {}, ['thickness']);
 }
 
+/**
+ * Soften sharp creases and tight interior bends so an open SubD sheet can offset cleanly to `t` mm
+ * (like stamped sheet steel, which never has a zero-radius mathematical crease). Seam points on a
+ * mirrored panel stay locked to the symmetry plane; boundary points stay put.
+ */
+export function relaxThicknessOps(f: SubdFeatureLike, t: number, side: 'back' | 'front'): EditOp[] {
+  const d = dataOf(f);
+  const pts = d.cage.points.map((p) => [...p] as [number, number, number]);
+  const adj = pts.map(() => new Set<number>());
+  const edgeCount = new Map<string, number>();
+  for (const face of d.cage.faces) {
+    for (let k = 0; k < face.length; k++) {
+      const a = face[k], b = face[(k + 1) % face.length];
+      adj[a].add(b); adj[b].add(a);
+      const key = a < b ? `${a}:${b}` : `${b}:${a}`;
+      edgeCount.set(key, (edgeCount.get(key) ?? 0) + 1);
+    }
+  }
+  const boundary = new Set<number>();
+  for (const [key, n] of edgeCount) if (n === 1) { const [a, b] = key.split(':').map(Number); boundary.add(a); boundary.add(b); }
+  const plane = f.symmetry ? symmetryPlane(f.symmetry) : null;
+  const pn = plane ? (() => { const l = Math.hypot(...plane.normal) || 1; return plane.normal.map((x) => x / l) as [number, number, number]; })() : null;
+  const tol = plane?.tolerance ?? 1e-3;
+  const onSeam = (i: number): boolean => !!plane && !!pn && Math.abs(pts[i].reduce((s, v, k) => s + (v - plane.origin[k]) * pn[k], 0)) <= tol;
+
+  // Two gentle Laplacian relaxation passes on non-boundary vertices (seam vertices slide only in-plane)
+  let cur = pts;
+  for (let pass = 0; pass < 2; pass++) {
+    const next = cur.map((p) => [...p] as [number, number, number]);
+    for (let i = 0; i < cur.length; i++) {
+      if (boundary.has(i) && !onSeam(i)) continue;
+      const nbrs = [...adj[i]];
+      if (nbrs.length < 2) continue;
+      let mx = 0, my = 0, mz = 0;
+      for (const j of nbrs) { mx += cur[j][0]; my += cur[j][1]; mz += cur[j][2]; }
+      mx /= nbrs.length; my /= nbrs.length; mz /= nbrs.length;
+      const dx = (mx - cur[i][0]) * 0.35, dy = (my - cur[i][1]) * 0.35, dz = (mz - cur[i][2]) * 0.35;
+      if (onSeam(i) && pn) {
+        const dot = dx * pn[0] + dy * pn[1] + dz * pn[2];
+        next[i] = [cur[i][0] + dx - dot * pn[0], cur[i][1] + dy - dot * pn[1], cur[i][2] + dz - dot * pn[2]];
+      } else if (!boundary.has(i)) {
+        next[i] = [cur[i][0] + dx, cur[i][1] + dy, cur[i][2] + dz];
+      }
+    }
+    cur = next;
+  }
+  const open = isOpenCage(d.cage);
+  const patch: Record<string, unknown> = { cage: { points: cur, faces: d.cage.faces }, creases: [], corners: [] };
+  if (t > 0) {
+    patch.thickness = { t, side };
+    if (open && f.op === 'surface') patch.op = 'newBody';
+  }
+  return replaceOps(f, patch);
+}
+
 const sameCage = (a: SubdCage, b: SubdCage): boolean =>
   a.points.length === b.points.length && a.faces.length === b.faces.length && a.points.every((p, i) => p.every((v, k) => Math.abs(v - b.points[i][k]) < 1e-6));
 

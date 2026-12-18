@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "conduit-snap-clip",
  "features": [
   {
@@ -9,7 +10,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -6
   },
@@ -62,7 +63,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 13.4
   },
@@ -144,8 +145,8 @@
      ],
      "at": [
       0,
-      19.67681447869857,
-      4.96
+      -4.96,
+      19.67681447869857
      ]
     },
     {
@@ -155,8 +156,8 @@
      ],
      "at": [
       0,
-      19.67681447869857,
-      -4.96
+      4.96,
+      19.67681447869857
      ]
     }
    ]
@@ -167,7 +168,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -0.5
   },
@@ -242,7 +243,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -1
   },
@@ -284,7 +285,7 @@
    "id": "F14",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "points": [
     {

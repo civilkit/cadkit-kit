@@ -2,6 +2,8 @@
 // models) as one assembly, each part imported through the normal SolidWorks path so it keeps its history folder.
 //   CK_WASM=<ck_wasm.wasm> NIST_SAMPLES=<dir holding nist_ftc_07 .. nist_ftc_10, each with a .SLDPRT> npx vite-node apps/cad/scripts/genNistAssembly.ts
 // The placements and mates are derived in docs/assemblies.md ("NIST test assembly"); the numbers below are the hole positions of the parts.
+// NOTE: this writes a Y-up document. The shipped sample was turned Z-up afterwards ((x, y, z) -> (x, -z, y) on every insertPart frame, upAxis 'z',
+// explode offsets along Z as in NIST_EXPLODE); a rerun must apply the same turn before it replaces the sample.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Session } from '@ck/session';

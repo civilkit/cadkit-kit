@@ -32,6 +32,10 @@ A sketch dimension takes the same text. Double-click the dimension label (or its
 
 Sketch point coordinates and circle radii in the sketch itself are plain numbers. To drive a size from a variable, dimension it and give the dimension an expression. See [Constraints and dimensions](../sketching/constraints.md).
 
+### Making a variable from a field
+
+While you are in a number field of a feature card (Depth, Radius, Thickness...), a small **x=** button sits to its left. Click it and the field's value becomes a new variable named after the field (`depth`, or `depth1` when that name is taken), and the field changes to `=depth` so it follows the variable. Change the variable in the Variables panel and every field that uses it follows. Fields that take only a plain number, and counts, have no **x=** button.
+
 ## The Variables panel
 
 Open it from **Home > Create > Variables** (it shares the Catalog button) or from the **Variables** tab of the left panel.

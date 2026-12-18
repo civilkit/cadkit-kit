@@ -1,0 +1,5 @@
+#!/bin/sh
+# Source-size budget at push time: no pinned file is over its cap and no budget pin was raised since ci/main.
+# Catches commits made with --no-verify; the full suite's size_check.test.ts is the backstop that needs no hook.
+root=$(git rev-parse --show-toplevel)
+node "$root/tools/size_check.mjs" --ratchet ci/main || exit 1

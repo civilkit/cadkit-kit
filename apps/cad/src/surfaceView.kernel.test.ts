@@ -37,7 +37,7 @@ describe('surface bodies with the real kernel', { skip: !process.env.CK_WASM }, 
     expect(b.surfaces![1].mesh.faceIds.every((f) => f.startsWith('F8.'))).toBe(true);
     expect(b.surfaces!.every((x) => x.mesh.triFace.length > 0 && x.edges.length > 0)).toBe(true);
     // the patch plane is 30 up: the box covers it
-    expect(b.box.max[1]).toBeGreaterThanOrEqual(30 - 1e-6);
+    expect(b.box.max[2]).toBeGreaterThanOrEqual(30 - 1e-6);
   }, 60000);
 
   it('knows which body owns a sheet face or edge, and selects them like the solid', async () => {

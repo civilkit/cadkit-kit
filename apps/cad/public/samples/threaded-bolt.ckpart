@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "Threaded bolt",
  "features": [
   {
@@ -9,7 +10,7 @@
    "name": "Head",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -105,7 +106,7 @@
    "name": "Shaft",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -153,8 +154,8 @@
      ],
      "at": [
       5,
-      40,
-      0
+      0,
+      40
      ]
     }
    ]
@@ -177,7 +178,7 @@
    "name": "Block",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -250,7 +251,7 @@
    "name": "Tapped hole",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {

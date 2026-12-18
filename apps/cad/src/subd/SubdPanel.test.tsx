@@ -105,5 +105,13 @@ describe('Edit SubD body-panel tools', () => {
     const off = render(<SubdPanel {...props({ panel: panel({ mirror: false, mirrorApart: true }) })} />);
     expect(off.container.querySelector('[data-testid="subd-mirror-apart"]')).toBeNull();
   });
+  it('switches the View display mode between Both, Cage and Skin', () => {
+    const onDisplay = vi.fn();
+    const { container } = render(<SubdPanel {...props({ display: 'both', onDisplay })} />);
+    expect(q(container, '[data-display="both"]').getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(q(container, '[data-display="cage"]'));
+    fireEvent.click(q(container, '[data-display="skin"]'));
+    expect(onDisplay.mock.calls).toEqual([['cage'], ['skin']]);
+  });
 });
 

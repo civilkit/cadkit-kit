@@ -75,6 +75,14 @@ When something is selected, a list appears at the bottom right of the viewport. 
 
 The status bar summarises the selection, for example `3 faces, 12.4 cm²`, `2 edges, 14 mm` or `1 body`. Areas and lengths come from the displayed mesh, so they are exact for flat faces and close for curved ones. For exact numbers use [Measure and inspect](../analysis/measure.md).
 
+## The tool strip beside a selection
+
+Click a face, edge, corner or body and a small strip of tools appears just below the pointer: for a face **Sketch on selected face**, **Hole**, **Shell**, **Fillet**, **Chamfer** and **Isolate**; for an edge **Fillet**, **Chamfer**, **Select tangent** and **Isolate**; for a body **Move body**, **Shell**, the two patterns and **Isolate**. Only tools that can run on what is picked are shown. **Isolate** (key `I`) shows only the bodies of the selection and ghosts the rest; it then reads **Show all**, and `I` again brings everything back. The strip goes when the selection changes, when you orbit, or when a tool or sketch opens. Turn it off in **Settings > Layout > Tool strip beside the selection**.
+
+The same strip works on a sketch you have not used yet: click inside one of its closed regions (nothing being edited) and the region lights up with **Extrude** and **Extruded cut**. Either opens its card on that region only; the sketch's other regions stay free for later. A body in front of the sketch takes the click instead.
+
+For a profile drawn on a face of the body, the extrude's arrow also chooses the operation: pull it out of the body and it adds, push it back through the face and it cuts. The number beside the arrow reads **Add** or **Cut**, and the card's Operation follows.
+
 ## How a selection feeds a command
 
 Commands read the selection when you run them. Greyed commands tell you what they are missing.

@@ -12,6 +12,7 @@ export const NIST_PARTS = [
  * reached by one axis turn; the mates then give the exact pose (the seeds only have to be near it).
  * FTC 8 lies on the rim (its z = 0 face on the y = 12.7 rim of FTC 7); FTC 9 is 3.03784 thick on the four standoffs at y = -104.14;
  * FTC 10 stands on FTC 9 (y = -104.14 + 3.03784), its four holes (140 x 57) on the FTC 9 pattern centred at (-28.65, -31.6).
+ * These seeds are in the Y-up frame the parts were derived in; the shipped sample is a Z-up document, turned (x, y, z) -> (x, -z, y) after the mates solve.
  */
 export const NIST_PLACEMENTS: Record<string, { dx?: number; dy?: number; dz?: number; axis?: 'x' | 'y' | 'z' | null; angle?: number }> = {
   '07': { axis: 'y', angle: 180 },
@@ -37,12 +38,12 @@ export const NIST_MATES: NistMate[] = [
 ];
 
 /**
- * The exploded view saved in the sample: the base stays, everything else is lifted along +Y (the lid's normal, the way the stack is
+ * The exploded view saved in the sample: the base stays, everything else is lifted along +Z (the lid's normal, the way the stack is
  * built) in stages, the plate first, then the component, then the lid (mm, from the part boxes: base 311 x 136 x 222 with its rim at
- * y = 12.7, lid 311 x 48 x 222 on the rim, plate 279 x 3 x 190 on the standoffs at y = -104.14, component 158 x 31 x 75 on the plate).
+ * z = 12.7, lid 311 x 222 x 48 on the rim, plate 279 x 190 x 3 on the standoffs at z = -104.14, component 158 x 75 x 31 on the plate).
  *   plate     +125 : lifted out of the base, its underside 8 above the rim
  *   component +150 : 25 above the lifted plate
  *   lid       +110 : 43 above the lifted component, 110 above the rim
  * Offsets are world-space and within the +-150 mm range of the panel's slider. `spread` is 0: only these offsets move parts.
  */
-export const NIST_EXPLODE = { spread: 0, dir: 'auto', manual: { F2: [0, 110, 0], F3: [0, 125, 0], F4: [0, 150, 0] } } as const;
+export const NIST_EXPLODE = { spread: 0, dir: 'auto', manual: { F2: [0, 0, 110], F3: [0, 0, 125], F4: [0, 0, 150] } } as const;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { underlayCorners, underlayHeight, underlayPlacement, type UnderlayShape } from './underlay';
+import { pointInUnderlay, rayPlaneUv, underlayCorners, underlayHeight, underlayPlacement, type UnderlayShape } from './underlay';
 
 // the front plane of a part: sketch x along world X, sketch y along world Z, normal -Y, origin at 5 mm along X
 const frame = { o: [5, 0, 0], x: [1, 0, 0], y: [0, 0, 1], z: [0, -1, 0] };
@@ -26,5 +26,16 @@ describe('underlay placement', () => {
     near(p.up, [-1, 0, 0]);
     const c = underlayCorners(shape({ rot: 90 }));
     near(c[0], [5 + 25, 0, -50]);   // the lower left corner after the quarter turn: (-50,-25) becomes (25,-50)
+  });
+  it('rayPlaneUv and pointInUnderlay hit-test the quad for direct dragging', () => {
+    const uv = rayPlaneUv(frame, [15, 20, -4], [0, -1, 0])!;
+    expect(uv[0]).toBeCloseTo(10, 9);
+    expect(uv[1]).toBeCloseTo(-4, 9);
+    expect(rayPlaneUv(frame, [0, 20, 0], [1, 0, 0])).toBeNull();      // parallel to plane
+    expect(rayPlaneUv(frame, [0, 20, 0], [0, 1, 0])).toBeNull();      // behind camera
+    const s = shape({ x: 10, y: -4, rot: 90 });                        // 50 wide along u, 100 tall along v after 90° turn
+    expect(pointInUnderlay(s, 10, -4)).toBe(true);
+    expect(pointInUnderlay(s, 10 + 24, -4 + 49)).toBe(true);
+    expect(pointInUnderlay(s, 10 + 30, -4)).toBe(false);              // outside the 50 mm rotated width
   });
 });

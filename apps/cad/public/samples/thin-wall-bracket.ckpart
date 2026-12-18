@@ -1,10 +1,11 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "thin-wall-bracket",
  "features": [
   {
-   "type": "sketch", "id": "F1", "name": "C arc", "plane": {"kind": "std", "id": "front"},
+   "type": "sketch", "id": "F1", "name": "C arc", "plane": {"kind": "std", "id": "xz"},
    "points": [
     {"id": "p0", "x": 20, "y": 0}, {"id": "p1", "x": 14, "y": 14}, {"id": "p2", "x": 0, "y": 20},
     {"id": "p3", "x": -14, "y": 14}, {"id": "p4", "x": -20, "y": 0}, {"id": "p5", "x": -14, "y": -14}
@@ -17,7 +18,7 @@
    "thin": {"thickness": 3, "side": "mid", "ends": "flat", "cornerStyle": "mitre"}
   },
   {
-   "type": "sketch", "id": "F3", "name": "Sleeve profile", "plane": {"kind": "std", "id": "front"},
+   "type": "sketch", "id": "F3", "name": "Sleeve profile", "plane": {"kind": "std", "id": "xz"},
    "points": [
     {"id": "a", "x": 17, "y": -8}, {"id": "b", "x": 17, "y": 8},
     {"id": "o1", "x": 0, "y": -14}, {"id": "o2", "x": 0, "y": 14}

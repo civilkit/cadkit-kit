@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/preact';
-import { ExprInput, VarsContext, growWidth, placePopup } from './ExprInput';
+import { ExprInput, VarsContext, MakeVarContext, growWidth, placePopup } from './ExprInput';
 import { FeatureEditor } from './FeatureEditor';
 import { resolveVariables } from './expr';
 
@@ -200,5 +200,28 @@ describe('completion list', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     expect(calls.at(-1)).toBe(2);
     proto.scrollIntoView = old;
+  });
+});
+
+describe('x= (make a variable from the value)', () => {
+  it('only where the app provides it, and not on a driven, plain or count field', () => {
+    const none = render(<ExprInput value={5} label="Depth" onValue={() => {}} />);
+    expect(none.container.querySelector('.expr-mkvar')).toBeNull();
+    cleanup();
+    const mk = async () => 'depth';
+    const at = (el: preact.JSX.Element) => { const r = render(<MakeVarContext.Provider value={mk}>{el}</MakeVarContext.Provider>); const b = r.container.querySelector('.expr-mkvar'); cleanup(); return b; };
+    expect(at(<ExprInput value={5} label="Depth" onValue={() => {}} />)).not.toBeNull();
+    expect(at(<ExprInput value="=w" label="Depth" onValue={() => {}} />)).toBeNull();
+    expect(at(<ExprInput value={5} label="Angle" plain onValue={() => {}} />)).toBeNull();
+    expect(at(<ExprInput value={5} label="Count" integer onValue={() => {}} />)).toBeNull();
+  });
+  it('makes the variable from label, value and unit, then drives the field by it', async () => {
+    const calls: unknown[] = []; const got: unknown[] = [];
+    const mk = async (label: string, value: number, unit?: string) => { calls.push([label, value, unit]); return 'depth'; };
+    const r = render(<MakeVarContext.Provider value={mk}><ExprInput value={12.5} label="Depth" unit="mm" onValue={(v) => got.push(v)} /></MakeVarContext.Provider>);
+    fireEvent.click(r.container.querySelector('.expr-mkvar')!);
+    await Promise.resolve(); await Promise.resolve();
+    expect(calls).toEqual([['Depth', 12.5, 'mm']]);
+    expect(got).toEqual(['=depth']);
   });
 });

@@ -48,7 +48,7 @@ import { DEFAULT_ANALYSIS, sanitizeAnalysis, type AnalysisOptions, type ExactCur
 import { markerSegments, markerColor, MARKER_HALF_PX, ANCHOR_HALF_PX, type MarkerStyle } from './snapMarks';
 import { cursorFor, type CursorContext } from './cursorPolicy';
 import { adaptiveGrid } from './gridSpacing';
-import { planeToWorld, rayPlane, lookNormalPose, sketchEditPolylines, sketchEditFit, sketchFitParts, sketchPointWorld, lookAngleDeg, pointsInView, keepsSketchDrag } from './sketchedit';
+import { planeToWorld, rayPlane, planeHidden, lookNormalPose, sketchEditPolylines, sketchEditFit, sketchFitParts, sketchPointWorld, lookAngleDeg, pointsInView, keepsSketchDrag } from './sketchedit';
 import { threadHelix } from './threadHelix';
 
 export interface ViewFrame {
@@ -125,6 +125,7 @@ export interface ViewportOptions {
   onSketchMove?(pointId: string, u: number, v: number): void;
   /** The point drag ended: the pointer went up, the press was cancelled, or the sketch went away under it. */
   onSketchDragEnd?(pointId: string): void;
+  onUnderlayMove?(id: string, x: number, y: number, commit: boolean): void;
   /** A sketch tool is active: the pointer in plane coordinates (and in host pixels, for placing fields). */
   onSketchPointer?(ev: SketchPointerEvent): void;
   /** Select mode (no tool): a click that did not hit a point or start a drag, in plane coordinates. */
@@ -211,7 +212,8 @@ import { skyColors, sanitizeHour } from './sky';
 import type { SectionSpec } from './section';
 import { buildMeasureMarks, disposeMarks, type MeasureMark } from './measureMarks';
 import { buildTrail } from './trailLine';
-import { underlayPlacement, type UnderlayShape } from './underlay';
+import type { UnderlayShape } from './underlay';
+import { UnderlayLayer } from './underlayLayer';
 
 export type StudioEdges = 'normal' | 'light' | 'none';
 export class Viewport {
@@ -322,7 +324,7 @@ export class Viewport {
   private sketchPreviewGroup: THREE.Group | null = null;
   private sketchPreviewShapes: SketchPreviewShape[] = [];
   private sketchGridGroup: THREE.Group | null = null;
-  private underlay: { mesh: THREE.Mesh; url: string } | null = null;
+  private readonly underlays = new UnderlayLayer(this.scene, () => this.requestRender());
   private gridBase = 0;
   private gridVisible = true;
   private sketchRefreshPending = false;
@@ -824,13 +826,13 @@ export class Viewport {
     return { origin: [rc.ray.origin.x, rc.ray.origin.y, rc.ray.origin.z], dir: [rc.ray.direction.x, rc.ray.direction.y, rc.ray.direction.z] };
   }
   private cagePreview: THREE.Mesh | null = null;
-  private cagePreviewOwnColours = false;
+  private cagePreviewOwnColours = false; private cageHideModel = false;
+  setCageHideModel(hide: boolean): void { if (this.cageHideModel === hide) return; this.cageHideModel = hide; if (!hide) { this.releaseCageHide(); this.applyMeshLook(); } else { this.enforceCagePreview(); this.requestRender(); } }
   /** A triangle mesh shown instead of the model while the cage is dragged (the live preview); null puts the model back. */
   setCagePreview(m: { positions: ArrayLike<number>; normals: ArrayLike<number>; indices: ArrayLike<number>; colors?: ArrayLike<number>; legend?: Legend } | null): void {
     if (this.cagePreview) { this.scene.remove(this.cagePreview); this.cagePreview.geometry.dispose(); }
     this.cagePreview = null; this.cagePreviewOwnColours = false;
-    const hideable = [this.mesh, this.hull, this.edgeLines, this.hiddenEdgeLines].filter(Boolean) as THREE.Object3D[];
-    if (!m) { for (const o of hideable) o.visible = o.userData.cageHidden === true ? true : o.visible; for (const o of hideable) delete o.userData.cageHidden; this.analysis.endPreview(); this.applyAnalysis(); this.applyOwnBodies(); this.applyGlassStyle(); this.requestRender(); return; }
+    if (!m) { this.releaseCageHide(); this.analysis.endPreview(); this.applyAnalysis(); this.applyOwnBodies(); this.applyGlassStyle(); this.enforceCagePreview(); this.requestRender(); return; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from(m.positions), 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from(m.normals), 3));
@@ -852,7 +854,6 @@ export class Viewport {
     this.analysis.applyPreview(this.cagePreview, this.analysisOpts, ['shaded', 'translucent'].includes(styleSpec(this.look.style).faces));
     }
     this.scene.add(this.cagePreview);
-    for (const o of hideable) if (o.visible) { o.userData.cageHidden = true; o.visible = false; }
     this.enforceCagePreview();
     this.requestRender();
   }
@@ -862,7 +863,7 @@ export class Viewport {
   setSketchEdit(v: SketchEditShape | null): void {
     this.clearSketchOverlay();
     if (this.groundGrid) { this.groundGrid.visible = !v && this.layerOn('grid'); if (!v && this.layerOn('grid')) this.buildGroundGrid(this.box); }   // the sketch has its own grid
-    if (!v) { this.setSketchUnderlay(null); this.setSketchTool(false); this.disposeGroup(this.sketchGridGroup); this.sketchGridGroup = null; this.sketchDef = null; this.sketchConflict = null; this.sketchFree = null; }
+    if (!v) { this.setSketchTool(false); this.disposeGroup(this.sketchGridGroup); this.sketchGridGroup = null; this.sketchDef = null; this.sketchConflict = null; this.sketchFree = null; }
     this.sketchDefLines = [];
     const leaving = !v && !!this.sketchEdit;
     // a drag goes on through the solver's new frames of the same sketch; it ends when the sketch or its point goes away
@@ -930,32 +931,9 @@ export class Viewport {
     this.requestRender();
   }
 
-  /** A picture on the sketch plane to trace, drawn under the sketch's lines and never picked. Null removes it. */
-  setSketchUnderlay(s: UnderlayShape | null): void {
-    if (!s || !(s.w > 0)) {
-      if (this.underlay) { this.scene.remove(this.underlay.mesh); this.underlay.mesh.geometry.dispose(); (this.underlay.mesh.material as THREE.MeshBasicMaterial).map?.dispose(); (this.underlay.mesh.material as THREE.Material).dispose(); this.underlay = null; this.requestRender(); }
-      return;
-    }
-    const p = underlayPlacement(s);
-    if (!this.underlay || this.underlay.url !== s.url) {
-      this.setSketchUnderlay(null);
-      const tex = new THREE.TextureLoader().load(s.url, () => { this.requestRender(); });
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-      mesh.userData.pickable = false;
-      mesh.renderOrder = -10;   // before the sketch's lines, which are drawn over it
-      mesh.matrixAutoUpdate = false;
-      this.scene.add(mesh);
-      this.underlay = { mesh, url: s.url };
-    }
-    const m = this.underlay.mesh;
-    (m.material as THREE.MeshBasicMaterial).opacity = Math.min(1, Math.max(0.05, s.opacity));
-    // the unit plane is stretched to the picture and put on the sketch plane's frame, turned by `rot`
-    m.matrix.makeBasis(new THREE.Vector3(...p.right).multiplyScalar(p.width), new THREE.Vector3(...p.up).multiplyScalar(p.height), new THREE.Vector3(...p.normal)).setPosition(p.centre[0], p.centre[1], p.centre[2]);
-    m.matrixWorldNeedsUpdate = true;
-    this.requestRender();
-  }
+  setSketchUnderlay(s: UnderlayShape | null): void { this.underlays.setShapes(s ? [s] : []); }
+  setUnderlays(shapes: UnderlayShape[]): void { this.underlays.setShapes(shapes); }
+  setDraggableUnderlay(id: string | null): void { this.underlays.setDraggable(id); }
 
   /** Colour the sketch's geometry by how defined it is: dark when fully defined, red when over-constrained (blue stays for under-defined). Null clears. */
   setSketchDefinition(map: Record<string, 'under' | 'full' | 'over'> | null): void {
@@ -1288,19 +1266,18 @@ export class Viewport {
     this.requestRender();
   }
 
-  private regionPick: { frame: ViewFrame; move(u: number, v: number | null): void; tap(u: number, v: number): boolean } | null = null;
-  /**
-   * While the Extrude / Revolve editor is open: the pointer over the sketch's plane is reported in sketch coordinates (`move`, with
-   * v = null off the plane) and a click that is not a drag goes to `tap`, which returns true when it used the click (a region was toggled).
-   */
-  setRegionPicker(hook: { frame: ViewFrame; move(u: number, v: number | null): void; tap(u: number, v: number): boolean } | null): void {
-    this.regionPick = hook;
-  }
+  private regionPick: { frame: ViewFrame; move(u: number, v: number | null): void; tap(u: number, v: number): boolean; unoccluded?: boolean } | null = null;
+  /** While the Extrude / Revolve editor is open, or at rest over a sketch: the pointer over the sketch's plane is reported in sketch coordinates (`move`, with
+   *  v = null off the plane) and a click that is not a drag goes to `tap`, which returns true when it used the click (a region was picked).
+   *  `unoccluded`: a point of the plane behind a body counts as off it (the body gets the click). */
+  setRegionPicker(hook: { frame: ViewFrame; move(u: number, v: number | null): void; tap(u: number, v: number): boolean; unoccluded?: boolean } | null): void { this.regionPick = hook; }
   private regionPlaneAt(x: number, y: number): [number, number] | null {
     if (!this.regionPick) return null;
     this.raycaster.setFromCamera(this.ndc(x, y), this.camera);
     const o = this.raycaster.ray.origin, d = this.raycaster.ray.direction;
-    return rayPlane([o.x, o.y, o.z], [d.x, d.y, d.z], this.regionPick.frame as never);
+    const uv = rayPlane([o.x, o.y, o.z], [d.x, d.y, d.z], this.regionPick.frame as never);
+    const mesh = this.mesh, hidden = uv && this.regionPick.unoccluded && mesh?.visible && planeHidden([o.x, o.y, o.z], [d.x, d.y, d.z], this.regionPick.frame as never, this.raycaster.intersectObject(mesh, false)[0]?.distance ?? null);
+    return hidden ? null : uv;
   }
 
   private placement: PlacementHook | null = null;
@@ -2053,11 +2030,15 @@ export class Viewport {
     this.requestRender();
   }
 
-  /** While a cage preview is drawn the bodies stay hidden, whatever re-applies the look (a drag's redraws showed them again). */
+  /** While a cage preview or Cage-only view is active the bodies stay hidden, whatever re-applies the look. */
   private enforceCagePreview(): void {
-    if (!this.cagePreview) return;
-    for (const o of [this.mesh, this.hull, this.edgeLines, this.hiddenEdgeLines, ...this.own.map((x) => x.mesh), ...this.glass.map((x) => x.mesh)]) if (o) o.visible = false;
+    if (!this.cagePreview && !this.cageHideModel) return;
+    // marked when hidden, so releaseCageHide shows it again: also a body built meanwhile (a cage edit's rebuild lands before its preview is cleared)
+    for (const o of [this.mesh, this.hull, this.edgeLines, this.hiddenEdgeLines]) if (o) { if (o.visible) o.userData.cageHidden = true; o.visible = false; }
+    for (const o of [...this.own.map((x) => x.mesh), ...this.glass.map((x) => x.mesh)]) if (o) o.visible = false;
   }
+  /** Show again what the cage preview or the Cage view hid, and only that (the look's own choices, such as hidden edges off, stay). */
+  private releaseCageHide(): void { for (const o of [this.mesh, this.hull, this.edgeLines, this.hiddenEdgeLines]) if (o?.userData.cageHidden) { o.visible = true; delete o.userData.cageHidden; } }
 
   /** Surface analysis (zebra, curvature maps, draft colours, curvature comb), viewer-only like the look. */
   setAnalysis(o: Partial<AnalysisOptions>): void {
@@ -3093,7 +3074,7 @@ export class Viewport {
     this.clearSketchOverlay();
     this.clearBody();
     this.disposeGroundGrid();
-    this.setSketchUnderlay(null);   // the picture's texture, material and quad
+    this.underlays.dispose();   // the pictures' textures, materials and quads
     this.refPlanes.dispose();
     this.scene.background = null; this.scene.environment = null;
     this.bgTexture?.dispose(); this.bgTexture = null;
@@ -3386,13 +3367,19 @@ export class Viewport {
         this.sketchDrag = id;
         this.controls.enabled = false; // orbit off while dragging a point
         this.dom.setPointerCapture(e.pointerId);
-      } else if (e.button === 0 && e.pointerType !== 'touch') {   // a finger keeps turning the view
+      } else if (e.button === 0 && e.pointerType !== 'touch' && !this.modPan && this.tryStartUnderlayDrag(e)) return;
+      else if (e.button === 0 && e.pointerType !== 'touch') {   // a finger keeps turning the view
         const r = this.dom.getBoundingClientRect();
         this.rubber = { cx: e.clientX, cy: e.clientY, x: e.clientX - r.left, y: e.clientY - r.top, moved: false };
         this.dom.setPointerCapture(e.pointerId);
       }
-    }
+    } else if (e.button === 0 && e.pointerType !== 'touch' && !this.pickIntercept && this.tryStartUnderlayDrag(e)) return;
   };
+  private tryStartUnderlayDrag(e: PointerEvent): boolean {
+    this.raycaster.setFromCamera(this.ndc(e.clientX, e.clientY), this.camera);
+    if (!this.underlays.beginDrag(this.raycaster.ray)) return false;
+    this.controls.enabled = false; this.dom.style.cursor = 'grabbing'; this.dom.setPointerCapture(e.pointerId); return true;
+  }
 
   private onUp = (e: PointerEvent): void => {
     const d = this.down;
@@ -3409,6 +3396,11 @@ export class Viewport {
         return;
       }
     }
+    if (this.underlays.dragging) {
+      const ud = this.underlays.endDrag(); this.controls.enabled = true; this.dom.style.cursor = '';
+      try { this.dom.releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+      if (ud?.moved) this.opts.onUnderlayMove?.(ud.id, ud.x, ud.y, true); return;
+    }
     if (this.suppressUp) { this.suppressUp = false; return; }
     if (this.regionPick && !this.sketchEdit && d && e.button === 0 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) {
       const uv = this.regionPlaneAt(e.clientX, e.clientY);
@@ -3424,6 +3416,10 @@ export class Viewport {
       if (td && (e.pointerType === 'touch' || e.pointerType === 'pen')) { if (td.started || Math.hypot(e.clientX - td.x0, e.clientY - td.y0) < TOUCH_SLOP) this.emitSketchPointer('click', e); return; }
       if (d && e.button === 0 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) this.emitSketchPointer('click', e);
       return;
+    }
+    if (this.underlays.dragging) {
+      this.raycaster.setFromCamera(this.ndc(e.clientX, e.clientY), this.camera);
+      const m = this.underlays.moveDrag(this.raycaster.ray); if (m) this.opts.onUnderlayMove?.(m.id, m.x, m.y, false); return;
     }
     if (this.sketchEdit && this.rubber) {
       const b = this.rubber;
@@ -3519,6 +3515,10 @@ export class Viewport {
       }
       this.emitSketchPointer('move', e);
       return;
+    }
+    if (this.underlays.dragging) {
+      this.raycaster.setFromCamera(this.ndc(e.clientX, e.clientY), this.camera);
+      const m = this.underlays.moveDrag(this.raycaster.ray); if (m) this.opts.onUnderlayMove?.(m.id, m.x, m.y, false); return;
     }
     if (this.sketchEdit && this.rubber) {
       const b = this.rubber;

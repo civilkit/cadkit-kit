@@ -880,7 +880,7 @@ describe('reference plane modes (the kernel reads: offset: base+offset+flip; ang
   it('Angle shows the axis, the angle, the offset and flip (the kernel moves the tilted plane along its normal by the offset)', () => {
     const m = mountPlane({ mode: 'angle', axis: { kind: 'axis', axis: 'x' }, angle: 30 });
     expect(has(m, 'base', 'axis', 'angle', 'flip', 'offset', 'base2')).toEqual([true, true, true, true, true, false]);
-    expect(m.texts(m.sel('axis'))).toEqual(['X axis', 'Y axis', 'Z axis', 'Line sketch: Line (0, 40) to (50, 40) (profile edge)', 'Hinge']);
+    expect(m.texts(m.sel('axis'))).toEqual(['X axis', 'Y axis', 'Z axis', 'Line sketch: Line, horizontal at y = 40', 'Hinge']);
     expect(m.sel('axis').value).toBe('axis:x');
     expect(m.num('angle').value).toBe('30');
   });

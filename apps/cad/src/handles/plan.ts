@@ -118,7 +118,7 @@ function roundEdit(c: PlanCtx, f: Feat, faceName: string): HandleSession | null 
   if (v0 === null || !info) return null;
   const on = surfaceNear(c.mesh, faceName, info.centroid);
   if (!on) return null;
-  const spec: HandleSpec = { id: 'round', kind: 'dot', origin: on.point, axis: on.normal, base: v0, scale: 1, sizePx: 8, offsetPx: 0, unit: 'mm', label: t(isFillet ? 'handles.radius.label' : 'handles.distance.label') };
+  const spec: HandleSpec = { id: 'round', kind: 'dot', origin: on.point, axis: on.normal, base: v0, scale: 1, sizePx: 8, offsetPx: 0, unit: 'mm', label: t(isFillet ? 'handles.radius.label' : 'handles.distance.label'), typable: true };
   const ops = (q: number): EditOp[] | null => (q < MIN_SIZE ? null : [set(f.id, field, q)]);
   return {
     kind: 'round-edit', target: f.id, specs: [spec],
@@ -137,7 +137,7 @@ function extrudeDepth(c: PlanCtx, f: Feat, name: string): HandleSession | null {
   if (!info || !info.planar) return null;
   // Moving the cap along its outward normal lengthens an added extrude and shortens a cut (the floor of a pocket faces out of the part).
   const sign = f.op === 'cut' || f.op === 'intersect' ? -1 : 1;   // an intersect goes into the material like a cut
-  const spec: HandleSpec = { id: 'depth', kind: 'arrow', origin: info.centroid, axis: info.normal, base: d0, scale: sign, sizePx: 80, unit: 'mm', label: t('handles.depth.label') };
+  const spec: HandleSpec = { id: 'depth', kind: 'arrow', origin: info.centroid, axis: info.normal, base: d0, scale: sign, sizePx: 80, unit: 'mm', label: t('handles.depth.label'), typable: true };
   const max = c.tipLimit?.(f.id);
   // past the tip the depth stays at the tip however far the pointer goes
   const ops = (q0: number): EditOp[] | null => {
@@ -162,7 +162,7 @@ function shellThickness(c: PlanCtx, name: string): HandleSession | null {
   // only the inner (cavity) wall: the outer wall stays put when the thickness changes, so dragging it would lie
   if (!info || !info.planar || onHull(info, c.box)) return null;
   const t0 = num(sh.thickness)!;
-  const spec: HandleSpec = { id: 'thickness', kind: 'arrow', origin: info.centroid, axis: info.normal, base: t0, scale: 1, sizePx: 80, unit: 'mm', label: t('handles.thickness.label') };
+  const spec: HandleSpec = { id: 'thickness', kind: 'arrow', origin: info.centroid, axis: info.normal, base: t0, scale: 1, sizePx: 80, unit: 'mm', label: t('handles.thickness.label'), typable: true };
   const ops = (q: number): EditOp[] | null => (q < MIN_SIZE ? null : [set(sh.id, 'thickness', q)]);
   return {
     kind: 'shell-thickness', target: sh.id, specs: [spec],
@@ -183,7 +183,7 @@ function thinThickness(c: PlanCtx, f: Feat, name: string): HandleSession | null 
   if (!info) return null;
   const on = surfaceNear(c.mesh, name, info.centroid);
   if (!on) return null;
-  const spec: HandleSpec = { id: 'thin', kind: 'arrow', origin: on.point, axis: on.normal, base: t0, scale: spec0.side === 'mid' ? 2 : 1, sizePx: 80, unit: 'mm', label: t('handles.thin.label') };
+  const spec: HandleSpec = { id: 'thin', kind: 'arrow', origin: on.point, axis: on.normal, base: t0, scale: spec0.side === 'mid' ? 2 : 1, sizePx: 80, unit: 'mm', label: t('handles.thin.label'), typable: true };
   const ops = (q: number): EditOp[] | null => (q < MIN_SIZE ? null : [set(f.id, 'thin', { ...(f.thin as object), thickness: Math.round(q * 100) / 100 })]);
   return {
     kind: 'thin-thickness', target: f.id, specs: [spec],
@@ -201,7 +201,7 @@ function holeDiameterGesture(c: PlanCtx, h: Feat, name: string): HandleSession |
   const on = surfaceNear(c.mesh, name, info.centroid);
   if (!on) return null;
   // the wall's normal points into the hole; the handle slides into the material, where the wall goes when the hole grows
-  const spec: HandleSpec = { id: 'diameter', kind: 'dot', origin: on.point, axis: V.mul(on.normal, -1), base: d0, scale: 2, sizePx: 8, offsetPx: 0, unit: 'mm', label: t('handles.diameter.label') };
+  const spec: HandleSpec = { id: 'diameter', kind: 'dot', origin: on.point, axis: V.mul(on.normal, -1), base: d0, scale: 2, sizePx: 8, offsetPx: 0, unit: 'mm', label: t('handles.diameter.label'), typable: true };
   const ops = (q: number): EditOp[] | null => (q < MIN_SIZE ? null : [set(h.id, 'diameter', q)]);
   return {
     kind: 'hole-diameter', target: h.id, specs: [spec],

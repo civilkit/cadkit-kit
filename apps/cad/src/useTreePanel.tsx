@@ -26,6 +26,9 @@ import { bodiesOfFeature } from './folderExport';
 import { scopeOf } from './variables';
 import { valueOf } from '@kit/ui';
 import { treeMeshRows } from './meshes/meshTree';
+import { UNDERLAY_ROW, treeUnderlayRows } from './underlayTree';
+import { underlayById, underlaysOf } from './underlay';
+import type { UnderlayActions } from './useUnderlay';
 import { faceExtent } from './threadData';
 import { SketchFreedomList } from './SketchFreedom';
 import { constraintsStartFolded } from './dofPopover';
@@ -126,6 +129,7 @@ export interface TreePanelDeps {
   toggleSelectedConstruction: () => void;
   toggleShowConstraints: () => void;
   toolEntitiesRef: { current: string[] };
+  underlayActions: UnderlayActions;
   underlayTile: () => void;
   updatePrefs: (patch: Partial<SketchPrefs>) => void;
   ws: Workspace;
@@ -133,7 +137,7 @@ export interface TreePanelDeps {
 }
 
 export function useTreePanel(deps: TreePanelDeps) {
-  const { allWarnEntries, appearance, asmSection, cancelAskedRef, cancelSketch, conRows, confirmSketch, constructionMode, defining, deleteConstraint, doc, edit, editComponent, entityOut, finishAnd, freeState, fullyDefineNow, hid, holeSketchRef, holeWalls, hotConstraint, hoverConstraint, hoverRowOf, importDxf, importSvg, inspect, lookChip, lookNormal, markMode, multiSelRef, openMaterial, redraw, refMenuRef, refSel, reportOpen, resetActiveTool, rev, revealLeft, rows, runSuggestion, selConstraint, selEntityRef, selectBodiesRef, selectEntity, selectGroupFacesRef, selectedEntityIds, selectedId, setAsmSection, setConstructionMode, setFolderHover, setLeftTab, setMultiSelection, setRefHover, setRefSel, setReportOpen, setSelConstraint, setSelectedId, setTab, setTreeHover, showFree, showWarning, sketchDraftNow, sketchHint, sketchPlaneLabel, sketchPrefs, sketchToolId, sketching, stNow, startDimEdit, startEditing, startNewSketch, ti, toggleDriven, toggleFree, toggleHideFeature, toggleSelectedConstruction, toggleShowConstraints, toolEntitiesRef, underlayTile, updatePrefs, ws, late } = deps;
+  const { allWarnEntries, appearance, asmSection, cancelAskedRef, cancelSketch, conRows, confirmSketch, constructionMode, defining, deleteConstraint, doc, edit, editComponent, entityOut, finishAnd, freeState, fullyDefineNow, hid, holeSketchRef, holeWalls, hotConstraint, hoverConstraint, hoverRowOf, importDxf, importSvg, inspect, lookChip, lookNormal, markMode, multiSelRef, openMaterial, redraw, refMenuRef, refSel, reportOpen, resetActiveTool, rev, revealLeft, rows, runSuggestion, selConstraint, selEntityRef, selectBodiesRef, selectEntity, selectGroupFacesRef, selectedEntityIds, selectedId, setAsmSection, setConstructionMode, setFolderHover, setLeftTab, setMultiSelection, setRefHover, setRefSel, setReportOpen, setSelConstraint, setSelectedId, setTab, setTreeHover, showFree, showWarning, sketchDraftNow, sketchHint, sketchPlaneLabel, sketchPrefs, sketchToolId, sketching, stNow, startDimEdit, startEditing, startNewSketch, ti, toggleDriven, toggleFree, toggleHideFeature, toggleSelectedConstruction, toggleShowConstraints, toolEntitiesRef, underlayActions, underlayTile, updatePrefs, ws, late } = deps;
   // Wizard actions the shell wires once the wizard hook has run (it is called after this hook); read late so every render sees them.
   const openPlugins = (...args: Parameters<TreePanelLate['openPlugins']>): ReturnType<TreePanelLate['openPlugins']> => late.openPlugins!(...args);
   const toggleMeshShown = (...args: Parameters<TreePanelLate['toggleMeshShown']>): ReturnType<TreePanelLate['toggleMeshShown']> => late.toggleMeshShown!(...args);
@@ -197,9 +201,39 @@ export function useTreePanel(deps: TreePanelDeps) {
     if (!keys.length) { store.notify(t('select.bodies.none'), 'warn'); return; }
     store.select(keys);
   };
-  // the right-click menu of a fixed row: a plane starts a sketch on it, the material row opens the material list
+  // the right-click menu of a fixed row: a plane starts a sketch or adds an image on it, an underlay can be edited/hidden/replaced/deleted, the material row opens the material list
   refMenuRef.current = (id) => {
-    if (isPlaneId(id)) return { items: [{ id: 'sketch', label: t('app.tree.menu.sketchOnPlane'), enabled: true }], run: () => startNewSketch(id) };
+    if (isPlaneId(id)) return {
+      items: [
+        { id: 'sketch', label: t('app.tree.menu.sketchOnPlane'), enabled: true },
+        { id: 'add-image', label: t('ul.addOnPlane'), enabled: true },
+      ],
+      run: (act) => {
+        if (act === 'add-image') {
+          const p = id === 'xz' ? 'top' : id === 'top' || id === 'right' ? id : 'front';
+          void underlayActions.addOnPlane(p);
+        } else startNewSketch(id);
+      },
+    };
+    if (id.startsWith(UNDERLAY_ROW)) {
+      const uid = id.slice(UNDERLAY_ROW.length);
+      const u = underlayById(underlaysOf(controller.document()), uid);
+      if (!u) return null;
+      return {
+        items: [
+          { id: 'edit', label: t('ul.menu.edit'), enabled: true },
+          { id: 'toggle', label: t(u.visible ? 'ul.menu.hide' : 'ul.menu.show'), enabled: true },
+          { id: 'replace', label: t('ul.menu.replace'), enabled: true },
+          { id: 'remove', label: t('ul.menu.remove'), enabled: true },
+        ],
+        run: (act) => {
+          if (act === 'edit') underlayActions.open(uid);
+          else if (act === 'toggle') underlayActions.toggleShown(uid);
+          else if (act === 'replace') void underlayActions.replace(uid);
+          else if (act === 'remove') underlayActions.remove(uid);
+        },
+      };
+    }
     if (id === 'material') return { items: [{ id: 'material', label: t('app.tree.menu.editMaterial'), enabled: true }], run: () => openMaterial() };
     return null;
   };
@@ -207,10 +241,10 @@ export function useTreePanel(deps: TreePanelDeps) {
     <PanelBoundary name="tree" resetKey={doc}>
     <HoverScope>{(hv) => (
     <FeatureTree rows={rows} partName={doc?.name}
-      refs={doc ? [...refRows(doc as never, appearance.color), ...treeKnurlRows(doc as never), ...treeMeshRows(doc)] : []}
+      refs={doc ? [...refRows(doc as never, appearance.color), ...treeKnurlRows(doc as never), ...treeMeshRows(doc), ...treeUnderlayRows(doc)] : []}
       selectedRef={refSel} onSelectRef={(id) => { setRefSel(id); if (id) { setSelectedId(null); store.select([]); } }} onHoverRef={setRefHover}
-      onToggleRef={(id) => { if (id.startsWith('mesh:')) toggleMeshShown(id.slice(5)); }}
-      onOpenRef={(id) => { if (id === 'material') openMaterial(); else if (id.startsWith('mesh:')) openMesh(id.slice(5)); else if (id.startsWith('knurl:')) openKnurlEdit({ cosmeticIndex: Number(id.slice(6)) }); else if (id === 'front' || id === 'top' || id === 'right') startNewSketch(id); }}
+      onToggleRef={(id) => { if (id.startsWith('mesh:')) toggleMeshShown(id.slice(5)); else if (id.startsWith(UNDERLAY_ROW)) underlayActions.toggleShown(id.slice(UNDERLAY_ROW.length)); }}
+      onOpenRef={(id) => { if (id === 'material') openMaterial(); else if (id.startsWith('mesh:')) openMesh(id.slice(5)); else if (id.startsWith(UNDERLAY_ROW)) underlayActions.open(id.slice(UNDERLAY_ROW.length)); else if (id.startsWith('knurl:')) openKnurlEdit({ cosmeticIndex: Number(id.slice(6)) }); else if (id === 'front' || id === 'top' || id === 'right') startNewSketch(id); }}
       status={store.featureStatus.value} warnings={warningTips(allWarnEntries)} selectedId={selectedId} onWarning={showWarning}
       hiddenIds={hid.ids} onToggleHide={toggleHideFeature} onHoverFeature={setTreeHover} onHoverFolder={setFolderHover} hoverId={hoverRowOf(hv)}
       {...ti.treeProps}

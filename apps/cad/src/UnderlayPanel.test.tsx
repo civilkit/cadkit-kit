@@ -75,4 +75,14 @@ describe('UnderlayPanel', () => {
     expect(apply.disabled).toBe(true);
     fireEvent.click(r.getByTestId('ul-cal-cancel')); expect(p.onCalibrateCancel).toHaveBeenCalled();
   });
+  it('follows left docking offset, toggles Show in 3D, switches standard plane, and disables Calibrate outside sketch', () => {
+    const p = props({ u: newUnderlay('front', 'side.png', 'image/png', 'QUJD', 800, 400, 'u9'), left: 12, inSketch: false });
+    const r = render(<UnderlayPanel {...p} />);
+    expect((r.getByTestId('ul-panel') as HTMLElement).style.left).toBe('12px');
+    expect((r.getByTestId('ul-calibrate') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(r.getByTestId('ul-show3d'));
+    expect(p.onChange).toHaveBeenLastCalledWith({ showIn3d: false });
+    fireEvent.change(r.getByTestId('ul-plane'), { target: { value: 'right' } });
+    expect(p.onChange).toHaveBeenLastCalledWith({ sketch: 'right' });
+  });
 });

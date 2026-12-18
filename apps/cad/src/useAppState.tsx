@@ -252,7 +252,8 @@ export function useAppState(deps: AppStateDeps) {
   /** The coordinate box (a first point typed as x,y) and the typed point waiting for the tool to make its point (then it gets its dimensions). */
   const [coordBox, setCoordBox] = useState<{ initial: string } | null>(null);
   // the picture to trace on the open sketch (underlay.ts, UnderlayPanel.tsx) and its calibration (two clicks, then the real distance)
-  const [underlayOpen, setUnderlayOpen] = useState(false);
+  const [underlayOpen, setUnderlayOpen] = useState<string | null>(null);
+  const underlayMoveRef = useRef<((id: string, x: number, y: number, commit: boolean) => void) | null>(null);
   const [calib, setCalibState] = useState<Calibration | null>(null);
   const calibRef = useRef<Calibration | null>(null);
   const pendingTypedRef = useRef<TypedPoint | null>(null);
@@ -424,6 +425,7 @@ export function useAppState(deps: AppStateDeps) {
       onHover: (n) => { if (!store.cached.value && !pyPreview.value?.failed) store.hover.value = n; },
       onSketchMove: (pointId, u, v) => sketchMoveRef.current?.(pointId, u, v),
       onSketchDragEnd: () => sketchDragEndRef.current?.(),
+      onUnderlayMove: (id, x, y, commit) => underlayMoveRef.current?.(id, x, y, commit),
       onSketchPointer: (ev) => sketchPointerRef.current?.(ev),
       onSketchSelect: (ev) => sketchSelectRef.current?.(ev),
       onSketchHover: (ev) => sketchHoverRef.current?.(ev),
@@ -887,6 +889,7 @@ export function useAppState(deps: AppStateDeps) {
     setCoordBox,
     underlayOpen,
     setUnderlayOpen,
+    underlayMoveRef,
     calib,
     setCalibState,
     calibRef,

@@ -45,6 +45,10 @@ export interface HandleSpec {
   shiftSnaps?: boolean;
   /** Hovering shows the value in the readout (the sink's `format` of `base`). */
   hoverReadout?: boolean;
+  /** Arrow or dot: a number box sits beside the widget at rest, showing `base`; clicking it types an exact value (the same as a drag to it). */
+  typable?: boolean;
+  /** `label` only: made for a `typable` handle; it sits beside that handle's tip, and hides while the handle is dragged (the readout shows the value then). */
+  beside?: string;
   /** `cube` only: `diamond` draws a flat diamond lying in the plane instead of a cube. */
   look?: 'diamond';
   /** A planar widget that reports the modifier keys itself (the move pad / anchor): its drag is the raw pointer move, the sink decides what Shift, Ctrl and Alt do. */

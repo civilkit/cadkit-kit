@@ -164,6 +164,8 @@ export interface Actions {
   setMode(m: SelectionMode): void;
   /** Select the whole body (the target of the placement gizmo). Alt+click does the same in the viewport. */
   selectBody?(): void;
+  /** Show only the bodies of the selection (the rest ghosted); again, or with nothing isolated, shows everything. */
+  isolate?: { run(): void; on(): boolean; can(): boolean };
   /** The move / rotate ball for the current selection (F10). */
   triball?: { toggle(): void; isOn(): boolean; canToggle(): boolean };
   /** Pie (marking) menus: whether they are on (the setting) and how to open one by its command id. Absent where pies are not offered. */
@@ -236,6 +238,7 @@ export function buildCommands(a: Actions): Command[] {
     { id: 'sel-edge', label: t('cmd.sel-edge'), tab: 'Select', group: 'Pick', keys: 'E', pressed: () => a.mode() === 'edge', run: () => a.setMode('edge') },
     { id: 'sel-vertex', label: t('cmd.sel-vertex'), tab: 'Select', group: 'Pick', keys: 'V', pressed: () => a.mode() === 'vertex', run: () => a.setMode('vertex') },
   ];
+  if (a.isolate) cmds.push({ id: 'isolate', label: t('cmd.isolate'), tab: 'View', group: 'Show', keys: 'I', tip: t('cmd.isolate.tip'), pressed: a.isolate.on, enabled: a.isolate.can, run: a.isolate.run });
   if (a.selectBody) cmds.push({ id: 'select-body', label: t('cmd.select-body'), tab: 'Select', group: 'Pick', enabled: a.hasDocument, run: a.selectBody });
   if (a.shapes) for (const id of SHAPE_COMMANDS) cmds.push({ id, label: t('cmd.' + id), tab: 'Features', group: 'Create', tip: t('catalog.tip.' + id), enabled: a.shapes.can, run: () => a.shapes!.arm(id) });
   if (a.catalog) cmds.push({ id: 'open-catalog', label: t('cmd.open-catalog'), tab: 'Home', group: 'Features', enabled: a.hasDocument, keys: 'Shift+K', run: a.catalog });

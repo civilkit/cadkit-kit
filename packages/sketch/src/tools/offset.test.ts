@@ -194,3 +194,28 @@ describe('offset: after a chain is picked', () => {
     expect(Math.abs(line.a.y)).toBeCloseTo(5, 6);   // the offset line, 5 mm from the original
   });
 });
+
+describe('offset: no Enter needed once a chain is picked', () => {
+  it('a click on empty space applies the offset the preview shows', () => {
+    const d0 = rectDraft(40, 20);
+    const o = run(offsetTool, d0, [clickOn('e1'), move(20, -5), clickAt(20, -5)]);
+    expect(box(o.draft, newLines(d0, o.draft))).toEqual({ x0: -5, x1: 45, y0: -5, y1: 25 });
+    expect(o.state).toMatchObject({ phase: 'pick', selected: [] });
+  });
+  it('the preview offers the distance field, and a typed distance applies on the pointer side', () => {
+    const d0 = rectDraft(40, 20);
+    const moved = run(offsetTool, d0, [clickOn('e1'), move(20, -5)]);
+    expect(moved.fields[0]).toMatchObject({ id: 'd', value: 5 });
+    const o = offsetTool.step(moved.state, field('d', 2), moved.draft, DEFAULT_SETTINGS);
+    expect(box(o.draft, newLines(d0, o.draft))).toEqual({ x0: -2, x1: 42, y0: -2, y1: 22 });
+  });
+  it('a typed, uncommitted distance is what the click applies', () => {
+    const d0 = rectDraft(40, 20);
+    const o = run(offsetTool, d0, [clickOn('e1'), move(20, 5), field('d', 3, false), move(20, 4), clickAt(20, 4)]);
+    expect(box(o.draft, newLines(d0, o.draft))).toEqual({ x0: 3, x1: 37, y0: 3, y1: 17 });
+  });
+  it('a click on the chain itself still unselects it', () => {
+    const o = run(offsetTool, rectDraft(40, 20), [clickOn('e1'), move(20, -5), clickOn('e1')]);
+    expect(o.state.selected).toEqual([]);
+  });
+});

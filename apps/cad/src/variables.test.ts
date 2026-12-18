@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PartDoc } from '@ck/part-model';
-import { applyConfig, configOf, defineVariable, firstProblem, freshName, matchesConfig, renameIn, renamePatch, usesOf } from './variables';
+import { varNameFor, applyConfig, configOf, defineVariable, firstProblem, freshName, matchesConfig, renameIn, renamePatch, usesOf } from './variables';
 import { patched } from './docFields';
 import { setConstraintValue, annotate, type SketchDraft } from '@kit/sketch';
 
@@ -101,5 +101,15 @@ describe('defineVariable (name = value)', () => {
     expect(defineVariable(vars, 'sin', '=1')).toMatchObject({ ok: false, code: 'badName' });
     expect(defineVariable(vars, 'x', '=nope')).toMatchObject({ ok: false, name: 'x' });
     expect(defineVariable(vars, 'w', '=w*2')).toMatchObject({ ok: false, code: 'cyclicVariables' });
+  });
+});
+
+describe('varNameFor (the x= button)', () => {
+  it('names a variable from the field label: the bare word when free, numbered otherwise', () => {
+    expect(varNameFor([], 'Depth')).toBe('depth');
+    expect(varNameFor([], 'Wall thickness (mm)')).toBe('wall_thickness');
+    expect(varNameFor([{ name: 'depth', expr: '5' }], 'Depth')).toBe('depth1');
+    expect(varNameFor([], '')).toBe('var');
+    expect(varNameFor([], '2nd offset')).toBe('nd_offset');
   });
 });

@@ -143,7 +143,7 @@ export interface EditorViewDeps {
   sk3dWiz: { editId: string | null; draft: Draft3; } | null;
   springEditor: JSX.Element | null;
   springWiz: { params: SpringParams; } | null;
-  thinActions: { cutProblem: "nothing" | "miss" | null; cutSide: "toward" | "away" | "both" | null; closeWithLine: (sketchId: string) => void; joinGaps: (sketchId: string) => void; asSurface: () => void; chainEdges: (eff: Record<string, unknown>) => Promise<unknown[] | null>; faceRun: (faces: string[], beforeId?: string) => Promise<FaceRunItem[] | null>; selectedFaces: () => string[]; blendOptions: (kind: "fillet" | "chamfer", picks: unknown[], beforeId?: string) => Promise<BlendOptionsReply | null>; marker: (id: string) => Record<string, unknown> | null; blendSides: (id: string) => number[] | null; blendSpan: (faces: string[]) => BlendSpan | null; };
+  thinActions: { cutProblem: "nothing" | "miss" | null; cutSide: "toward" | "away" | "both" | null; closeWithLine: (sketchId: string) => void; joinGaps: (sketchId: string) => void; asSurface: () => void; addSketchAxis: (sketchId: string, which: string) => Promise<string | null>; chainEdges: (eff: Record<string, unknown>) => Promise<unknown[] | null>; faceRun: (faces: string[], beforeId?: string) => Promise<FaceRunItem[] | null>; selectedFaces: () => string[]; blendOptions: (kind: "fillet" | "chamfer", picks: unknown[], beforeId?: string) => Promise<BlendOptionsReply | null>; marker: (id: string) => Record<string, unknown> | null; blendSides: (id: string) => number[] | null; blendSpan: (faces: string[]) => BlendSpan | null; };
   threadCyl: Cylinder | null;
   threadExtent: FaceExtent | null;
   threadInternal: boolean | undefined;

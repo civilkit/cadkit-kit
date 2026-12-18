@@ -1,4 +1,5 @@
 // The dialogs and sheets over the workspace (WorkspaceDialogs), moved from main.tsx's JSX return.
+import { applyAccent, saveAccent, savedAccent } from './accentColour';
 import { WhatsNewCallout } from './WhatsNewCallout';
 import { availableLocales, locale as localeSignal, PSEUDO, setLocale } from '@kit/i18n';
 import { type Workspace } from '@kit/store';
@@ -426,7 +427,8 @@ export function WorkspaceDialogs(props: WorkspaceDialogsProps) {
         triPrefs={triPrefs} onTriPrefs={(patch) => { const next = { ...triPrefs, ...patch }; setTriPrefs(next); saveTriPrefs(next); }}
         sketchPrefs={sketchPrefs} onSketchPrefs={(patch) => { const next = { ...sketchPrefs, ...patch }; setSketchPrefs(next); saveSketchPrefs(next); }}
         iconSet={iconSet} onIconSet={(v) => { setIconSetState(v); chooseIconSet(v); }}
-        theme={theme} onTheme={(v) => { setTheme(v); applyTheme(v); write('cad.theme', v); app.viewport?.refreshTheme(); }} /> : null}
+        theme={theme} onTheme={(v) => { setTheme(v); applyTheme(v); applyAccent(savedAccent()); write('cad.theme', v); app.viewport?.refreshTheme(); }}
+        accent={savedAccent()} onAccent={(hex) => { saveAccent(hex); applyAccent(hex); app.viewport?.refreshTheme(); }} /> : null}
     </>
   );
 }

@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "helical_gear",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -2794,7 +2795,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "offset": 20.55
   },
@@ -5597,7 +5598,7 @@
    "id": "F5",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {

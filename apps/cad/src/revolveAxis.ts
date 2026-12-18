@@ -24,20 +24,55 @@ const onSketchY = (g: { a: number[]; b: number[] }): boolean => Math.abs(g.a[0])
 const onSketchX = (g: { a: number[]; b: number[] }): boolean => Math.abs(g.a[1]) < EPS && Math.abs(g.b[1]) < EPS && Math.abs(g.a[0] - g.b[0]) > EPS;
 const num = (n: number): string => String(+n.toFixed(3));
 
-/** How a line is named in the Axis list. */
-export function axisLabel(sk: Feat, id: string): string {
+/** Where a line lies, in words: vertical at x = .., horizontal at y = .., or from one end to the other. */
+function whereWords(g: { a: number[]; b: number[] }): string {
+  if (Math.abs(g.a[0] - g.b[0]) < EPS) return t('opt.axis.vertical', { x: num(g.a[0]) });
+  if (Math.abs(g.a[1] - g.b[1]) < EPS) return t('opt.axis.horizontal', { y: num(g.a[1]) });
+  return t('opt.axis.fromTo', { x1: num(g.a[0]), y1: num(g.a[1]), x2: num(g.b[0]), y2: num(g.b[1]) });
+}
+
+/** How a line is named in the Axis list: a construction line or an edge of the profile, and where it lies. */
+export function axisLabel(sk: Feat, id: string, o: { addAxes?: boolean } = {}): string {
+  if (id === SKETCH_X || id === SKETCH_Y) return t(id === SKETCH_X ? 'opt.axis.addSketchX' : 'opt.axis.addSketchY');
   const e = ents(sk).find((x) => x.id === id);
   const g = e ? lineEnds(sk, e) : null;
   if (!e || !g) return id;
   const how = e.construction ? '' : ' ' + t('opt.axis.profileEdge');
   if (onSketchY(g)) return t('opt.axis.sketchY') + how;
   if (onSketchX(g)) return t('opt.axis.sketchX') + how;
-  return t('opt.axis.line', { x1: num(g.a[0]), y1: num(g.a[1]), x2: num(g.b[0]), y2: num(g.b[1]) }) + how;
+  // outside a revolve (a plane's axis) a profile is not in play: a plain line
+  return t(e.construction ? 'opt.axis.construction' : o.addAxes ? 'opt.axis.edge' : 'opt.axis.lineAt', { where: whereWords(g) });
 }
 
-/** Every straight line of the sketch that can serve as the axis, as [id, words]. */
-export function axisChoices(sk: Feat): Array<[string, string]> {
-  return ents(sk).filter((e) => lineEnds(sk, e)).map((e): [string, string] => [e.id, axisLabel(sk, e.id)]);
+/** The Axis list choices that stand for a sketch axis with no line on it yet: choosing one adds a construction line there. */
+export const SKETCH_X = '@sketchX', SKETCH_Y = '@sketchY';
+
+/**
+ * Every straight line of the sketch that can serve as the axis, as [id, words]: construction lines first (they are drawn to be
+ * axes), then the sketch's own horizontal and vertical axes (a line on one, or a choice that adds a construction line there),
+ * then the edges of the profile. With `addAxes` (the revolve's own list) a sketch axis with no line on it is offered too.
+ */
+export function axisChoices(sk: Feat, o: { addAxes?: boolean } = {}): Array<[string, string]> {
+  const lines = ents(sk).flatMap((e) => { const g = lineEnds(sk, e); return g ? [{ e, g }] : []; });
+  const onAxis = (l: { g: { a: number[]; b: number[] } }) => onSketchX(l.g) || onSketchY(l.g);
+  const cons = lines.filter((l) => l.e.construction && !onAxis(l));
+  const axes = lines.filter(onAxis);
+  const edges = lines.filter((l) => !l.e.construction && !onAxis(l));
+  const out: Array<[string, string]> = [...cons, ...axes].map((l) => [l.e.id, axisLabel(sk, l.e.id, o)]);
+  if (o.addAxes && lines.some((l) => !l.e.construction)) {   // the revolve's list, for a sketch with something to revolve: a new axis line
+    if (!axes.some((l) => onSketchX(l.g))) out.push([SKETCH_X, axisLabel(sk, SKETCH_X)]);
+    if (!axes.some((l) => onSketchY(l.g))) out.push([SKETCH_Y, axisLabel(sk, SKETCH_Y)]);
+  }
+  return [...out, ...edges.map((l): [string, string] => [l.e.id, axisLabel(sk, l.e.id, o)])];
+}
+
+/** The sketch with a construction line added along its horizontal (`SKETCH_X`) or vertical (`SKETCH_Y`) axis, and the line's id. */
+export function withSketchAxisLine(sk: Feat, which: string): { axis: string; sketch: Feat } {
+  const taken = new Set([...pts(sk).map((p) => p.id), ...ents(sk).map((e) => e.id)]);
+  const a = free(taken, 'axA'), b = free(taken, 'axB'), id = free(taken, 'axis');
+  const end = which === SKETCH_X ? { x: 10, y: 0 } : { x: 0, y: 10 };
+  const next = { ...sk, points: [...pts(sk), { id: a, x: 0, y: 0 }, { id: b, ...end }], entities: [...ents(sk), { id, type: 'line', p1: a, p2: b, construction: true }] };
+  return { axis: id, sketch: next };
 }
 
 /** The construction line of a sketch that serves as the revolve axis (the first one), or null. */
@@ -58,10 +93,7 @@ export function defaultAxis(sk: Feat): { axis: string; sketch?: Feat } | null {
   const edge = ents(sk).find((e) => { const g = lineEnds(sk, e); return !!g && onSketchY(g); });
   if (edge) return { axis: edge.id };
   if (!ents(sk).some((e) => !e.construction)) return null;
-  const taken = new Set([...pts(sk).map((p) => p.id), ...ents(sk).map((e) => e.id)]);
-  const a = free(taken, 'axA'), b = free(taken, 'axB'), id = free(taken, 'axis');
-  const next = { ...sk, points: [...pts(sk), { id: a, x: 0, y: 0 }, { id: b, x: 0, y: 10 }], entities: [...ents(sk), { id, type: 'line', p1: a, p2: b, construction: true }] };
-  return { axis: id, sketch: next };
+  return withSketchAxisLine(sk, SKETCH_Y);
 }
 
 /** The edit for a new full revolve of the sketch: add the vertical axis line first when it has none. Null when there is nothing to revolve. */

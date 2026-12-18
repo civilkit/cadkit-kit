@@ -9,6 +9,10 @@ import { EMPTY_SCOPE, ERROR_TEXT, completions, evalExpr, isExprValue, parseAssig
 /** The variables in scope for every expression field below (the app provides it). */
 export const VarsContext = createContext<Scope>(EMPTY_SCOPE);
 export const useScope = (): Scope => useContext(VarsContext);
+/** Make a variable from a field's value (the app provides it): given the field's label, value and unit, it defines a new variable
+ *  and resolves to its name, or null when it could not. Fields show their "x=" button only where this is provided. */
+export type MakeVar = (label: string, value: number, unit?: string) => Promise<string | null>;
+export const MakeVarContext = createContext<MakeVar | null>(null);
 
 /** Pixel width for a monospace value box holding `text`: the usual 64 px, then one character at a time up to a cap. */
 export const growWidth = (text: string): number => Math.min(320, Math.max(64, Math.ceil(text.length * 8 + 16)));
@@ -78,6 +82,7 @@ export function ExprInput(p: {
   allowEmpty?: boolean;
 }): JSX.Element {
   const scope = useScope();
+  const makeVar = useContext(MakeVarContext);
   const [text, setText] = useState<string | null>(null);
   const [sel, setSel] = useState(0);
   const [open, setOpen] = useState(false);
@@ -158,6 +163,15 @@ export function ExprInput(p: {
             aria-label={t('expr.unlink', undefined, 'Unlink from expression')}
             onClick={() => { if (value !== null) { setText(null); p.onValue(value); } }}
           >fx</button>
+        ) : null}
+        {makeVar && !driven && !p.plain && !p.integer && !p.disabled && typeof p.value === 'number' ? (
+          <button
+            type="button" class="expr-mkvar" tabIndex={-1}
+            title={t('expr.makeVar', undefined, 'Make a variable from this value; the field then follows it')}
+            aria-label={t('expr.makeVar.aria', undefined, 'Make a variable')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => { const v = value ?? (typeof p.value === 'number' ? p.value : null); if (v === null) return; void makeVar(p.label ?? '', v, p.unit).then((name) => { if (name) { setText(null); p.onValue('=' + name); } }); }}
+          >x=</button>
         ) : null}
         <span class="expr-box">
           <input

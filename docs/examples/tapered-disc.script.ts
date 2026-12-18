@@ -4,12 +4,13 @@
 // The loft is then trimmed by a cylinder of radius R (combine, intersect). The edge is where the ridged surface meets that cylinder, which gives the plain circular edge whose height follows the wave. The flat underside lies on y = 0.
 const V = variables({ N: 12, K: 0.28, R: 60, T0: 3, POCKET: 0, SKIN: 2, RIM: 8 });
 const P = part('Tapered disc');
+P.upAxis('z');   // built along Z: the disc lies on the XY plane
 const S = 0.1087, RV = V.R / (1 - V.K);
 const rcOf = (y) => y <= 10.5 ? RV - (y - V.T0) / S : 14 - 14 * (y - 10.5) / 7.5;
 const wave = (r) => (s) => s.polar((a) => r * (1 - V.K * (1 - Math.cos(V.N * a)) / 2), { count: 96 });
 const ys = [0, 3, 4.5, 6, 8, 10.5, 14];
-P.loft([...ys.map((y) => ({ on: at('top', y), draw: wave(rcOf(y)) })), { on: at('top', 18), point: [0, 0] }], { ends: { last: 'point' }, newBody: 'Disc' });
-P.sketch(at('top', -2), (s) => s.circle(V.R), 'Edge cylinder');
+P.loft([...ys.map((y) => ({ on: at('front', y), draw: wave(rcOf(y)) })), { on: at('front', 18), point: [0, 0] }], { ends: { last: 'point' }, newBody: 'Disc' });
+P.sketch(at('front', -2), (s) => s.circle(V.R), 'Edge cylinder');
 P.extrude(40, { newBody: 'Edge' });
 P.combine('intersect', 'Disc', 'Edge');
 if (V.POCKET) {
@@ -21,10 +22,10 @@ if (V.POCKET) {
     roof.push(a);
     if (b[0] >= RP) { roof.push([RP, a[1] + (b[1] - a[1]) * (RP - a[0]) / (b[0] - a[0])]); break; }
   }
-  P.sketch('front', (s) => { s.polyline([[0, -1], [RP, -1], ...roof.slice().reverse()]); s.line(roof[0], [0, -1]); }, 'Recess profile');
+  P.sketch('xz', (s) => { s.polyline([[0, -1], [RP, -1], ...roof.slice().reverse()]); s.line(roof[0], [0, -1]); }, 'Recess profile');
   P.revolve(360, { axis: { from: [0, 0], to: [0, 1] }, newBody: 'Recess' });
   P.combine('cut', 'Disc', 'Recess');
 }
 // Checks that run with the script (a failed one is listed as an error): the edge cylinder fixes the box, no face is a sliver, and the default disc keeps its volume (about 78 970 mm3).
-P.expectBBox({ min: [-V.R, 0, -V.R], max: [V.R, 18, V.R] }, { tolerance: 0.05 }).expectMinFaceArea(100);
+P.expectBBox({ min: [-V.R, -V.R, 0], max: [V.R, V.R, 18] }, { tolerance: 0.05 }).expectMinFaceArea(100);
 if (V.N === 12 && V.K === 0.28 && V.R === 60 && V.T0 === 3 && !V.POCKET) P.expectVolume(78968, { tolerance: 0.005 });

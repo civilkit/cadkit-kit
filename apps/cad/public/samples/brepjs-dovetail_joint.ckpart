@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "dovetail-joint",
  "features": [
   {
@@ -9,7 +10,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "offset": 15
   },
@@ -85,7 +86,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -8
   },
@@ -227,7 +228,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -6
   },
@@ -302,7 +303,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -12
   },

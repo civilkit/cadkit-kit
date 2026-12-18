@@ -6,6 +6,7 @@ dist-pages
 sweep-report.json
 docs/solidcraft-issues/
 dist-pages-civilkit
+dist-pages-live
 dist-local/
 .serve-local-*
 .DS_Store

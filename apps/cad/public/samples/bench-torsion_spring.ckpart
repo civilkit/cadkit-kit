@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "torsion_spring",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "H",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -42,7 +43,7 @@
    "id": "S",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "points": [
     {
@@ -77,7 +78,7 @@
    "mode": "angle",
    "base": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "axis": {
     "kind": "axis",

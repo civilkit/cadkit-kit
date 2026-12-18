@@ -99,4 +99,16 @@ describe('planHandles with the card open', () => {
     expect(planHandles({ ...base, enabled: false, depthArrow: ctx() })).toBeNull();
     expect(planHandles({ ...base, depthArrow: null })).toBeNull();
   });
+  it('a profile on a body face: dragging back through the plane swaps Add and Cut, and the number says which', () => {
+    const s = depthArrowSession(ctx({ autoOp: true }))!;
+    expect(patchOf(s.preview('depth', -6, [0, 0, 0]))).toEqual({ depth: 6, op: 'cut' });
+    expect(s.format!('depth', -6)).toBe('Cut 6 mm');
+    expect(s.format!('depth', 6)).toBe('Add 6 mm');
+    const c = depthArrowSession(ctx({ autoOp: true, op: 'cut' }))!;
+    expect(patchOf(c.preview('depth', -4, [0, 0, 0]))).toEqual({ depth: 4, op: 'add' });
+    expect(c.commit('depth', -4, [0, 0, 0])).toMatchObject({ draft: { depth: 4, op: 'add' } });
+    // not for an intersect or a mid-plane extrude: those keep turning round
+    expect(patchOf(depthArrowSession(ctx({ autoOp: true, op: 'intersect' }))!.preview('depth', -6, [0, 0, 0]))).toEqual({ depth: 6, flip: true });
+    expect(patchOf(depthArrowSession(ctx({ autoOp: true, end: 'mid' }))!.preview('depth', -6, [0, 0, 0]))).toEqual({ depth: 6 });
+  });
 });

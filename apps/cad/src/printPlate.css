@@ -58,12 +58,12 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-3);
   color: var(--text-2);
 }
 
 .print-plate-overflow {
-  font-size: 12px;
+  font-size: var(--fs-3);
   padding: 6px 9px;
   border-radius: 5px;
   background: rgba(220, 68, 55, 0.14);
@@ -87,7 +87,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--fs-3);
 }
 
 .print-plate-field.full {
@@ -103,19 +103,19 @@
   border: 1px solid var(--line);
   background: var(--bg);
   color: inherit;
-  font-size: 12px;
+  font-size: var(--fs-3);
 }
 
 .print-plate-check {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-3);
   cursor: pointer;
 }
 
 .print-plate-bodies-title {
-  font-size: 12px;
+  font-size: var(--fs-3);
   font-weight: 600;
   margin-top: 2px;
 }
@@ -137,7 +137,7 @@
   border-radius: 5px;
   border: 1px solid var(--line);
   background: var(--panel-2);
-  font-size: 12px;
+  font-size: var(--fs-3);
 }
 
 .print-plate-row.is-overflow {
@@ -164,12 +164,12 @@
 }
 
 .print-plate-row-dims {
-  font-size: 11px;
+  font-size: var(--fs-2);
   color: var(--text-2);
 }
 
 .print-plate-badge {
-  font-size: 10px;
+  font-size: var(--fs-1);
   padding: 1px 5px;
   border-radius: 9px;
   background: rgba(56, 161, 105, 0.16);
@@ -210,12 +210,12 @@
   border: 1px solid var(--line);
   background: var(--bg);
   color: inherit;
-  font-size: 12px;
+  font-size: var(--fs-3);
 }
 
 /* hand placement: the tools under the preview, the selected row */
 .print-plate-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.print-plate-tip { flex: 1 1 100%; font-size: 12px; color: var(--text-2); }
+.print-plate-tip { flex: 1 1 100%; font-size: var(--fs-3); color: var(--text-2); }
 .print-plate-row.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .print-plate-row { cursor: pointer; }
 
@@ -231,8 +231,8 @@
   .print-plate-row input[type="checkbox"] { margin: 10px; }   /* the tappable box is 44 px */
   .print-plate-actions .rb-btn,
   .print-plate-tools .rb-btn { min-height: 44px; min-width: 44px; padding: 0 16px; font-size: 14px; }
-  .print-plate-tip { font-size: 13px; }
-  .print-plate-badge { font-size: 12px; padding: 4px 8px; }
+  .print-plate-tip { font-size: var(--fs-4); }
+  .print-plate-badge { font-size: var(--fs-3); padding: 4px 8px; }
   .print-plate-bodies { max-height: none; }
 }
 @media (max-width: 640px) {

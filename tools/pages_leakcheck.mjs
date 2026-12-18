@@ -61,7 +61,8 @@ export function extractStrings(bytes, minLen = 6) {
 }
 
 const TEXT_EXT = new Set(['.js', '.mjs', '.css', '.html', '.json', '.ckpart', '.svg', '.txt', '.map', '.webmanifest', '.xml', '.md']);
-const BINARY_SKIP = new Set(['.webp', '.png', '.jpg', '.jpeg', '.gif', '.ico', '.woff', '.woff2', '.ttf', '.otf']);
+// Clips are compressed video: printable runs in them are random bytes (two clips matched the email pattern), never text.
+const BINARY_SKIP = new Set(['.webm', '.mp4', '.webp', '.png', '.jpg', '.jpeg', '.gif', '.ico', '.woff', '.woff2', '.ttf', '.otf']);
 
 function* walk(dir) {
   for (const n of readdirSync(dir)) {

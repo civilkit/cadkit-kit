@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "Sheet metal 3 contour hat channel",
  "features": [
   {
@@ -22,7 +23,7 @@
    "id": "S1",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "points": [
     {

@@ -29,6 +29,27 @@ export const MENU_COMMANDS: Record<MenuKind, string[]> = {
   none: ['sketch-new-front', 'sketch-new-top', 'sketch-new-right', '-', 'add-extrude', 'add-cut', '-', 'select-body', 'select-all', 'select-invert', '-', 'fit'],
 };
 
+/** The few tools the strip beside a selection offers (Shapr3D's selection-aware toolbar), in order; `isolate` shows only the selection's bodies. */
+export const STRIP_COMMANDS: Partial<Record<SelectionKind, string[]>> = {
+  face: ['sketch-on-face', 'add-hole', 'add-shell', 'add-fillet', 'add-chamfer', 'isolate'],
+  edge: ['add-fillet', 'add-chamfer', 'select-tangent', 'isolate'],
+  corner: ['add-fillet', 'add-chamfer'],
+  body: ['move-body', 'add-shell', 'add-lpattern', 'add-cpattern', 'isolate'],
+};
+
+/** The strip's buttons for a selection: only commands that exist and can run now (a strip has no room for greyed-out rows). */
+export function stripItems(kind: SelectionKind, commands: Command[], placementOn: boolean, why?: (id: string) => string | null): MenuItem[] {
+  const ids = STRIP_COMMANDS[kind] ?? [];
+  return menuItems(kind, commands, placementOn, why).filter((i) => i.enabled && ids.includes(i.id))
+    .concat(ids.includes('isolate') ? isolateItem(commands) : [])
+    .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+}
+function isolateItem(commands: Command[]): MenuItem[] {
+  const c = commands.find((x) => x.id === 'isolate');
+  if (!c || !(c.enabled?.() ?? true)) return [];
+  return [{ id: 'isolate', label: c.pressed?.() ? t('strip.showAll') : c.label, enabled: true, ...(c.keys ? { keys: c.keys } : {}) }];
+}
+
 export interface MenuItem {
   id: string;
   label: string;

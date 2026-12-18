@@ -129,7 +129,9 @@ Revolve turns a closed profile about a line of the same sketch.
 1. In the sketch, draw the closed profile on one side of a **construction line**. The construction line is the axis. See [Sketch tools](../sketching/tools.md) for how to make a line a construction line.
 2. Choose **Home > Create > Revolve** (Shift+R), or the Revolve button in the Sketch tab.
 
-The axis is the first construction line of the sketch. With none, the app says "Draw a construction line for the axis" and creates nothing. The Axis field in the Editor shows the line in use.
+The axis is the first construction line of the sketch. With none, the app says "Draw a construction line for the axis" and creates nothing. The Axis field in the Editor shows the line in use, and lists every line that can be the axis: construction lines first ("Construction line, vertical at x = 127.5"), then the sketch's horizontal and vertical axes, then the edges of the profile ("Profile edge, horizontal at y = -310"). When no line lies on a sketch axis, choosing "Sketch horizontal axis (adds a construction line)" or the vertical one draws that construction line in the sketch and uses it.
+
+The axis lies in the sketch plane. For a ring such as a tyre, sketch the cross-section away from the centre and use the line through the centre that lies in the sketch plane (often the sketch horizontal or vertical axis), not a line from the centre to the section.
 
 | Option | What it does | Default |
 |---|---|---|

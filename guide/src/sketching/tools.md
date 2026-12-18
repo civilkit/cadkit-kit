@@ -90,7 +90,7 @@ With the **Select** tool:
 | <a id="tool-close-gaps"></a>**Close gaps** | Click anywhere (or press `Enter`). Loose ends that nearly meet, within 0.5 mm, are joined into one point with a coincident constraint. A chain that still has two loose ends is closed with one line between them: click on the chain to close that one, or on empty space when only one chain is open. The pointer shows the gap as a line first, and the status line says how many ends it joined and how many chains it closed. It is the same step as Join loose ends and Close with a line in the Extrude panel. |
 | <a id="tool-fillet"></a>**Fillet** | Click two lines that meet at a corner (or click the corner), then type or accept a radius to replace the corner with a tangent arc. A radius you type before picking is applied as soon as you pick the corner and is kept as a dimension. |
 | <a id="tool-chamfer"></a>**Chamfer** | The same picks as the fillet. The distance is the length cut from the corner along both lines. |
-| <a id="tool-offset"></a>**Offset** (`O`) | Click a line, arc, circle or spline. For lines and arcs, the whole connected chain is selected. Press `Enter`, then move the pointer to the side you want. The pointer's distance is the offset distance, or type digits for the single field, `dist`, and press `Enter` to lock it. `F` flips the side. Click to place. See [Offsets and references](offset-reference.md). |
+| <a id="tool-offset"></a>**Offset** (`O`) | Click a line, arc, circle or spline. For lines and arcs, the whole connected chain is selected. Move the pointer to the side you want. The pointer's distance is the offset distance, or type digits for the single field, `dist`, and press `Enter` to apply it. `F` flips the side. Click to place. See [Offsets and references](offset-reference.md). |
 | <a id="tool-mirror"></a>**Mirror** | Click the entities to mirror (click again to unselect), press `Enter` (or the Next button), then click a construction line as the mirror line, or press `X` or `Y` to mirror about an origin axis. The other half is tied to the first by symmetric constraints. The source geometry stays. |
 | <a id="tool-pattern-linear"></a>**Linear pattern** | Select entities, press `Enter`. A panel opens with the same groups as the Linear pattern feature: see [Patterns](#patterns) below. |
 | <a id="tool-pattern-circular"></a>**Circular pattern** | Select entities, press `Enter`, click the centre. A panel opens with the count and the angle: see [Patterns](#patterns) below. |
@@ -146,9 +146,17 @@ While a sketch is open, the **Import** group of the ribbon has **Import DXF** an
 
 The **Image to trace** panel sets the **Width** (the height follows the picture), the **Centre X** and **Centre Y** and the **Turn** in degrees; type a number and press Enter or leave the field, each change one undo step. **Opacity** runs from 5 to 100 percent, **Show the image** hides it without removing it, and **Lock it in place** keeps the fields and Calibrate from changing it.
 
-**Calibrate** gives the picture its true size. Click two points of the image that you know the real distance between (the two ends of a ruler, the edges of a part you measured), type that distance, and the image is scaled so the points are exactly that far apart, with the first point staying where it is. Click the **Image** button again to bring the panel back after closing it.
+**Calibrate** gives the picture its true size. Click two points of the image that you know the real distance between (the two ends of a ruler, the edges of a part you measured), type that distance, and the image is scaled so the points are exactly that far apart, with the first point staying where it is. Calibrate works while a sketch on the image's plane is open. Click the **Image** button again to bring the panel back after closing it.
 
-The image is kept in the part file, belongs to the sketch it was added to, and is shown only while that sketch is open. It is not part of the model and is not exported or printed; cancelling a new sketch removes its image.
+### An image on a plane, outside a sketch
+
+Right-click **Front Plane**, **Top Plane** or **Right Plane** in the tree and choose **Add image on this plane…** to put an image on the plane without starting a sketch. Its panel then has a **Plane** list to move it to another of the three planes.
+
+The panel opens in the same place as the other editors. While it is open and the image is not locked, drag the image in the view to move it, in the 3D view or in a sketch on its plane. **Show in 3D view** keeps the image visible in the 3D view on its plane; untick it to see the image only in its sketch.
+
+Each image has a row near the top of the tree, under the material row: the eye hides and shows it, a click or the pencil opens its panel, and right-click gives **Edit image**, **Hide image** (or **Show image**), **Replace image…** and **Delete image**.
+
+The image is kept in the part file. It is not part of the model and is not exported or printed; cancelling a new sketch removes an image that was added in it.
 
 ## 3D sketch tools
 

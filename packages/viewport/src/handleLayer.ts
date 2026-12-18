@@ -79,6 +79,12 @@ export class HandleLayer {
     const keep = this.hover !== null && this.specs.some((x) => x.id === this.hover);
     if (!keep) { this.hover = null; this.dom.style.cursor = ''; }
     for (const s of this.specs) this.add(s);
+    // a typable handle with no number label of its own gets one beside it (the value boxes Shapr3D-style editing expects)
+    for (const s of this.specs) {
+      if (!s.typable || (s.kind !== 'arrow' && s.kind !== 'dot') || this.specs.some((x) => x.kind === 'label' && x.forId === s.id)) continue;
+      const text = this.sink?.format?.(s.id, s.base ?? 0) ?? formatQuantity(s.base ?? 0, s.unit);
+      this.addLabel({ id: `${s.id}#value`, kind: 'label', origin: s.origin, axis: s.axis, forId: s.id, beside: s.id, text, color: s.color ?? KIND_COLOUR[s.kind], label: s.label });
+    }
     this.invalidate();
   }
 
@@ -291,7 +297,7 @@ export class HandleLayer {
       return;
     }
     // a floating number label already follows this handle (live): a second readout would show the same value twice
-    if (!d.entry.active && this.specs.some((x) => x.kind === 'label' && x.forId === d.st.spec.id)) { this.hideReadout(); return; }
+    if (!d.entry.active && this.specs.some((x) => x.kind === 'label' && x.forId === d.st.spec.id && !x.beside)) { this.hideReadout(); return; }
     this.showReadout();
     const el = this.readout!;
     el.textContent = this.readoutText();
@@ -324,10 +330,19 @@ export class HandleLayer {
     const el = b.el;
     if (!el) return;
     if (el.querySelector('input')) return;     // being typed into
-    const p = this.project(b.spec.origin);
+    const host = b.spec.beside ? this.specs.find((x) => x.id === b.spec.beside) : undefined;
+    let p: [number, number] | null;
+    if (host) {
+      // beside the tip of the arrow (or the dot), a little off it on screen so the widget stays easy to grab
+      const w = this.worldPerPx(host.origin);
+      const tip = host.kind === 'arrow' ? V.add(host.origin, V.mul(V.norm(host.axis), (host.sizePx ?? DEFAULT_SIZE.arrow) * w)) : restPosition(host, w);
+      const q = this.project(tip);
+      p = q ? [q[0] + 30, q[1] - 14] : null;
+    } else p = this.project(b.spec.origin);
     const hr = this.host.getBoundingClientRect();
     el.style.display = p ? '' : 'none';
     if (p) { el.style.left = `${p[0] - hr.left}px`; el.style.top = `${p[1] - hr.top}px`; }
+    if (host && this.drag?.st.spec.id === host.id) { el.style.visibility = 'hidden'; return; }   // the readout shows the value while it is dragged
     if (el.textContent !== (b.spec.text ?? '')) el.textContent = b.spec.text ?? '';
     el.style.visibility = this.drag && this.drag.st.spec.id !== b.spec.forId ? 'hidden' : 'visible';
   }

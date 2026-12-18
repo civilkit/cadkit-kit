@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "wall-mount-flanged-junction-box",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -142,7 +143,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 1.8
   },
@@ -286,7 +287,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 23.8
   },
@@ -429,7 +430,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 23.3
   },
@@ -572,7 +573,7 @@
    "id": "F12",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -706,7 +707,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -48.4
   },
@@ -769,7 +770,7 @@
    "id": "F17",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -903,7 +904,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": 38.4
   },
@@ -966,7 +967,7 @@
    "id": "F22",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -1153,7 +1154,7 @@
    "id": "F26",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -1341,7 +1342,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -1
   },
@@ -1636,7 +1637,7 @@
    "id": "F33",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -1904,7 +1905,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -0.25
   },

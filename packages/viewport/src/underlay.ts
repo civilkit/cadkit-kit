@@ -3,6 +3,8 @@
 // by `rot` degrees counter-clockwise about the plane's normal, `w` mm wide and as high as its pixels say.
 export interface UnderlayFrame { o: number[]; x: number[]; y: number[]; z: number[] }
 export interface UnderlayShape {
+  /** stable identifier for multi-underlay rendering and direct viewport drag */
+  id?: string;
   frame: UnderlayFrame;
   /** the picture as a data URL (a new URL makes a new texture) */
   url: string;
@@ -38,4 +40,25 @@ export function underlayCorners(s: UnderlayShape): number[][] {
   const p = underlayPlacement(s);
   const hx = p.width / 2, hy = p.height / 2;
   return [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([u, v]) => add(add(p.centre, p.right, u), p.up, v));
+}
+
+const dot3 = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Intersect a 3D ray with an underlay plane frame, returning (u, v) in plane coordinates (mm); null when parallel or behind the camera. */
+export function rayPlaneUv(frame: UnderlayFrame, origin: readonly number[], dir: readonly number[]): [number, number] | null {
+  const denom = dot3(dir, frame.z);
+  if (Math.abs(denom) < 1e-9) return null;
+  const rel = [frame.o[0] - origin[0], frame.o[1] - origin[1], frame.o[2] - origin[2]];
+  const t = dot3(rel, frame.z) / denom;
+  if (t < 0) return null;
+  const hit = [origin[0] + dir[0] * t - frame.o[0], origin[1] + dir[1] * t - frame.o[1], origin[2] + dir[2] * t - frame.o[2]];
+  return [dot3(hit, frame.x), dot3(hit, frame.y)];
+}
+
+/** Whether a point (u, v) in the plane's coordinates lies inside the underlay rectangle. */
+export function pointInUnderlay(s: UnderlayShape, u: number, v: number): boolean {
+  const a = (-s.rot * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+  const dx = u - s.x, dy = v - s.y;
+  const lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+  return Math.abs(lx) <= s.w / 2 && Math.abs(ly) <= underlayHeight(s.pxW, s.pxH, s.w) / 2;
 }

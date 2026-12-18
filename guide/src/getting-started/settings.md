@@ -19,9 +19,10 @@ The grid **Spacing** field in the status bar accepts units in the same way, for 
 | Setting | Choices | Default |
 | --- | --- | --- |
 | **Theme** | **Match system**, **Light**, **Dark** | **Match system** |
+| **Accent colour** | Any colour, or **Theme default** | The theme's blue |
 | **Language** | The languages installed. | Shown only when more than one language is available. At present English is the only one. |
 
-The theme changes the colours of the whole application, including the viewport background when the background is set to **Theme**. See [Languages](../reference/languages.md).
+The theme changes the colours of the whole application, including the viewport background when the background is set to **Theme**. The accent colour is used for selected items, primary buttons and handles. It is kept as you pick it where it reads clearly against the panels; on a theme where it would not (a pale colour on Light, a dark one on Dark) only its lightness is adjusted, and text on it turns white or dark to stay readable. See [Languages](../reference/languages.md).
 
 ## Layout tab
 

@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "pipe-saddle-p-clamp",
  "features": [
   {
@@ -9,7 +10,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -7
   },
@@ -62,7 +63,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -17
   },
@@ -138,7 +139,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -2
   },
@@ -284,8 +285,8 @@
      ],
      "at": [
       0,
-      2,
-      -12.84523257866513
+      12.84523257866513,
+      2
      ]
     },
     {
@@ -295,8 +296,8 @@
      ],
      "at": [
       0,
-      2,
-      12.84523257866513
+      -12.84523257866513,
+      2
      ]
     }
    ]
@@ -307,7 +308,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -3
   },

@@ -35,8 +35,8 @@ describe('threads with the real kernel', { skip: !process.env.CK_WASM }, () => {
     expect(w.store.featureStatus.value.filter((s) => !s.ok)).toEqual([]);
     const th = w.lastThreads();
     expect(th.map((x) => x.id)).toEqual(['F11', 'F6']);
-    expect(th.find((x) => x.id === 'F6')).toMatchObject({ face: 'F4.S.c1', size: 'M10', internal: false, diameter: 10, hand: 'right', dir: [0, -1, 0] });
-    expect(th.find((x) => x.id === 'F11')).toMatchObject({ face: 'F10.S.h1', size: 'M8', internal: true, diameter: 6.8, dir: [0, 1, 0] });
+    expect(th.find((x) => x.id === 'F6')).toMatchObject({ face: 'F4.S.c1', size: 'M10', internal: false, diameter: 10, hand: 'right', dir: [0, 0, -1] });
+    expect(th.find((x) => x.id === 'F11')).toMatchObject({ face: 'F10.S.h1', size: 'M8', internal: true, diameter: 6.8, dir: [0, 0, 1] });
     expect(w.store.featureWarnings.value).toEqual({});
   }, 60000);
 

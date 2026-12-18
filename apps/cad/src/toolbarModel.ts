@@ -85,7 +85,7 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
   ],
   View: [
     { id: 'Views', entries: [slot('views'), 'view-previous', 'fit', 'toggle-projection', 'toggle-up-axis'] },
-    { id: 'Show', entries: ['hide-selection', 'show-all', 'view-face-history'] },
+    { id: 'Show', entries: ['hide-selection', 'isolate', 'show-all', 'view-face-history'] },
     // style, lighting, background, shader, sky, layers and appearance all live in the Display panel; the commands keep their ids, keys and the command search
     { id: 'Display', entries: ['display-panel'] },
     { id: 'Render', entries: ['photo-preview'] },
@@ -134,7 +134,7 @@ export const RAIL_SECTIONS: { id: string; entries: RibbonEntry[] }[] = [
  *  and the command search only. Everything else (every modelling, surface, inspect, assembly and selection command) must be on it. */
 export const notOnRail = (id: string): boolean =>
   /^(layer-|export|view-|style-|light-|bg-|studio-|shader-|sky-|motion-|pie-|sheet-(dxf|bends))/.test(id) ||
-  ['new-part', 'open', 'save', 'save-as', 'embed-geometry', 'recover-versions', 'samples', 'import-step', 'mesh-to-solid', 'print-plate', 'sketch-import-dxf', 'sketch-import-svg', 'import-skp-hidden', 'rotate-skp', 'recognise-features', 'palette', 'keyboard-shortcuts', 'drawer', 'settings', 'toggle-left-panel', 'reset-layout', 'toggle-projection', 'toggle-up-axis', 'display-panel', 'photo-preview', 'fit', 'hide-selection', 'show-all', 'group-selected'].includes(id);
+  ['new-part', 'open', 'save', 'save-as', 'embed-geometry', 'recover-versions', 'samples', 'import-step', 'mesh-to-solid', 'print-plate', 'sketch-import-dxf', 'sketch-import-svg', 'import-skp-hidden', 'rotate-skp', 'recognise-features', 'palette', 'keyboard-shortcuts', 'drawer', 'settings', 'toggle-left-panel', 'reset-layout', 'toggle-projection', 'toggle-up-axis', 'display-panel', 'photo-preview', 'fit', 'hide-selection', 'isolate', 'show-all', 'group-selected'].includes(id);
 
 // ---- contextual ribbon: which tab shows, which commands are idle -----------------------------------------------------------
 

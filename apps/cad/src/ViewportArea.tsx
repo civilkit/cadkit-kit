@@ -98,7 +98,7 @@ import type { TreeActions } from './treeCommands';
 import type { MenuItem } from './menuModel';
 
 export interface ViewportAreaProps {
-  addUnderlay: () => Promise<void>;
+  addUnderlay: (target?: { sketch?: string; replaceId?: string }) => Promise<void>;
   an: AnalysisOptions;
   annotItems: AnnotationItem[];
   appearance: Appearance;
@@ -146,7 +146,7 @@ export interface ViewportAreaProps {
   finishEditingPart: (commit: boolean) => Promise<void>;
   flipDim: (id: string) => void;
   groundSpacing: number;
-  handles: { onContextMenu: (name: string | null, x: number, y: number, mode: PickMode) => void; menuEl: JSX.Element | null; hintEl: JSX.Element | null; aboutEl: JSX.Element | null; fieldsEl: JSX.Element | null; askEl: null; };
+  handles: { onContextMenu: (name: string | null, x: number, y: number, mode: PickMode) => void; menuEl: JSX.Element | null; stripEl: JSX.Element | null; hintEl: JSX.Element | null; aboutEl: JSX.Element | null; fieldsEl: JSX.Element | null; askEl: null; };
   hid: Hidden;
   holeCorner: { plate: PlateInfo; rec: CornerRecord; } | null;
   holeSketchRef: { current: boolean };
@@ -211,7 +211,7 @@ export interface ViewportAreaProps {
   setRefHover: Dispatch<StateUpdater<string | null>>;
   setReportOpen: Dispatch<StateUpdater<boolean>>;
   setSelConstraint: Dispatch<StateUpdater<string | null>>;
-  setUnderlayOpen: Dispatch<StateUpdater<boolean>>;
+  setUnderlayOpen: Dispatch<StateUpdater<string | null>>;
   sketchAtOffset: (face: string, distance: number) => void;
   sketchBar: JSX.Element | null;
   sketchDraftNow: SketchDraft | null;
@@ -237,7 +237,7 @@ export interface ViewportAreaProps {
   toolStateRef: { current: unknown };
   tri: { on: boolean; attached: boolean; toggle: () => void; canToggle: () => boolean; menuEl: JSX.Element | null; dialogEl: JSX.Element | null; statusEl: JSX.Element | null; openSnap: () => void; };
   ulNow: Underlay | null;
-  underlayOpen: boolean;
+  underlayOpen: string | null;
   updatePrefs: (patch: Partial<SketchPrefs>) => void;
   useMatColour: boolean;
   viewRail: () => JSX.Element;
@@ -252,7 +252,7 @@ export function ViewportArea(props: ViewportAreaProps) {
     <>
       <div id="vp" ref={host}>
         <PhotoPreview host={host} matColour={useMatColour} />
-        {handles.menuEl}{ti.menu ? <ContextMenu x={ti.menu.x} y={ti.menu.y} items={ti.menu.items} onRun={ti.runMenu} onClose={ti.closeMenu} /> : null}{handles.fieldsEl}{tri.menuEl}{tri.dialogEl}{tri.statusEl}
+        {handles.menuEl}{handles.stripEl}{ti.menu ? <ContextMenu x={ti.menu.x} y={ti.menu.y} items={ti.menu.items} onRun={ti.runMenu} onClose={ti.closeMenu} /> : null}{handles.fieldsEl}{tri.menuEl}{tri.dialogEl}{tri.statusEl}
         {ws.leftPanel === 'floating' ? left : null}
         {rightMode === 'floating' ? right : null}
         {lay.floating}
@@ -329,9 +329,9 @@ export function ViewportArea(props: ViewportAreaProps) {
             onDone={() => selectEntity(null, 0, 0)}
             onDelete={() => { void controller.applySketchDraft(deleteEntity(d, id)).then(() => selectEntity(null, 0, 0)); }} />;
         })() : null}
-        {sketching && ulNow && underlayOpen ? <UnderlayPanel u={ulNow} calibration={calib} {...(calib?.step === 'dist' ? { measured: Math.hypot(calib.b.x - calib.a.x, calib.b.y - calib.a.y) } : {})}
+        {ulNow && underlayOpen ? <UnderlayPanel u={ulNow} left={editorCardLeft} inSketch={!!sketching && ulNow.sketch === sketching.id} calibration={calib} {...(calib?.step === 'dist' ? { measured: Math.hypot(calib.b.x - calib.a.x, calib.b.y - calib.a.y) } : {})}
           onChange={changeUnderlay} onCalibrate={() => setCalib({ step: 'a' })} onCalibrateCancel={() => setCalib(null)} onCalibrateApply={calibrateApply}
-          onReplace={() => void addUnderlay()} onRemove={() => { writeUnderlays(withoutUnderlay(underlaysOf(controller.document()), ulNow.id)); setCalib(null); store.notify(t('ul.removed')); }} onClose={() => { setCalib(null); setUnderlayOpen(false); }} /> : null}
+          onReplace={() => void addUnderlay({ replaceId: ulNow.id })} onRemove={() => { writeUnderlays(withoutUnderlay(underlaysOf(controller.document()), ulNow.id)); setCalib(null); setUnderlayOpen(null); store.notify(t('ul.removed')); }} onClose={() => { setCalib(null); setUnderlayOpen(null); }} /> : null}
         {sketching && toolOut?.panel ? <PatternPanel panel={toolOut.panel} onField={fieldEvent} onKey={(key) => runTool({ type: 'key', key })} onCancel={() => selectTool(null)} /> : null}
         {sketching ? <KeyboardPrimer /> : null}
         {sketching && coordBox && sketchToolId ? <CoordBox initial={coordBox.initial} x={lastPosRef.current.x} y={lastPosRef.current.y} onSubmit={placeTyped} onCancel={() => setCoordBox(null)} /> : null}

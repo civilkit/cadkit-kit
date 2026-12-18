@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "Plate with six threaded M5 holes",
  "features": [
   {
@@ -9,7 +10,7 @@
    "name": "Plate outline",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -132,7 +133,7 @@
    ],
    "axis": {
     "kind": "axis",
-    "axis": "y"
+    "axis": "z"
    },
    "count": 6,
    "angle": 360,

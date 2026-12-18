@@ -127,9 +127,9 @@ describe('assembly against the kernel', () => {
     const { c } = await load(JSON.parse(readFileSync('apps/cad/public/samples/assembly-gear-train.ckpart', 'utf8')) as PartDoc);
     expect((await c.edit([{ op: 'set', id: 'F6', path: 'angle', value: 40 }])).ok).toBe(true);
     const z = c.components().find((x) => x.id === 'F3')!.place!;
-    // the follower (F3) turned 20 degrees about its axis (y): x axis = (cos, 0, +-sin)
+    // the follower (F3) turned 20 degrees about its axis (z): x axis = (cos, +-sin, 0)
     expect(z.x[0]).toBeCloseTo(Math.cos((20 * Math.PI) / 180), 3);
-    expect(Math.abs(z.x[2])).toBeCloseTo(Math.sin((20 * Math.PI) / 180), 3);
+    expect(Math.abs(z.x[1])).toBeCloseTo(Math.sin((20 * Math.PI) / 180), 3);
     expect(c.assemblyExtra().report!.dof.total).toBe(0);
   }, 120000);
 });

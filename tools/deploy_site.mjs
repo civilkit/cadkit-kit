@@ -95,6 +95,9 @@ run('node', ['tools/pages_smoke.mjs', 'dist-pages-civilkit/cad', '--prefix', '/c
 const wr = process.env.WRANGLER || `${process.env.HOME}/.npm/_npx/32026684e21afda6/node_modules/.bin/wrangler`;
 run(existsSync(wr) ? wr : 'npx', existsSync(wr) ? ['pages', 'deploy', 'dist-pages-civilkit', '--project-name', 'civilkit-cad', '--branch', 'main', '--commit-dirty=true'] : ['wrangler', 'pages', 'deploy', 'dist-pages-civilkit', '--project-name', 'civilkit-cad', '--branch', 'main', '--commit-dirty=true']);
 
+// Keep a copy of exactly what is live: tools/whats_new_push.mjs publishes the What's new page from it, so a failed build can never be its base.
+run('rsync', ['-a', 'dist-pages-civilkit/', 'dist-pages-live/']);
+
 // verify: the live version.json names this kit commit
 try {
   const logDir = join(ROOT, '..', '_export', 'hist'); mkdirSync(logDir, { recursive: true });

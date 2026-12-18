@@ -1,6 +1,7 @@
 // Strings of the Edit SubD panel, the SubD creators (subdCreators.ts) and the SubD tree note (useSubdNotes.ts).
 export const subdStrings: Record<string, string | Record<string, string>> = {
   'subd.title': 'Edit SubD', 'subd.mode': 'Pick', 'subd.mode.point': 'Points', 'subd.mode.edge': 'Edges', 'subd.mode.face': 'Faces',
+  'subd.sec.view': 'View', 'subd.view': 'Display', 'subd.view.both': 'Both', 'subd.view.cage': 'Cage', 'subd.view.skin': 'Skin',
   'subd.help': 'Drag a point, edge or face in the view to move it; drag from something already selected to move the whole selection. Hold X, Y or Z while dragging to keep to that axis (press it again to let go). Escape cancels a drag. The Step buttons move the selection by an exact amount.',
   'subd.hint.point': 'Click or drag a point of the cage.', 'subd.hint.edge': 'Click or drag an edge of the cage.', 'subd.hint.face': 'Click or drag a face of the cage.',
   'subd.sec.selection': 'Selection', 'subd.sec.move': 'Move', 'subd.sec.shape': 'Shape', 'subd.sec.smoothing': 'Smoothing',
@@ -27,6 +28,8 @@ export const subdStrings: Record<string, string | Record<string, string>> = {
   'subd.panel.plane': 'Plane', 'subd.panel.plane.xz': 'Y = 0 (centre line)', 'subd.panel.plane.yz': 'X = 0', 'subd.panel.plane.xy': 'Z = 0',
   'subd.panel.mirrorApart': 'The half does not touch the mirror plane, so its mirror image stands apart as a second panel. Draw the sections up to the plane to join them.',
   'subd.panel.thickness': 'Thickness', 'subd.panel.side': 'Skin on', 'subd.panel.side.back': 'The back of the faces', 'subd.panel.side.front': 'The front of the faces',
+  'subd.panel.relaxThick': 'Soften tight bends & thicken',
+  'subd.panel.relaxThick.tip': 'Clears sharp creases and gently relaxes tight interior bends so the sheet can offset cleanly to the target thickness (one undo step).',
   'subd.panel.sheet': 'A thickness of 0 keeps the open sheet. A thickness makes a solid skin as a new body.',
   'subd.rep.faces': '{faces} faces, {exact} exact',
   'subd.rep.residual': 'The section points are missed by the smooth surface by up to {v} mm (as built from the sections)',

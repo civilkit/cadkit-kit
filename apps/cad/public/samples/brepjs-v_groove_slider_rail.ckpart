@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "v-groove-slider-rail",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -74,7 +75,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "offset": 41
   },
@@ -192,7 +193,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 0.4
   },
@@ -332,7 +333,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 17.3
   },
@@ -407,7 +408,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "offset": -2
   },

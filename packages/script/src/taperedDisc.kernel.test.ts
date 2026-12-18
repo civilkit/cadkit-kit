@@ -35,7 +35,7 @@ const bodies = async (s: Session) => ((await s.massProps({ bodies: true })) as {
 
 describe('tapered disc', () => {
   it('is one valid solid of about 79 000 mm3, 120 x 120 x 18, with a plain circular edge', async () => {
-    const { r, s } = await run(disc() + `\nP.expectValid().expectBBox({ min: [-60, 0, -60], max: [60, 18, 60] }, { tol: 0.05 });\n`);
+    const { r, s } = await run(disc() + `\nP.expectValid().expectBBox({ min: [-60, -60, 0], max: [60, 60, 18] }, { tol: 0.05 });\n`);
     expect(r.errors.map((e) => e.message)).toEqual([]);
     const m = await bodies(s);
     expect(m.bodies).toHaveLength(1);                                    // the loft and the cylinder are used up by the intersect

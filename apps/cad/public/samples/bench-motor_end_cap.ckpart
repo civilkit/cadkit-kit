@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "motor_end_cap",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -40,7 +41,7 @@
    "id": "F3",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -73,7 +74,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "offset": 8.085
   },
@@ -121,9 +122,9 @@
       "F7.S.e1"
      ],
      "at": [
-      13.365,
+      -36.58,
       0,
-      36.58
+      13.365
      ]
     }
    ]
@@ -139,9 +140,9 @@
       "F2.S.e1"
      ],
      "at": [
-      -8.085,
+      -69.86,
       0,
-      69.86
+      -8.085
      ]
     },
     {
@@ -150,9 +151,9 @@
       "F4.S.e1"
      ],
      "at": [
-      -8.085,
+      15.031,
       14.115,
-      -15.031
+      -8.085
      ]
     }
    ]
@@ -162,7 +163,7 @@
    "id": "F10",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -197,7 +198,7 @@
    ],
    "axis": {
     "kind": "axis",
-    "axis": "x"
+    "axis": "z"
    },
    "count": 8,
    "angle": 360,
@@ -208,7 +209,7 @@
    "id": "F12",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -243,7 +244,7 @@
    ],
    "axis": {
     "kind": "axis",
-    "axis": "x"
+    "axis": "z"
    },
    "count": 8,
    "angle": 360,

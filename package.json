@@ -1,6 +1,6 @@
 {
   "name": "kit",
-  "version": "0.8.47",
+  "version": "0.8.48",
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",
@@ -29,7 +29,8 @@
     "i18n:check": "node tools/i18n_check.mjs",
     "samples:thumbs:check": "node tools/library_thumbs.mjs apps/cad/public/samples --check",
     "i18n:baseline": "node tools/i18n_check.mjs --update-baseline",
-    "hooks:install": "git config core.hooksPath .githooks"
+    "hooks:install": "git config core.hooksPath .githooks",
+    "prepare": "node tools/hooks_install.mjs"
   },
   "devDependencies": {
     "@bytecodealliance/jco-transpile": "0.24.0",

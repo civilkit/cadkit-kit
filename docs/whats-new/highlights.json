@@ -1,4 +1,62 @@
 {
+  "0.8.48": [
+    {
+      "id": "selection-strip",
+      "title": "The tools that fit a selection, right beside it",
+      "blurb": "Pick a face, an edge or a body and a small strip of the commands that suit it appears next to the pointer: Sketch on selected face, Hole, Shell, Fillet, Chamfer and the rest. Isolate (I) shows only the picked body and fades the others; press I again to bring them back. Turn the strip off in Settings > Layout.",
+      "guide": "/docs/cad/getting-started/selection.html#the-tool-strip-beside-a-selection",
+      "guideText": "The tool strip"
+    },
+    {
+      "id": "region-extrude",
+      "title": "Click a sketch region to extrude it",
+      "blurb": "Click inside a closed region of a sketch that is not used yet: it lights up, with Extrude and Extruded cut beside the pointer. The new extrude takes only that region, so the other shapes of the sketch stay free for later features.",
+      "guide": "/docs/cad/modelling/solids.html#shapes-regions",
+      "guideText": "Shapes (regions)"
+    },
+    {
+      "id": "arrow-add-cut",
+      "title": "Drag the extrude arrow through the face to cut",
+      "blurb": "For an extrude on a face, dragging its depth arrow back through the face turns the boss into a cut: the readout says Cut and the Operation in the card follows. Drag it back out and it adds material again.",
+      "guide": "/docs/cad/modelling/solids.html#the-depth-arrow",
+      "guideText": "The depth arrow"
+    },
+    {
+      "id": "typed-handles",
+      "title": "Type a size straight into the handle",
+      "blurb": "Value handles have a number box beside them: click it, type the size and press Enter, without opening the feature card. It works for an extrude's depth and its sketch sizes, fillet and chamfer sizes, shell and wall thickness, and hole diameter and thread length.",
+      "guide": "/docs/cad/modelling/solids.html#the-depth-arrow",
+      "guideText": "The depth arrow"
+    },
+    {
+      "id": "make-variable",
+      "title": "x= turns any number into a variable",
+      "blurb": "In a feature card, the x= beside a number field makes a variable from its value (Depth becomes depth) and the field reads =depth, with the value under it. Change the variable once and every field that uses it follows.",
+      "guide": "/docs/cad/modelling/equations.html#making-a-variable-from-a-field",
+      "guideText": "Variables and equations"
+    },
+    {
+      "id": "image-on-plane",
+      "title": "Images to trace, from the tree and in 3D",
+      "blurb": "Right-click the Front, Top or Right plane in the tree and choose Add image on this plane. The image's panel docks like the other editors, the image stays on its plane in the 3D view, and you can drag it into place there or in a sketch. Each image has a tree row with an eye to hide it and a right-click menu to edit, replace or delete it.",
+      "guide": "/docs/cad/sketching/tools.html#an-image-on-a-plane-outside-a-sketch",
+      "guideText": "An image on a plane"
+    },
+    {
+      "id": "subd-view-soften",
+      "title": "SubD: Both, Cage or Skin, and Soften tight bends",
+      "blurb": "Edit SubD has a View switch: Both draws the cage over the skin, Cage shows only the control cage, Skin only the smooth surface. On a panel with a thickness, Soften tight bends & thicken relaxes tight folds and clears creases so the sheet takes the thickness cleanly, as one undo step; the card shows the thickness it measured.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    },
+    {
+      "id": "accent-colour",
+      "title": "Pick your own accent colour",
+      "blurb": "Settings > General > Accent colour sets the colour of primary buttons, the active selection mode, tool pills, the selected tree row and selection chips, and the app follows as you pick. Theme default puts the theme's colour back. Colours and type sizes across the panels now come from one set of design tokens, for a more even look.",
+      "guide": "/docs/cad/getting-started/settings.html#general-tab",
+      "guideText": "General settings"
+    }
+  ],
   "0.8.47": [
     {
       "id": "freeform-net",

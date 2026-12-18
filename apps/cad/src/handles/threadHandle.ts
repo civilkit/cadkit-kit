@@ -35,7 +35,7 @@ export function threadLengthSession(c: ThreadHandleCtx): HandleSession | null {
   const axis: Vec3 = [e.dir[0] / n, e.dir[1] / n, e.dir[2] / n];
   const origin: Vec3 = [e.start[0] + axis[0] * e.length, e.start[1] + axis[1] * e.length, e.start[2] + axis[2] * e.length];
   const pitch = e.pitch ?? 0.1;
-  const spec: HandleSpec = { id: 'length', kind: 'dot', origin, axis, base: e.length, scale: 1, sizePx: 8, offsetPx: 0, unit: 'mm', label: t('handles.threadLength.label') };
+  const spec: HandleSpec = { id: 'length', kind: 'dot', origin, axis, base: e.length, scale: 1, sizePx: 8, offsetPx: 0, unit: 'mm', label: t('handles.threadLength.label'), typable: true };
   const value = (q: number) => lengthValue(q, c.maxLength, pitch);
   return {
     kind: 'thread-length', target: c.id, specs: [spec],

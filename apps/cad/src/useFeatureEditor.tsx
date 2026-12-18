@@ -21,6 +21,7 @@ import { newBreakage } from './errorSummary';
 import { maxSizeOf, maxSizeText } from './diagnosticsText';
 import { DEFAULT_WIRE, defaultWireDiameter, helixData, helixShape, nextIds, normalPlane, wireOps, type WireOptions } from './helixWire';
 import { asSurfaceOp, closeWithLineOp, joinGapsOp, openProfile, thinOf } from './thinRules';
+import { withSketchAxisLine } from './revolveAxis';
 import { featureMemory } from './featureMemory';
 import { cylinderOfFace, faceExtent, holeWallFaces, isHoleWall, threadGroup } from './threadData';
 import { holeThreadEditOps, linkedThreads, type HoleThread } from './holeThread';
@@ -39,12 +40,13 @@ import { profileCentre } from './handles/sizeBox';
 import { registerShapeSelect } from './shapeSelect';
 import { useTriBall } from './triball/useTriBall';
 import { componentOfName, insertIds } from './assembly/model';
-import { sketchShapes, shapeAtPoint, sketchOpenChains, defaultShapeIds, toggleRegion } from '@kit/sketch';
+import { sketchShapes, shapeAtPoint, sketchOpenChains, defaultShapeIds, toggleRegion, nextExtrudeTarget } from '@kit/sketch';
+import { restRegionTarget, type RestRegion } from './restRegion';
 import { app, controller, hlNames, motionState, netStore, store, timed } from './appContext';
 import { useFreeformNet } from './useFreeformNet';
 import type { useSketchSession } from './useSketchSession';
 
-export type FeatureLate = Pick<ReturnType<typeof useSketchSession>, 'newFeatureRef' | 'offerJunction' | 'startEditing' | 'createFeature'>;
+export type FeatureLate = Pick<ReturnType<typeof useSketchSession>, 'newFeatureRef' | 'offerJunction' | 'startEditing' | 'createFeature' | 'addExtrude'>;
 
 export interface FeatureDeps {
   commands: Command[];
@@ -128,11 +130,23 @@ export function useFeatureEditor(deps: FeatureDeps) {
   // Click the shaded region of the sketch in the viewport to choose what an Extrude / Revolve uses (the same toggle as the Shapes list);
   // pointing at one lights its outline. The ref holds the current draft, so the hook installed below never goes stale.
   const regionRef = useRef<{ move(u: number, v: number | null): void; tap(u: number, v: number): boolean } | null>(null);
+  // a Revolve being edited shows its axis line lit in the view (the Axis list names lines in words; this shows which one)
+  const revAxis = (() => {
+    const ef = editingFeature ? { ...editingFeature, ...draft } as { type?: string; sketch?: unknown; axis?: unknown } : null;
+    return ef?.type === 'revolve' && typeof ef.sketch === 'string' && typeof ef.axis === 'string' ? { sketch: ef.sketch, axis: ef.axis } : null;
+  })();
+  const showAxis = () => app.viewport?.highlightSketchEntities(revAxis?.sketch ?? null, revAxis ? [revAxis.axis] : []);
+  useEffect(() => {
+    if (!revAxis) return;
+    showAxis();
+    return () => { app.viewport?.highlightSketchEntities(null, []); };
+  }, [app.viewport, revAxis?.sketch, revAxis?.axis, doc]);
   regionRef.current = {
     move: (u, v) => {
       const ef = editingFeature as { sketch?: string } | null;
       const sk = ef?.sketch ? doc?.features.find((f) => f.id === ef.sketch) : null;
       const sh = v !== null && sk ? shapeAtPoint(sk as never, sketchShapes(sk as never), u, v) : null;
+      if (!sh && revAxis) { showAxis(); return; }   // off a region: the revolve's axis stays lit
       app.viewport?.highlightSketchEntities(sh ? ef!.sketch! : null, sh?.entityIds ?? []);
     },
     tap: (u, v) => {
@@ -154,6 +168,48 @@ export function useFeatureEditor(deps: FeatureDeps) {
     app.viewport?.setRegionPicker({ frame: regionFrame as never, move: (u, v) => regionRef.current?.move(u, v), tap: (u, v) => regionRef.current?.tap(u, v) ?? false });
     return () => { app.viewport?.setRegionPicker(null); app.viewport?.highlightSketchEntities(null, []); };
   }, [app.viewport, editingId, !!regionFrame]);
+  // At rest (no editor, no sketch open): click inside a region of the newest sketch nothing has used yet, and that region lights up
+  // with a strip offering Extrude / Cut of just it (Shapr3D's "tap a region, pull it"). A body in front of the sketch takes the click.
+  const [restPick, setRestPick] = useState<RestRegion | null>(null);
+  const restTarget = !editingId && !sketching && doc ? nextExtrudeTarget(doc.features as never, null) : null;
+  const restSketch = restTarget ? doc!.features.find((f) => f.id === restTarget.sketchId) : null;
+  const restFrame = restSketch ? controller.sketchFrameOf(restSketch.id) : null;
+  const lastUp = useRef<{ x: number; y: number; box: DOMRect } | null>(null);
+  useEffect(() => {
+    const up = (e: PointerEvent) => { if (e.target instanceof HTMLCanvasElement) lastUp.current = { x: e.clientX, y: e.clientY, box: e.target.getBoundingClientRect() }; };
+    window.addEventListener('pointerup', up, true);
+    return () => window.removeEventListener('pointerup', up, true);
+  }, []);
+  const restRef = useRef<{ move(u: number, v: number | null): void; tap(u: number, v: number): boolean } | null>(null);
+  restRef.current = {
+    move: (u, v) => {
+      if (restPick || !restSketch || !restTarget) return;
+      const r = v === null ? null : restRegionTarget(restSketch as never, restTarget.regions, u, v);
+      app.viewport?.highlightSketchEntities(r ? restSketch.id : null, r?.entityIds ?? []);
+    },
+    tap: (u, v) => {
+      const r = restSketch && restTarget ? restRegionTarget(restSketch as never, restTarget.regions, u, v) : null;
+      if (!r || !lastUp.current) { if (restPick) { setRestPick(null); app.viewport?.highlightSketchEntities(null, []); } return false; }
+      store.select([]);
+      app.viewport?.highlightSketchEntities(restSketch!.id, r.entityIds);
+      setRestPick({ ...r, sketchId: restSketch!.id, at: lastUp.current });
+      return true;
+    },
+  };
+  useEffect(() => {
+    if (!restFrame || !app.viewport) return;
+    app.viewport.setRegionPicker({ frame: restFrame as never, unoccluded: true, move: (u, v) => restRef.current?.move(u, v), tap: (u, v) => restRef.current?.tap(u, v) ?? false });
+    return () => { app.viewport?.setRegionPicker(null); app.viewport?.highlightSketchEntities(null, []); setRestPick(null); };
+  }, [app.viewport, restSketch?.id, !!restFrame, doc]);
+  useEffect(() => { if (restPick && store.selection.value.length) { setRestPick(null); app.viewport?.highlightSketchEntities(null, []); } }, [store.selection.value]);
+  const restStrip = restPick ? {
+    at: restPick.at,
+    items: [{ id: 'add-extrude', label: t('cmd.add-extrude'), enabled: true }, ...(controller.hasSolid() ? [{ id: 'add-cut', label: t('cmd.add-cut'), enabled: true }] : [])],
+    run: (id: string) => {
+      const p = restPick; setRestPick(null); app.viewport?.highlightSketchEntities(null, []);
+      void late.addExtrude?.(id === 'add-cut' ? 'cut' : 'add', false, p.sketchId, p.regions);
+    },
+  } : null;
   const cutProblemNow = cutProblem(editingFeature ? { ...editingFeature, ...draft } : null, previewDiag?.d.roots ?? null);
   const editEff = editingFeature ? { ...editingFeature, ...draft } as Record<string, unknown> : null;
   const thinActions = {
@@ -166,6 +222,14 @@ export function useFeatureEditor(deps: FeatureDeps) {
     joinGaps: (sketchId: string) => {
       const fix = joinGapsOp(doc, sketchId);
       if (fix) void timed(() => controller.commit([fix.op], 'joinGaps')).then(() => { redraw((n) => n + 1); if (editingId) { const ops = opsFromDraft(draft); if (ops.length) void controller.preview(ops).then((r) => setPreviewHint(r.ok ? null : (r.hint ?? null))); } });
+    },
+    addSketchAxis: async (sketchId: string, which: string): Promise<string | null> => {
+      const sk = (doc?.features ?? []).find((f) => f.id === sketchId && f.type === 'sketch');
+      if (!sk) return null;
+      const r = withSketchAxisLine(sk as never, which);
+      await timed(() => controller.commit([{ op: 'replace', id: sketchId, feature: r.sketch as never }], 'revolveAxis'));
+      redraw((n) => n + 1);
+      return r.axis;
     },
     asSurface: () => {
       if (!editingFeature) return;
@@ -499,6 +563,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
     return {
       id: editingId, op: eff.op === 'intersect' ? 'intersect' : eff.op === 'cut' ? 'cut' : 'add', end: typeof eff.end === 'string' ? eff.end : 'blind',
       depth: typeof eff.depth === 'number' ? eff.depth : null, flip: eff.flip === true, frame, centre, tipLimit: controller.tipLimit(editingId),
+      autoOp: (eff.op === 'add' || eff.op === 'cut') && !thinOf(eff) && (sk?.plane as { kind?: string } | undefined)?.kind === 'face',   // drawn on a body's face
       ops: (patch) => opsFromDraft({ ...draft, ...patch }),
     };
   })();
@@ -514,7 +579,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
     controller, store, viewport: () => app.viewport, commands, sketchCommands: () => sketchCommandsRef.current,
     create: (ops) => createFeature(ops),
     commitInPlace: commitHandleOps,
-    editingId, selectedId, sketching: !!sketching, enabled: ws.handles && !tri.on && !subdEdit.active,
+    editingId, selectedId, sketching: !!sketching, enabled: ws.handles && !tri.on && !subdEdit.active, strip: ws.selectionStrip !== false && !tri.on && !subdEdit.active, restStrip,
     thread: threadEntry && editingId ? { id: editingId, entry: threadEntry, maxLength: threadExtent?.length ?? null, ops: (length) => opsFromDraft({ ...draft, length }) } : null,
     depthArrow,
     holePlace: editingFeature?.type === 'hole' && editingId && typeof editingFeature.face === 'string' && Array.isArray((draft.at ?? editingFeature.at)) && ((draft.at ?? editingFeature.at) as unknown[]).length === 3

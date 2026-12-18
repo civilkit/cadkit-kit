@@ -26,7 +26,8 @@ import { plateFromOutline, PlateInfo } from './CornerHolesPanel';
 import { matchCombo } from './keymap';
 import { getBindings } from './keymapStore';
 import { Calibration } from './UnderlayPanel';
-import { MAX_UNDERLAY_BYTES, UNDERLAY_ACCEPT, UNDERLAY_KEY, calibrated, mimeOfName, newUnderlay, pruneUnderlays, readImage, shapeOf, underlayFor, underlaysOf, withUnderlay, Underlay } from './underlay';
+import { UNDERLAY_KEY, pruneUnderlays, underlaysOf } from './underlay';
+import { useUnderlay } from './useUnderlay';
 import { bytesToBase64Async, MESH_KEY } from './meshes/meshDoc';
 import { knurlOwner } from './knurlEdit';
 import { DEFAULT_CORNER, faceOutline, withCornerHoles, CornerRecord, Pt as HolePt } from './cornerHoles';
@@ -138,7 +139,7 @@ export interface SketchDeps {
   setSketchToolId: Dispatch<StateUpdater<string | null>>;
   setSketching: Dispatch<StateUpdater<{ id: string; name: string; plane?: string; } | null>>;
   setToolOut: Dispatch<StateUpdater<{ fields: FieldSpec[]; panel?: PanelSpec; x: number; y: number; pending?: string[]; snapLabel?: string; snapModel?: boolean; } | null>>;
-  setUnderlayOpen: Dispatch<StateUpdater<boolean>>;
+  setUnderlayOpen: Dispatch<StateUpdater<string | null>>;
   setUseMatColour: Dispatch<StateUpdater<boolean>>;
   showFree: boolean;
   sketchBoxRef: { current: ((ev: import("@kit/viewport").SketchBoxEvent) => void) | null };
@@ -153,6 +154,7 @@ export interface SketchDeps {
   sketchPrefs: SketchPrefs;
   sketchRedoRef: { current: (() => void) | null };
   sketchSelectRef: { current: ((ev: import("@kit/viewport").SketchPointerEvent) => void) | null };
+  sketchToolId: string | null;
   sketchToolRef: { current: string | null };
   sketchUndoRef: { current: (() => void) | null };
   sketching: { id: string; name: string; plane?: string; } | null;
@@ -167,7 +169,8 @@ export interface SketchDeps {
   touchPlaceRef: { current: Set<string> | null };
   touchRef: { current: { state: unknown; out: ToolOutput<unknown> | null; dragged: boolean; } | null };
   typedExprRef: { current: Map<string, string> };
-  underlayOpen: boolean;
+  underlayMoveRef: { current: ((id: string, x: number, y: number, commit: boolean) => void) | null };
+  underlayOpen: string | null;
   updatePrefs: (patch: Partial<SketchPrefs>) => void;
   viewTick: Dispatch<StateUpdater<number>>;
   /** Wizard controls the shell assigns right after its wizard hook is created (`Object.assign`); no call runs before then. */
@@ -175,7 +178,7 @@ export interface SketchDeps {
 }
 
 export function useSketchSession(deps: SketchDeps) {
-  const { beginPlanePick, calibRef, conTipOver, constructionModeRef, cornerSelRef, defining, dimDragRef, dimEdit, dimMenu, dimTabRef, doc, draft, draftRef, dwellRef, editingId, editingIdRef, eqResultRef, freeSeq, freeState, holeSketchRef, hotConstraint, hoverFocus, hoverFocusTimer, hoverRef, lastOutRef, lastPointerTypeRef, lastPosRef, markDragRef, multiSelRef, onCancel, onConfirm, pendingTypedRef, planeLabel, prefsRef, projectSelRef, redefinePlaneRef, redraw, seedAtRef, seedBufRef, selConstraint, selEntityRef, selectedId, setBoxRect, setCalibState, setConTip, setCoordBox, setDefining, setDimEdit, setDimMenu, setDraft, setEditingId, setEditingMaterial, setEntityOut, setFieldSeed, setFreeState, setHoleCorner, setHotConstraint, setHoverFocus, setHoverTip, setLeftTab, setLookChip, setPicked, setPickingPath, setPlanePick, setPreviewDiag, setPreviewHint, setRefHover, setRefSel, setReportOpen, setSelConstraint, setSelectedId, setShowFree, setSketchHint, setSketchToolId, setSketching, setToolOut, setUnderlayOpen, setUseMatColour, showFree, sketchBoxRef, sketchCancelRef, sketchConfirmRef, sketchDoubleRef, sketchDragEndRef, sketchHoverRef, sketchKeyRef, sketchMoveRef, sketchPointerRef, sketchPrefs, sketchRedoRef, sketchSelectRef, sketchToolRef, sketchUndoRef, sketching, sketchingRef, startOnFeatureRef, startSketchRef, textPickKindRef, textPickRef, toolEntitiesRef, toolStateRef, toolTolRef, touchPlaceRef, touchRef, typedExprRef, underlayOpen, updatePrefs, viewTick, late } = deps;
+  const { beginPlanePick, calibRef, conTipOver, constructionModeRef, cornerSelRef, defining, dimDragRef, dimEdit, dimMenu, dimTabRef, doc, draft, draftRef, dwellRef, editingId, editingIdRef, eqResultRef, freeSeq, freeState, holeSketchRef, hotConstraint, hoverFocus, hoverFocusTimer, hoverRef, lastOutRef, lastPointerTypeRef, lastPosRef, markDragRef, multiSelRef, onCancel, onConfirm, pendingTypedRef, planeLabel, prefsRef, projectSelRef, redefinePlaneRef, redraw, seedAtRef, seedBufRef, selConstraint, selEntityRef, selectedId, setBoxRect, setCalibState, setConTip, setCoordBox, setDefining, setDimEdit, setDimMenu, setDraft, setEditingId, setEditingMaterial, setEntityOut, setFieldSeed, setFreeState, setHoleCorner, setHotConstraint, setHoverFocus, setHoverTip, setLeftTab, setLookChip, setPicked, setPickingPath, setPlanePick, setPreviewDiag, setPreviewHint, setRefHover, setRefSel, setReportOpen, setSelConstraint, setSelectedId, setShowFree, setSketchHint, setSketchToolId, setSketching, setToolOut, setUnderlayOpen, setUseMatColour, showFree, sketchBoxRef, sketchCancelRef, sketchConfirmRef, sketchDoubleRef, sketchDragEndRef, sketchHoverRef, sketchKeyRef, sketchMoveRef, sketchPointerRef, sketchPrefs, sketchRedoRef, sketchSelectRef, sketchToolId, sketchToolRef, sketchUndoRef, sketching, sketchingRef, startOnFeatureRef, startSketchRef, textPickKindRef, textPickRef, toolEntitiesRef, toolStateRef, toolTolRef, touchPlaceRef, touchRef, typedExprRef, underlayMoveRef, underlayOpen, updatePrefs, viewTick, late } = deps;
   // The wizard controls are wired by the shell after its wizard hook exists; they are called from handlers, never during render.
   const setPropWiz = late.setPropWiz as WizardsLate['setPropWiz'];
   const setImpWiz = late.setImpWiz as WizardsLate['setImpWiz'];
@@ -1148,10 +1151,10 @@ export function useSketchSession(deps: SketchDeps) {
   startOnFeatureRef.current = (id) => startNewSketch({ kind: 'feature', id });
   // Add an extrude (or cut) from the selected sketch, or the last sketch in the tree, and open it in the editor.
   // `cut` is only passed by the Cut commands (an explicit choice); `add` means "the default": nothing is remembered from the last extrude.
-  const addExtrude = async (opArg: 'add' | 'cut', thin = false, sketchId?: string) => {
+  const addExtrude = async (opArg: 'add' | 'cut', thin = false, sketchId?: string, regionIds?: string[] | null) => {
     const d = controller.document();
     if (!d) return;
-    const target = sketchId ? { sketchId, regions: null } : nextExtrudeTarget(d.features as never, selectedId);
+    const target = sketchId ? { sketchId, regions: regionIds ?? null } : nextExtrudeTarget(d.features as never, selectedId);
     if (!target) { store.notify(d.features.some((f) => f.type === 'sketch') ? t('app.allSketchesUsed') : t('app.noSketch'), 'warn', undefined, { ttl: 6000 }); return; }   // a hint, stale as soon as the user acts: it goes by itself
     const dflt = defaultExtrudeOp({ explicitCut: opArg === 'cut', touchesBody: controller.sketchTouchesBody(target.sketchId), supportsNew: KERNEL_SUPPORTS_NEW_BODY && controller.hasSolid() });
     // a sketch that does not meet the body makes a new, named body; the first solid of a part just adds
@@ -1261,46 +1264,10 @@ export function useSketchSession(deps: SketchDeps) {
     if (ops) await createFeature(ops); else store.notify(t('app.noAxis'), 'error');
   };
   /** `fromKey`: Escape reached the end of its steps. A sketch with geometry is never discarded by a key (the Cancel button discards it), so then it only says so. */
-  // ---- the picture to trace on the open sketch
-  const underlayNow = (): Underlay | null => (sketching ? underlayFor(underlaysOf(controller.document()), sketching.id) : null);
-  const writeUnderlays = (list: Underlay[]): void => { controller.setUndoableExtra(UNDERLAY_KEY, list.length ? list : null); redraw((n) => n + 1); };
-  const changeUnderlay = (patch: Partial<Underlay>): void => { const u = underlayNow(); if (u) writeUnderlays(withUnderlay(underlaysOf(controller.document()), { ...u, ...patch })); };
-  /** Calibration markers: the two points and the line between them, drawn as the sketch tool's preview. */
-  const setCalib = (c: Calibration | null, at?: { x: number; y: number }): void => {
-    calibRef.current = c; setCalibState(c);
-    app.viewport?.setSketchTool(!!c || !!sketchToolRef.current);
-    const r = Math.max((toolTolRef.current || 1) * 0.7, 0.3);
-    const shapes: import('@kit/viewport').SketchPreviewShape[] = [];
-    if (c && c.step !== 'a') {
-      shapes.push({ kind: 'circle', c: c.a, r });
-      const b = c.step === 'dist' ? c.b : at;
-      if (b) { shapes.push({ kind: 'line', a: c.a, b }); if (c.step === 'dist') shapes.push({ kind: 'circle', c: c.b, r }); }
-    }
-    app.viewport?.setSketchPreview(shapes);
-  };
-  const addUnderlay = async (): Promise<void> => {
-    if (!sketching) { store.notify(t('ul.noSketch'), 'warn'); return; }
-    const f = await platform.openFile({ accept: UNDERLAY_ACCEPT });
-    if (!f) return;
-    const mime = mimeOfName(f.name);
-    if (!mime) { store.notify(t('ul.badType', { name: f.name }), 'warn'); return; }
-    if (!f.bytes) { store.notify(t('ul.unreadable', { name: f.name, reason: 'no data' }), 'error'); return; }
-    if (f.bytes.byteLength > MAX_UNDERLAY_BYTES) { store.notify(t('ul.tooBig', { name: f.name, mb: (f.bytes.byteLength / 1048576).toFixed(1), max: MAX_UNDERLAY_BYTES / 1048576 }), 'warn'); return; }
-    let size: { pxW: number; pxH: number };
-    try { size = await readImage(f.bytes, mime); } catch (e) { store.notify(t('ul.unreadable', { name: f.name, reason: (e as Error).message }), 'error'); return; }
-    const data = await bytesToBase64Async(f.bytes);
-    writeUnderlays(withUnderlay(underlaysOf(controller.document()), newUnderlay(sketching.id, f.name, mime, data, size.pxW, size.pxH, 'u' + Date.now().toString(36))));
-    setCalib(null);
-    setUnderlayOpen(true);
-    store.notify(t('ul.added', { name: f.name }));
-  };
-  /** The ribbon's Image tile: add a picture to this sketch, or show the panel of the one it has. */
-  const underlayTile = (): void => { if (!sketching) { store.notify(t('ul.noSketch'), 'warn'); return; } if (underlayNow()) setUnderlayOpen(!underlayOpen); else void addUnderlay(); };
-  const calibrateApply = (mm: number): void => {
-    const u = underlayNow(), c = calibRef.current;
-    if (u && c && c.step === 'dist') { const k = calibrated(u, c.a, c.b, mm); if (k) { changeUnderlay({ w: k.w, x: k.x, y: k.y }); store.notify(t('ul.calibrated', { mm: String(Math.round(mm * 1000) / 1000) })); } }
-    setCalib(null);
-  };
+  // ---- reference images (underlays): drawn in Sketcher and 3D/ISO, draggable when unlocked, managed from the feature tree
+  const { ulNow, writeUnderlays, changeUnderlay, setCalib, addUnderlay, underlayTile, calibrateApply, underlayActions } = useUnderlay({
+    doc, sketching, sketchToolId, sketchToolRef, toolTolRef, calibRef, setCalibState, underlayOpen, setUnderlayOpen, underlayMoveRef, redraw,
+  });
   const cancelAskedRef = useRef(0);
   const cancelSketch = async (fromKey = false) => {
     if (!sketching) return;
@@ -1312,7 +1279,7 @@ export function useSketchSession(deps: SketchDeps) {
     await controller.cancelSketch();
     // a sketch that was never kept takes its picture with it
     { const all = underlaysOf(controller.document()); const kept = pruneUnderlays(all, new Set((controller.document()?.features ?? []).map((f) => f.id))); if (kept.length !== all.length && all.some((u) => u.sketch === cancelled)) controller.setDocExtra(UNDERLAY_KEY, kept.length ? kept : null); }
-    setCalib(null); setUnderlayOpen(false);
+    setCalib(null); setUnderlayOpen(null);
     holeSketchRef.current = false; setHoleCorner(null);
     projectSelRef.current = [];
     setSketching(null); setSketchHint(null); multiSelRef.current = []; toolEntitiesRef.current = [];
@@ -1326,11 +1293,6 @@ export function useSketchSession(deps: SketchDeps) {
   useSketchSessionGone(!!sketching, () => !!controller.sketchDraft(), () => resetSketchShell());
   useEffect(() => { app.viewport?.setSketchGrid({ base: sketchPrefs.gridSpacing, visible: sketchPrefs.gridSnap }); }, [app.viewport, sketching?.id, sketchPrefs.gridSpacing, sketchPrefs.gridSnap]);
   useEffect(() => { if (!sketching) { clearReadout(); setReportOpen(false); } }, [!!sketching]);
-  // the picture on this sketch, drawn on its plane while the sketch is open
-  const ulNow = underlayNow();
-  const ulKey = ulNow ? [ulNow.id, ulNow.w, ulNow.x, ulNow.y, ulNow.rot, ulNow.opacity, ulNow.visible, ulNow.data.length].join('|') : '';
-  useEffect(() => { app.viewport?.setSketchUnderlay(sketching && ulNow ? shapeOf(ulNow, controller.sketchFrame()) : null); }, [app.viewport, sketching?.id, ulKey]);
-  useEffect(() => { if (!ulNow) { setUnderlayOpen(false); if (calibRef.current) setCalib(null); } }, [!!ulNow]);
   sketchConfirmRef.current = confirmSketch;
   sketchCancelRef.current = cancelSketch;
   // Dimensions and constraint symbols, projected onto the screen for this frame.
@@ -1489,6 +1451,7 @@ export function useSketchSession(deps: SketchDeps) {
     toggleSelectedConstruction,
     toggleShowConstraints,
     ulNow,
+    underlayActions,
     underlayTile,
     writeUnderlays,
   };

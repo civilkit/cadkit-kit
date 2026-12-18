@@ -5,9 +5,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { EditOp } from '@ck/session';
 import type { CageHit, CageMode, Viewport } from '@kit/viewport';
 import type { Controller } from './controller';
-import { SubdPanel, type PanelReport, type PanelToolsProps } from './subd/SubdPanel';
+import { SubdPanel, type PanelReport, type PanelToolsProps, type SubdDisplay } from './subd/SubdPanel';
 import { t } from './i18n';
-import { cageProblems, creaseOps, extrudeOps, isPanel, isSubd, levelOps, loopOps, mirrorOps, mirrorProblem, mirrorRebuildOps, mirrorStandsApart, movedData, moveOps, opsFor, rebuildOps, selectedPoints, shapeOf, thicknessOps, type CageSelection, type SubdFeatureLike } from './subd/edit';
+import { cageProblems, creaseOps, extrudeOps, isPanel, isSubd, levelOps, loopOps, mirrorOps, mirrorProblem, mirrorRebuildOps, mirrorStandsApart, movedData, moveOps, opsFor, rebuildOps, relaxThicknessOps, selectedPoints, shapeOf, thicknessOps, type CageSelection, type SubdFeatureLike } from './subd/edit';
 import { sectionOfSketch, type PlaneId, type SketchLike } from './subd/sections';
 import { EMPTY, count, forMode, pick, prune } from './subd/selection';
 
@@ -32,6 +32,7 @@ export function useSubdEdit(p: SubdEditDeps) {
   }, [p.controller.revision, p.selectedId]);
   const active = !!feature && !p.busy;
   const [mode, setMode] = useState<CageMode>('point');
+  const [display, setDisplay] = useState<SubdDisplay>('both');
   const [sel, setSel] = useState<CageSelection>(EMPTY);
   const [step, setStep] = useState('5');
   const [dist, setDist] = useState('10');
@@ -133,9 +134,15 @@ export function useSubdEdit(p: SubdEditDeps) {
         cancel: () => { live.on = false; vp.setCagePreview(null); },
       },
     };
-    vp.setCage(shapeOf(feature, sel), sink, mode);
-    return () => { vp.setCage(null, null); vp.setCagePreview(null); };
-  }, [active, feature, sel, mode]);
+    if (display === 'skin') {
+      vp.setCage(null, null);
+      vp.setCageHideModel?.(false);
+    } else {
+      vp.setCage(shapeOf(feature, sel), sink, mode);
+      vp.setCageHideModel?.(display === 'cage');
+    }
+    return () => { vp.setCage(null, null); vp.setCagePreview(null); vp.setCageHideModel?.(false); };
+  }, [active, feature, sel, mode, display]);
 
   const edit = (ops: EditOp[] | null) => { if (ops) void p.commitInPlace(ops); };
   const num = (s: string): number => { const v = Number(s.replace(',', '.')); return Number.isFinite(v) ? v : 0; };
@@ -162,6 +169,7 @@ export function useSubdEdit(p: SubdEditDeps) {
         edit(mirrorOps(g, true, pl));
       },
       thickness: thick, onThickness: setThick, side, onSide: setSide,
+      onRelaxThickness: () => { const v = Math.max(0, num(thick)); if (v > 0) edit(relaxThicknessOps(g, v, side)); },
       canRebuild: g.source?.kind === 'sections', sectionNotes: edited ? [] : secNotes, residual,
       edited, armed, rebuildProblem: rebuildMsg,
       onRebuild: () => {
@@ -176,6 +184,7 @@ export function useSubdEdit(p: SubdEditDeps) {
   };
   const panel = active && f ? (
     <SubdPanel
+      display={display} onDisplay={setDisplay}
       mode={mode} onMode={(m) => { setMode(m); setSel((s) => forMode(s, m)); }}
       selected={count(sel)} onClear={() => setSel(EMPTY)}
       step={step} onStep={setStep}

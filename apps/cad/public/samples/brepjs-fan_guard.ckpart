@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "fan-guard",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -80,8 +81,8 @@
      ],
      "at": [
       -30,
-      1.25,
-      30
+      -30,
+      1.25
      ]
     },
     {
@@ -91,8 +92,8 @@
      ],
      "at": [
       30,
-      1.25,
-      30
+      -30,
+      1.25
      ]
     },
     {
@@ -102,8 +103,8 @@
      ],
      "at": [
       30,
-      1.25,
-      -30
+      30,
+      1.25
      ]
     },
     {
@@ -113,8 +114,8 @@
      ],
      "at": [
       -30,
-      1.25,
-      -30
+      30,
+      1.25
      ]
     }
    ]
@@ -125,7 +126,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -1
   },
@@ -167,7 +168,7 @@
    "id": "F7",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -199,7 +200,7 @@
    "id": "F9",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -242,7 +243,7 @@
    "id": "F11",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -285,7 +286,7 @@
    "id": "F13",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -328,7 +329,7 @@
    "id": "F15",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -371,7 +372,7 @@
    "id": "F17",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -436,7 +437,7 @@
    "id": "F19",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -501,7 +502,7 @@
    "id": "F21",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -566,7 +567,7 @@
    "id": "F23",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {

@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "shaft_collar",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -40,7 +41,7 @@
    "id": "F3",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "front"
    },
    "points": [
     {
@@ -80,8 +81,8 @@
      ],
      "at": [
       0,
-      0,
-      11.57
+      11.57,
+      0
      ]
     },
     {
@@ -90,9 +91,9 @@
       "F4.S.e1"
      ],
      "at": [
-      0,
       4.525,
-      -4.818
+      -4.818,
+      0
      ]
     }
    ]
@@ -102,13 +103,13 @@
    "id": "F6",
    "plane": {
     "kind": "std",
-    "id": "front"
+    "id": "top"
    },
    "points": [
     {
      "id": "p1",
-     "x": 4.96,
-     "y": 0
+     "x": 0,
+     "y": -4.96
     }
    ],
    "entities": [

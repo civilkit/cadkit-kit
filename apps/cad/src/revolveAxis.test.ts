@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import './locales/en';
-import { axisChoices, axisLabel, defaultAxis, revolveEdit } from './revolveAxis';
+import { axisChoices, axisLabel, defaultAxis, revolveEdit, withSketchAxisLine, SKETCH_X } from './revolveAxis';
 
 const sk = (pts: Array<[string, number, number]>, lines: Array<[string, string, string, boolean?]>) => ({
   id: 'F1', type: 'sketch',
@@ -39,9 +39,39 @@ describe('axis in words', () => {
   it('names the sketch axes and other lines, never a bare id', () => {
     expect(axisLabel(RECT0, 'e4')).toBe('Sketch vertical axis (profile edge)');
     expect(axisLabel(RECT0, 'e1')).toBe('Sketch horizontal axis (profile edge)');
-    expect(axisLabel(RECT5, 'e2')).toBe('Line (10, 0) to (10, 5) (profile edge)');
+    expect(axisLabel(RECT5, 'e2', { addAxes: true })).toBe('Profile edge, vertical at x = 10');
+    expect(axisLabel(RECT5, 'e2')).toBe('Line, vertical at x = 10');
     const c = sk([['a', 0, 0], ['b', 0, 9]], [['ax', 'a', 'b', true]]);
     expect(axisLabel(c, 'ax')).toBe('Sketch vertical axis');
-    expect(axisChoices(RECT0).map(([id]) => id)).toEqual(['e1', 'e2', 'e3', 'e4']);
+  });
+});
+
+describe('axis list order and new axis lines', () => {
+  // a tyre section below a centre point: a construction line from the centre down, the section's edges, nothing on the sketch axes
+  const TYRE = sk([['c', 127.5, 0], ['d', 127.5, -310], ['p', 10, -310], ['q', 245, -310], ['r', 245, -260], ['s', 10, -260], ['u', 0, 50], ['v', 9, 60]],
+    [['cl', 'c', 'd', true], ['b1', 'p', 'q'], ['b2', 'q', 'r'], ['b3', 'r', 's'], ['b4', 's', 'p'], ['sl', 'u', 'v']]);
+  it('lists construction lines first, then the sketch axes (adding a line), then profile edges', () => {
+    expect(axisChoices(TYRE, { addAxes: true })).toEqual([
+      ['cl', 'Construction line, vertical at x = 127.5'],
+      ['@sketchX', 'Sketch horizontal axis (adds a construction line)'],
+      ['@sketchY', 'Sketch vertical axis (adds a construction line)'],
+      ['b1', 'Profile edge, horizontal at y = -310'],
+      ['b2', 'Profile edge, vertical at x = 245'],
+      ['b3', 'Profile edge, horizontal at y = -260'],
+      ['b4', 'Profile edge, vertical at x = 10'],
+      ['sl', 'Profile edge, from (0, 50) to (9, 60)'],
+    ]);
+  });
+  it('a line already on a sketch axis is listed instead of the add choice', () => {
+    expect(axisChoices(RECT0).map(([id]) => id)).toEqual(['e1', 'e4', 'e2', 'e3']);
+  });
+  it('the horizontal axis choice adds a construction line along y = 0', () => {
+    const r = withSketchAxisLine(TYRE, SKETCH_X);
+    const line = (r.sketch.entities as Array<{ id: string; p1: string; p2: string; construction?: boolean }>).find((e) => e.id === r.axis)!;
+    expect(line.construction).toBe(true);
+    const ys = [line.p1, line.p2].map((id) => (r.sketch.points as Array<{ id: string; y: number }>).find((p) => p.id === id)!.y);
+    expect(ys).toEqual([0, 0]);
+    expect(axisChoices(r.sketch, { addAxes: true }).map(([id]) => id)).not.toContain('@sketchX');
+    expect(axisChoices(TYRE).map(([id]) => id)).not.toContain('@sketchX');   // only the revolve's list offers to add a line
   });
 });

@@ -18,8 +18,16 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const a = process.argv.slice(2);
 const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : undefined);
 const die = (m) => { console.error(`whats-new push: ${m}`); process.exit(1); };
-const dist = join(ROOT, 'dist-pages-civilkit', 'cad');
-if (!existsSync(join(dist, 'version.json'))) die('no built app in dist-pages-civilkit: run a preview or release deploy once first');
+// The base is dist-pages-live: a copy of what the last deploy_site.mjs put live (a failed or half-finished build never touches it).
+const base = join(ROOT, 'dist-pages-live');
+const dist = join(base, 'cad');
+if (!existsSync(join(dist, 'version.json'))) die('no copy of the live site in dist-pages-live: run a preview or release deploy once first');
+{
+  // refuse to publish over a newer deploy made from another checkout: the base must be the live app
+  const live = spawnSync('curl', ['-s', '-H', 'Cache-Control: no-cache', 'https://civilkit.io/cad/version.json'], { encoding: 'utf8' }).stdout || '';
+  const mine = readFileSync(join(dist, 'version.json'), 'utf8').trim();
+  if (live.trim() && live.trim() !== mine && !a.includes('--force')) die(`the live site is ${live.trim()} but dist-pages-live is ${mine}: another deploy happened; run a preview deploy from this checkout first, or pass --force to put the page over the app that is live now`);
+}
 
 const files = ['CHANGELOG.md', 'docs/whats-new/highlights.json', 'apps/cad/public/whats-new/index.html'].map((f) => [join(ROOT, f), null]);
 for (const f of files) f[1] = readFileSync(f[0], 'utf8');
@@ -58,7 +66,7 @@ try {
   if (a.includes('--dry-run')) { console.log('whats-new push: --dry-run, not uploading'); process.exit(0); }
   const wr = process.env.WRANGLER || `${process.env.HOME}/.npm/_npx/32026684e21afda6/node_modules/.bin/wrangler`;
   const cmd = existsSync(wr) ? [wr, []] : ['npx', ['wrangler']];
-  const up = spawnSync(cmd[0], [...cmd[1], 'pages', 'deploy', 'dist-pages-civilkit', '--project-name', 'civilkit-cad', '--branch', 'main', '--commit-dirty=true'], { cwd: ROOT, stdio: 'inherit' });
+  const up = spawnSync(cmd[0], [...cmd[1], 'pages', 'deploy', 'dist-pages-live', '--project-name', 'civilkit-cad', '--branch', 'main', '--commit-dirty=true'], { cwd: ROOT, stdio: 'inherit' });
   if (up.status !== 0) die('the upload failed');
   const page = spawnSync('curl', ['-s', '-H', 'Cache-Control: no-cache', 'https://civilkit.io/cad/whats-new/'], { encoding: 'utf8' }).stdout || '';
   const top = /<h2[^>]*>\s*(\d+\.\d+\.\d+)/.exec(page);

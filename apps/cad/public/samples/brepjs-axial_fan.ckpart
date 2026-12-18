@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "axial-fan",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -80,8 +81,8 @@
      ],
      "at": [
       -28.5,
-      7.5,
-      28.5
+      -28.5,
+      7.5
      ]
     },
     {
@@ -91,8 +92,8 @@
      ],
      "at": [
       28.5,
-      7.5,
-      28.5
+      -28.5,
+      7.5
      ]
     },
     {
@@ -102,8 +103,8 @@
      ],
      "at": [
       28.5,
-      7.5,
-      -28.5
+      28.5,
+      7.5
      ]
     },
     {
@@ -113,8 +114,8 @@
      ],
      "at": [
       -28.5,
-      7.5,
-      -28.5
+      28.5,
+      7.5
      ]
     }
    ]
@@ -125,7 +126,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -1
   },
@@ -233,7 +234,7 @@
    "id": "F9",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -266,7 +267,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": 13.5
   },
@@ -333,7 +334,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": 18.5
   },
@@ -400,7 +401,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": 23.5
   },
@@ -479,7 +480,7 @@
    ],
    "axis": {
     "kind": "axis",
-    "axis": "y"
+    "axis": "z"
    },
    "count": 9,
    "angle": 360,

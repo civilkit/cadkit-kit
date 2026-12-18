@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "gridfinity_bin",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -80,8 +81,8 @@
      ],
      "at": [
       0,
-      -21,
-      42
+      -42,
+      -21
      ]
     },
     {
@@ -91,8 +92,8 @@
      ],
      "at": [
       42,
-      -21,
-      0
+      0,
+      -21
      ]
     },
     {
@@ -102,8 +103,8 @@
      ],
      "at": [
       0,
-      -21,
-      -42
+      42,
+      -21
      ]
     },
     {
@@ -113,8 +114,8 @@
      ],
      "at": [
       -42,
-      -21,
-      0
+      0,
+      -21
      ]
     }
    ]
@@ -125,7 +126,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 1.115
   },
@@ -200,7 +201,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 12.25
   },

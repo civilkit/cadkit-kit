@@ -26,7 +26,7 @@ import {
   THIN_CORNERS, THIN_ENDS, THIN_SIDES, gapSummary, openProfile, patchThin, patchThinOn, thinOf, type OpenProfile, type ThinCorner, type ThinEnds, type ThinSide,
 } from './thinRules';
 import { sketchOpenChains } from '@kit/sketch';
-import { axisChoices } from './revolveAxis';
+import { axisChoices, SKETCH_X, SKETCH_Y } from './revolveAxis';
 import { rememberRoundPick, roundPickOf, setTangentChain, tangentChainOn } from './roundChain';
 import { sheetOptionsFor } from './sheet/SheetOptions';
 import { ExtendOptions } from './ExtendOptions';
@@ -514,7 +514,7 @@ function BodyNameField(p: { eff: Wire; change: Change }): JSX.Element {
 export function revolveAxisField(doc: PartDoc | null, eff: Wire): { value: string; options: Array<[string, string]> } | null {
   const sk = (doc?.features ?? []).find((f) => f.id === eff.sketch && f.type === 'sketch') as { id: string; type: string } | undefined;
   if (!sk) return null;
-  const options = axisChoices(sk);
+  const options = axisChoices(sk, { addAxes: true });
   const cur = typeof eff.axis === 'string' ? eff.axis : '';
   if (cur && !options.some(([id]) => id === cur)) options.unshift([cur, cur]);
   if (!cur) options.unshift(['', t('opt.axis.none')]);
@@ -563,7 +563,11 @@ function ExtrudeOptions(p: { eff: Wire; change: Change; pickingPath?: string | n
         </> : null}
       </Section>
       {axisOf ? <Section id="axis" title={t('opt.axis')}>
-        <Select name="axis" label={t('opt.axis')} value={axisOf.value} options={axisOf.options} onChange={(v) => change({ axis: v })} />
+        <Select name="axis" label={t('opt.axis')} value={axisOf.value} options={axisOf.options} onChange={(v) => {
+          // a sketch axis with no line on it: the construction line is added to the sketch first, then it becomes the axis
+          if (v === SKETCH_X || v === SKETCH_Y) { if (typeof eff.sketch === 'string') void p.actions?.addSketchAxis?.(eff.sketch, v).then((id) => { if (id) change({ axis: id }); }); return; }
+          change({ axis: v });
+        }} />
       </Section> : null}
       <Section id="op" title={t('opt.op')}>
         <Segmented<string> name="op" label={t('opt.op')} value={opChoiceOf(eff.op)} choices={opChoices()} text={(c) => t('opt.op.' + c)} onChange={(v) => change(opPatch(v as 'new' | 'add' | 'cut', eff, otherBodyNames(p.doc, eff)))} />
@@ -612,6 +616,8 @@ export interface ThinActions {
   joinGaps(sketchId: string): void;
   /** Turn the extrude into a surface extrude. */
   asSurface(): void;
+  /** Revolve: add a construction line along the sketch's horizontal (`@sketchX`) or vertical (`@sketchY`) axis; its id, or null. */
+  addSketchAxis?(sketchId: string, which: string): Promise<string | null>;
   /** The cut in the editor removed nothing: no body under the sketch (`nothing`) or a body it does not reach (`miss`). */
   cutProblem?: 'nothing' | 'miss' | null;
   /** For a cut that misses: where the body lies from it (see cutBodySide), so the note offers Flip direction only when it may help. */

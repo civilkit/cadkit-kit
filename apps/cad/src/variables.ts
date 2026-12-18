@@ -12,6 +12,13 @@ export const readConfigs = (d: PartDoc | null): Config[] => (((d as VarDoc | nul
 export const readActive = (d: PartDoc | null): string | null => (d as VarDoc | null)?.activeConfig ?? null;
 export const scopeOf = (d: PartDoc | null): Scope => resolveVariables(readVars(d));
 
+/** A variable name from a field's label ("Depth" -> depth, "Wall thickness" -> wall_thickness): the bare word when it is free, else numbered. */
+export function varNameFor(vars: Variable[], label: string): string {
+  const base = label.toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, '_').replace(/^[_0-9]+|_+$/g, '').slice(0, 20).replace(/_+$/, '') || 'var';
+  const taken = new Set(vars.map((x) => x.name));
+  return !taken.has(base) && !nameError(base, [...taken]) ? base : freshName(vars, base);
+}
+
 /** A name for a new variable that is not taken. */
 export function freshName(vars: Variable[], base = 'var'): string {
   const taken = new Set(vars.map((v) => v.name));

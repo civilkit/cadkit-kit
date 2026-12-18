@@ -258,4 +258,26 @@ describe('HandleLayer move pad and shape surface', () => {
     i = open('66'); key(i, 'keydown', { key: 'Unidentified', keyCode: 27 }); expect(commits()).toBe(5);
     t.dispose();
   });
+  it('a typable handle gets a value box beside it at rest; typing into it sets the value like a drag', () => {
+    const typed: HandleSpec = { ...arrow, base: 12.5, typable: true };
+    const t = setup([typed]);
+    const box = document.querySelector('.vp-size-label') as HTMLElement;
+    expect(box.textContent).toMatch(/12\.5/);
+    box.click();
+    const input = document.querySelector('.vp-size-label input') as HTMLInputElement;
+    expect(input.value).toBe('12.5');
+    input.value = '20';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(t.sink.onCommit).toHaveBeenCalledWith('a', 20, [0, 0, 0]);
+    t.dispose();
+  });
+  it('a handle that already has a number label, or is not typable, gets no extra box', () => {
+    const label: HandleSpec = { id: 'l', kind: 'label', origin: [0, 0, 0], axis: [1, 0, 0], sizePx: 0, forId: 'a', text: '70 mm' };
+    let t = setup([{ ...arrow, base: 3, typable: true }, label]);
+    expect(document.querySelectorAll('.vp-size-label').length).toBe(1);
+    t.dispose();
+    t = setup([{ ...arrow, base: 3 }]);
+    expect(document.querySelectorAll('.vp-size-label').length).toBe(0);
+    t.dispose();
+  });
 });

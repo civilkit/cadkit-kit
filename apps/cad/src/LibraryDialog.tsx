@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { t } from './i18n';
+import { viewportInfo } from './layoutMode';
 import { ago } from './files/strings';
 import type { RecentEntry } from './files/recent';
 import { CategoryIcon } from './library/CategoryIcon';
@@ -154,7 +155,7 @@ export function LibraryDialog(p: LibraryDialogProps) {
           </div>
         ) : (<>
           <FilterBar entries={entries} q={q} onQ={setQ} category={category} tags={tags} onFilter={setFilter}
-            placeholder={t('libraryPicker.filter')} autofocus wizards={wizards} />
+            placeholder={t('libraryPicker.filter')} autofocus={!viewportInfo.value.coarse} wizards={wizards} />
           <div class="dlg-body">
             {p.recent && p.recent.length > 0 && !filtering ? (
               <div class="recent-block" aria-label={t('files.recent.title')}>

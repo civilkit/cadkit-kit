@@ -211,13 +211,15 @@ const circleSketch = (id: string, name: string, dia: number): Feat => ({
   constraints: [{ id: 'k1', type: 'diameter', refs: ['e1'], value: round(dia) }],
 });
 
+// Built standing on the XY plane, back disc down and the inducer up +Z: the sketches sit on the meridian planes (Right turned about Z) with
+// x = -(axial position) and y = radius, each section plane at 180 - its angle (the half turn about X of the original layout, exact).
 export function impellerFeatures(p: ImpellerParams, ids: Record<string, string>): Feat[] {
   const record = { ...p, family: 'impeller', roles: Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, Number(v.slice(1))])) };
   const out: Feat[] = [];
   out.push({ type: 'plane', id: ids.hubPlane, name: 'Hub meridian plane', mode: 'angle', base: { kind: 'std', id: 'right' }, axis: { kind: 'axis', axis: 'z' }, angle: 90, visible: false });
   const hubSketch: Feat = {
     type: 'sketch', id: ids.hubSketch, name: 'Impeller hub sketch', plane: { kind: 'feature', id: ids.hubPlane },
-    points: hubContour(p).map(([z, r], i) => ({ id: 'h' + i, x: round(z), y: round(r) })),
+    points: hubContour(p).map(([z, r], i) => ({ id: 'h' + i, x: round(-z) || 0, y: round(r) })),
     entities: hubContour(p).map((_, i) => ({ type: 'line', id: 'e' + i, p1: 'h' + i, p2: 'h' + ((i + 1) % 5) })),
     constraints: [], visible: false,
   };
@@ -229,10 +231,10 @@ export function impellerFeatures(p: ImpellerParams, ids: Record<string, string>)
     const feats: Feat[] = [];
     ms.forEach((m, i) => {
       const s = impellerSection(m, p, phaseDeg);
-      feats.push({ type: 'plane', id: ids[planeKey + i], name: `${name} plane ${i + 1}`, mode: 'angle', base: { kind: 'std', id: 'right' }, axis: { kind: 'axis', axis: 'z' }, angle: round(s.planeAngleDeg, 5), visible: false });
+      feats.push({ type: 'plane', id: ids[planeKey + i], name: `${name} plane ${i + 1}`, mode: 'angle', base: { kind: 'std', id: 'right' }, axis: { kind: 'axis', axis: 'z' }, angle: round(180 - s.planeAngleDeg, 5), visible: false });
       feats.push({
         type: 'sketch', id: ids[secKey + i], name: `${name} section ${i + 1}`, plane: { kind: 'feature', id: ids[planeKey + i] },
-        points: s.quad.map(([z, r], k) => ({ id: 'q' + k, x: round(z), y: round(r) })),
+        points: s.quad.map(([z, r], k) => ({ id: 'q' + k, x: round(-z) || 0, y: round(r) })),
         entities: [
           { type: 'line', id: 'front', p1: 'q0', p2: 'q1' }, { type: 'line', id: 'tip', p1: 'q1', p2: 'q2' },
           { type: 'line', id: 'back', p1: 'q2', p2: 'q3' }, { type: 'line', id: 'root', p1: 'q3', p2: 'q0' },
@@ -266,7 +268,7 @@ export function impellerDocument(p: ImpellerParams = DEFAULT_IMPELLER, name = 'T
   const ids: Record<string, string> = {};
   let n = 1;
   for (const r of impellerRoles(p)) ids[r] = `F${n++}`;
-  return { format: 'ck-part', version: 1, name, features: impellerFeatures(p, ids), seq: n, rollback: null, material: 'aluminium', counters: {} };
+  return { format: 'ck-part', version: 1, upAxis: 'z', name, features: impellerFeatures(p, ids), seq: n, rollback: null, material: 'aluminium', counters: {} };
 }
 
 // ---- the wizard's edit path: record, owner, ops (live preview), plan (commit) ----

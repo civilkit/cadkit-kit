@@ -87,8 +87,9 @@ export function nameOwner(name: string): string | null {
 /** The mesh and edges without the faces and edges that features in `ids` made (the viewer-only hide of a tree row;
  *  nothing is rebuilt, the kernel body is untouched). Edges without a key and faces of other features stay. */
 export function withoutOwned<E extends { key?: string }>(mesh: BodyMesh, edges: E[], ids: ReadonlySet<string>, owner: (name: string) => string | null = nameOwner): { mesh: BodyMesh; edges: E[] } {
-  const hideFace = mesh.faceIds.map((n) => ids.has(owner(n) ?? ''));
-  const keptEdges = edges.filter((e) => !(e.key && ids.has(owner(e.key) ?? '')));
+  const match = (n: string): boolean => ids.has(owner(n) ?? '') || ids.has(nameOwner(n) ?? '');
+  const hideFace = mesh.faceIds.map(match);
+  const keptEdges = edges.filter((e) => !(e.key && match(e.key)));
   if (!hideFace.some(Boolean)) return { mesh, edges: keptEdges };
   const keep: number[] = [];
   for (let t = 0; t < mesh.triFace.length; t++) if (!hideFace[mesh.triFace[t]]) keep.push(t);

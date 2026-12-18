@@ -30,7 +30,7 @@ import { selectionInField } from './listPick';
 import { annotate, gridCapture, expandFocus, rectangleAxisLocks, layoutDimensions, placementsOf, placementFromPointer, setDimPlacement, resetDimPlacement, applySnapConstraints, boxSelect, conflictingGeometry, constraintTargets, definitionMap, deleteEntity, fullyDefine, makeDriven, makeDriving, replaceCandidates, withoutConstraint, refAnnotations, refDimsOf, shownValue, removeDimension, removeRefDim, toggleRadiusDiameter, markNewAsConstruction, setConstruction, entityDims, entityShape, pickEntity, withPickedEntity, pointDims, removeConstraintById, setConstraintValue, setEntityDim, setPointDim, snapAt, alignSourceAt, toolById, OFFSET_FACE_KEY, sketchReferenceEdges, buildModelSnaps, attachModelSnap, constrainTypedPoint, newPointAt, opensCoordBox, coordBoxText, EMPTY_MODEL_SNAPS, type TypedPoint, type ExtrusionSpan, type ModelSnaps, type FieldSpec, type PanelSpec, type SnapHit, type ToolEnv, type ToolEvent, type ToolOutput, describeFree, freeParts, suggestionsFor, applySuggestion, tooltipItems, effectiveMarkMode, freedomHighlight, withoutSuggestion, type FreeItem, type Suggestion } from '@kit/sketch';
 import type { SketchPreviewShape, UpAxis, ViewBody } from '@kit/viewport';
 import {
-  errorText, PanelBoundary, BusyOverlay, CommandPalette, type Command, Drawer, FeatureEditor, FeatureTree, HistoryLog, Icon, InlineName, Inspector, Ribbon, Slot, commandToItem, StatusBar, Tip, Toast, NotificationHistory, VarsContext, Sheet, BottomNav,
+  errorText, PanelBoundary, BusyOverlay, CommandPalette, type Command, Drawer, FeatureEditor, FeatureTree, HistoryLog, Icon, InlineName, Inspector, Ribbon, Slot, commandToItem, StatusBar, Tip, Toast, NotificationHistory, VarsContext, MakeVarContext, Sheet, BottomNav,
   type HistoryFilter, type SheetSnap, ToolTray, SPLIT_FRACTION, BROWSE_FRACTION,
 } from '@kit/ui';
 import { setIconSet, SignKey, OverlayHost, ProblemsContext, type Problem, type IconSet } from '@kit/ui';
@@ -173,7 +173,6 @@ import { isTextEntry, scriptOwnsKey, viewKeysActive } from './keyGuard';
 import { runsInPlace } from './scriptTarget';
 import { shouldWarnOnUnload } from './urlFlags';
 import { evaluate as evaluateScript, runScript } from '@kit/script';
-import { scopeOf } from './variables';
 import { valueOf } from '@kit/ui';
 import { MaterialEditor, type MaterialChoice } from './MaterialEditor';
 import { findMaterial, loadUseColour, appearanceOfMaterial, boardLook } from './materials';
@@ -264,7 +263,8 @@ import { DEFAULT_MARINE, MarineError, marineErrors, marineOps, marineOthers, mar
 import { ImpellerWizard } from './ImpellerWizard';
 import { DEFAULT_IMPELLER, ImpellerError, impellerErrors, impellerOps, impellerOwner, impellerPlan, impellerStationsTried, type ImpellerParams } from './impellerData';
 import { DEFAULT_PROP, PropError, freePrefix, propErrors, propOps, propOwner, propPlan, type PropParams } from './propData';
-import { defineVariable, readVars } from './variables';
+import { defineVariable, readVars, scopeOf } from './variables';
+import { appMakeVar } from './makeVar';
 import { dimensionMenu } from './sketchDimMenu';
 import { dimTabOrder, nextDim } from './dimTab';
 import { featureMemory, applyExtrudeMemory, memoryOp, recallFor } from './featureMemory';
@@ -410,7 +410,7 @@ function App() {
     sketching, setSketching, offsetFace, setOffsetFace, offsetVal, setOffsetVal, lookChip, setLookChip, sketchHint, setSketchHint, constructionMode,
     setConstructionMode, constructionModeRef, projectSelRef, toolTolRef, sketchMoveRef, sketchDragEndRef, sketchConfirmRef, sketchingRef,
     lastPressOnCanvas, scriptTabRef, ctxMenuRef, sketchCancelRef, sketchToolId, setSketchToolId, toolOut, setToolOut, dwellRef, sketchToolRef,
-    seedBufRef, seedAtRef, coordBox, setCoordBox, underlayOpen, setUnderlayOpen, calib, setCalibState, calibRef, pendingTypedRef, typedExprRef,
+    seedBufRef, seedAtRef, coordBox, setCoordBox, underlayOpen, setUnderlayOpen, underlayMoveRef, calib, setCalibState, calibRef, pendingTypedRef, typedExprRef,
     lastPointerTypeRef, fieldSeed, setFieldSeed, textPickRef, textPickKindRef, eqResultRef, entityOut, setEntityOut, selEntityRef, hoverRef,
     sketchPrefs, setSketchPrefs, triPrefs, setTriPrefs, navPrefs, setNavPrefs, piePrefs, changePie, massPrefs, changeMass, exportPrefs, changeExport,
     knurlAsk, setKnurlAsk, knurlFail, setKnurlFail, groundSpacing, changeGroundSpacing, changeNav, blankPart, withViewUp, showDocUpAxis, triRef,
@@ -524,7 +524,7 @@ function App() {
     offerJunction, openMaterial, placeCornerHolesInSketch, placeTyped, resetActiveTool, runDimMenu, runSuggestion, runTool,
     selectConstraintTargets, selectEntity, selectTool, selectedEntityIds, selectedEquation, selectedText, setCalib, setMultiSelection,
     show, sketchDraftNow, sketchPlaneLabel, stNow, startDimEdit, startEditing, startNewSketch, startRedefinePlane, textEdit, toggleDriven,
-    toggleFree, toggleSelectedConstruction, toggleShowConstraints, ulNow, underlayTile, writeUnderlays,
+    toggleFree, toggleSelectedConstruction, toggleShowConstraints, ulNow, underlayActions, underlayTile, writeUnderlays,
   } = useSketchSession({
     beginPlanePick, calibRef, conTipOver, constructionModeRef, cornerSelRef, defining, dimDragRef, dimEdit, dimMenu, dimTabRef, doc, draft,
     draftRef, dwellRef, editingId, editingIdRef, eqResultRef, freeSeq, freeState, holeSketchRef, hotConstraint, hoverFocus,
@@ -535,14 +535,14 @@ function App() {
     setPicked, setPickingPath, setPlanePick, setPreviewDiag, setPreviewHint, setRefHover, setRefSel, setReportOpen, setSelConstraint,
     setSelectedId, setShowFree, setSketchHint, setSketchToolId, setSketching, setToolOut, setUnderlayOpen, setUseMatColour, showFree,
     sketchBoxRef, sketchCancelRef, sketchConfirmRef, sketchDoubleRef, sketchDragEndRef, sketchHoverRef, sketchKeyRef, sketchMoveRef,
-    sketchPointerRef, sketchPrefs, sketchRedoRef, sketchSelectRef, sketchToolRef, sketchUndoRef, sketching, sketchingRef,
+    sketchPointerRef, sketchPrefs, sketchRedoRef, sketchSelectRef, sketchToolId, sketchToolRef, sketchUndoRef, sketching, sketchingRef,
     startOnFeatureRef, startSketchRef, textPickKindRef, textPickRef, toolEntitiesRef, toolStateRef, toolTolRef, touchPlaceRef, touchRef,
-    typedExprRef, underlayOpen, updatePrefs, viewTick,
+    typedExprRef, underlayMoveRef, underlayOpen, updatePrefs, viewTick,
     late: wizardsLate.current,
   });
   Object.assign(commandsLate.current, { startEditing, startRedefinePlane, createFeature, startNewSketch, addExtrude });
   Object.assign(viewsLate.current, { lookNormal });
-  Object.assign(featureLate.current, { newFeatureRef, offerJunction, startEditing, createFeature });
+  Object.assign(featureLate.current, { newFeatureRef, offerJunction, startEditing, createFeature, addExtrude });
   Object.assign(fileLate.current, { confirmSketch, startNewSketch, startEditing, createFeature });
 
   const treeLate = useRef<Partial<TreePanelLate>>({});
@@ -558,7 +558,7 @@ function App() {
     setLeftTab, setMultiSelection, setRefHover, setRefSel, setReportOpen, setSelConstraint, setSelectedId, setTab, setTreeHover, showFree,
     showWarning, sketchDraftNow, sketchHint, sketchPlaneLabel, sketchPrefs, sketchToolId, sketching, stNow, startDimEdit, startEditing,
     startNewSketch, ti, toggleDriven, toggleFree, toggleHideFeature, toggleSelectedConstruction, toggleShowConstraints, toolEntitiesRef,
-    underlayTile, updatePrefs, ws,
+    underlayActions, underlayTile, updatePrefs, ws,
     late: treeLate.current,
   });
   Object.assign(commandsLate.current, { showAssembly });
@@ -633,7 +633,7 @@ function App() {
 
 
   return (
-    <VarsContext.Provider value={scopeOf(doc)}>
+    <VarsContext.Provider value={scopeOf(doc)}><MakeVarContext.Provider value={appMakeVar}>
     <ProblemsContext.Provider value={problemsCtx}>
     <div id="app" style={layoutStyle(ws)} data-layout={layout.value} data-narrow={narrowTablet.value ? '1' : undefined} data-sketching={sketching ? '1' : undefined} data-tray={phone && tray ? '1' : undefined} data-ribbon={ws.ribbon} data-left={ws.leftPanel} data-code={codeMode !== 'tab' && !phone ? codeMode : undefined} data-right={rightMode} data-drawer={ws.drawerOpen} data-rail={ws.toolRail} data-lcol={ws.leftCollapsed} data-railmode={railKind} data-nav={sideHidden ? 'hidden' : 'open'}>
       <TopBar {...{
@@ -676,7 +676,7 @@ function App() {
       }} />
     </div>
     </ProblemsContext.Provider>
-    </VarsContext.Provider>
+    </MakeVarContext.Provider></VarsContext.Provider>
   );
 }
 

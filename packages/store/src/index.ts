@@ -41,6 +41,8 @@ export interface Workspace {
   sketchPalette: boolean;                  // the floating sketch tool palette on the right edge (off: the ribbon's Sketch tab carries the tools)
   toolLabels: 'icons' | 'icons-and-text';   // buttons show an icon only (label on hover) or icon and text
   selectionBar: boolean;
+  /** The small strip of tools beside a selection on the canvas (Fillet, Shell, Isolate...); unset = on. */
+  selectionStrip?: boolean;
   commandBar: boolean;
   drawerOpen: boolean;
   handles: boolean;                        // direct-manipulation handles on the canvas (arrows and dots to drag)
@@ -74,7 +76,7 @@ export function sanitizeWorkspace(raw: unknown, base: Workspace = DEFAULT_WORKSP
   pick('leftPanel', ['docked', 'floating', 'hidden'] as const);
   pick('rightPanel', ['off', 'docked', 'floating'] as const);
   pick('toolLabels', ['icons', 'icons-and-text'] as const);
-  for (const k of ['leftTabs', 'leftCollapsed', 'toolRail', 'sketchPalette', 'selectionBar', 'commandBar', 'drawerOpen', 'handles'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
+  for (const k of ['leftTabs', 'leftCollapsed', 'toolRail', 'sketchPalette', 'selectionBar', 'selectionStrip', 'commandBar', 'drawerOpen', 'handles'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
   if (typeof r.opacity === 'number' && Number.isFinite(r.opacity)) out.opacity = Math.min(1, Math.max(0.15, r.opacity));
   if (typeof r.blur === 'number' && Number.isFinite(r.blur)) out.blur = Math.min(30, Math.max(0, r.blur));
   if (typeof r.lineWidth === 'number' && Number.isFinite(r.lineWidth)) out.lineWidth = Math.min(8, Math.max(1, r.lineWidth));

@@ -55,6 +55,7 @@ import { webFontSource } from './fonts';
 import { parseHandlePoint, isPathCurve, isText, patchText, textFields, textNotes, textOutlineOf, type TextPatch } from '@kit/sketch';
 import { DEFAULT_SKETCH_PREFS, constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsFit, reopenNeedsOrient, loadSketchPrefs, saveSketchPrefs, toToolSettings, type SketchPrefs } from './sketchPrefs';
 import { applyTheme, asTheme, type Theme } from './theme';
+import { startAccent } from './accentColour';
 import { loadIconSet, chooseIconSet } from './iconSetPref';
 import { t } from './i18n';
 import { importLine, type SldprtStage, progress, progressFraction, progressText, startProgress } from './regenProfile';
@@ -158,6 +159,7 @@ const savedLocale = read('cad.locale');
 export const savedTheme = asTheme(read('cad.theme'));
 
 applyTheme(savedTheme);
+startAccent();
 
 export const savedIconSet = loadIconSet();
 

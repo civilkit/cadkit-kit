@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "l-angle-gusset-bracket",
  "features": [
   {
@@ -9,7 +10,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -20
   },
@@ -149,7 +150,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -2
   },
@@ -213,7 +214,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -1
   },
@@ -278,7 +279,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "offset": 1
   },

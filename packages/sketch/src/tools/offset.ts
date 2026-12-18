@@ -1,9 +1,9 @@
 /**
  * Offset. Click a line, arc or circle: the whole chain of lines and arcs connected to it (end to end, no
  * branching) is selected (click it again to unselect; Shift-click toggles a single entity, which must stay
- * connected). Press Enter, then move the pointer to a side: the distance from the chain to the pointer is the
+ * connected). Move the pointer to a side (pressing Enter first is optional): the distance from the chain to the pointer is the
  * offset distance and the pointer's side the direction, or type the distance (`d`; Tab or Enter locks it and, once
- * a side is known, applies it) and click on the side. Escape drops the typed value, then the selection.
+ * a side is known, applies it) and click on the side (on empty space while still picking). Escape drops the typed value, then the selection.
  *
  * Geometry (pure, in this file): the chain is walked into a path; every segment is offset by a signed distance
  * (positive = left of the walking direction; an arc walked counter-clockwise has the centre on its left, so its
@@ -525,8 +525,9 @@ export const offsetTool: Tool<OffsetState> = {
             const item = itemOf(draft, state.selected);
             if (typeof item !== 'string') {
               const s = sideOf(item, ev.at);
+              // the pointer's side and distance are kept, so a click on empty space or a typed distance applies this offset
               const v = view({ ...state, phase: 'side', side: s.side, dist: s.dist }, draft, settings);
-              return { ...v, state, fields: [], hint: 'app.sketch.hint.offsetReady' };
+              return { ...v, state: { ...state, side: s.side, dist: s.dist }, hint: v.hint ?? 'app.sketch.hint.offsetReady' };
             }
           }
           return view(state, draft, settings);
@@ -543,6 +544,13 @@ export const offsetTool: Tool<OffsetState> = {
           if (!eligible(e)) {
             const chain = referenceAt(env, ev.at);
             if (chain) return pickReference(state, draft, settings, chain);
+            // a chain is picked and the click is on empty space: apply the offset the preview shows (no Enter needed)
+            if (state.selected.length) {
+              const item = itemOf(draft, state.selected);
+              if (typeof item === 'string') return view(state, draft, settings, item);
+              const s = sideOf(item, ev.snap?.at ?? ev.at);
+              return commit(state, draft, settings, state.fixedSide ?? s.side, typed(state) ?? s.dist);
+            }
             return view(state, draft, settings, env?.body ? 'app.sketch.hint.pickCurveOrEdge' : 'app.sketch.hint.pickCurve');
           }
           if (ev.mods.shift && isChainEntity(e)) {
@@ -561,6 +569,8 @@ export const offsetTool: Tool<OffsetState> = {
         return commit(state, draft, settings, state.fixedSide ?? s.side, dd);
       }
       case 'field': {
+        // a distance typed while the picked chain's offset is previewed (before Enter) works as in the side phase
+        if (state.phase === 'pick' && state.selected.length && state.side && typeof itemOf(draft, state.selected) !== 'string') state = { ...state, phase: 'side' };
         if (state.phase !== 'side' || ev.id !== 'd') return view(state, draft, settings);
         if (ev.value === null || !Number.isFinite(ev.value)) return view({ ...state, locked: undefined, live: undefined }, draft, settings);
         if (ev.value <= 0) return view(state, draft, settings, 'app.sketch.hint.degenerate');

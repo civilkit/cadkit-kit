@@ -41,6 +41,8 @@ export function SettingsDialog(p: {
   autoUpdate?: { on: boolean; onChange(v: boolean): void };
   locale?: string; locales?: string[]; pseudo?: string; onLocale?(code: string): void;
   theme?: Theme; onTheme?(theme: Theme): void;
+  /** Your own accent colour (null: the theme's); see accentColour.ts. */
+  accent?: string | null; onAccent?(hex: string | null): void;
   /** The icon set (a preview of SolidCraft's icons beside our own). */
   iconSet?: IconSet; onIconSet?(set: IconSet): void;
   sketchPrefs?: SketchPrefs; onSketchPrefs?(patch: Partial<SketchPrefs>): void;
@@ -80,9 +82,9 @@ export function SettingsDialog(p: {
     choose(next);
     setTimeout(() => document.getElementById('settab-' + next)?.focus(), 0);
   };
-  const check = (key: 'leftTabs' | 'toolRail' | 'sketchPalette' | 'selectionBar' | 'drawerOpen' | 'handles') => (
+  const check = (key: 'leftTabs' | 'toolRail' | 'sketchPalette' | 'selectionBar' | 'selectionStrip' | 'drawerOpen' | 'handles') => (
     <label class="set-row">
-      <input type="checkbox" checked={w[key]} onChange={(e) => p.onChange({ [key]: (e.currentTarget as HTMLInputElement).checked })} />
+      <input type="checkbox" checked={w[key] !== false} onChange={(e) => p.onChange({ [key]: (e.currentTarget as HTMLInputElement).checked })} />
       <span>{t('settings.' + key)}</span>
     </label>
   );
@@ -133,6 +135,7 @@ export function SettingsDialog(p: {
           {check('toolRail')}
           {check('sketchPalette')}
           {check('selectionBar')}
+          {check('selectionStrip')}
           {check('drawerOpen')}
           {check('handles')}
           <label class="set-row"><span>{t('settings.opacity')}</span>
@@ -174,6 +177,7 @@ export function SettingsDialog(p: {
               </select>
             </label>
           ) : null}
+          {p.onAccent ? <AccentRow value={p.accent ?? null} onChange={p.onAccent} /> : null}
           {p.onIconSet ? (
             <label class="set-row"><span>{t('settings.iconSet')}</span>
               <select aria-label={t('settings.iconSet')} value={p.iconSet ?? 'default'} onChange={(e) => p.onIconSet!((e.currentTarget as HTMLSelectElement).value as IconSet)}>
@@ -353,6 +357,21 @@ export function UpdateRow(p: { check(): Promise<UpdateResult>; now?: () => Date 
     <div class="set-row set-update">
       <button class="rb-btn" disabled={busy} onClick={() => void go()}>{t('settings.update.check')}</button>
       <span role="status">{res ? `${text} · ${t('settings.update.last', { time: res.at.toLocaleTimeString() })}` : ''}</span>
+    </div>
+  );
+}
+
+/** Accent colour: a swatch to pick from, and Theme default to go back. The page updates as you pick. */
+function AccentRow(p: { value: string | null; onChange(hex: string | null): void }) {
+  const [v, setV] = useState(p.value);
+  const set = (hex: string | null) => { setV(hex); p.onChange(hex); };
+  const shown = v ?? (getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0b74dc');
+  return (
+    <div class="set-row set-accent"><span>{t('settings.accent')}</span>
+      <span class="set-accent-ctl">
+        <input type="color" aria-label={t('settings.accent')} value={/^#[0-9a-f]{6}$/i.test(shown) ? shown : '#0b74dc'} onInput={(e) => set((e.currentTarget as HTMLInputElement).value)} />
+        {v ? <button type="button" class="rb-btn" onClick={() => set(null)}>{t('settings.accent.reset')}</button> : <span class="set-hint">{t('settings.accent.theme')}</span>}
+      </span>
     </div>
   );
 }

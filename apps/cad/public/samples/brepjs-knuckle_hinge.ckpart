@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "knuckle-hinge",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -74,7 +75,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -25
   },
@@ -115,7 +116,7 @@
    "id": "F6",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -181,7 +182,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -4.84
   },
@@ -222,7 +223,7 @@
    "id": "F11",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -288,7 +289,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": 15.32
   },
@@ -329,7 +330,7 @@
    "id": "F16",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -394,7 +395,7 @@
    "id": "F18",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -460,7 +461,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -14.92
   },
@@ -501,7 +502,7 @@
    "id": "F23",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -567,7 +568,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": 5.240000000000002
   },
@@ -608,7 +609,7 @@
    "id": "F28",
    "plane": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "points": [
     {
@@ -674,7 +675,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -1
   },
@@ -728,7 +729,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "offset": -13.45
   },
@@ -946,7 +947,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "front"
+    "id": "xz"
    },
    "offset": 13.45
   },
@@ -1120,7 +1121,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -27
   },
@@ -1163,7 +1164,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "offset": -26
   },

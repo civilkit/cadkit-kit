@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fast i18n checks (missing keys, locale drift, enum labels, placeholders; ~1 s). Skips the hardcoded-string and unused-key scans (run in the suite).
-# Source-size budget: no source file grows past its cap (tools/size_budget.json, rule in tools/size_check.mjs).
+# Source-size budget: no source file grows past its cap, and budget pins only ratchet down (tools/size_budget.json, rule in tools/size_check.mjs).
 # Enable once per clone: npm run hooks:install
 changed=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx|json)$' | grep -E '^(apps|packages|tools)/' || true)
 [ -z "$changed" ] && exit 0

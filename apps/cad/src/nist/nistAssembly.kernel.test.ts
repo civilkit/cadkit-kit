@@ -92,14 +92,14 @@ describe('NIST test assembly sample, on the real kernel', () => {
   it('no interference: with the contacts opened by 0.02 mm no pair intersects and each is that far apart within 0.01 mm', async () => {
     const c = await load(sample());
     const doc = JSON.parse(JSON.stringify(c.document())) as { features: Array<Record<string, unknown>> };
-    // the same components at the solved poses, raised along Y (the stacking axis) by 0, 0.06, 0.02, 0.04 mm; mates left out. The plate meets a 5 degree face of the base
+    // the same components at the solved poses, raised along Z (the stacking axis) by 0, 0.06, 0.02, 0.04 mm; mates left out. The plate meets a 5 degree face of the base
     // within 0.006 mm of its corner (measured: 0.0139 apart at 0.02 opened), so the check is penetration under 0.01 mm, not exact gaps
     const lift: Record<string, number> = { F1: 0, F2: 0.06, F3: 0.02, F4: 0.04 };
     const place = Object.fromEntries(c.components().map((x) => [x.id, x.place!]));
     doc.features = doc.features.filter((f) => f.type === 'insertPart').map((f) => {
       const { dx, dy, dz, axis, angle, ...rest } = f as Record<string, unknown>; void dx; void dy; void dz; void axis; void angle;
       const p = place[f.id as string];
-      return { ...rest, place: { o: [p.o[0], p.o[1] + lift[f.id as string], p.o[2]], x: p.x, y: p.y, z: p.z } };
+      return { ...rest, place: { o: [p.o[0], p.o[1], p.o[2] + lift[f.id as string]], x: p.x, y: p.y, z: p.z } };
     });
     const s = await open(doc as unknown as PartDoc);
     const faces = (await s.facts()).faces;
@@ -128,16 +128,16 @@ describe('NIST test assembly sample, on the real kernel', () => {
       return out;
     };
 
-    it('the sample is saved exploded: base fixed, plate, component and lid lifted along +Y in that order', () => {
+    it('the sample is saved exploded: base fixed, plate, component and lid lifted along +Z in that order', () => {
       expect(explode).toEqual(NIST_EXPLODE);
       expect(sample()).toHaveProperty('explode', JSON.parse(JSON.stringify(NIST_EXPLODE)));
       expect((E as Record<string, unknown>).F1).toBeUndefined();
-      expect(E.F3[1]).toBeLessThan(E.F4[1]);
-      expect(E.F2[1]).toBeGreaterThan(0);
-      for (const v of Object.values(E)) { expect(v[0]).toBe(0); expect(v[2]).toBe(0); expect(Math.abs(v[1])).toBeLessThanOrEqual(150); }
+      expect(E.F3[2]).toBeLessThan(E.F4[2]);   // plate, then component
+      expect(E.F2[2]).toBeGreaterThan(0);
+      for (const v of Object.values(E)) { expect(v[0]).toBe(0); expect(v[1]).toBe(0); expect(Math.abs(v[2])).toBeLessThanOrEqual(150); }
     });
 
-    it('the shown body: each part moves by exactly its offset along Y, the base stays, the lifted parts are apart, and collapsing restores the assembled body', async () => {
+    it('the shown body: each part moves by exactly its offset along Z, the base stays, the lifted parts are apart, and collapsing restores the assembled body', async () => {
       const c = await load(sample());
       const body = bodies.at(-1) as ShowBody;
       const ins = insertIds(c.document() as never);
@@ -151,18 +151,18 @@ describe('NIST test assembly sample, on the real kernel', () => {
           expect(away.get(k)!.max[a] - home.get(k)!.max[a], `${k} max ${a}`).toBeCloseTo(want[a], 3);
         }
       }
-      // the parts stacked on each other are now separated along Y (lid above component above plate), by the stage gaps
-      const gap = (up: string, down: string) => away.get(up)!.min[1] - away.get(down)!.max[1];
+      // the parts stacked on each other are now separated along Z (lid above component above plate), by the stage gaps
+      const gap = (up: string, down: string) => away.get(up)!.min[2] - away.get(down)!.max[2];
       expect(gap('F4', 'F3')).toBeCloseTo(25, 1);
       expect(gap('F2', 'F4')).toBeCloseTo(43, 0);
       // the plate is out of the base: its underside is above the rim (12.7)
-      expect(away.get('F3')!.min[1] - home.get('F1')!.max[1]).toBeCloseTo(8.16, 1);
+      expect(away.get('F3')!.min[2] - home.get('F1')!.max[2]).toBeCloseTo(8.16, 1);
       // were assembled: lid sat on the rim, component on the plate
-      expect(Math.abs(home.get('F4')!.min[1] - home.get('F3')!.max[1])).toBeLessThan(1e-3);
+      expect(Math.abs(home.get('F4')!.min[2] - home.get('F3')!.max[2])).toBeLessThan(1e-3);
       // the base is not moved and the centres the panel uses move by the offsets
       const c0 = componentCentres(body, ins).centres, c1 = componentCentres(shown, ins).centres;
       expect(c1.get('F1')).toEqual(c0.get('F1'));
-      expect(c1.get('F2')![1] - c0.get('F2')![1]).toBeCloseTo(E.F2[1], 3);
+      expect(c1.get('F2')![2] - c0.get('F2')![2]).toBeCloseTo(E.F2[2], 3);
       // collapse: no state, or a state with no offsets, hands back the very same body; zero offsets over an exploded one give the same positions bit for bit
       expect(displayBody(body, { inserts: ins, hidden: new Set(), explode: NO_EXPLODE })).toBe(body);
       expect(displayBody(body, { inserts: ins, hidden: new Set(), explode: readExplode({ spread: 0, manual: { F2: [0, 0, 0] } }) })).toBe(body);
@@ -191,14 +191,14 @@ describe('NIST test assembly sample, on the real kernel', () => {
       const f1 = (await s1.facts()).faces;
       const d = async (i: number, j: number) => dist(s1, comp(f1, i), comp(f1, j));
       for (const [i, j] of [[1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]] as const) expect((await d(i, j)).intersects, `F${i} / F${j}`).toBe(false);
-      expect((await d(3, 4)).distance).toBeCloseTo(E.F4[1] - E.F3[1], 2);          // component lifted off the plate by the difference of the stages (25)
+      expect((await d(3, 4)).distance).toBeCloseTo(E.F4[2] - E.F3[2], 2);          // component lifted off the plate by the difference of the stages (25)
       const pb = (await d(1, 3)).distance;                                           // plate out of the base: its underside over the rim
-      // not less than the gap of the two boxes along Y (8.16, checked on the shown body above); it is a little more (8.84) because the highest
+      // not less than the gap of the two boxes along Z (8.16, checked on the shown body above); it is a little more (8.84) because the highest
       // point of the base is not straight under the lowest of the plate. A brute-force point-to-triangle distance over the two meshes gives the same 8.84.
       expect(pb).toBeGreaterThanOrEqual(8.16 - 1e-3);
       expect(pb).toBeCloseTo(8.84, 1);
-      expect((await d(1, 2)).distance).toBeCloseTo(E.F2[1], 2);                      // lid off the rim
-      // lid off the component: the gap of the boxes along Y is 43 (checked on the shown body above); the solids are further apart (52.64, the mesh
+      expect((await d(1, 2)).distance).toBeCloseTo(E.F2[2], 2);                      // lid off the rim
+      // lid off the component: the gap of the boxes along Z is 43 (checked on the shown body above); the solids are further apart (52.64, the mesh
       // brute force gives 52.65) because the nearest points of the two are not one above the other
       const lc = (await d(2, 4)).distance;
       expect(lc).toBeGreaterThanOrEqual(43 - 0.5);

@@ -1,6 +1,7 @@
 {
  "format": "ck-part",
  "version": 1,
+ "upAxis": "z",
  "name": "hinge",
  "features": [
   {
@@ -8,7 +9,7 @@
    "id": "F1",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "points": [
     {
@@ -73,7 +74,7 @@
    "id": "F3",
    "plane": {
     "kind": "std",
-    "id": "right"
+    "id": "yz"
    },
    "points": [
     {
@@ -117,7 +118,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -10.862
   },
@@ -159,7 +160,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 10.861
   },
@@ -201,7 +202,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": -10.862
   },
@@ -243,7 +244,7 @@
    "mode": "offset",
    "base": {
     "kind": "std",
-    "id": "top"
+    "id": "front"
    },
    "offset": 10.861
   },
