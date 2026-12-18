@@ -27,7 +27,7 @@ import { scopeOf } from './variables';
 import { valueOf } from '@kit/ui';
 import { treeMeshRows } from './meshes/meshTree';
 import { UNDERLAY_ROW, treeUnderlayRows } from './underlayTree';
-import { underlayById, underlaysOf } from './underlay';
+import { underlayById, underlaysOf, type StdUnderlayPlane } from './underlay';
 import type { UnderlayActions } from './useUnderlay';
 import { faceExtent } from './threadData';
 import { SketchFreedomList } from './SketchFreedom';
@@ -209,10 +209,8 @@ export function useTreePanel(deps: TreePanelDeps) {
         { id: 'add-image', label: t('ul.addOnPlane'), enabled: true },
       ],
       run: (act) => {
-        if (act === 'add-image') {
-          const p = id === 'xz' ? 'top' : id === 'top' || id === 'right' ? id : 'front';
-          void underlayActions.addOnPlane(p);
-        } else startNewSketch(id);
+        if (act === 'add-image') void underlayActions.addOnPlane(id as StdUnderlayPlane);   // the plane as the tree has it (xz, yz upright in a Z-up part): the image stands as a sketch there would
+        else startNewSketch(id);
       },
     };
     if (id.startsWith(UNDERLAY_ROW)) {

@@ -49,9 +49,10 @@ export function AnalysisLegend(p: { legend: Legend | null }): JSX.Element | null
   const l = p.legend;
   if (!l) return null;
   if (l.bands) {
+    const title = l.mode === 'deviation' ? t('analysis.legend.deviation') : t('analysis.legend.draft');
     return (
-      <div class="analysis-legend" role="img" aria-label={t('analysis.legend.draft')}>
-        <b>{t('analysis.legend.draft')}</b>
+      <div class="analysis-legend" role="img" aria-label={title}>
+        <b>{title}</b>
         {l.bands.map((b) => <div class="analysis-band" key={b.label}><i style={{ background: css(b.color) }} />{b.label}</div>)}
       </div>
     );

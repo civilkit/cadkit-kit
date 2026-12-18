@@ -995,7 +995,7 @@ canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: no
 .fedit-readout { padding-left: 24px; }
 
 /* surface analysis legend over the viewport */
-.analysis-legend { position: absolute; left: 12px; bottom: 44px; z-index: var(--z-vp-layer); display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border-radius: var(--r-3); background: var(--panel); outline: 1px solid var(--line); box-shadow: var(--e-2); font: var(--fs-2) system-ui, sans-serif; color: var(--text); pointer-events: none; }
+.analysis-legend { position: absolute; left: max(12px, var(--ovr-left, 0px)); bottom: 44px; z-index: var(--z-vp-layer); display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border-radius: var(--r-3); background: var(--panel); outline: 1px solid var(--line); box-shadow: var(--e-2); font: var(--fs-2) system-ui, sans-serif; color: var(--text); pointer-events: none; }
 .analysis-bar { width: 14px; height: 96px; border-radius: 3px; outline: 1px solid var(--line); }
 .analysis-ticks { position: absolute; left: 30px; top: 26px; height: 96px; display: flex; flex-direction: column; justify-content: space-between; font: var(--fs-1) ui-monospace, monospace; color: var(--text-2); }
 .analysis-legend:has(.analysis-bar) { padding-right: 56px; }

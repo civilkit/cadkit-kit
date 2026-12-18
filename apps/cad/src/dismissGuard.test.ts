@@ -17,6 +17,17 @@ describe('the click that dismisses a popover does not reach the viewport', () =>
     expect(seen).toHaveBeenCalledTimes(1);
     off();
   });
+  it('a panel that stays open while you work (data-nonmodal: Display) lets presses through, so a cage drag or an orbit works with it open', () => {
+    document.body.innerHTML = '<div id="vp"><canvas></canvas></div><button aria-haspopup="true" aria-expanded="true" data-nonmodal="">Display</button>';
+    const seen = vi.fn(); document.getElementById('vp')!.addEventListener('pointerdown', seen);
+    const off = installDismissGuard();
+    down(document.querySelector('canvas')!);
+    expect(seen).toHaveBeenCalledTimes(1);
+    document.body.insertAdjacentHTML('beforeend', '<div class="ctx-menu"></div>');   // a real menu open as well: guarded again
+    down(document.querySelector('canvas')!);
+    expect(seen).toHaveBeenCalledTimes(1);
+    off();
+  });
   it('a context menu counts too, and clicks outside the viewport are left alone', () => {
     document.body.innerHTML = '<div id="vp"></div><div class="ctx-menu"></div><button id="x">x</button>';
     const seenVp = vi.fn(), seenBtn = vi.fn();

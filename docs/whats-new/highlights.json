@@ -1,4 +1,41 @@
 {
+  "0.8.49": [
+    {
+      "id": "shrinkwrap",
+      "title": "Shrinkwrap a mesh into a SubD body",
+      "blurb": "A reference mesh (an STL or a scan) has Shrinkwrap to SubD in its panel: a clean all-quad cage is wrapped onto it, as a closed solid or as an open half-shell mirrored on the centre line, with a density (coarse, medium, fine) and an optional thickness. The result is a SubD feature you edit like any other.",
+      "guide": "/docs/cad/modelling/subd.html#shrinkwrap-a-mesh",
+      "guideText": "Shrinkwrap a mesh"
+    },
+    {
+      "id": "subd-wrap-soft-slide",
+      "title": "Edit SubD: Shrinkwrap to mesh, Soft radius, Slide on mesh",
+      "blurb": "With a reference mesh shown, Edit SubD pulls an existing cage onto the mesh in one step. Soft radius makes a dragged point bring its neighbours along, less the further they are, and Slide on reference mesh keeps dragged points on the mesh's surface.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    },
+    {
+      "id": "mesh-deviation",
+      "title": "See how far a body is from the scan",
+      "blurb": "Surface analysis has a Mesh deviation map: each point of the body is coloured by its distance to the reference meshes shown, green within 2 mm, yellow to 8 mm and red beyond, so you can check a wrap or a rebuilt part against the scan it came from.",
+      "guide": "/docs/cad/modelling/surfaces.html#surface-analysis",
+      "guideText": "Surface analysis"
+    },
+    {
+      "id": "shutline",
+      "title": "Shutline groove on a curved body",
+      "blurb": "Sketch an outline, pick the curved faces and run Shutline groove: the outline is projected onto the faces and a round 1.5 mm groove is cut along it, as one undo step. Change the radius in the groove's card, or edit the sketch and the groove follows.",
+      "guide": "/docs/cad/modelling/curves.html#shutline-groove",
+      "guideText": "Shutline groove"
+    },
+    {
+      "id": "calibrate-3d",
+      "title": "Calibrate an image in the 3D view",
+      "blurb": "Calibrate in the Image to trace panel now works in the 3D view as well as in a sketch: click two points of the image you know the distance between, type it, and the image is scaled about the first point. Centre puts the image back on the origin of its plane.",
+      "guide": "/docs/cad/sketching/tools.html#an-image-to-trace",
+      "guideText": "An image to trace"
+    }
+  ],
   "0.8.48": [
     {
       "id": "selection-strip",

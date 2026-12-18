@@ -7,6 +7,7 @@ import { Icon, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from '../i18n';
 import { worldBox, type MeshRec, type V3 } from './meshDoc';
 import { centred, onGround, turned } from './meshEdit';
+import type { MirrorPlane, ShrinkwrapPreset } from '../subd/shrinkwrap';
 import './mesh.css';
 import { HelpButton } from '../HelpButton';
 
@@ -25,10 +26,20 @@ export interface MeshPanelProps {
   onDraw(): void;
   /** open Convert mesh to solid on this mesh (meshes/useMeshSolid.ts) */
   onToSolid?(): void;
+  /** wrap a fresh all-quad SubD cage directly onto this reference mesh */
+  onShrinkwrap?(preset: ShrinkwrapPreset): void;
 }
 
 export function MeshPanel(p: MeshPanelProps): JSX.Element {
   const [rec, setRec] = useState<MeshRec>(p.rec);
+  const [wrapOpen, setWrapOpen] = useState(false);
+  const [wrapMode, setWrapMode] = useState<'solid' | 'halfShell'>('halfShell');
+  const [wrapDensity, setWrapDensity] = useState<'coarse' | 'medium' | 'fine'>('medium');
+  const [wrapMirror, setWrapMirror] = useState<MirrorPlane>('xz');
+  const [wrapThick, setWrapThick] = useState('2');
+  const [wrapSide, setWrapSide] = useState<'back' | 'front'>('back');
+  const [wrapClip, setWrapClip] = useState('');
+  const [wrapOffset, setWrapOffset] = useState('0');
   const live = useRef(rec);
   const set = (r: MeshRec): void => { live.current = r; setRec(r); p.onChange(r); };
   const patch = (o: Partial<MeshRec>): void => set({ ...live.current, ...o });
@@ -67,8 +78,68 @@ export function MeshPanel(p: MeshPanelProps): JSX.Element {
         <div class="mesh-actions">
           <button type="button" class="fedit-card-btn prop-create" data-testid="mesh-sketch-on" title={t('mesh.sketchOn.tip')} onClick={p.onSketchOn}>{t('mesh.sketchOn')}</button>
           <button type="button" class="fedit-card-btn prop-create" data-testid="mesh-draw" title={t('mesh.draw.tip')} onClick={p.onDraw}>{t('mesh.draw')}</button>
+          {p.onShrinkwrap ? <button type="button" class={'fedit-card-btn prop-create' + (wrapOpen ? ' on' : '')} data-testid="mesh-shrinkwrap" title={t('mesh.shrinkwrap.tip')} onClick={() => setWrapOpen((v) => !v)}>{t('mesh.shrinkwrap')}</button> : null}
           {p.onToSolid ? <button type="button" class="fedit-card-btn" data-testid="mesh-to-solid" title={t('cmd.mesh-to-solid.tip')} onClick={p.onToSolid}>{t('cmd.mesh-to-solid')}</button> : null}
         </div>
+        {wrapOpen && p.onShrinkwrap ? (
+          <div class="fedit-sec-fields" data-testid="mesh-shrinkwrap-opts">
+            <label class="fedit-fld">
+              <span class="fedit-fld-label">{t('mesh.shrinkwrap.mode')}</span>
+              <select value={wrapMode} data-testid="sw-mode" onChange={(e) => setWrapMode(e.currentTarget.value as 'solid' | 'halfShell')}>
+                <option value="halfShell">{t('mesh.shrinkwrap.halfShell')}</option>
+                <option value="solid">{t('mesh.shrinkwrap.solid')}</option>
+              </select>
+            </label>
+            <label class="fedit-fld">
+              <span class="fedit-fld-label">{t('mesh.shrinkwrap.density')}</span>
+              <select value={wrapDensity} data-testid="sw-density" onChange={(e) => setWrapDensity(e.currentTarget.value as 'coarse' | 'medium' | 'fine')}>
+                <option value="coarse">{t('mesh.shrinkwrap.coarse')}</option>
+                <option value="medium">{t('mesh.shrinkwrap.medium')}</option>
+                <option value="fine">{t('mesh.shrinkwrap.fine')}</option>
+              </select>
+            </label>
+            {wrapMode === 'halfShell' ? (
+              <>
+                <label class="fedit-fld">
+                  <span class="fedit-fld-label">{t('mesh.shrinkwrap.mirror')}</span>
+                  <select value={wrapMirror} data-testid="sw-mirror" onChange={(e) => setWrapMirror(e.currentTarget.value as MirrorPlane)}>
+                    <option value="xz">XZ (Y = 0)</option>
+                    <option value="yz">YZ (X = 0)</option>
+                    <option value="xy">XY (Z = 0)</option>
+                  </select>
+                </label>
+                <label class="fedit-fld">
+                  <span class="fedit-fld-label">{t('mesh.shrinkwrap.thickness')}</span>
+                  <span class="fedit-num"><input type="number" step="any" min="0" value={wrapThick} data-testid="sw-thick" onInput={(e) => setWrapThick(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
+                </label>
+                <label class="fedit-fld">
+                  <span class="fedit-fld-label">{t('mesh.shrinkwrap.side')}</span>
+                  <select value={wrapSide} data-testid="sw-side" onChange={(e) => setWrapSide(e.currentTarget.value as 'back' | 'front')}>
+                    <option value="back">{t('mesh.shrinkwrap.inward')}</option>
+                    <option value="front">{t('mesh.shrinkwrap.outward')}</option>
+                  </select>
+                </label>
+              </>
+            ) : null}
+            <label class="fedit-fld">
+              <span class="fedit-fld-label">{t('mesh.shrinkwrap.clipFloor')}</span>
+              <span class="fedit-num"><input type="number" step="any" value={wrapClip} placeholder={String(Math.round(box.min[p.upAxis === 'z' ? 2 : 1]))} data-testid="sw-clip" onInput={(e) => setWrapClip(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
+            </label>
+            <label class="fedit-fld">
+              <span class="fedit-fld-label">{t('mesh.shrinkwrap.offset')}</span>
+              <span class="fedit-num"><input type="number" step="any" value={wrapOffset} data-testid="sw-offset" onInput={(e) => setWrapOffset(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
+            </label>
+            <div class="mesh-actions">
+              <button type="button" class="fedit-card-btn prop-create" data-testid="sw-create" onClick={() => p.onShrinkwrap!({
+                mode: wrapMode, density: wrapDensity, mirrorPlane: wrapMirror,
+                thickness: Math.max(0, Number(wrapThick) || 0), side: wrapSide,
+                clipFloor: wrapClip.trim() === '' || !Number.isFinite(Number(wrapClip)) ? null : Number(wrapClip),
+                offsetMm: Number(wrapOffset) || 0,
+              })}>{t('mesh.shrinkwrap.create')}</button>
+              <button type="button" class="fedit-card-btn" onClick={() => setWrapOpen(false)}>{t('mesh.shrinkwrap.back')}</button>
+            </div>
+          </div>
+        ) : null}
         <label class="fedit-fld sk3d-check" data-path="visible">
           <input type="checkbox" checked={rec.visible} aria-label={t('mesh.visible')} onChange={(e) => patch({ visible: (e.currentTarget as HTMLInputElement).checked })} />
           <span>{t('mesh.visible')}</span>

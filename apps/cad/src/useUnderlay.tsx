@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { PartDoc } from '@ck/part-model';
-import type { UnderlayShape } from '@kit/viewport';
+import { rayPlaneUv, type UnderlayShape } from '@kit/viewport';
 import { app, controller, platform, store } from './appContext';
 import { bytesToBase64Async } from './meshes/meshDoc';
 import { t } from './i18n';
@@ -145,6 +145,31 @@ export function useUnderlay(d: UseUnderlayDeps) {
   useEffect(() => {
     app.viewport?.setDraggableUnderlay(canDrag && ulNow ? ulNow.id : null);
   }, [app.viewport, canDrag, ulNow?.id]);
+
+  // 2-point calibration directly in 3D / Ortho view (when not calibrating inside the image's own open sketch)
+  const calStep = calibRef.current?.step ?? null;
+  const calIn3d = !!(ulNow && calStep && calStep !== 'dist' && (!sketching || ulNow.sketch !== sketching.id));
+  useEffect(() => {
+    const vp = app.viewport;
+    if (!vp || !calIn3d || !ulNow) return;
+    const frame = underlayFrameOf(ulNow, sketching?.id ?? null, controller.sketchFrame(), (id) => controller.sketchFrameOf(id));
+    if (!frame) return;
+    vp.setPlacementHook({
+      move: () => {},
+      tap: (cx, cy) => {
+        const ray = vp.rayAt(cx, cy);
+        if (!ray) return;
+        const uv = rayPlaneUv(frame, ray.o, ray.d);
+        if (!uv) return;
+        const p = { x: uv[0], y: uv[1] };
+        const cur = calibRef.current;
+        if (!cur) return;
+        if (cur.step === 'a') setCalib({ step: 'b', a: p });
+        else if (cur.step === 'b' && Math.hypot(p.x - cur.a.x, p.y - cur.a.y) > 1e-3) setCalib({ step: 'dist', a: cur.a, b: p });
+      },
+    });
+    return () => { vp.setPlacementHook(null); };
+  }, [app.viewport, calIn3d, calStep, ulNow?.id, sketching?.id]);
 
   useEffect(() => {
     if (underlayOpen && !underlayById(all, underlayOpen)) {

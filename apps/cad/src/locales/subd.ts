@@ -44,4 +44,11 @@ export const subdStrings: Record<string, string | Record<string, string>> = {
   'subd.panel.rebuildWarn': 'Rebuilding makes the cage again from the section sketches. Edits you make to the cage afterwards are lost the next time you rebuild.',
   'subd.panel.rebuildWarnEdited': 'The cage has been edited by hand. Rebuilding replaces it with the cage from the section sketches: your edits are lost (one undo brings them back).',
   'subd.panel.sectionsGone': 'A section sketch is missing or no longer holds one open chain, so the cage cannot be rebuilt.',
+  'subd.sec.shrinkwrap': 'Shrinkwrap to mesh',
+  'subd.shrinkwrap.offset': 'Offset',
+  'subd.shrinkwrap.go': 'Shrinkwrap to mesh',
+  'subd.shrinkwrap.tip': 'Pull this SubD cage onto the visible reference mesh (one undo step)',
+  'subd.move.soft': 'Soft radius',
+  'subd.move.slideMesh': 'Slide on reference mesh',
+  'subd.move.slideMesh.tip': 'Keep dragged points snapped onto the visible reference mesh surface',
 };

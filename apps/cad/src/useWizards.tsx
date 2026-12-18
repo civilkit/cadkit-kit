@@ -48,7 +48,8 @@ import { adoptFrameLibraries } from './frame/frameUserLib';
 import { Sketch3dPanel, Sketch3dResult } from './sketch3d/Sketch3dPanel';
 import { draftOf as sk3dDraftOf, emptyDraft as sk3dEmpty, normalPlane as sk3dNormalPlane, sketch3dOps, Draft3, P3 as P3d } from './sketch3d/model';
 import { MeshPanel } from './meshes/MeshPanel';
-import { meshesOf, pickMeshes, MESH_KEY, MeshRec } from './meshes/meshDoc';
+import { decode as decodeMesh, meshesOf, nearestOnMeshes, pickMeshes, worldBox, MESH_KEY, MeshRec } from './meshes/meshDoc';
+import { DENSITY_MAX_AXIS, buildHalfShellCage, buildQuadBoxCage, chooseGridDivisions, shrinkwrapCage } from './subd/shrinkwrap';
 import { buildMeshRecord, guessUnit, meshNoteLines, probeMesh, type MeshKind, type MeshProbe } from './meshes/meshImport';
 import { planeThrough, type PlaneKind } from './meshes/meshEdit';
 import type { StlUnit } from '@kit/io';
@@ -1340,6 +1341,38 @@ export function useWizards(deps: WizardsDeps) {
       onApply={onMeshApply} onCancel={onMeshCancel} onDelete={onMeshDelete}
       onSketchOn={() => { app.meshPreview = null; startMeshPick(); }}
       onToSolid={() => { const id = meshRec.id; closeMeshPanel(); void meshSolid.start(id); }}
+      onShrinkwrap={(preset) => {
+        const rec = app.meshPreview && app.meshPreview.id === meshRec.id ? app.meshPreview : meshRec;
+        const up = app.viewport?.getUpAxis() ?? 'y';
+        closeMeshPanel();
+        void (async () => {
+          await decodeMesh(rec).prepare();
+          const box = worldBox(rec);
+          const [nx, ny, nz] = chooseGridDivisions(box, DENSITY_MAX_AXIS[preset.density]);
+          const base = preset.mode === 'halfShell'
+            ? buildHalfShellCage(box, nx, ny, nz, up, preset.mirrorPlane)
+            : buildQuadBoxCage(box, nx, ny, nz);
+          const points = shrinkwrapCage(base.points, base.faces, (pt) => nearestOnMeshes([rec], pt), {
+            offsetMm: preset.offsetMm,
+            mirrorPlane: preset.mode === 'halfShell' ? preset.mirrorPlane : null,
+            clipFloor: preset.clipFloor,
+            upAxis: up,
+          });
+          const id = freeId((controller.document() ?? { features: [] }) as never);
+          const half = preset.mode === 'halfShell';
+          const feat: Record<string, unknown> = {
+            id, name: `${rec.name} (SubD)`, type: 'subd',
+            op: half && !(preset.thickness > 0) ? 'surface' : 'newBody',
+            level: 1, cage: { points, faces: base.faces }, creases: [], corners: [],
+            ...(half ? { symmetry: { plane: { kind: 'std', id: preset.mirrorPlane } } } : {}),
+            ...(half && preset.thickness > 0 ? { thickness: { t: preset.thickness, side: preset.side } } : {}),
+          };
+          await timed(() => controller.edit([{ op: 'add', feature: feat as never }], 'shrinkwrap'));
+          setSelectedId(id);
+          redraw((n) => n + 1);
+          store.notify(t('mesh.shrinkwrapped', { name: rec.name }), 'success');
+        })();
+      }}
       onDraw={() => { const keep = app.meshPreview; closeMeshPanel(); if (keep) saveMeshes(meshesOf(controller.document()).map((m) => (m.id === keep.id ? keep : m))); openSketch3d(null); }} />
   ) : null;
   const sk3dEditor = sk3dWiz && doc ? (

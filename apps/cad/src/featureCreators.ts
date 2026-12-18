@@ -629,6 +629,32 @@ export function projectCurveOps(c: Ctx): EditOp[] | null {
   const round = faces.length > 0 && faces.every((f) => cylinderOfFace(f, c.edges) !== null);
   return src ? [{ op: 'add', feature: { type: 'projectCurve', ...src, faces, method: round ? 'wrap' : 'project', ...(round ? { alongAxis: 0, around: 0, rotation: 0, flip: false } : {}), degree: 3, tolerance: 0.001, direction: 'both' } }] : null;
 }
+
+/** Allocate `n` unused `F<k>` feature ids for a multi-feature atomic edit. */
+function nextFreeIds(d: { features?: Array<{ id: string }> } | null | undefined, n: number): string[] {
+  const used = new Set((d?.features ?? []).map((f) => f.id));
+  const out: string[] = [];
+  let k = 1;
+  while (out.length < n) { const id = `F${k++}`; if (!used.has(id)) { used.add(id); out.push(id); } }
+  return out;
+}
+
+/**
+ * Project a 2D sketch onto the picked body faces (or all faces) and cut a round panel-gap groove along the projected 3D curve, in one undo
+ * step (or along an already-selected curve feature). The groove is a pipe cut of that radius: a sweep would need its profile drawn on a
+ * plane across the path at its start, which a fixed sketch cannot be for every path (the kernel refuses it with sweepProfileNotNormal).
+ */
+export function shutlineOps(c: Ctx, radiusMm = 1.5): EditOp[] | null {
+  if (!hasSolid(c)) return null;
+  const curve = curveFeatures(c).find((f) => f.id === c.selectedId && f.type !== 'helix');
+  const sk = curve ? null : sketchWhere(c, hasCurves);
+  if (!curve && !sk) return null;
+  const [id1, id2] = nextFreeIds(c.doc, 2);
+  const pathCurveId = curve ? curve.id : id1;
+  const ops: EditOp[] = curve ? [] : [{ op: 'add', feature: { id: pathCurveId, name: 'Shutline Curve', type: 'projectCurve', sketch: sk!.id, faces: faceMode(c), method: 'project', degree: 3, tolerance: 0.001, direction: 'both' } }];
+  ops.push({ op: 'add', feature: { id: curve ? id1 : id2, name: 'Shutline Groove', type: 'pipe', op: 'cut', path: { kind: 'curve', id: pathCurveId }, radius: Math.max(0.2, radiusMm) } });
+  return ops;
+}
 /** What an Offset curve or Composite curve starts from: the picked edges (in the order picked), else the curve feature selected in the tree, else a sketch that holds curves (the selected one, else the last). */
 function chainSource(c: Ctx): Record<string, unknown> | null {
   const edges = c.mode === 'edge' ? edgeRefs(c.selection, c.edges) : [];
@@ -732,6 +758,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-gear-pair', tab: 'Features', group: 'Create', enabled: doc, ops: (c) => gearCreateOps(c, true) },
   { id: 'add-helix', tab: 'Features', group: 'Curves', enabled: ok((c) => sketchWhere(c, hasCircle)), ops: helixOps },
   { id: 'add-project-curve', tab: 'Features', group: 'Curves', tip: true, enabled: (c) => (hasSolid(c) || hasSurfaceBody(c)) && projectCurveOps(c) !== null, ops: projectCurveOps },
+  { id: 'add-shutline', tab: 'Features', group: 'Curves', tip: true, enabled: (c) => shutlineOps(c) !== null, ops: (c) => shutlineOps(c) },
   { id: 'add-edit-curve', tab: 'Features', group: 'Curves', tip: true, enabled: (c) => doc(c) && editCurveOps(c) !== null, ops: editCurveOps },
   { id: 'add-offset-curve', tab: 'Features', group: 'Curves', tip: true, enabled: (c) => doc(c) && offsetCurveOps(c) !== null, ops: offsetCurveOps },
   { id: 'add-composite-curve', tab: 'Features', group: 'Curves', tip: true, enabled: (c) => doc(c) && compositeCurveOps(c) !== null, ops: compositeCurveOps },

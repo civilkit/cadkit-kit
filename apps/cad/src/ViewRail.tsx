@@ -82,7 +82,7 @@ export function ViewRail(p: ViewRailProps): JSX.Element {
         </Tip>
         <div class="rail-sep" role="separator" />
         <Tip label={t('rail.display')} hint={t('rail.displayTip')} side="left">
-          <button type="button" class={'rail-btn display-btn' + (p.displayOpen ? ' on' : '')} aria-label={t('rail.display')} aria-haspopup="true" aria-expanded={p.displayOpen} onClick={p.onDisplay}><Icon name="display" size={18} /><span class="rail-lab">{t('rail.displayShort')}</span></button>
+          <button type="button" class={'rail-btn display-btn' + (p.displayOpen ? ' on' : '')} aria-label={t('rail.display')} aria-haspopup="true" aria-expanded={p.displayOpen} data-nonmodal="" onClick={p.onDisplay}><Icon name="display" size={18} /><span class="rail-lab">{t('rail.displayShort')}</span></button>
         </Tip>
       </div>
       {fly ? (

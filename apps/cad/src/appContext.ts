@@ -227,6 +227,19 @@ export const refreshExactCurvature = (): void => {
   app.curvTimer = setTimeout(() => {
     app.curvTimer = null;
     const m = analysisStore.opts.value.mode, my = ++app.curvSeq;
+    if (m === 'deviation') {
+      app.viewport?.setExactCurvature(null);
+      const vis = meshesShown().filter((x) => x.visible);
+      if (!app.viewport || !vis.length) { app.viewport?.setDeviationFn(null); return; }
+      void Promise.all(vis.map((x) => decodeMesh(x).prepare())).then(() => {
+        if (my === app.curvSeq) app.viewport?.setDeviationFn((pt) => {
+          const h = nearestOnMeshes(vis, pt);
+          return h ? Math.hypot(h.pos[0] - pt[0], h.pos[1] - pt[1], h.pos[2] - pt[2]) : 0;
+        });
+      });
+      return;
+    }
+    app.viewport?.setDeviationFn(null);
     if (!app.viewport || (m !== 'gaussian' && m !== 'mean')) { app.viewport?.setExactCurvature(null); return; }
     void controller.curvatureMap().then((r) => { if (my === app.curvSeq) app.viewport?.setExactCurvature(r); }, () => { if (my === app.curvSeq) app.viewport?.setExactCurvature(null); });
   }, 250);
@@ -430,9 +443,9 @@ const realView: ViewSink = {
       app.viewport?.setConsumedSketches([...used]);
       app.lastBody = (b && (b as { mesh?: unknown }).mesh ? withSmoothEdges(b as Parameters<typeof withSmoothEdges>[0]) : b) as ViewBody | null;   // the edges carry smooth / gentle for the Tangent edges layer. TYPE: ViewSink.setBody (controller.ts) is typed unknown
       app.viewport?.setBodyView(bodyViewNow(), false);
+      applyMeshes();
       app.viewport?.setBody(shownBody(app.lastBody));
       refreshExactCurvature();
-      applyMeshes();
       app.viewport?.setBodies(controller.selModel()?.bodies() ?? []);
       const body = b as { mesh?: { faceIds: string[]; triFace: ArrayLike<number> }; surfaces?: Array<{ mesh: { faceIds: string[]; triFace: ArrayLike<number> } }> } | null;
       const sheets = body?.surfaces ?? [];   // surface bodies count with the solid's faces and triangles

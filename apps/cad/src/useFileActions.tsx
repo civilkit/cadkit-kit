@@ -379,7 +379,7 @@ export function useFileActions(deps: FileDeps) {
       const stored = found?.snapshot ?? (usePreview && o.preview ? { data: o.preview } : null);
       if (!o.keep) openedWithView.current = embedded !== undefined;
       // The part left behind must not stay on screen while this one builds (a big file takes tens of seconds): with no stored view to show at once the viewport is emptied first.
-      if (!o.keepView && !stored) { app.lastBody = null; app.viewport?.setBody(null); app.viewport?.setBodies([]); }
+      if (!o.keepView && !stored) { app.lastBody = null; app.viewport?.setMeshes([]); app.viewport?.setBody(null); app.viewport?.setBodies([]); }
       const t0 = performance.now();
       await timed(() => controller.load(doc, { ...(stored ? { cached: stored.data } : {}), quiet: !!o.quiet, picture: usePreview }));
       if (!o.keepView) { showDocUpAxis(doc); restoreRememberedView(doc.name); }   // a part built along Z opens Z-up; the view it was left in comes back

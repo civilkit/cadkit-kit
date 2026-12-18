@@ -4,11 +4,11 @@
 import * as THREE from 'three';
 import type { Grouped } from './meshgeom';
 import {
-  combSegments, curvatureColors, draftColors, exactCurvatureMap, gaussianOf, meanOf, vertexCurvatures,
+  combSegments, curvatureColors, deviationColors, draftColors, exactCurvatureMap, gaussianOf, meanOf, vertexCurvatures,
   type AnalysisOptions, type ExactCurvatureBody, type Legend,
 } from './analysis';
 
-const MODE_ID = { off: 0, zebra: 1, gaussian: 2, mean: 2, draft: 2 } as const;
+const MODE_ID = { off: 0, zebra: 1, gaussian: 2, mean: 2, draft: 2, deviation: 2 } as const;
 
 export class AnalysisLayer {
   private readonly uniforms = { uAnalysis: { value: 0 }, uDensity: { value: 12 }, uAxis: { value: new THREE.Vector3(0, 1, 0) } };
@@ -20,6 +20,9 @@ export class AnalysisLayer {
   private curv: { grouped: Grouped; k1: Float32Array; k2: Float32Array } | null = null;
   /** The last colour map and what it cost: while a drag is on and the map is expensive, a step reuses it instead of computing again (at most about a quarter of the time goes to it). */
   private lastMap: { mode: string; nv: number; colors: Float32Array; legend: Legend; at: number; cost: number } | null = null;
+  private devFn: ((p: [number, number, number]) => number) | null = null;
+
+  setDeviationFn(fn: ((p: [number, number, number]) => number) | null): void { this.devFn = fn; this.lastMap = null; }
 
   constructor(private readonly scene: THREE.Scene, private readonly onLegend: (l: Legend | null) => void) {}
 
@@ -93,9 +96,19 @@ export class AnalysisLayer {
       } else if (mode === 'draft') {
         const r = draftColors(g.normals, o.pull, o.draftMin);
         geo.setAttribute('color', new THREE.BufferAttribute(r.colors, 3)); legend = r.legend;
+      } else if (mode === 'deviation' && this.devFn) {
+        const prev = this.lastMap;
+        const t0 = performance.now();
+        if (p.dragging && prev && prev.mode === mode && prev.nv === nv && t0 - prev.at < 3 * prev.cost) {
+          geo.setAttribute('color', new THREE.BufferAttribute(prev.colors, 3)); legend = prev.legend;
+        } else {
+          const r = deviationColors(g.positions, this.devFn, 2);
+          geo.setAttribute('color', new THREE.BufferAttribute(r.colors, 3)); legend = r.legend;
+          this.lastMap = { mode, nv, colors: r.colors, legend: r.legend, at: performance.now(), cost: performance.now() - t0 };
+        }
       } else if (p.tints && p.tints.length === nv * 3) geo.setAttribute('color', new THREE.BufferAttribute(p.tints, 3));
       else if (geo.getAttribute('color')) geo.deleteAttribute('color');
-      const colored = mode === 'gaussian' || mode === 'mean' || mode === 'draft';
+      const colored = mode === 'gaussian' || mode === 'mean' || mode === 'draft' || (mode === 'deviation' && !!this.devFn);
       if (p.faces) {
         const vc = colored || !!p.tints;   // the surface tint (or an analysis colour) is read per vertex; otherwise the plain material
         if (mat.vertexColors !== vc) { mat.vertexColors = vc; mat.needsUpdate = true; }

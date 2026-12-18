@@ -113,5 +113,16 @@ describe('Edit SubD body-panel tools', () => {
     fireEvent.click(q(container, '[data-display="skin"]'));
     expect(onDisplay.mock.calls).toEqual([['cage'], ['skin']]);
   });
+  it('offers Shrinkwrap to mesh with offset and Slide on mesh / Soft radius when configured', () => {
+    const onRun = vi.fn();
+    const onOffset = vi.fn();
+    const onSoftRadius = vi.fn();
+    const onSlideOnMesh = vi.fn();
+    const { container } = render(<SubdPanel {...props({ softRadius: '25', onSoftRadius, slideOnMesh: false, onSlideOnMesh, shrinkwrap: { offset: '0', onOffset, onRun } })} />);
+    fireEvent.click(q(container, '[data-act="shrinkwrap"]'));
+    expect(onRun).toHaveBeenCalledTimes(1);
+    fireEvent.click(q(container, '[data-act="slide-mesh"]'));
+    expect(onSlideOnMesh).toHaveBeenCalledWith(true);
+  });
 });
 

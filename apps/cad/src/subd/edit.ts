@@ -43,25 +43,56 @@ export const selectedPoints = (f: SubdFeatureLike, sel: CageSelection): number[]
  * The cage with `ids` moved by `delta`. On a mirrored panel the points on the symmetry plane (the seam) only slide along it: the kernel refuses
  * a half whose seam points leave the plane, so the part of the move across the plane is dropped for them.
  */
-export function movedData(f: SubdFeatureLike, ids: number[], delta: [number, number, number]): SubdData {
-  const d = dataOf(f);
-  const plane = f.symmetry ? symmetryPlane(f.symmetry) : null;
-  if (!plane) return subd.movePoints(d, ids, delta);
-  const l = Math.hypot(...plane.normal), n = plane.normal.map((x) => x / l) as [number, number, number];
-  const tol = plane.tolerance ?? 1e-3;
-  const onSeam = (i: number): boolean => Math.abs(d.cage.points[i].reduce((a, v, k) => a + (v - plane.origin[k]) * n[k], 0)) <= tol;
-  const seam = ids.filter(onSeam), rest = ids.filter((i) => !onSeam(i));
-  const along = delta.map((v, k) => v - n[k] * (delta[0] * n[0] + delta[1] * n[1] + delta[2] * n[2])) as [number, number, number];
-  let out = d;
-  if (rest.length) out = subd.movePoints(out, rest, delta);
-  if (seam.length && along.some((v) => Math.abs(v) > 1e-12)) out = subd.movePoints(out, seam, along);
-  return out;
+export interface MoveOpts {
+  /** Proportional edit falloff radius (mm); 0 disables soft selection. */
+  softRadius?: number;
+  /** Optional surface snap ("Slide on mesh"): projects moved points onto a Reference Mesh. */
+  snapFn?: (p: [number, number, number]) => [number, number, number] | null;
 }
 
-export function moveOps(f: SubdFeatureLike, sel: CageSelection, delta: [number, number, number]): EditOp[] | null {
+export function movedData(f: SubdFeatureLike, ids: number[], delta: [number, number, number], opts?: MoveOpts): SubdData {
+  const d = dataOf(f);
+  const plane = f.symmetry ? symmetryPlane(f.symmetry) : null;
+  const n = plane ? (() => { const l = Math.hypot(...plane.normal); return plane.normal.map((x) => x / l) as [number, number, number]; })() : null;
+  const tol = plane?.tolerance ?? 1e-3;
+  const onSeam = (p: readonly number[]): boolean => !!plane && !!n && Math.abs(p.reduce((a, v, k) => a + (v - plane.origin[k]) * n[k], 0)) <= tol;
+  const projectToSeam = (p: [number, number, number]): [number, number, number] => {
+    if (!plane || !n) return p;
+    const dist = p.reduce((a, v, k) => a + (v - plane.origin[k]) * n[k], 0);
+    return [p[0] - n[0] * dist, p[1] - n[1] * dist, p[2] - n[2] * dist];
+  };
+  const along = n ? (delta.map((v, k) => v - n[k] * (delta[0] * n[0] + delta[1] * n[1] + delta[2] * n[2])) as [number, number, number]) : delta;
+  const selSet = new Set(ids);
+  const softR = opts?.softRadius && opts.softRadius > 0 ? opts.softRadius : 0;
+  const snap = opts?.snapFn;
+  const pts = d.cage.points.map((orig, i): [number, number, number] => {
+    let w = selSet.has(i) ? 1 : 0;
+    if (w === 0 && softR > 0) {
+      let minDist = Infinity;
+      for (const s of ids) {
+        const sp = d.cage.points[s];
+        const dist = Math.hypot(orig[0] - sp[0], orig[1] - sp[1], orig[2] - sp[2]);
+        if (dist < minDist) minDist = dist;
+      }
+      if (minDist < softR) w = 0.5 * (1 + Math.cos((Math.PI * minDist) / softR));
+    }
+    if (w <= 1e-9) return [orig[0], orig[1], orig[2]];
+    const seam = onSeam(orig);
+    const dv = seam ? along : delta;
+    let next: [number, number, number] = [orig[0] + dv[0] * w, orig[1] + dv[1] * w, orig[2] + dv[2] * w];
+    if (snap) {
+      const snapped = snap(next);
+      if (snapped) next = seam ? projectToSeam(snapped) : snapped;
+    }
+    return next;
+  });
+  return { ...d, cage: { ...d.cage, points: pts } };
+}
+
+export function moveOps(f: SubdFeatureLike, sel: CageSelection, delta: [number, number, number], opts?: MoveOpts): EditOp[] | null {
   const ids = selectedPoints(f, sel);
   if (!ids.length || delta.every((v) => v === 0)) return null;
-  return opsFor(f.id, movedData(f, ids, delta));
+  return opsFor(f.id, movedData(f, ids, delta, opts));
 }
 
 /** Extrude the picked faces; `faces` is the new selection (the point numbers can change). Null with no face picked or no distance. */

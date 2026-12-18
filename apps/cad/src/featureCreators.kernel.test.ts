@@ -201,6 +201,20 @@ describe('creator commands against the real kernel', { skip: !process.env.CK_WAS
     expect(after.volume!).toBeGreaterThan(10000);
   });
 
+  it('shutline: the last sketch projected onto the picked face, and a 1.5 mm round groove cut along it (a pipe cut: no profile to place)', async () => {
+    const w = await world(box([circle('F3', 20, 12.5, 6)]));
+    w.select(['F2.C1'], 'face');
+    expect(w.cmd('add-shutline').enabled!()).toBe(true);
+    await w.run('add-shutline');
+    const feats = w.doc().features as unknown as Wire[];
+    expect(feats.at(-2)).toMatchObject({ type: 'projectCurve', name: 'Shutline Curve', sketch: 'F3', faces: ['F2.C1'], direction: 'both' });
+    expect(last(w)).toMatchObject({ type: 'pipe', op: 'cut', name: 'Shutline Groove', path: { kind: 'curve', id: feats.at(-2)!.id }, radius: 1.5 });
+    const after = await w.stats();
+    expect(after.errors).toEqual([]);
+    // half a torus below the face: (pi r^2 / 2) * 2 pi R = 133.2 mm3 for r 1.5, R 6
+    expect(10000 - after.volume!).toBeCloseTo(133.2, 0);
+  });
+
   it('split: the default plane cuts the smallest side through the middle into Base and Lid', async () => {
     const w = await world(box([{ type: 'shell', id: 'F3', faces: ['F2.C1'], thickness: 2 }]));
     const before = await w.stats();

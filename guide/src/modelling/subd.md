@@ -43,9 +43,10 @@ Select a SubD feature in the tree (a new SubD solid is selected for you). The ca
 
 - **View.** **Both** draws the cage over the smooth skin, **Cage** shows only the cage (its points and edges), **Skin** only the smooth surface, to judge its shape without the lines over it.
 - **Selection.** Choose what a click picks: **Points**, **Edges** or **Faces**. The line under the buttons says what to do, and how many are selected once you have picked; **Clear** empties the selection. Shift or Ctrl adds to the selection. A face is picked by clicking inside its outline or on its centre dot. The **?** explains the dragging below.
-- **Move.** Set the **Step (mm)**, then the **−** and **+** buttons of X, Y and Z move the selection by that much, for a precise move.
+- **Move.** Set the **Step (mm)**, then the **−** and **+** buttons of X, Y and Z move the selection by that much, for a precise move. A **Soft radius** above 0 makes a move (by button or by drag) bring the points around the selection along, less the further they are, up to that distance. With a reference mesh shown, **Slide on reference mesh** keeps the points that move on the mesh's surface.
 - **Shape.** With faces picked, give a **Distance (mm)** and press **Extrude**: the faces grow outwards as new cage faces. With an edge picked, **Insert edge loop** adds a ring of new points and edges across the cage, so there is more cage to shape there. These appear only in the mode they belong to.
 - **Crease.** In Edges mode, **Crease the edges** keeps the picked edges sharp and **Clear the crease** makes them smooth again. A crease is where a SubD solid gets a hard edge.
+- **Shrinkwrap to mesh.** With a reference mesh shown, pulls every point of this cage onto the nearest place on the mesh, then relaxes it so the quads stay even (one undo step). **Offset** keeps the cage that far outside (or, negative, inside) the mesh.
 - **Smoothing.** How many times the cage is subdivided in the solid, from 1 to 4. Higher is smoother and slower.
 - **Done** (or the close button) leaves Edit SubD.
 
@@ -54,6 +55,17 @@ Select a SubD feature in the tree (a new SubD solid is selected for you). The ca
 You can also move the cage with the mouse. Press on a point, an edge or a face of the cage and drag: the selected points move in the plane of the view, and the smooth solid is redrawn while you drag (a quick preview of the surface, not the finished solid). Drag from something that is already selected and the whole selection moves. Hold **X**, **Y** or **Z** while dragging to keep the move to that axis (press the key again to let go). **Escape** cancels the drag and changes nothing. When you let go, the solid is rebuilt once, as one edit.
 
 Each change, by drag or by button, is one edit of the SubD feature: one undo step, and the solid and the tree note update at once. If the cage ends up in a state that does not close into a solid (for example an edge that no longer has two faces), the card says why and suggests undoing the last edit or moving the points back.
+
+## Shrinkwrap a mesh
+
+A reference mesh (an STL, a scan) can be wrapped with a clean SubD cage instead of modelling one from a box. Open the mesh's panel (click its row in the tree) and press **Shrinkwrap to SubD**:
+
+- **Shell mode.** **Closed solid** wraps a box cage all round the mesh. **Open half-shell (mirrored)** wraps one half, open underneath, and mirrors it on the **Mirror plane** (XZ, YZ or XY through the origin): the usual start for a car body or a shell. A half-shell can have a **Thickness**, grown **Inward** or **Outward**; 0 keeps the open sheet.
+- **Density.** **Coarse**, **Medium** or **Fine**: about 6, 10 or 16 cage faces along the longest side. More faces follow the mesh more closely and are more work to edit.
+- **Clip below.** Ignores the mesh below that height (a stand, wheels, a base plate); empty uses the whole mesh.
+- **Offset.** Keeps the cage that far off the mesh surface.
+
+**Create SubD** adds a SubD feature with the cage wrapped onto the mesh and opens Edit SubD on it. The wrap is a closest-point fit, so check it: hide the mesh, or turn on **Mesh deviation** in [Surface analysis](surfaces.md#surface-analysis) to see how far the body is from the mesh.
 
 ## Body panels from sections
 

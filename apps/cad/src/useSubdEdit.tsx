@@ -9,7 +9,9 @@ import { SubdPanel, type PanelReport, type PanelToolsProps, type SubdDisplay } f
 import { t } from './i18n';
 import { cageProblems, creaseOps, extrudeOps, isPanel, isSubd, levelOps, loopOps, mirrorOps, mirrorProblem, mirrorRebuildOps, mirrorStandsApart, movedData, moveOps, opsFor, rebuildOps, relaxThicknessOps, selectedPoints, shapeOf, thicknessOps, type CageSelection, type SubdFeatureLike } from './subd/edit';
 import { sectionOfSketch, type PlaneId, type SketchLike } from './subd/sections';
+import { shrinkwrapCage } from './subd/shrinkwrap';
 import { EMPTY, count, forMode, pick, prune } from './subd/selection';
+import { decode as decodeMesh, meshesOf, nearestOnMeshes } from './meshes/meshDoc';
 
 export interface SubdEditDeps {
   controller: Controller;
@@ -35,7 +37,11 @@ export function useSubdEdit(p: SubdEditDeps) {
   const [display, setDisplay] = useState<SubdDisplay>('both');
   const [sel, setSel] = useState<CageSelection>(EMPTY);
   const [step, setStep] = useState('5');
+  const [softRadius, setSoftRadius] = useState('0');
+  const [slideOnMesh, setSlideOnMesh] = useState(false);
   const [dist, setDist] = useState('10');
+  const [wrapOffset, setWrapOffset] = useState('0');
+  const [wrapping, setWrapping] = useState(false);
   // body-panel tools (mirror, thickness, the kernel's report, Rebuild from sections)
   const [thick, setThick] = useState('0');
   const [side, setSide] = useState<'back' | 'front'>('back');
@@ -109,6 +115,20 @@ export function useSubdEdit(p: SubdEditDeps) {
   }, [panelKey]);
   useEffect(() => { if (feature?.cage) setSel((s) => prune(s, feature.cage!.points.length, feature.cage!.faces.length)); }, [feature]);
 
+  const visibleMeshes = useMemo(() => { void p.controller.revision; return meshesOf(p.controller.document()).filter((m) => m.visible); }, [p.controller.revision]);
+  const moveOptsRef = useRef<{ softRadius: number; slide: boolean; meshes: typeof visibleMeshes }>({ softRadius: 0, slide: false, meshes: [] });
+  moveOptsRef.current = { softRadius: Math.max(0, Number(softRadius.replace(',', '.')) || 0), slide: slideOnMesh && visibleMeshes.length > 0, meshes: visibleMeshes };
+  const curMoveOpts = () => {
+    const o = moveOptsRef.current;
+    return {
+      ...(o.softRadius > 0 ? { softRadius: o.softRadius } : {}),
+      ...(o.slide ? { snapFn: (pt: [number, number, number]) => nearestOnMeshes(o.meshes, pt)?.pos ?? null } : {}),
+    };
+  };
+  useEffect(() => {
+    if (slideOnMesh && visibleMeshes.length) for (const m of visibleMeshes) void decodeMesh(m).prepare();
+  }, [slideOnMesh, visibleMeshes]);
+
   useEffect(() => {
     const vp = p.viewport();
     if (!vp || !active || !feature) return;
@@ -118,7 +138,7 @@ export function useSubdEdit(p: SubdEditDeps) {
       const job = live.pending;
       if (!job || live.busy || !live.on) return;
       live.pending = null; live.busy = true;
-      const d = movedData(feature, job.ids, job.delta);
+      const d = movedData(feature, job.ids, job.delta, curMoveOpts());
       const faces = d.cage.faces.length;
       void p.controller.subdMesh({ ...d, ...(feature.symmetry ? { symmetry: feature.symmetry } : {}) }, faces > 2000 ? 1 : faces > 300 ? 2 : 3).then((m) => { if (m && live.on) vp.setCagePreview(m); }).finally(() => { live.busy = false; pump(); });
     };
@@ -129,7 +149,7 @@ export function useSubdEdit(p: SubdEditDeps) {
         move: (ids: number[], delta: [number, number, number]) => { live.pending = { ids, delta }; pump(); },
         end: async (ids: number[], delta: [number, number, number]) => {
           live.on = false;
-          try { await p.commitInPlace(opsFor(feature.id, movedData(feature, ids, delta))); } finally { vp.setCagePreview(null); }
+          try { await p.commitInPlace(opsFor(feature.id, movedData(feature, ids, delta, curMoveOpts()))); } finally { vp.setCagePreview(null); }
         },
         cancel: () => { live.on = false; vp.setCagePreview(null); },
       },
@@ -182,19 +202,36 @@ export function useSubdEdit(p: SubdEditDeps) {
       report,
     };
   };
+  const runShrinkwrap = (g: SubdFeatureLike): void => {
+    if (!g.cage || !visibleMeshes.length || wrapping) return;
+    setWrapping(true);
+    const off = num(wrapOffset);
+    const pl = (g.symmetry?.plane as { kind?: string; id?: string } | undefined);
+    const mirrorPlane = pl?.kind === 'std' && (pl.id === 'xz' || pl.id === 'yz' || pl.id === 'xy') ? pl.id : null;
+    void (async () => {
+      try {
+        for (const m of visibleMeshes) await decodeMesh(m).prepare();
+        const pts = shrinkwrapCage(g.cage!.points as [number, number, number][], g.cage!.faces, (pt) => nearestOnMeshes(visibleMeshes, pt), { offsetMm: off, mirrorPlane });
+        await p.commitInPlace(opsFor(g.id, { cage: { points: pts, faces: g.cage!.faces }, creases: g.creases ?? [], corners: g.corners ?? [] }));
+      } finally { setWrapping(false); }
+    })();
+  };
   const panel = active && f ? (
     <SubdPanel
       display={display} onDisplay={setDisplay}
       mode={mode} onMode={(m) => { setMode(m); setSel((s) => forMode(s, m)); }}
       selected={count(sel)} onClear={() => setSel(EMPTY)}
       step={step} onStep={setStep}
-      onMove={(axis, sign) => { const d: [number, number, number] = [0, 0, 0]; d[axis] = sign * num(step); edit(moveOps(f, sel, d)); }}
+      softRadius={softRadius} onSoftRadius={setSoftRadius}
+      {...(visibleMeshes.length ? { slideOnMesh, onSlideOnMesh: setSlideOnMesh } : {})}
+      onMove={(axis, sign) => { const d: [number, number, number] = [0, 0, 0]; d[axis] = sign * num(step); edit(moveOps(f, sel, d, curMoveOpts())); }}
       dist={dist} onDist={setDist}
       canExtrude={!!sel.faces?.length && num(dist) !== 0}
       onExtrude={() => { const r = extrudeOps(f, sel.faces ?? [], num(dist)); if (r) { setSel({ ...EMPTY, faces: r.faces }); edit(r.ops); } }}
       canLoop={(sel.edges?.length ?? 0) === 1} onLoop={() => edit(loopOps(f, sel.edges![0]))}
       canCrease={!!sel.edges?.length} onCrease={(on) => edit(creaseOps(f, sel.edges ?? [], on ? undefined : 0))}
       level={f.level ?? 1} onLevel={(n) => edit(levelOps(f, n))}
+      shrinkwrap={visibleMeshes.length && f.cage ? { offset: wrapOffset, onOffset: setWrapOffset, onRun: () => runShrinkwrap(f), busy: wrapping } : undefined}
       problems={cageProblems(f)}
       panel={isPanel(f) ? panelTools(f) : undefined}
       onDone={p.onDone}

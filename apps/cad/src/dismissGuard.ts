@@ -1,7 +1,9 @@
 // The click that closes a menu or popover belongs to the menu: it must not also reach the viewport, where it would
 // start a line point, pick a face or clear the selection. The guard runs in the capture phase on the document and
 // swallows a pointer-down on the viewport while any popover button is open (it still closes on its own handler).
-const OPEN_POPUP = 'button[aria-haspopup][aria-expanded="true"], .ctx-menu, .slot-flyout, .aux-menu';
+// A panel that stays open while you work marks its button data-nonmodal and is not guarded: with Display open you orbit, or drag a
+// SubD cage point to watch an analysis map, and a click on the model selects as before and closes the panel (useViewportTap).
+const OPEN_POPUP = 'button[aria-haspopup][aria-expanded="true"]:not([data-nonmodal]), .ctx-menu, .slot-flyout, .aux-menu';
 
 export function popupOpen(doc: Document): boolean {
   return doc.querySelector(OPEN_POPUP) !== null;

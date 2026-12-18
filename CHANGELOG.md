@@ -4,6 +4,16 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.49 - 2026-12-18
+
+- **Shrinkwrap a mesh into a SubD body.** In the mesh panel, **Shrinkwrap to SubD** wraps a clean all-quad SubD cage onto an imported mesh: a closed solid, or an open half-shell mirrored on a plane, at Coarse, Medium or Fine density, with a thickness, the skin side (inward or outward), an offset and a clip below a height. In Edit SubD, **Shrinkwrap to mesh** pulls an existing cage onto the visible reference mesh in one undo step, and Move has a **Soft radius** and **Slide on reference mesh**, which keeps the dragged points on the mesh surface.
+- **Mesh deviation in Surface analysis.** Display > Analysis > **Mesh deviation** colours the body by its distance to the reference mesh (up to 2 mm, 2 to 8 mm, over 8 mm), so you can see where a shrinkwrapped or hand-built body leaves the scan.
+- **Shutline groove.** Draw an outline on a plane above a curved body, pick the face and run **Shutline groove** (Features > Curves, and on the tool palette beside Project curve): the outline is projected onto the face and a round panel-gap groove is cut along it. The tree gets a Shutline Curve and a Shutline Groove you can edit.
+- **Image to trace: calibrate in 3D, Centre and Sit on ground.** Two-point calibration works in the 3D view, not only inside the image's own sketch; **Centre** moves the image's centre to the origin and **Sit on ground** puts its bottom edge on the ground. In a Z-up part an image on the Front or Right plane is now upright (it was upside down on Front and lay flat on Right), and the image's Plane list uses the tree's plane names.
+- **The analysis legend shows.** The legend of zebra, curvature, draft and deviation maps sat under the tool column and never showed; it now sits clear of it, at the bottom left.
+- **Dragging works with the Display panel open.** While the Display panel was open, a drag in the view did nothing (no orbit, no cage drag); it now drags as usual, and a click still closes the panel.
+- Opening another document clears the previous document's reference meshes from the view.
+
 ## 0.8.48 - 2026-12-18
 
 - **Image to trace is easier to place.** The panel docks like the other editors (it follows the left pane when that is closed); with it open you can drag the image directly in the view, in the sketcher or in 3D; visible images stay drawn on their plane in 3D (a Show in 3D view switch); right-click Front, Top or Right in the tree for Add image on this plane; and every image has a tree row with an eye, a click to edit, and a right-click menu (Edit, Show or Hide, Replace, Delete).
@@ -17,6 +27,10 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 - **Phone: dialogs are no longer squeezed when the keyboard is up.** The keyboard inset was applied twice, so the Library with its filter focused filled about half the screen; the Library's filter no longer opens the keyboard by itself on a touch screen.
 - **Offset applies with a click or a typed distance as soon as a chain is picked.** The preview already followed the pointer, but a click on empty space dropped it and the distance could not be typed until Enter was pressed; now the click places the offset shown and typed digits set the distance on the pointer's side. Enter still works.
 - **Revolve's Axis list names lines in words and offers the sketch axes.** Construction lines come first ("Construction line, vertical at x = 127.5"), then the sketch's horizontal and vertical axes, then the profile edges ("Profile edge, horizontal at y = -310"). A sketch axis with no line on it can be chosen: the construction line is added to the sketch. The chosen axis is lit in the view while the editor is open.
+- **Edit SubD shows the Skin, the Cage or Both, and can soften a sheet before thickening it.** View in the Edit SubD panel switches between the smooth skin, the control cage alone and both. **Soften tight bends & thicken** clears sharp creases and relaxes tight interior bends so a sheet offsets cleanly to the thickness you ask for, in one undo step.
+- **Kernel: a cut or add aimed at a body that an earlier cut split applies to all its pieces.** The tool is applied once; a document that names the original body gets a message naming the split piece, and a targeted add or cut whose volume does not add up is refused with its own message.
+- **Kernel: an inserted part that builds but fails the result check no longer leaves an empty component.**
+- **Kernel: rounds at the foot of a slanted face.** A convex round on an edge that stands on a floor at a slant is cut at the floor's plane, and a round that would dig into its floor is refused instead of building a bad body.
 
 ## 0.8.47 - 2026-12-17
 

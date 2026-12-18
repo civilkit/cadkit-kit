@@ -3,8 +3,8 @@
 // viewport.ts); the numbers here are pure so they are tested without WebGL.
 import type { FaceRange } from './meshgeom';
 
-export type AnalysisMode = 'off' | 'zebra' | 'gaussian' | 'mean' | 'draft';
-export const ANALYSIS_MODES: readonly AnalysisMode[] = ['off', 'zebra', 'gaussian', 'mean', 'draft'];
+export type AnalysisMode = 'off' | 'zebra' | 'gaussian' | 'mean' | 'draft' | 'deviation';
+export const ANALYSIS_MODES: readonly AnalysisMode[] = ['off', 'zebra', 'gaussian', 'mean', 'draft', 'deviation'];
 
 export interface AnalysisOptions {
   mode: AnalysisMode;
@@ -284,4 +284,36 @@ export function exactCurvatureMap(bodies: ExactCurvatureBody[], mode: 'gaussian'
   }
   const r = curvatureColors(mode === 'gaussian' ? gaussianOf(k1, k2) : meanOf(k1, k2), mode);
   return { positions, normals, colors: r.colors, legend: r.legend };
+}
+
+/** Per-vertex heatmap of distance (mm) from the model to a Reference Mesh: green <= tol, yellow <= 4*tol, red > 4*tol. */
+export function deviationColors(
+  positions: ArrayLike<number>,
+  distFn: (p: [number, number, number]) => number,
+  tolMm = 2,
+): { colors: Float32Array; legend: Legend } {
+  const nv = Math.floor(positions.length / 3);
+  const colors = new Float32Array(nv * 3);
+  const green: [number, number, number] = [0.16, 0.72, 0.36];
+  const yellow: [number, number, number] = [0.95, 0.76, 0.14];
+  const red: [number, number, number] = [0.88, 0.22, 0.22];
+  const hi = tolMm * 4;
+  let maxD = 0;
+  for (let i = 0; i < nv; i++) {
+    const d = distFn([positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!]);
+    if (d > maxD) maxD = d;
+    const c = d <= tolMm ? green : d <= hi ? yellow : red;
+    colors[i * 3] = c[0]; colors[i * 3 + 1] = c[1]; colors[i * 3 + 2] = c[2];
+  }
+  return {
+    colors,
+    legend: {
+      mode: 'deviation', min: 0, max: maxD, unit: 'mm',
+      bands: [
+        { color: green, label: `<= ${tolMm} mm` },
+        { color: yellow, label: `${tolMm}–${hi} mm` },
+        { color: red, label: `> ${hi} mm` },
+      ],
+    },
+  };
 }

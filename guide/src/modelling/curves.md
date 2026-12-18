@@ -116,6 +116,10 @@ With the editor open on one face, its net is drawn in the view: drag an inner po
 
 The outer ring of the net never moves, so the face keeps the border it shares with its neighbours. Moving points works on exactly one face: the editor says so when you have picked several. Several faces can be rebuilt at once, but their points cannot be moved by these edits.
 
+## Shutline groove
+
+**Shutline groove** (with the curve tools, and on the tool palette under the reference tools) cuts a round groove along an outline drawn on a curved body, such as the gap around a hatch or a door. Draw the outline as a sketch (on a plane above the body, or any plane it can be projected from), pick the faces it should land on, and run the command. It adds two features, as one undo step: a **Shutline Curve** (a Project curve of the sketch onto the picked faces, both ways; with no face picked, onto every face) and a **Shutline Groove**, a pipe cut 1.5 mm in radius along that curve. Change the radius in the groove's card, or edit the sketch and both follow. With a curve feature selected in the tree instead of a sketch, the groove follows that curve.
+
 ## Common problems
 
 | Symptom | Fix |

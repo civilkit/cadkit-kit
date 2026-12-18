@@ -105,4 +105,16 @@ describe('shapeOf', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: UNDERLAY_ROW + 'u_std', shown: true, editable: true });
   });
+  it('the upright planes of a Z-up part (xz, yz) have the kernel frames: y runs up (+Z), so an image there stands the right way up', () => {
+    expect(isStdPlaneUnderlay('xz') && isStdPlaneUnderlay('yz')).toBe(true);
+    expect(stdPlaneFrame('xz')).toEqual({ o: [0, 0, 0], x: [1, 0, 0], y: [0, 0, 1], z: [0, -1, 0] });
+    expect(stdPlaneFrame('yz')).toEqual({ o: [0, 0, 0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] });
+    // the Y-up top plane is the same plane as xz, with y running down -Z: an image put there stood upside down in a Z-up view
+    expect(stdPlaneFrame('top').y).toEqual([0, 0, -1]);
+    for (const id of ['front', 'top', 'right', 'xz', 'yz'] as const) {   // right-handed: x cross y is the normal
+      const f = stdPlaneFrame(id);
+      const c = [f.x[1] * f.y[2] - f.x[2] * f.y[1], f.x[2] * f.y[0] - f.x[0] * f.y[2], f.x[0] * f.y[1] - f.x[1] * f.y[0]];
+      expect(c.map((v) => v + 0)).toEqual(f.z);
+    }
+  });
 });

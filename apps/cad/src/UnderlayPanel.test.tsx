@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/preact';
 import { UnderlayPanel, type UnderlayPanelProps } from './UnderlayPanel';
+import { setPlaneUp } from './planeNames';
 import { newUnderlay } from './underlay';
 import './i18n';
 
@@ -75,14 +76,32 @@ describe('UnderlayPanel', () => {
     expect(apply.disabled).toBe(true);
     fireEvent.click(r.getByTestId('ul-cal-cancel')); expect(p.onCalibrateCancel).toHaveBeenCalled();
   });
-  it('follows left docking offset, toggles Show in 3D, switches standard plane, and disables Calibrate outside sketch', () => {
+  it('follows left docking offset, toggles Show in 3D, switches standard plane, supports 3D Calibrate, and aligns Ground/Centre', () => {
     const p = props({ u: newUnderlay('front', 'side.png', 'image/png', 'QUJD', 800, 400, 'u9'), left: 12, inSketch: false });
     const r = render(<UnderlayPanel {...p} />);
     expect((r.getByTestId('ul-panel') as HTMLElement).style.left).toBe('12px');
-    expect((r.getByTestId('ul-calibrate') as HTMLButtonElement).disabled).toBe(true);
+    expect((r.getByTestId('ul-calibrate') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(r.getByTestId('ul-ground'));
+    expect(p.onChange).toHaveBeenLastCalledWith({ y: 25 });
+    fireEvent.click(r.getByTestId('ul-centre'));
+    expect(p.onChange).toHaveBeenLastCalledWith({ x: 0, y: 0 });
     fireEvent.click(r.getByTestId('ul-show3d'));
     expect(p.onChange).toHaveBeenLastCalledWith({ showIn3d: false });
     fireEvent.change(r.getByTestId('ul-plane'), { target: { value: 'right' } });
     expect(p.onChange).toHaveBeenLastCalledWith({ sketch: 'right' });
+  });
+  it('in a Z-up part the Plane list names the planes as the tree does (Front is xz, Top is the ground), keeps an image on the Y-up top plane as an other orientation, and Sit on ground is off on the ground', () => {
+    setPlaneUp('z');
+    try {
+      const p = props({ u: newUnderlay('xz', 'side.png', 'image/png', 'QUJD', 800, 400, 'u1'), inSketch: false });
+      const r = render(<UnderlayPanel {...p} />);
+      const opts = () => [...(r.getByTestId('ul-plane') as HTMLSelectElement).options].map((o) => `${o.value}:${o.textContent}`);
+      expect(opts()).toEqual(['xz:Front', 'front:Top', 'yz:Right']);
+      expect((r.getByTestId('ul-ground') as HTMLButtonElement).disabled).toBe(false);
+      r.rerender(<UnderlayPanel {...props({ u: newUnderlay('front', 'side.png', 'image/png', 'QUJD', 800, 400, 'u1'), inSketch: false })} />);
+      expect((r.getByTestId('ul-ground') as HTMLButtonElement).disabled).toBe(true);
+      r.rerender(<UnderlayPanel {...props({ u: newUnderlay('top', 'side.png', 'image/png', 'QUJD', 800, 400, 'u1'), inSketch: false })} />);
+      expect(opts()).toEqual(['top:Front (other orientation)', 'xz:Front', 'front:Top', 'yz:Right']);
+    } finally { setPlaneUp('y'); }
   });
 });

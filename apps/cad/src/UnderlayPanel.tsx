@@ -4,7 +4,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { Icon } from '@kit/ui';
 import { t } from './i18n';
-import { isStdPlaneUnderlay, parseField, type StdUnderlayPlane, type Underlay } from './underlay';
+import { heightOf, isStdPlaneUnderlay, parseField, type StdUnderlayPlane, type Underlay } from './underlay';
+import { groundPlaneId, planeRole, viewPlaneIds } from './planeNames';
 
 export type Calibration = { step: 'a' } | { step: 'b'; a: { x: number; y: number } } | { step: 'dist'; a: { x: number; y: number }; b: { x: number; y: number } };
 
@@ -29,6 +30,10 @@ export interface UnderlayPanelProps {
 }
 
 const fmt = (v: number): string => String(Math.round(v * 1000) / 1000);
+/** A standard plane's name as the tree gives it for the view's up axis (Front, Top or Right). */
+const planeLabel = (id: string): string => { const r = planeRole(id); return r === 'top' ? t('ul.plane.top') : r === 'right' ? t('ul.plane.right') : t('ul.plane.front'); };
+/** An image on the plane that lies flat for the view's up axis: it is on the ground already (the Y-up ground also as xz, seen from below). */
+const onGround = (plane: string): boolean => plane === groundPlaneId() || (groundPlaneId() === 'top' && plane === 'xz');
 
 export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
   const u = p.u;
@@ -90,9 +95,8 @@ export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
                 <span class="fedit-fld-label">{t('ul.plane')}</span>
                 <select value={u.sketch} aria-label={t('ul.plane')} data-testid="ul-plane" disabled={u.locked}
                   onChange={(e) => p.onChange({ sketch: (e.currentTarget as HTMLSelectElement).value as StdUnderlayPlane })}>
-                  <option value="front">{t('ul.plane.front')}</option>
-                  <option value="top">{t('ul.plane.top')}</option>
-                  <option value="right">{t('ul.plane.right')}</option>
+                  {viewPlaneIds().includes(u.sketch as StdUnderlayPlane) ? null : <option value={u.sketch}>{t('ul.plane.otherAxes', { name: planeLabel(u.sketch) })}</option>}
+                  {viewPlaneIds().map((id) => <option key={id} value={id}>{planeLabel(id)}</option>)}
                 </select>
               </label>
             ) : null}
@@ -108,6 +112,10 @@ export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
                 <span class="fedit-unit">{Math.round(u.opacity * 100)}%</span>
               </span>
             </label>
+            <div class="mesh-actions">
+              <button type="button" class="fedit-card-btn" data-testid="ul-ground" disabled={u.locked || onGround(u.sketch)} title={onGround(u.sketch) ? t('ul.ground.flat') : t('ul.ground.tip')} onClick={() => p.onChange({ y: Math.round((heightOf(u) / 2) * 1000) / 1000 })}>{t('ul.ground')}</button>
+              <button type="button" class="fedit-card-btn" data-testid="ul-centre" disabled={u.locked} title={t('ul.centre.tip')} onClick={() => p.onChange({ x: 0, y: 0 })}>{t('ul.centre')}</button>
+            </div>
             <label class="fedit-fld sk3d-check" data-path="visible">
               <input type="checkbox" checked={u.visible} data-testid="ul-visible" aria-label={t('ul.show')} onChange={(e) => p.onChange({ visible: (e.currentTarget as HTMLInputElement).checked })} />
               <span>{t('ul.show')}</span>
@@ -126,7 +134,7 @@ export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
       </div>
       {cal ? null : (
         <div class="prop-nav ul-nav">
-          <button type="button" class="fedit-card-btn prop-create" data-testid="ul-calibrate" disabled={u.locked || !u.visible || p.inSketch === false} title={u.locked ? t('ul.locked.tip') : p.inSketch === false ? t('ul.calibrate.sketchOnly') : t('ul.calibrate.tip')} onClick={p.onCalibrate}>{t('ul.calibrate')}</button>
+          <button type="button" class="fedit-card-btn prop-create" data-testid="ul-calibrate" disabled={u.locked || !u.visible} title={u.locked ? t('ul.locked.tip') : t('ul.calibrate.tip')} onClick={p.onCalibrate}>{t('ul.calibrate')}</button>
           <button type="button" class="fedit-card-btn" data-testid="ul-replace" onClick={p.onReplace}>{t('ul.replace')}</button>
           <button type="button" class="fedit-card-btn" data-testid="ul-remove" onClick={p.onRemove}>{t('ul.remove')}</button>
         </div>

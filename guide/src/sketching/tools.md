@@ -146,13 +146,13 @@ While a sketch is open, the **Import** group of the ribbon has **Import DXF** an
 
 The **Image to trace** panel sets the **Width** (the height follows the picture), the **Centre X** and **Centre Y** and the **Turn** in degrees; type a number and press Enter or leave the field, each change one undo step. **Opacity** runs from 5 to 100 percent, **Show the image** hides it without removing it, and **Lock it in place** keeps the fields and Calibrate from changing it.
 
-**Calibrate** gives the picture its true size. Click two points of the image that you know the real distance between (the two ends of a ruler, the edges of a part you measured), type that distance, and the image is scaled so the points are exactly that far apart, with the first point staying where it is. Calibrate works while a sketch on the image's plane is open. Click the **Image** button again to bring the panel back after closing it.
+**Calibrate** gives the picture its true size. Click two points of the image that you know the real distance between (the two ends of a ruler, the edges of a part you measured), type that distance, and the image is scaled so the points are exactly that far apart, with the first point staying where it is. Calibrate works in a sketch on the image's plane and in the 3D view: there the two clicks land on the image's plane. Click the **Image** button again to bring the panel back after closing it.
 
 ### An image on a plane, outside a sketch
 
 Right-click **Front Plane**, **Top Plane** or **Right Plane** in the tree and choose **Add image on this plane…** to put an image on the plane without starting a sketch. Its panel then has a **Plane** list to move it to another of the three planes.
 
-The panel opens in the same place as the other editors. While it is open and the image is not locked, drag the image in the view to move it, in the 3D view or in a sketch on its plane. **Show in 3D view** keeps the image visible in the 3D view on its plane; untick it to see the image only in its sketch.
+The panel opens in the same place as the other editors. **Centre** puts the image's centre on the origin of its plane, and **Sit on ground** moves it so its lower edge is on the plane's horizontal axis (Y = 0). While it is open and the image is not locked, drag the image in the view to move it, in the 3D view or in a sketch on its plane. **Show in 3D view** keeps the image visible in the 3D view on its plane; untick it to see the image only in its sketch.
 
 Each image has a row near the top of the tree, under the material row: the eye hides and shows it, a click or the pencil opens its panel, and right-click gives **Edit image**, **Hide image** (or **Show image**), **Replace image…** and **Delete image**.
 

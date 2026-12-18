@@ -36,10 +36,13 @@ export interface SubdPanelProps {
   mode: CageMode; onMode(m: CageMode): void;
   selected: number; onClear(): void;
   step: string; onStep(v: string): void; onMove(axis: 0 | 1 | 2, sign: 1 | -1): void;
+  softRadius?: string; onSoftRadius?(v: string): void;
+  slideOnMesh?: boolean; onSlideOnMesh?(on: boolean): void;
   dist: string; onDist(v: string): void; onExtrude(): void; canExtrude: boolean;
   onLoop(): void; canLoop: boolean;
   onCrease(on: boolean): void; canCrease: boolean;
   level: number; onLevel(n: number): void;
+  shrinkwrap?: { offset: string; onOffset(v: string): void; onRun(): void; busy?: boolean };
   problems: string[];
   onDone(): void;
 }
@@ -82,6 +85,13 @@ export function SubdPanel(p: SubdPanelProps) {
       </EditorSection>
       <EditorSection id="subd.move" title={t('subd.sec.move')}>
         {num(p.step, p.onStep, t('subd.move.step'))}
+        {p.onSoftRadius ? num(p.softRadius ?? '0', p.onSoftRadius, t('subd.move.soft')) : null}
+        {p.onSlideOnMesh ? (
+          <label class="fedit-fld sk3d-check" data-path="slideOnMesh" title={t('subd.move.slideMesh.tip')}>
+            <input type="checkbox" checked={!!p.slideOnMesh} data-act="slide-mesh" aria-label={t('subd.move.slideMesh')} onChange={(e) => p.onSlideOnMesh!(e.currentTarget.checked)} />
+            <span>{t('subd.move.slideMesh')}</span>
+          </label>
+        ) : null}
         <div class="subd-axes" aria-label={t('subd.move')}>
           {AXES.map((a, i) => (
             <div key={a} class="subd-axis-row">
@@ -117,6 +127,12 @@ export function SubdPanel(p: SubdPanelProps) {
           <span class="subd-smooth-val" data-testid="subd-level">{p.level}</span>
         </div>
       </EditorSection>
+      {p.shrinkwrap ? (
+        <EditorSection id="subd.shrinkwrap" title={t('subd.sec.shrinkwrap')}>
+          {num(p.shrinkwrap.offset, p.shrinkwrap.onOffset, t('subd.shrinkwrap.offset'))}
+          <button type="button" class="fedit-card-btn prop-create subd-wide" data-act="shrinkwrap" disabled={!!p.shrinkwrap.busy} title={t('subd.shrinkwrap.tip')} onClick={p.shrinkwrap.onRun}>{t('subd.shrinkwrap.go')}</button>
+        </EditorSection>
+      ) : null}
       {p.panel ? <PanelSection p={p.panel} num={num} /> : null}
       {p.problems.length ? <div class="thread-fit bad" role="alert" data-testid="subd-problem">{t('subd.problem', { why: p.problems[0] })}</div> : null}
       <div class="prop-nav">

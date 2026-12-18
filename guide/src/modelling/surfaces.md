@@ -198,7 +198,7 @@ For the exact definitions, see [Surfaces and curves](/docs/cad/kernel/format/fea
 
 ## Surface analysis
 
-Four views and a comb help you judge whether a surface is smooth. They colour or decorate the displayed mesh and are never saved with the part. Turn them on from **Evaluate > Surface analysis**.
+Five views and a comb help you judge a surface: whether it is smooth, and how close it is to a scan. They colour or decorate the displayed mesh and are never saved with the part. Turn them on from **Evaluate > Surface analysis**.
 
 | Command | Keys | Shows |
 |---|---|---|
@@ -206,9 +206,10 @@ Four views and a comb help you judge whether a surface is smooth. They colour or
 | Gaussian curvature | | Red where the surface is dome-like, blue where saddle-like, white where flat or rolled. |
 | Mean curvature | | Red where it bulges out, blue where it dips in. |
 | Draft analysis | Alt+D | Colours faces by their angle to a pull direction: green has draft, red has none, blue faces the other way. Controls: Pull direction and Least draft (degrees). |
+| Mesh deviation | | Colours the body by its distance to the reference meshes that are shown: green within 2 mm, yellow from 2 to 8 mm, red beyond. Use it to check a body built over a scan, such as a shrinkwrapped SubD. The distances are measured to the mesh triangles at the points of the displayed body. |
 | Curvature comb | Alt+C | Teeth along edges and sketch curves, as long as the curvature there. Smooth teeth mean a smooth curve. Has a Comb size control. |
 
-Use only one colour mode at a time; the comb can be added to it. The four views and the comb read the displayed mesh, not the exact surface; continuity (below) asks the kernel. The Hidden-lines and Wireframe display styles draw no faces, so only the comb shows there.
+Use only one colour mode at a time; the comb can be added to it. The views and the comb read the displayed mesh, not the exact surface; continuity (below) asks the kernel. The Hidden-lines and Wireframe display styles draw no faces, so only the comb shows there.
 
 ### Continuity between faces (G1, G2)
 

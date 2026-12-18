@@ -29,14 +29,18 @@ export interface Underlay {
   showIn3d?: boolean;
 }
 
-export type StdUnderlayPlane = 'front' | 'top' | 'right';
+/** The kernel's standard planes, with its frames (ck-core std_plane): xz and yz are the upright Front and Right of a Z-up part (y up the screen),
+ *  top and right their Y-up counterparts on the same planes. An image keeps the plane id it was put on, so its axes are the sketch's there. */
+export type StdUnderlayPlane = 'front' | 'top' | 'right' | 'xz' | 'yz';
 const STD_UNDERLAY_FRAMES: Record<StdUnderlayPlane, UnderlayFrame> = {
   front: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] },
   top: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 0, -1], z: [0, 1, 0] },
   right: { o: [0, 0, 0], x: [0, 0, -1], y: [0, 1, 0], z: [1, 0, 0] },
+  xz: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 0, 1], z: [0, -1, 0] },
+  yz: { o: [0, 0, 0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] },
 };
 export const isStdPlaneUnderlay = (sketch: string): sketch is StdUnderlayPlane =>
-  sketch === 'front' || sketch === 'top' || sketch === 'right';
+  sketch === 'front' || sketch === 'top' || sketch === 'right' || sketch === 'xz' || sketch === 'yz';
 export const stdPlaneFrame = (plane: StdUnderlayPlane): UnderlayFrame => STD_UNDERLAY_FRAMES[plane];
 
 export const UNDERLAY_KEY = 'underlays';

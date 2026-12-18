@@ -2055,6 +2055,7 @@ export class Viewport {
     this.applyAnalysis();
     this.requestRender();
   }
+  setDeviationFn(fn: ((p: [number, number, number]) => number) | null): void { this.analysis.setDeviationFn(fn); this.applyAnalysis(); this.requestRender(); }
   /** True while the colour map on screen is the kernel's exact curvature. */
   get exactCurvatureShown(): boolean { return this.analysis.exactShown; }
   private applyAnalysis(): void {
