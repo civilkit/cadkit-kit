@@ -86,7 +86,7 @@ jobs:
       matrix:
         include:
           - label: macOS
-            os: macos-latest
+            os: macos-15-intel
             rust_targets: "aarch64-apple-darwin,x86_64-apple-darwin"
             build_cmd: "npm run build:mac"
             artifact_name: desktop-macos
