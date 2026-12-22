@@ -59,6 +59,7 @@ export const drawingStrings: Catalog = {
   'drawing.sheet.scale': 'Scale',
   'drawing.sheet.units': 'Units',
   'drawing.sheet.projection': 'Projection',
+  'drawing.sheet.grid': 'Grid references',
   'drawing.sheet.third': 'Third angle',
   'drawing.sheet.first': 'First angle',
   'drawing.titleBlock': 'Title block',

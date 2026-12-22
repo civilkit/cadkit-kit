@@ -112,7 +112,7 @@ export function useTreeInteraction(d: TreeInteractionDeps) {
     } else if (r) {
       // blocked by features that use it: if all direct dependents are sketches/planes with a known frame,
       // offer to keep them in place at their frozen pose; otherwise offer to delete them together.
-      const direct = blockingFeatures(r.schemaError, list);
+      const direct = blockingFeatures(r.schemaError, list, feats);
       if (direct.length) {
         const all = [...new Set([...direct, ...direct.flatMap((id) => dependentsOf(feats, id))])].filter((x) => !list.includes(x));
         const frameOf = (id: string) => d.controller.lastFrameOf?.(id) ?? null;

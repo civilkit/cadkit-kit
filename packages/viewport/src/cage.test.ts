@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centreOf, centroidOf, edgesOf, pickCage, sameEdge, selectionAfter, type CageShape, type Vec3 } from './cage';
+import { boxPickCage, centreOf, centroidOf, edgesOf, pickCage, sameEdge, selectionAfter, type CageShape, type Vec3 } from './cage';
 
 const cube: CageShape = {
   points: [[-1, -1, -1], [1, -1, -1], [-1, 1, -1], [1, 1, -1], [-1, -1, 1], [1, -1, 1], [-1, 1, 1], [1, 1, 1]],
@@ -72,5 +72,31 @@ describe('cage drag maths', () => {
     expect(rayOnAxis({ origin: [3, 0, 5], dir: [0, 0, -1] }, [0, 0, 0], [1, 0, 0])).toBeCloseTo(3);
     expect(rayOnAxis({ origin: [-2, 1, 5], dir: [0, 0, -1] }, [0, 0, 0], [1, 0, 0])).toBeCloseTo(-2);
     expect(rayOnAxis({ origin: [0, 0, 5], dir: [1, 0, 0] }, [0, 0, 0], [1, 0, 0])).toBeNull();
+  });
+});
+
+describe('boxPickCage', () => {
+  // a unit square cage seen flat: x to the right, y up, 100 px per unit
+  const sq: CageShape = { points: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [2, 0, 0], [2, 1, 0]], faces: [[0, 1, 2, 3], [1, 4, 5, 2]] };
+  const proj = (p: [number, number, number]): [number, number] => [100 * p[0], 100 * p[1]];
+  it('picks the points inside, whichever way the box is dragged', () => {
+    expect(boxPickCage(sq, proj, { x0: -10, y0: -10, x1: 110, y1: 110 }, 'point', false).points).toEqual([0, 1, 2, 3]);
+    expect(boxPickCage(sq, proj, { x0: 110, y0: 110, x1: -10, y1: -10 }, 'point', true).points).toEqual([0, 1, 2, 3]);
+    expect(boxPickCage(sq, proj, { x0: 150, y0: 150, x1: 160, y1: 160 }, 'point', false).points).toEqual([]);
+  });
+  it('a window takes the edges and faces wholly inside; a crossing box also those it touches', () => {
+    const win = { x0: -10, y0: -10, x1: 110, y1: 110 };
+    expect(boxPickCage(sq, proj, win, 'edge', false).edges).toHaveLength(4);
+    expect(boxPickCage(sq, proj, win, 'edge', true).edges.length).toBeGreaterThan(4);    // the edge 1-4 starts inside
+    expect(boxPickCage(sq, proj, win, 'face', false).faces).toEqual([0]);
+    expect(boxPickCage(sq, proj, win, 'face', true).faces).toEqual([0, 1]);
+    // a box that cuts across an edge with no end inside: a crossing box takes it, a window does not
+    const cut = { x0: 150, y0: -10, x1: 160, y1: 110 };
+    expect(boxPickCage(sq, proj, cut, 'edge', false).edges).toEqual([]);
+    expect(boxPickCage(sq, proj, cut, 'edge', true).edges.length).toBeGreaterThan(0);
+  });
+  it('skips what is not on screen', () => {
+    const hide = (p: [number, number, number]): [number, number] | null => (p[0] > 1.5 ? null : [100 * p[0], 100 * p[1]]);
+    expect(boxPickCage(sq, hide, { x0: -10, y0: -10, x1: 300, y1: 300 }, 'point', false).points).toEqual([0, 1, 2, 3]);
   });
 });

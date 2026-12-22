@@ -127,3 +127,12 @@ describe('FileManager save with assets', () => {
     expect(doc.blobs.abc.length).toBe(6500);
   });
 });
+
+describe('FileManager save over a file changed elsewhere', () => {
+  it('hands the platform the caller\'s notice, so the save can say why it asks again', async () => {
+    const f = fake({ picker: true }); const m = new FileManager(f.platform, kv(), () => 7);
+    const onChanged = () => {};
+    await m.save({ name: 'Bracket' }, { onChanged });
+    expect((f.writes[0] as { onChanged?: unknown }).onChanged).toBe(onChanged);
+  });
+});

@@ -69,6 +69,21 @@ describe('tree interaction against the real kernel', { skip: !process.env.CK_WAS
     expect(w.controller.features()).toEqual([]);
   });
 
+  it('a file that carries a rollback number opens rolled back and rolls forward', async () => {
+    const w = await world();
+    await w.controller.load({ ...doc(), rollback: 2 });
+    expect(w.controller.rollbackCount()).toBe(2);
+    expect(w.height()).toBeCloseTo(10, 3);
+    await w.controller.setRollback(null);
+    expect(w.height()).toBeCloseTo(30, 3);
+    expect(w.controller.document()!.rollback).toBeNull();
+    await w.controller.load({ ...doc(), rollback: 4 });   // at the tip: nothing is rolled back
+    expect(w.controller.rollbackCount()).toBeNull();
+    expect(w.height()).toBeCloseTo(30, 3);
+    await w.controller.load({ ...doc(), rollback: 0 });
+    expect(w.controller.rollbackCount()).toBe(0);
+  });
+
   it('rollback shows the model at that point and leaves the document alone', async () => {
     const w = await world();
     expect(w.height()).toBeCloseTo(30, 3);

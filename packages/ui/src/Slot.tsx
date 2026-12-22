@@ -158,37 +158,42 @@ function SlotCell(p: SlotProps): JSX.Element {
     return () => { render(null, h); h.remove(); };
   });
 
+  const btn = (
+  <button
+    class={'slot-btn' + (p.variant === 'ribbon' ? ' rb-btn' : ' stool') + (p.labels ? ' has-label' : ' icon-only')}
+    disabled={!on}
+    aria-pressed={pressed}
+    aria-label={name}
+    data-testid={p.menu || multi ? 'slot-' + p.id : 'cmd-' + shown.id}
+    aria-haspopup={multi ? 'true' : undefined}
+    aria-expanded={multi ? open : undefined}
+    onPointerDown={(e) => {
+      held.current = false;
+      start.current = { x: (e as PointerEvent).clientX, y: (e as PointerEvent).clientY };
+      if (multi && !p.menu) hold.current = setTimeout(() => { held.current = true; openFlyout(); }, 380);
+    }}
+    // a flick towards the list opens it at once (the touch way: no waiting for a long press)
+    onPointerMove={(e) => { if (multi && hold.current && flicked(e as PointerEvent)) { cancelHold(); held.current = true; openFlyout(); } }}
+    onPointerUp={() => { cancelHold(); start.current = null; }}
+    onPointerCancel={() => { cancelHold(); start.current = null; }}
+    onPointerLeave={cancelHold}
+    onContextMenu={(e) => { if (multi) { e.preventDefault(); openFlyout(); } }}
+    onClick={() => {
+      if (held.current) { held.current = false; return; }
+      if (p.menu) { if (open) setOpen(false); else openFlyout(); return; }
+      run(shown);
+    }}
+  >
+    <Icon name={iconName} size={size} />
+    {text ? <span class="slot-lab">{text}</span> : null}
+  </button>
+  );
+
+  // a disabled button gets no pointer events, so its tooltip (what to do to enable it) could never open: for a disabled one the tip sits on a wrapper that does
   return (
     <div class={'slot ' + p.variant + (multi ? ' multi' : '') + (p.class ? ' ' + p.class : '')} data-side={side} data-slot={p.id} ref={box}>
       <Tip label={name} keys={p.menu ? undefined : shown.keys} hint={p.menu ? undefined : on ? shown.tip : shown.why?.() ?? t('ui.slot.unavailable')} side={side === 'bottom' ? 'bottom' : side === 'top' ? 'top' : side === 'right' ? 'right' : 'left'}>
-        <button
-          class={'slot-btn' + (p.variant === 'ribbon' ? ' rb-btn' : ' stool') + (p.labels ? ' has-label' : ' icon-only')}
-          disabled={!on}
-          aria-pressed={pressed}
-          aria-label={name}
-          data-testid={p.menu || multi ? 'slot-' + p.id : 'cmd-' + shown.id}
-          aria-haspopup={multi ? 'true' : undefined}
-          aria-expanded={multi ? open : undefined}
-          onPointerDown={(e) => {
-            held.current = false;
-            start.current = { x: (e as PointerEvent).clientX, y: (e as PointerEvent).clientY };
-            if (multi && !p.menu) hold.current = setTimeout(() => { held.current = true; openFlyout(); }, 380);
-          }}
-          // a flick towards the list opens it at once (the touch way: no waiting for a long press)
-          onPointerMove={(e) => { if (multi && hold.current && flicked(e as PointerEvent)) { cancelHold(); held.current = true; openFlyout(); } }}
-          onPointerUp={() => { cancelHold(); start.current = null; }}
-          onPointerCancel={() => { cancelHold(); start.current = null; }}
-          onPointerLeave={cancelHold}
-          onContextMenu={(e) => { if (multi) { e.preventDefault(); openFlyout(); } }}
-          onClick={() => {
-            if (held.current) { held.current = false; return; }
-            if (p.menu) { if (open) setOpen(false); else openFlyout(); return; }
-            run(shown);
-          }}
-        >
-          <Icon name={iconName} size={size} />
-          {text ? <span class="slot-lab">{text}</span> : null}
-        </button>
+        {on ? btn : <span class="slot-off">{btn}</span>}
       </Tip>
       {multi && !p.menu ? (
         <button class="slot-more" tabIndex={-1} disabled={!items.some(isOn)} aria-label={t('ui.slot.more', { name: items[0].label })} onClick={(e) => { e.stopPropagation(); if (open) setOpen(false); else openFlyout(); }} />

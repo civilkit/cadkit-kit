@@ -18,7 +18,8 @@ import { cylinderOfFace } from './threadData';
 import { boundaryFromEdges, boundaryFromSketch, BOUNDARY_DEFAULTS } from './boundaryRules';
 import { curveEntities } from './surfaceRules';
 import { newCellGrid } from './cellGrid';
-import { subdBoxOps, subdBallOps, subdCylinderOps, subdPanelOps, canSubdPanel, panelPlan } from './subdCreators';
+import { NEEDS, needsDoc } from './commandNeeds';
+import { subdBoxOps, subdPlaneOps, subdBallOps, subdCylinderOps, subdPanelOps, canSubdPanel, panelPlan } from './subdCreators';
 import { axisLine, edgeRefs, faceNames, niceSize, patternSeed, type Box, type Ctx, type FeatureActions, type ViewEdge } from './featureCommands';
 
 
@@ -383,8 +384,9 @@ export function knitOps(c: Ctx): EditOp[] | null {
   return ids.length ? [{ op: 'add', feature: { type: 'knit', surfaces: ids, solid: false } }] : null;
 }
 export function thickenOps(c: Ctx): EditOp[] | null {
-  const s = surfaceTarget(c);
-  return s ? [{ op: 'add', feature: { type: 'thicken', surface: s.id, thickness: niceSize(c.box, 0.1), side: 'front' } }] : null;
+  const picked = surfacesInSelection(c), one = surfaceTarget(c);   // Thicken takes one surface, so each picked one gets its own
+  const list = picked.length ? picked : one ? [one] : [];
+  return list.length ? list.map((s) => ({ op: 'add' as const, feature: { type: 'thicken', surface: s.id, thickness: niceSize(c.box, 0.1), side: 'front' } })) : null;
 }
 
 // ---- loft, sweep, fill, extend ----
@@ -533,9 +535,9 @@ export function sweepSurfaceOps(c: Ctx): EditOp[] | null {
   const profile = sketches.find((f) => f.id === sel && isClosedSketch(f)) ?? sketches.filter(isClosedSketch).at(-1) ?? sketches.at(-1) ?? null;
   return profile ? [{ op: 'add', feature: { type: 'sweepSurface', profile: profile.id, path: path.id, frame: 'tangent', tolerance: 0.001 } }] : null;
 }
-/** A Coons patch through four boundary curves: the four picked edges (in the order picked), else the first four curves of the sketch that holds them (the selected one, else the last); G0, the continuity and tolerances are set in the form. */
+/** A Coons patch: two picked edges as opposite profiles, or four picked edges (in the order picked), else the first four curves of the sketch that holds them (the selected one, else the last); G0, the continuity and tolerances are set in the form. */
 export function boundarySurfaceOps(c: Ctx): EditOp[] | null {
-  const edges = c.mode === 'edge' ? edgeRefs(c.selection, c.edges) : [];
+  const edges = c.mode === 'edge' ? boundaryRefs(c.selection, c.edges) : [];   // a sheet's open edge has one face
   let boundaries = boundaryFromEdges(edges.map((e) => ({ faces: e.faces, at: e.at as [number, number, number] })));
   if (!boundaries) {
     const sk = sketchWhere(c, (s) => curveEntities(c.doc, s.id).length >= 4);
@@ -742,6 +744,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-pipe', tab: 'Features', group: 'Create', tip: true, enabled: (c) => doc(c) && pipeOps(c) !== null, ops: pipeOps },
   { id: 'add-coil', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: coilOps },
   { id: 'add-subd-box', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdBoxOps },
+  { id: 'add-subd-plane', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdPlaneOps },
   { id: 'add-subd-ball', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdBallOps },
   { id: 'add-subd-cylinder', tab: 'Features', group: 'Create', tip: true, enabled: doc, ops: subdCylinderOps },
   { id: 'add-subd-panel', tab: 'Features', group: 'Create', tip: true, enabled: canSubdPanel, ops: subdPanelOps, refusal: (c) => panelPlan(c).problem, notes: (c) => panelPlan(c).warnings },
@@ -789,7 +792,7 @@ export function creatorCommands(a: FeatureActions): Command[] {
     id: k.id, label: t('cmd.' + k.id), tab: k.tab, group: k.group, ...(k.keys ? { keys: k.keys } : {}), ...(k.tip ? { tip: t('tip.' + k.id) } : {}),
     enabled: () => k.enabled(a.context()),
     // the command whose own panel is open reads as open, not as unavailable (the selection it needed is gone while the panel is up)
-    why: () => (a.context().editing && a.context().editing === k.id.replace(/^add-/, '').replace(/-(\w)/g, (_, ch: string) => ch.toUpperCase()) ? t('ctx.creator.open', { name: t('cmd.' + k.id) }) : !k.enabled(a.context()) ? k.refusal?.(a.context()) ?? undefined : undefined),
+    why: () => (a.context().editing && a.context().editing === k.id.replace(/^add-/, '').replace(/-(\w)/g, (_, ch: string) => ch.toUpperCase()) ? t('ctx.creator.open', { name: t('cmd.' + k.id) }) : !k.enabled(a.context()) ? (a.context().doc ? k.refusal?.(a.context()) ?? NEEDS[k.id]?.() : needsDoc()) : undefined),
     run: () => { const ops = k.ops(a.context()); if (ops) { a.create(ops); for (const w of k.notes?.(a.context()) ?? []) a.notify(w, 'warn'); } else a.notify(k.refusal?.(a.context()) ?? t('app.creator.nothing'), 'warn'); },
   }));
 }

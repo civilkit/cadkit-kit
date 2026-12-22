@@ -335,7 +335,23 @@ export function annotate(draft: SketchDraft, opts: AnnotateOptions = {}): Annota
     } else at = refs.length ? anchorOf(refs[0]) : null;
     if (at) out.push({ ...base, kind: 'mark', text: glyph, at });
   }
+  if (opts.coincident) out.push(...sharedCentres(draft, pts));
   return out;
+}
+
+/** A circle or arc drawn centred on an existing point shares that point, so there is no constraint to draw a mark for: this is the mark
+ *  (id `on:<entity>`, nothing to select or delete). The point is someone else's when it is fixed (the origin) or another entity uses it.
+ *  A centre a Coincident constraint already marks is left to that constraint. */
+function sharedCentres(draft: SketchDraft, pts: Map<string, Pt>): Annotation[] {
+  const uses = (e: DraftEntity) => [e.p1, e.p2, e.c, e.p, ...(Array.isArray(e.pts) ? e.pts : [])];
+  const fixed = new Set(draft.points.filter((p) => p.fixed).map((p) => p.id));
+  const marked = new Set(draft.constraints.filter((c) => c.type === 'coincident').flatMap((c) => c.refs ?? []));
+  return draft.entities.flatMap((e): Annotation[] => {
+    if (e.type !== 'circle' && e.type !== 'arc') return [];
+    const c = String(e.c), at = pts.get(c);
+    if (!at || marked.has(c) || !(fixed.has(c) || draft.entities.some((o) => o !== e && uses(o).includes(c)))) return [];
+    return [{ id: 'on:' + e.id, type: 'coincident', kind: 'mark', text: GLYPHS.coincident, at, refs: [e.id, c] }];
+  });
 }
 
 /** Horizontal / vertical constraints that only lock the sides of a closed rectangle (four lines in a loop, every side locked to an axis).

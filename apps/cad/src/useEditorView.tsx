@@ -170,7 +170,7 @@ export function useEditorView(deps: EditorViewDeps) {
   ) : editingFeature?.type === 'hole' ? (
     <>
     {cornerHolesEdit}
-    <HoleEditor key={editingId} feature={editingFeature} onDraft={onDraft} onConfirm={onConfirm} onCancel={onCancel} hint={previewHint} fix={holeFix()} linked={holeLinked} inject={handleInject}
+    <HoleEditor key={editingId} feature={editingFeature} onDraft={onDraft} onConfirm={onConfirm} onCancel={onCancel} hint={previewHint} fix={holeFix()} linked={holeLinked} inject={handleInject} pickingPath={pickingPath} picked={picked} onPickRequest={(path) => { setPickingPath(pickingPath === path ? null : path); store.select([]); }}
       threads={{
         loadStandards: () => controller.threadStandards(), loadSizes: (std) => controller.threadSizes(std), wallLength: holeWallLength,
         entryModeled: holeEntry?.modeled, modeledMs: loadThreadPrefs().modeledMs ?? null, warning: holeEntry?.id ? store.featureWarnings.value[holeEntry.id] ?? null : null,
@@ -201,6 +201,7 @@ export function useEditorView(deps: EditorViewDeps) {
           cornerSelRef.current = []; store.select([]); store.mode.value = 'vertex'; setPickingPath(path);
           return;
         }
+        if (path.startsWith('boundaries.')) { if (pickingPath === path) { setPickingPath(null); return; } store.mode.value = 'edge'; }
         setPickingPath(path); store.select([]);
       }}
       pickingPath={pickingPath}

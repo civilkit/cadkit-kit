@@ -71,6 +71,18 @@ describe('AssemblyPanel parts', () => {
     expect(calls.edits[0]).toEqual([{ op: 'set', id: 'F1', path: 'part', value: expect.objectContaining({ material: 'brass', features: [{ type: 'sketch', id: 'F1' }] }) }]);
     expect(calls.notes.at(-1)).toBe('1 updated, 1 already current, 1 source not available');
   });
+  it('Update all brings every out-of-date linked component up to date in one edit', async () => {
+    const linked = (id: string, name: string) => ({ id, type: 'insertPart', name, part: part(name), linkedRef: { sourceKind: 'tab', sourceUri: `tab:${name}`, sourceHash: 'old', outOfDate: false } });
+    const doc = { name: 'Asm', features: [linked('F1', 'Block'), linked('F2', 'Bolt'), { id: 'F3', type: 'insertPart', name: 'Plain', part: part('Plain') }] };
+    const fresh = (name: string) => ({ sourceUri: `tab:${name}`, sourceKind: 'tab' as const, name, part: { ...part(name), features: [] } });
+    const { h, calls } = host({ doc: doc as never, linkedSources: [fresh('Block'), fresh('Bolt')] });
+    const r = mount(h);
+    fireEvent.click(r.container.querySelector('[data-action="update-all-links"]') as HTMLElement);
+    await waitFor(() => expect(calls.edits.length).toBe(1));
+    expect(calls.edits[0].filter((o) => (o as { path?: string }).path === 'part').map((o) => (o as { id: string }).id)).toEqual(['F1', 'F2']);
+    cleanup();
+    expect(mount(host().h).container.querySelector('[data-action="update-all-links"]')).toBeNull();   // nothing linked, no button
+  });
   it('a component row has an Edit part button that asks the app to open that component\'s own part', () => {
     const opened: string[] = [];
     const r = mount(host({ editPart: (id) => { opened.push(id); } }).h);

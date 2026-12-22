@@ -3,6 +3,7 @@
 import { Session, referencers } from '@ck/session';
 import { emptyPart, type PartDoc } from '@ck/part-model';
 import { repairHint } from './hints';
+import { componentRefs, refContext, refLeaves } from './featureRefs';
 import { openSheetEdges, runScript, withPartDefaults, SHEET_FEATURE_TYPES, type InertiaFact, type ScriptHost, type ScriptError } from '@kit/script';
 import type { EditOp } from '@ck/session';
 import { ToolError } from './errors';
@@ -58,13 +59,10 @@ export interface FlatPattern {
 
 /** Features whose JSON mentions `id` or one of its persistent names (F2.C1, F2.S.e1|F5.B0#30): faces and edges are strings in refs. */
 export function usersOf(doc: PartDoc, id: string): string[] {
-  const hit = (v: unknown): boolean => {
-    if (typeof v === 'string') return v.split('|').some((p) => { const q = p.replace(/#\d+$/, ''); return q === id || q.startsWith(`${id}.`); });
-    if (Array.isArray(v)) return v.some(hit);
-    if (v && typeof v === 'object') return Object.values(v).some(hit);
-    return false;
-  };
-  return (doc.features as unknown as Array<Record<string, unknown>>).filter((f) => f.id !== id && Object.entries(f).some(([k, v]) => k !== 'id' && k !== 'origin' && hit(v))).map((f) => String(f.id));
+  const features = doc.features as unknown as Array<Record<string, unknown>>;
+  const ctx = refContext(features);
+  const hit = (v: string): boolean => componentRefs(v, ctx)?.includes(id) ?? v.split('|').some((p) => { const q = p.replace(/#\d+$/, ''); return q === id || q.startsWith(`${id}.`); });
+  return features.filter((f) => f.id !== id && refLeaves(f, ['id', 'origin'], ctx).some(hit)).map((f) => String(f.id));
 }
 const clone = <T>(x: T): T => structuredClone(x);
 

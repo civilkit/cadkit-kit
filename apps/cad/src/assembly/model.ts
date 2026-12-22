@@ -2,6 +2,7 @@
 // insert / place / delete components, the bill of materials and the exploded-view offsets.
 import { alignedText, csvText } from '../tableText';
 import type { EditOp } from '@ck/session';
+import { dependents } from '../treeActions';
 import { densityOf } from '../inspect/mass';
 
 export type V3 = [number, number, number];
@@ -66,12 +67,13 @@ export interface Placement { dx: number; dy: number; dz: number; axis: 'x' | 'y'
 export const NO_PLACEMENT: Placement = { dx: 0, dy: 0, dz: 0, axis: null, angle: 90 };
 
 /** The insertPart feature for a part document. The part is kept in the feature (a component is its own body, also where it touches). */
-export function insertFeature(part: Record<string, unknown>, p: Placement, o: { name?: string; source?: string; fixed?: boolean } = {}): Record<string, unknown> {
+export function insertFeature(part: Record<string, unknown>, p: Placement, o: { name?: string; source?: string; fixed?: boolean; /** the assembly it goes into: gives it its BOM item number */ doc?: DocLike | null } = {}): Record<string, unknown> {
   const f: Record<string, unknown> = { type: 'insertPart', name: o.name ?? String(part.name ?? 'Part'), part };
   if (o.source) f.source = o.source;
   if (p.dx) f.dx = p.dx; if (p.dy) f.dy = p.dy; if (p.dz) f.dz = p.dz;
   if (p.axis && p.angle) { f.axis = { kind: 'axis', axis: p.axis }; f.angle = p.angle; }
   if (o.fixed) f.fixed = true;
+  if (o.doc) f.bomNo = bomNoFor(o.doc, part);
   return f;
 }
 
@@ -138,7 +140,16 @@ export function dependentsOfComponent(doc: DocLike, id: string): string[] {
 
 /** Ops that delete a component with the mates and patterns that name it. */
 export function deleteComponentOps(doc: DocLike, id: string): EditOp[] {
-  return [...dependentsOfComponent(doc, id), id].map((x) => ({ op: 'remove' as const, id: x }));
+  const gone = [...dependentsOfComponent(doc, id), id];
+  return [...pinBomNos(doc, new Set(gone)), ...removeOps(doc, gone)];
+}
+
+/** Remove ops, one feature each. The session takes an embedded part's own ids for references to the assembly's (before kernel 51c7c333),
+ *  so a feature whose real users all go too is removed with `detach`; one that something else uses is left for the session to refuse. */
+function removeOps(doc: DocLike, ids: readonly string[]): EditOp[] {
+  const users = dependents(doc.features);
+  const gone = new Set(ids);
+  return ids.map((id) => ({ op: 'remove' as const, id, ...((users.get(id) ?? []).every((u) => gone.has(u)) ? { detach: true } : {}) }));
 }
 
 /** The mover of a mate, as the kernel picks it: the component of `a` unless it is fixed. */
@@ -230,11 +241,12 @@ export function bomItems(doc: DocLike | null, volumeOf: (part: unknown) => numbe
       const dens = densityOf(part.material);
       const vol = volumeOf(f.part);
       const massEach = vol !== null && dens !== null ? vol * dens / 1000 : null;
-      it = { no: items.length + 1, part: String(part.name ?? f.name ?? f.id), qty: 0, components: [], massEach, massTotal: null, material: String(part.material ?? '') };
+      it = { no: 0, part: String(part.name ?? f.name ?? f.id), qty: 0, components: [], massEach, massTotal: null, material: String(part.material ?? '') };
       byKey.set(key, it); items.push(it);
     }
     it.qty += 1; it.components.push(f.id); byComp.set(f.id, it);
   }
+  numberItems(doc, items);
   const ins = insertIds(doc);
   for (const f of doc.features) {
     if (f.type !== 'cpattern' || f.suppressed === true) continue;
@@ -247,7 +259,39 @@ export function bomItems(doc: DocLike | null, volumeOf: (part: unknown) => numbe
     }
   }
   for (const it of items) it.massTotal = it.massEach === null ? null : it.massEach * it.qty;
-  return items;
+  return items.sort((a, b) => a.no - b.no);
+}
+
+/** The item number stored on a component, so it stays when other parts come and go. */
+type Numbered = { bomNo?: unknown } | undefined;
+const storedNo = (f: Numbered): number | null => (typeof f?.bomNo === 'number' && Number.isInteger(f.bomNo) && f.bomNo > 0 ? f.bomNo : null);
+
+/** Stored numbers first (one item per number); the rest take the free numbers in the order the parts were inserted. */
+function numberItems(doc: DocLike, items: BomItem[]): void {
+  const byId = new Map(doc.features.map((f) => [f.id, f]));
+  const taken = new Set<number>();
+  for (const it of items) {
+    const n = it.components.map((c) => storedNo(byId.get(c) as Numbered)).find((v): v is number => v !== null && !taken.has(v));
+    if (n !== undefined) { it.no = n; taken.add(n); }
+  }
+  let next = 0;
+  for (const it of items) if (!it.no) { do next++; while (taken.has(next)); it.no = next; }
+}
+
+/** The number for a part about to be inserted: that of the same part if the assembly has it, else one no component holds. */
+function bomNoFor(doc: DocLike, part: unknown): number {
+  const items = bomItems(doc, () => null);
+  const key = partKey(part);
+  const same = items.find((it) => doc.features.some((f) => f.id === it.components[0] && partKey(f.part) === key));
+  return same?.no ?? Math.max(0, ...items.map((i) => i.no), ...doc.features.map((f) => storedNo(f as Numbered) ?? 0)) + 1;
+}
+
+/** Before a delete: store the number of every component that would otherwise be renumbered (assemblies made before numbers were kept). */
+function pinBomNos(doc: DocLike, gone: ReadonlySet<string>): EditOp[] {
+  const numbers = (d: DocLike) => new Map(bomItems(d, () => null).flatMap((i) => i.components.map((c) => [c, i.no] as const)));
+  const before = numbers(doc);
+  const after = numbers({ ...doc, features: doc.features.filter((f) => !gone.has(f.id)) });
+  return doc.features.filter((f) => after.has(f.id) && after.get(f.id) !== before.get(f.id)).map((f) => ({ op: 'set' as const, id: f.id, path: 'bomNo', value: before.get(f.id)! }));
 }
 
 export const bomTotal = (items: BomItem[]): number | null => (items.length && items.every((i) => i.massTotal !== null) ? items.reduce((s, i) => s + (i.massTotal ?? 0), 0) : null);

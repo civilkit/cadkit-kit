@@ -6,6 +6,7 @@ import { build } from 'esbuild';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inside } from './inside.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const a = process.argv.slice(2);
@@ -18,7 +19,7 @@ const version = opt('--version', JSON.parse(readFileSync(resolve(ROOT, 'package.
 const die = (m) => { console.error(`build_mcp_npm: ${m}`); process.exit(1); };
 if (!existsSync(FW + '/packages/part-model/src/index.ts')) die(`no kernel checkout at ${FW} (--kernel-repo)`);
 if (!existsSync(WASM)) die(`no kernel wasm at ${WASM} (--wasm)`);
-if (!OUT.startsWith(ROOT + '/')) die('--out must be inside the repository');
+if (!inside(ROOT, OUT)) die('--out must be inside the repository');
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 

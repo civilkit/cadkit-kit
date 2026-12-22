@@ -5,7 +5,7 @@
 //      WASM_STRIP path of wasm-strip. See docs/pages-deploy.md.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { siteFooter, siteHeadLinks, siteHeader } from './pages/siteChrome.mjs';
@@ -14,6 +14,7 @@ import { renderLicensesHtml } from './pages/licenses.mjs';
 import { scanDir } from './pages_leakcheck.mjs';
 import { buildId, precacheList, swSource } from './pages/sw.mjs';
 import { docsLink, licencesLink } from './pages/siteLinks.mjs';
+import { inside } from './inside.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, process.env.PAGES_OUT || 'dist-pages');
@@ -43,10 +44,8 @@ const die = (m) => { console.error(`build:pages: ${m}`); process.exit(1); };
 const kb = (n) => `${(n / 1024).toFixed(1)} KiB`;
 const fmt = (n) => `${n} bytes (${kb(n)})`;
 
-// inside the repository, whichever path separator the platform uses
-const inside = (p) => { const r = relative(ROOT, p); return r !== '' && !r.startsWith('..') && !isAbsolute(r); };
 const WIN = process.platform === 'win32';
-if (!inside(OUT)) die(`PAGES_OUT must be a folder inside the repository (got ${OUT})`);
+if (!inside(ROOT, OUT)) die(`PAGES_OUT must be a folder inside the repository (got ${OUT})`);
 
 // 0. wasm-strip must exist before anything is built
 const stripBin = [process.env.WASM_STRIP, '/opt/homebrew/bin/wasm-strip', '/usr/local/bin/wasm-strip'].filter(Boolean).find((p) => existsSync(p))
@@ -171,7 +170,7 @@ if (wantDocs) {
       if (/\bWARN|\bERROR/.test(b.stderr || '')) console.warn(`${label}: mdbook reported:\n${b.stderr}`);
     };
     const docsOut = join(dirname(OUT), 'docs');
-    if (!inside(docsOut)) die(`the documentation folder ${docsOut} must be inside the repository`);
+    if (!inside(ROOT, docsOut)) die(`the documentation folder ${docsOut} must be inside the repository`);
     book(join(ROOT, 'guide'), join(docsOut, 'cad'), 'user guide');
     // the kernel book lives in the kernel repo: it gets the guide's CivilKit theme through a copy of guide/civilkit.css in its folder for the build
     // (mdBook writes the path of an additional stylesheet into every page, so it must be a relative name), removed again afterwards

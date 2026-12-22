@@ -3,13 +3,17 @@
 // selection highlighted. A press on a point, edge or face (by the mode) is taken here and handed to the sink; a press on nothing goes on
 // to the orbit controls. The picking maths is in cage.ts.
 import * as THREE from 'three';
-import { centreOf, edgesOf, isPicked, pickCage, pointsOfSelection, rayOnAxis, rayOnPlane, sameEdge, selectionAfter, type CageHit, type CageMode, type CageShape, type Vec3 } from './cage';
+import { boxPickCage, centreOf, edgesOf, isPicked, pickCage, pointsOfSelection, rayOnAxis, rayOnPlane, sameEdge, selectionAfter, type CageEdge, type CageHit, type CageMode, type CageShape, type ScreenBox, type Vec3 } from './cage';
 
 export interface CageSink {
   /** a press on the cage: what is under the pointer, and whether the selection is to be added to */
   pick(hit: CageHit, additive: boolean): void;
   /** a press that hit nothing of the cage (the selection may be cleared) */
   miss?(additive: boolean): void;
+  /** a box dragged over the cage (Box select mode, or Shift+drag from empty space): what is inside it in the pick mode; `additive` adds to the selection */
+  box?(sel: { points: number[]; edges: CageEdge[]; faces: number[] }, additive: boolean): void;
+  /** a second press on the same point, edge or face within the double-click time (an edge: pick its loop); without it the press is an ordinary one */
+  double?(hit: CageHit, additive: boolean): void;
   /** dragging the selection (or what was pressed) with the mouse: `move` while the pointer travels (a live preview), `end` once on release (the edit; its promise settles when the edit is done), `cancel` on Escape */
   drag?: { move(ids: number[], delta: Vec3): void; end(ids: number[], delta: Vec3): void | Promise<void>; cancel(): void };
 }
@@ -22,7 +26,10 @@ export class CageLayer {
   readonly scene = new THREE.Scene();
   private shape: CageShape | null = null;
   private sink: CageSink | null = null;
+  private lastPress: { hit: CageHit; at: number } | null = null;
   private mode: CageMode = 'point';
+  /** Box select mode is on: a press on empty space starts the box, which the viewport draws */
+  boxMode = false;
   private hover: CageHit | null = null;
   private objs: THREE.Object3D[] = [];
   private drag: DragState | null = null;
@@ -145,16 +152,26 @@ export class CageLayer {
     if (!this.shape || !this.sink || e.button !== 0 || e.altKey) return;
     const hit = this.at(e);
     const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!hit && this.boxMode) return;   // the box starts here (the viewport's), and keeps what is picked until it is done
     if (hit) {
       e.stopPropagation(); e.preventDefault();
+      const now = performance.now(), last = this.lastPress;
+      this.lastPress = { hit, at: now };
+      if (this.sink.double && last && now - last.at < 450 && sameHit(last.hit, hit)) { this.lastPress = null; this.sink.double(hit, additive); return; }
       const sel = this.shape.selected ?? {};
       const keep = !additive && isPicked(sel, hit);   // pressing something already picked drags the whole selection
       const next = keep ? sel : selectionAfter(sel, hit, additive);
       if (!keep) this.sink.pick(hit, additive);
       const ids = pointsOfSelection(this.shape, next);
       if (this.sink.drag && ids.length && !additive) this.startDrag(e, ids);
-    } else this.sink.miss?.(additive);
+    } else { this.lastPress = null; this.sink.miss?.(additive); }
   };
+
+  /** A screen box (client pixels) over the cage: the sink gets what is inside it. */
+  boxSelect(box: ScreenBox, additive: boolean): void {
+    if (!this.shape || !this.sink?.box) return;
+    this.sink.box(boxPickCage(this.shape, this.project, box, this.mode, box.x1 < box.x0), additive);
+  }
 
   private startDrag(e: PointerEvent, ids: number[]): void {
     const c = centreOf(this.shape!, ids);
@@ -227,3 +244,6 @@ export class CageLayer {
     this.rebuild();
   };
 }
+
+const sameHit = (a: CageHit, b: CageHit): boolean =>
+  a.kind === 'edge' ? b.kind === 'edge' && sameEdge(a.edge, b.edge) : b.kind === a.kind && a.index === (b as { index: number }).index;

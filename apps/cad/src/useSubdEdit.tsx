@@ -7,10 +7,12 @@ import type { CageHit, CageMode, Viewport } from '@kit/viewport';
 import type { Controller } from './controller';
 import { SubdPanel, type PanelReport, type PanelToolsProps, type SubdDisplay } from './subd/SubdPanel';
 import { t } from './i18n';
-import { cageProblems, creaseOps, extrudeOps, isPanel, isSubd, levelOps, loopOps, mirrorOps, mirrorProblem, mirrorRebuildOps, mirrorStandsApart, movedData, moveOps, opsFor, rebuildOps, relaxThicknessOps, selectedPoints, shapeOf, thicknessOps, type CageSelection, type SubdFeatureLike } from './subd/edit';
+import { subdCmdApi, type SubdCmd } from './subd/commands';
+import { subd as subdMaths } from '@ck/part-model';
+import { cageProblems, deleteFaceOps, creasedEdges, halfMirrorOps, sideOfSelection, creaseOps, edgeWeight, weightOps, extrudeOps, isPanel, isSubd, levelOps, loopOps, mirrorOps, mirrorProblem, mirrorRebuildOps, mirrorStandsApart, movedData, moveOps, opsFor, rebuildOps, relaxThicknessOps, selectedPoints, shapeOf, thicknessOps, type CageSelection, type SubdFeatureLike } from './subd/edit';
 import { sectionOfSketch, type PlaneId, type SketchLike } from './subd/sections';
 import { shrinkwrapCage } from './subd/shrinkwrap';
-import { EMPTY, count, forMode, pick, prune } from './subd/selection';
+import { EMPTY, boxPicked, count, forMode, growEdges, pick, pickLoop, prune } from './subd/selection';
 import { decode as decodeMesh, meshesOf, nearestOnMeshes } from './meshes/meshDoc';
 
 export interface SubdEditDeps {
@@ -36,6 +38,8 @@ export function useSubdEdit(p: SubdEditDeps) {
   const [mode, setMode] = useState<CageMode>('point');
   const [display, setDisplay] = useState<SubdDisplay>('both');
   const [sel, setSel] = useState<CageSelection>(EMPTY);
+  const [halfMsg, setHalfMsg] = useState<string | null>(null);
+  const [delMsg, setDelMsg] = useState<string | null>(null);
   const [step, setStep] = useState('5');
   const [softRadius, setSoftRadius] = useState('0');
   const [slideOnMesh, setSlideOnMesh] = useState(false);
@@ -60,7 +64,7 @@ export function useSubdEdit(p: SubdEditDeps) {
   useEffect(() => { setSel(EMPTY); setArmed(false); setRebuildMsg(null); setMirrorMsg(null); }, [p.selectedId]);
   const fid = feature?.id, fthick = feature?.thickness;
   useEffect(() => { setThick(String(fthick?.t ?? 0)); setSide(fthick?.side ?? 'back'); }, [fid, fthick?.t, fthick?.side]);
-  useEffect(() => { const pl = (feature?.symmetry?.plane as { kind?: string; id?: string } | undefined); setPlaneSel(pl?.kind === 'std' && (pl.id === 'xz' || pl.id === 'yz' || pl.id === 'xy') ? pl.id : 'xz'); }, [fid, JSON.stringify(feature?.symmetry)]);
+  useEffect(() => { const pl = (feature?.symmetry?.plane as { kind?: string; id?: string } | undefined); setPlaneSel(pl?.kind === 'std' && (pl.id === 'xz' || pl.id === 'yz' || pl.id === 'xy' || pl.id === 'front') ? (pl.id === 'front' ? 'xy' : pl.id) : 'xz'); }, [fid, JSON.stringify(feature?.symmetry)]);
   // the kernel's report of this panel, fetched after its fields change (not on every render)
   const panelKey = feature && isPanel(feature) ? JSON.stringify([feature.cage, feature.op, feature.thickness, feature.symmetry, feature.level, feature.creases, feature.corners]) : '';
   useEffect(() => {
@@ -144,7 +148,10 @@ export function useSubdEdit(p: SubdEditDeps) {
     };
     const sink = {
       pick: (hit: CageHit, additive: boolean) => setSel((s) => pick(s, hit, additive)),
+      // a double-click on an edge picks its whole loop (as in Blender and Rhino)
+      double: (hit: CageHit, additive: boolean) => { if (hit.kind === 'edge') setSel((s) => pickLoop(additive ? s : EMPTY, feature.cage?.faces ?? [], hit.edge)); else setSel((s) => pick(s, hit, additive)); },
       miss: (additive: boolean) => setSel((s) => pick(s, null, additive)),
+      box: (picked: { points: number[]; edges: [number, number][]; faces: number[] }, additive: boolean) => setSel((s) => boxPicked(s, picked, additive)),
       drag: {
         move: (ids: number[], delta: [number, number, number]) => { live.pending = { ids, delta }; pump(); },
         end: async (ids: number[], delta: [number, number, number]) => {
@@ -207,7 +214,7 @@ export function useSubdEdit(p: SubdEditDeps) {
     setWrapping(true);
     const off = num(wrapOffset);
     const pl = (g.symmetry?.plane as { kind?: string; id?: string } | undefined);
-    const mirrorPlane = pl?.kind === 'std' && (pl.id === 'xz' || pl.id === 'yz' || pl.id === 'xy') ? pl.id : null;
+    const mirrorPlane = pl?.kind === 'std' && (pl.id === 'xz' || pl.id === 'yz' || pl.id === 'xy' || pl.id === 'front') ? (pl.id === 'front' ? 'xy' : pl.id) : null;
     void (async () => {
       try {
         for (const m of visibleMeshes) await decodeMesh(m).prepare();
@@ -216,6 +223,49 @@ export function useSubdEdit(p: SubdEditDeps) {
       } finally { setWrapping(false); }
     })();
   };
+  // one set of handlers for the card and for the commands (subd/commands.ts)
+  const faces = f?.cage?.faces ?? [];
+  const doDelete = (): void => {
+    if (!f) return;
+    const refs = subdMaths.subdFaceRefs((p.controller.document()?.features ?? []) as unknown[], f.id);
+    const r = deleteFaceOps(f, sel.faces ?? [], refs);
+    setDelMsg(r.problem);
+    if (r.ops) { setSel(EMPTY); edit(r.ops); }
+  };
+  const doHalf = (): void => { if (!f) return; const r = halfMirrorOps(f, planeSel, sideOfSelection(f, sel, planeSel)); setHalfMsg(r.problem); if (r.ops) { setSel(EMPTY); edit(r.ops); } };
+  const doCreased = (): void => { if (!f) return; setMode('edge'); setSel({ ...EMPTY, edges: creasedEdges(f) }); };
+  const cmdWhy = (c: SubdCmd): string | null => {
+    const edges = sel.edges?.length ?? 0, fs = sel.faces?.length ?? 0;
+    switch (c) {
+      case 'select-loop': case 'select-ring': case 'crease': case 'uncrease': return edges ? null : t('subd.cmd.needEdges');
+      case 'select-creased': return f && creasedEdges(f).length ? null : t('subd.cmd.noCreases');
+      case 'insert-loop': return edges === 1 ? null : t('subd.cmd.needOneEdge');
+      case 'extrude': return !fs ? t('subd.cmd.needFaces') : num(dist) === 0 ? t('subd.cmd.needDist') : null;
+      case 'delete-faces': return fs ? null : t('subd.cmd.needFaces');
+      case 'mirror-half': return f && !f.symmetry && !f.thickness && f.source?.kind !== 'sections' ? null : t('subd.half.alreadyPanel');
+    }
+  };
+  const cmdRun = (c: SubdCmd): void => {
+    if (!f || cmdWhy(c)) return;
+    switch (c) {
+      case 'select-loop': setSel((s) => growEdges(s, faces, 'loop')); break;
+      case 'select-ring': setSel((s) => growEdges(s, faces, 'ring')); break;
+      case 'select-creased': doCreased(); break;
+      case 'insert-loop': edit(loopOps(f, sel.edges![0])); break;
+      case 'extrude': { const r = extrudeOps(f, sel.faces ?? [], num(dist)); if (r) { setSel({ ...EMPTY, faces: r.faces }); edit(r.ops); } break; }
+      case 'crease': edit(creaseOps(f, sel.edges ?? [], undefined)); break;
+      case 'uncrease': edit(creaseOps(f, sel.edges ?? [], 0)); break;
+      case 'delete-faces': doDelete(); break;
+      case 'mirror-half': doHalf(); break;
+    }
+  };
+  const cmdRef = useRef({ why: cmdWhy, run: cmdRun });
+  cmdRef.current = { why: cmdWhy, run: cmdRun };
+  useEffect(() => {
+    // the commands read the newest handlers through the ref; the signal changes only with what they depend on, so the ribbon re-asks
+    subdCmdApi.value = active && f ? { why: (c) => cmdRef.current.why(c), run: (c) => cmdRef.current.run(c) } : null;
+    return () => { subdCmdApi.value = null; };
+  }, [active, f, sel, mode, dist, planeSel]);
   const panel = active && f ? (
     <SubdPanel
       display={display} onDisplay={setDisplay}
@@ -229,7 +279,13 @@ export function useSubdEdit(p: SubdEditDeps) {
       canExtrude={!!sel.faces?.length && num(dist) !== 0}
       onExtrude={() => { const r = extrudeOps(f, sel.faces ?? [], num(dist)); if (r) { setSel({ ...EMPTY, faces: r.faces }); edit(r.ops); } }}
       canLoop={(sel.edges?.length ?? 0) === 1} onLoop={() => edit(loopOps(f, sel.edges![0]))}
+      canGrow={!!sel.edges?.length} onGrow={(kind) => setSel((s) => growEdges(s, faces, kind))}
+      canCreased={creasedEdges(f).length > 0} onCreased={doCreased}
+      canDelete={!!sel.faces?.length} onDelete={doDelete} deleteProblem={delMsg}
       canCrease={!!sel.edges?.length} onCrease={(on) => edit(creaseOps(f, sel.edges ?? [], on ? undefined : 0))}
+      weight={edgeWeight(f, sel.edges ?? [])} onWeight={(w) => edit(weightOps(f, sel.edges ?? [], w))}
+      half={{ plane: planeSel, problem: halfMsg, onPlane: (pl) => { setPlaneSel(pl); setHalfMsg(null); },
+        onRun: doHalf }}
       level={f.level ?? 1} onLevel={(n) => edit(levelOps(f, n))}
       shrinkwrap={visibleMeshes.length && f.cage ? { offset: wrapOffset, onOffset: setWrapOffset, onRun: () => runShrinkwrap(f), busy: wrapping } : undefined}
       problems={cageProblems(f)}

@@ -100,13 +100,15 @@ export function managedPaths(type: string): Set<string> {
   switch (type) {
     case 'extrude': return new Set(['end', 'depth', 'flip', 'draft', 'draftOut', 'endRef', 'endOffset', 'start', 'startRef', 'startOffset', 'twist', 'twistCentre', 'endScale', 'thin', 'op', 'body', 'target']);
     case 'revolve': return new Set(['end', 'angle', 'flip', 'thin', 'op', 'body', 'target']);
-    case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle', 'face', 'flip']);
-    case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'points', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2']);
+    case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle', 'face', 'flip', 'startOffset', 'endOffset', 'startDistance', 'endDistance']);
+    case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'points', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2', 'startOffset', 'endOffset', 'setback']);
     case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
     case 'rib': return new Set(['side', 'fillet', 'draft', 'target']);
     case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing', 'twist']);
     case 'sweep': return new Set(['sketch', 'path', 'guides', 'guideMode', 'twist', 'op', 'body', 'target']);
     case 'sphere': return new Set(['center', 'radius', 'op', 'body']);
+    case 'torus': return new Set(['center', 'op', 'body']);
+    case 'coil': return new Set(['center', 'op', 'body', 'revolutions', 'height']);
     case 'cellGrid': return new Set(['shape', 'size', 'web', 'pitch', 'stagger', 'margin', 'angle', 'rows', 'columns', 'area', 'depth', 'keepPartial']);
     case 'combine': return new Set(['op', 'keepTools', 'pieces']);
     case 'moveFace': return new Set(['continue', 'taper']);   // the Continue choice (and, once Straight, the taper) sit in the Press Pull form; Offset keeps the generic fields
@@ -121,8 +123,11 @@ export function managedPaths(type: string): Set<string> {
     case 'extend': return new Set(['distance', 'shape', 'end']);
     case 'lpattern': return new Set(['carryThreads', 'skip', ...['dir', 'count', 'spacing', 'reverse', 'distanceType', 'extent', 'to', 'toOffset'].flatMap((b) => [b, b + '2'])]);
     case 'curvepattern': return new Set(['carryThreads', 'skip', 'path', 'count', 'spacing', 'distanceType', 'extent', 'start', 'startFraction', 'flip', 'orientation']);
-    case 'cpattern': return new Set(['carryThreads', 'skip', 'axis']);
-    case 'mirror': return new Set(['carryThreads']);
+    case 'cpattern': return new Set(['carryThreads', 'skip', 'axis', 'reverse']);
+    case 'mirror': return new Set(['carryThreads', 'plane']);
+    case 'draft': return new Set(['neutral']);
+    case 'axis': return new Set(['refs']);
+    case 'splitLine': return new Set(['plane', 'offset', 'flip']);
     case 'knit': return new Set(['surfaces', 'solid']);
     case 'trimSurface': return new Set(['surface', 'toolSurface', 'flip', 'mutual', 'deleteTool']);
     case 'plane': return new Set(['base', 'offset', 'flip', 'axis', 'angle', 'base2']);
@@ -168,10 +173,10 @@ export function patchDraft(eff: Wire, angle: number): Wire {
   return angle > 0 ? { draft: angle, ...(eff.endScale != null ? { endScale: null } : {}) } : { draft: null, draftOut: null };
 }
 
-export type ChamferType = 'equal' | 'distances' | 'angle';
+export type ChamferType = 'equal' | 'distances' | 'angle' | 'variable';
 /** The wire names are the ones chamfer_legs reads (blends.rs): `distances` and `angle`, not the angleDistance / distanceDistance of the type enum, which the kernel answers `unsupported`. `vertex` needs a corner pick and is not offered. */
-export const CHAMFER_TYPES: ChamferType[] = ['equal', 'distances', 'angle'];
-export const chamferTypeOf = (eff: Wire): ChamferType => (eff.chamferType === 'distances' || eff.chamferType === 'angle' ? eff.chamferType : 'equal');
+export const CHAMFER_TYPES: ChamferType[] = ['equal', 'distances', 'angle', 'variable'];
+export const chamferTypeOf = (eff: Wire): ChamferType => (eff.chamferType === 'distances' || eff.chamferType === 'angle' || eff.chamferType === 'variable' ? eff.chamferType : 'equal');
 
 /** The one face every picked edge borders (a ring of edges round a rim, a loop on a face), or null when there is none or more than one. The two-distance and distance-and-angle chamfers measure the first distance on it, so a ring whose edges list their faces in a mixed order still agrees. */
 export function commonPickFace(eff: Wire): string | null {
@@ -184,9 +189,12 @@ export function commonPickFace(eff: Wire): string | null {
 
 export function patchChamferType(eff: Wire, type: ChamferType): Wire {
   const d = typeof eff.distance === 'number' ? eff.distance : 1;
-  const face = type === 'equal' ? null : commonPickFace(eff);
+  const sided = type === 'distances' || type === 'angle';   // these measure the first distance on one face
+  const face = sided ? commonPickFace(eff) : null;
+  const end = (v: unknown): unknown => (type !== 'variable' ? null : typeof v === 'number' || typeof v === 'string' ? v : d);
   return {
-    ...(type === 'equal' ? { face: null, flip: null } : face ? { face } : {}),
+    ...(!sided ? { face: null, flip: null } : face ? { face } : {}),
+    ...(type === 'variable' ? { startDistance: end(eff.startDistance), endDistance: end(eff.endDistance) } : chamferTypeOf(eff) === 'variable' ? { startDistance: null, endDistance: null } : {}),
     chamferType: type,
     distance2: type === 'distances' ? (typeof eff.distance2 === 'number' ? eff.distance2 : d) : null,
     angle: type === 'angle' ? (typeof eff.angle === 'number' ? eff.angle : 45) : null,

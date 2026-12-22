@@ -32,6 +32,15 @@ export function maxSizeFix(m: MaxSize, eff: Record<string, unknown>): Extract<Ed
   if ((cur !== undefined && typeof cur !== 'number') || cur === m.value) return null;
   return { key: 'maxSize', label, path: head, value: m.value };
 }
+/**
+ * A NEW fillet or chamfer the user has not touched, whose starting size the kernel refused while naming the largest that builds: that fix, to
+ * be taken at once. The starting size came from the last one used or from the body as a whole, not from the user, so there is nothing of
+ * theirs to overwrite; an existing feature, or one the user has edited, only offers the one-click button.
+ */
+export function autoSizeFix(root: { id?: string; code: string; params?: Record<string, unknown> } | null | undefined, feature: Record<string, unknown> | null | undefined, draft: Record<string, unknown>, isNew: boolean): Extract<EditorFix, { key: 'maxSize' }> | null {
+  if (!isNew || !root || !feature || (feature.type !== 'fillet' && feature.type !== 'chamfer') || Object.keys(draft).length) return null;
+  return (editorFixes(root, feature, draft).fixes.find((f) => f.key === 'maxSize') as Extract<EditorFix, { key: 'maxSize' }> | undefined) ?? null;
+}
 export interface EditorFixes { /** replaces the generic advice line */ message?: string; fixes: EditorFix[] }
 
 /** The largest wall with one decimal that stays under the kernel's maximum (0.05 steps when even 0.1 is too thick). */

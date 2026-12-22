@@ -124,5 +124,57 @@ describe('Edit SubD body-panel tools', () => {
     fireEvent.click(q(container, '[data-act="slide-mesh"]'));
     expect(onSlideOnMesh).toHaveBeenCalledWith(true);
   });
+  it('the crease Weight shows the shared weight, a dash for mixed edges, and commits once on release', () => {
+    const onWeight = vi.fn();
+    const { container, rerender } = render(<SubdPanel {...props({ mode: 'edge', canCrease: true, weight: 0.5, onWeight })} />);
+    const r = container.querySelector('.subd-weight input') as HTMLInputElement;
+    expect(container.querySelector('[data-testid="subd-weight"]')!.textContent).toBe('0.50');
+    fireEvent.input(r, { target: { value: '0.75' } });
+    expect(container.querySelector('[data-testid="subd-weight"]')!.textContent).toBe('0.75');
+    expect(onWeight).not.toHaveBeenCalled();
+    fireEvent.change(r, { target: { value: '0.75' } });
+    expect(onWeight).toHaveBeenCalledWith(0.75);
+    rerender(<SubdPanel {...props({ mode: 'edge', canCrease: true, weight: null, onWeight })} />);
+    expect(container.querySelector('[data-testid="subd-weight"]')!.textContent).toBe('–');
+    rerender(<SubdPanel {...props({ mode: 'edge', canCrease: false, weight: null, onWeight })} />);
+    expect((container.querySelector('.subd-weight input') as HTMLInputElement).disabled).toBe(true);
+  });
+  it('a SubD solid or an unmirrored sheet has a Mirror half section (plane, button, and why it cannot); a mirrored panel does not', () => {
+    const onRun = vi.fn(), onPlane = vi.fn();
+    const { container, rerender } = render(<SubdPanel {...props({ half: { plane: 'xz', onPlane, onRun, problem: null } })} />);
+    fireEvent.click(q(container, '[data-act="halfmirror"]'));
+    expect(onRun).toHaveBeenCalledTimes(1);
+    fireEvent.change(container.querySelector('[data-path="halfPlane"]') as HTMLSelectElement, { target: { value: 'yz' } });
+    expect(onPlane).toHaveBeenCalledWith('yz');
+    expect(container.querySelector('[data-testid="subd-half-problem"]')).toBeNull();
+    rerender(<SubdPanel {...props({ half: { plane: 'xz', onPlane, onRun, problem: 'The cage does not cross the plane.' } })} />);
+    expect(container.querySelector('[data-testid="subd-half-problem"]')!.textContent).toContain('does not cross');
+    const panel = render(<SubdPanel {...props({ half: { plane: 'xz', onPlane, onRun, problem: null }, panel: { mirror: true, plane: 'xz', onMirror: vi.fn(), onPlane: vi.fn(), mirrorProblem: null, thickness: '0', onThickness: vi.fn(), side: 'back', onSide: vi.fn(), onRelaxThickness: vi.fn(), canRebuild: false, sectionNotes: [], residual: null, edited: false, armed: false, rebuildProblem: null, onRebuild: vi.fn() } as never })} />).container;
+    expect(panel.querySelector('[data-act="halfmirror"]')).toBeNull();
+  });
+  it('Edges mode has Select loop and Select ring, off until an edge is picked', () => {
+    const onGrow = vi.fn();
+    const off = render(<SubdPanel {...props({ mode: 'edge', onGrow, canGrow: false })} />).container;
+    expect(q(off, '[data-act="grow-ring"]').disabled).toBe(true);
+    const on = render(<SubdPanel {...props({ mode: 'edge', onGrow, canGrow: true })} />).container;
+    fireEvent.click(q(on, '[data-act="grow-ring"]')); fireEvent.click(q(on, '[data-act="grow-loop"]'));
+    expect(onGrow.mock.calls).toEqual([['ring'], ['loop']]);
+    expect(render(<SubdPanel {...props({ mode: 'point', onGrow, canGrow: true })} />).container.querySelector('[data-act="grow-ring"]')).toBeNull();
+  });
+  it('Select creased and Delete faces are on the card, off with a reason until there is something to act on', () => {
+    const onCreased = vi.fn(), onDelete = vi.fn();
+    const e = render(<SubdPanel {...props({ mode: 'edge', onGrow: vi.fn(), onCreased, canCreased: false })} />).container;
+    expect(q(e, '[data-act="select-creased"]').disabled).toBe(true);
+    expect(q(e, '[data-act="select-creased"]').title).toMatch(/no creased edges/);
+    const e2 = render(<SubdPanel {...props({ mode: 'edge', onGrow: vi.fn(), onCreased, canCreased: true })} />).container;
+    fireEvent.click(q(e2, '[data-act="select-creased"]'));
+    expect(onCreased).toHaveBeenCalledTimes(1);
+    const f = render(<SubdPanel {...props({ mode: 'face', onDelete, canDelete: false })} />).container;
+    expect(q(f, '[data-act="delete-faces"]').disabled).toBe(true);
+    const f2 = render(<SubdPanel {...props({ mode: 'face', onDelete, canDelete: true, deleteProblem: 'face 3 is used by F7' })} />).container;
+    fireEvent.click(q(f2, '[data-act="delete-faces"]'));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(f2.querySelector('[data-testid="subd-delete-problem"]')!.textContent).toContain('F7');
+  });
 });
 

@@ -192,7 +192,7 @@ describe('chamfer options', () => {
   const CH = { type: 'chamfer', id: 'F3', chamferType: 'equal', distance: 2, edges: [] };
   it('shows the fields of each type', () => {
     const m = mount(CH);
-    expect(m.texts(m.sel('chamferType'))).toEqual(['Equal distance', 'Two distances', 'Distance and angle']);
+    expect(m.texts(m.sel('chamferType'))).toEqual(['Equal distance', 'Two distances', 'Distance and angle', 'Variable']);
     expect(m.q('distance2')).toBeNull();
     expect(m.q('angle')).toBeNull();
     fireEvent.change(m.sel('chamferType'), { target: { value: 'distances' } });
@@ -233,7 +233,7 @@ describe('fillet options from the kernel (blendOptions)', () => {
     const m = await mountWith({ type: 'chamfer', id: 'F3', distance: 2, edges: [EDGE] }, reply);
     expect(m.calls[0]).toEqual(['chamfer', [EDGE], 'F3']);
     const opts = [...(m.container.querySelector('[data-path="chamferType"] select') as HTMLSelectElement).options];
-    expect(opts.map((o) => o.disabled)).toEqual([false, true, false]);
+    expect(opts.map((o) => o.disabled)).toEqual([false, true, false, false]);
     expect(opts[1].title).toBe('Two distances need a straight edge or a spline rim.');
   });
   it('without picked edges or an answer nothing is greyed out', async () => {

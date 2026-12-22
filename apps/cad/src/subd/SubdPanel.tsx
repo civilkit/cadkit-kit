@@ -1,6 +1,7 @@
 // The Edit SubD card: pick mode, what is selected and the edits of the cage (move by a typed step along an axis, extrude faces, insert an edge loop,
 // crease, smoothing level). Every button gives the feature one edit (one undo step); the maths is in edit.ts and the picking in the viewport.
 import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import type { CageMode } from '@kit/viewport';
 import { EditorSection, Icon } from '@kit/ui';
 import { t } from '../i18n';
@@ -41,6 +42,16 @@ export interface SubdPanelProps {
   dist: string; onDist(v: string): void; onExtrude(): void; canExtrude: boolean;
   onLoop(): void; canLoop: boolean;
   onCrease(on: boolean): void; canCrease: boolean;
+  /** Edges mode: grow the picked edges to their loops or rings */
+  onGrow?(kind: 'loop' | 'ring'): void; canGrow?: boolean;
+  /** select every creased edge */
+  onCreased?(): void; canCreased?: boolean;
+  /** Faces mode: delete the picked faces (the reason it was refused, if it was) */
+  onDelete?(): void; canDelete?: boolean; deleteProblem?: string | null;
+  /** the crease weight the picked edges share, 0 (smooth) to 1 (full crease); null when they differ or none is picked */
+  weight?: number | null; onWeight?(w: number): void;
+  /** a plain closed SubD solid: cut it in half at a plane and mirror the half back */
+  half?: { plane: 'xz' | 'yz' | 'xy'; onPlane(p: 'xz' | 'yz' | 'xy'): void; onRun(): void; problem: string | null };
   level: number; onLevel(n: number): void;
   shrinkwrap?: { offset: string; onOffset(v: string): void; onRun(): void; busy?: boolean };
   problems: string[];
@@ -53,6 +64,21 @@ const DISPLAYS: SubdDisplay[] = ['both', 'cage', 'skin'];
 const modeLabel = (m: CageMode): string => (m === 'point' ? t('subd.mode.point') : m === 'edge' ? t('subd.mode.edge') : t('subd.mode.face'));
 const displayLabel = (d: SubdDisplay): string => (d === 'both' ? t('subd.view.both') : d === 'cage' ? t('subd.view.cage') : t('subd.view.skin'));
 const hintFor = (m: CageMode): string => (m === 'point' ? t('subd.hint.point') : m === 'edge' ? t('subd.hint.edge') : t('subd.hint.face'));
+
+/** Crease weight: drag shows the value, the release is one edit (one undo step); mixed edges show a dash until moved. */
+function WeightRow(p: { weight: number | null; disabled: boolean; onWeight(w: number): void }) {
+  const [draft, setDraft] = useState<number | null>(null);
+  useEffect(() => setDraft(null), [p.weight]);
+  const shown = draft ?? p.weight;
+  return (
+    <div class="subd-smooth subd-weight" title={t('subd.crease.weight.tip')}>
+      <span class="fedit-fld-label">{t('subd.crease.weight')}</span>
+      <input type="range" min="0" max="1" step="0.05" value={shown ?? 1} disabled={p.disabled} aria-label={t('subd.crease.weight')}
+        onInput={(e) => setDraft(Number(e.currentTarget.value))} onChange={(e) => p.onWeight(Number(e.currentTarget.value))} />
+      <span class="subd-smooth-val" data-testid="subd-weight">{shown === null ? '–' : shown.toFixed(2)}</span>
+    </div>
+  );
+}
 
 export function SubdPanel(p: SubdPanelProps) {
   const num = (v: string, on: (v: string) => void, label: string, unit = 'mm') => (
@@ -82,8 +108,16 @@ export function SubdPanel(p: SubdPanelProps) {
           <span>{p.selected ? t('subd.selected', { n: p.selected }) : hintFor(p.mode)}</span>
           {p.selected ? <button type="button" class="subd-clear" onClick={p.onClear}>{t('subd.clear')}</button> : null}
         </div>
+        {p.mode === 'edge' && p.onGrow ? (
+          <div class="subd-seg" data-testid="subd-grow">
+            <button type="button" class="fedit-card-btn" disabled={!p.canGrow} data-act="grow-loop" title={p.canGrow ? t('subd.grow.loop.tip') : t('subd.crease.need')} onClick={() => p.onGrow!('loop')}>{t('subd.grow.loop')}</button>
+            <button type="button" class="fedit-card-btn" disabled={!p.canGrow} data-act="grow-ring" title={p.canGrow ? t('subd.grow.ring.tip') : t('subd.crease.need')} onClick={() => p.onGrow!('ring')}>{t('subd.grow.ring')}</button>
+            {p.onCreased ? <button type="button" class="fedit-card-btn" disabled={!p.canCreased} data-act="select-creased" title={p.canCreased ? t('subd.creased.tip') : t('subd.cmd.noCreases')} onClick={p.onCreased}>{t('subd.creased')}</button> : null}
+          </div>
+        ) : null}
       </EditorSection>
       <EditorSection id="subd.move" title={t('subd.sec.move')}>
+        {!p.selected ? <div class="thread-hint" role="status" data-testid="subd-move-need">{t('subd.move.need')}</div> : null}
         {num(p.step, p.onStep, t('subd.move.step'))}
         {p.onSoftRadius ? num(p.softRadius ?? '0', p.onSoftRadius, t('subd.move.soft')) : null}
         {p.onSlideOnMesh ? (
@@ -106,6 +140,8 @@ export function SubdPanel(p: SubdPanelProps) {
         <EditorSection id="subd.shape" title={t('subd.sec.shape')}>
           {num(p.dist, p.onDist, t('subd.extrude.dist'))}
           <button type="button" class="fedit-card-btn subd-wide" disabled={!p.canExtrude} title={p.canExtrude ? undefined : t('subd.extrude.need')} data-act="extrude" onClick={p.onExtrude}>{t('subd.extrude.go')}</button>
+          {p.onDelete ? <button type="button" class="fedit-card-btn subd-wide" disabled={!p.canDelete} title={p.canDelete ? t('subd.delete.tip') : t('subd.delete.need')} data-act="delete-faces" onClick={p.onDelete}>{t('subd.delete.go')}</button> : null}
+          {p.deleteProblem ? <div class="thread-hint" role="status" data-testid="subd-delete-problem">{p.deleteProblem}</div> : null}
         </EditorSection>
       ) : null}
       {p.mode === 'edge' ? (
@@ -118,8 +154,21 @@ export function SubdPanel(p: SubdPanelProps) {
               <button type="button" class="fedit-card-btn" disabled={!p.canCrease} title={p.canCrease ? undefined : t('subd.crease.need')} data-act="crease" onClick={() => p.onCrease(true)}>{t('subd.crease.on')}</button>
               <button type="button" class="fedit-card-btn" disabled={!p.canCrease} data-act="uncrease" onClick={() => p.onCrease(false)}>{t('subd.crease.off')}</button>
             </div>
+            {p.onWeight ? <WeightRow weight={p.canCrease ? p.weight ?? null : null} disabled={!p.canCrease} onWeight={p.onWeight} /> : null}
           </EditorSection>
         </>
+      ) : null}
+      {p.half && !p.panel?.mirror ? (
+        <EditorSection id="subd.half" title={t('subd.half')} help={t('subd.half.tip')}>
+          <label class="fedit-fld">
+            <span class="fedit-fld-label">{t('subd.panel.plane')}</span>
+            <select value={p.half.plane} aria-label={t('subd.panel.plane')} data-path="halfPlane" onChange={(e) => p.half!.onPlane(e.currentTarget.value as 'xz' | 'yz' | 'xy')}>
+              <option value="xz">{t('subd.panel.plane.xz')}</option><option value="yz">{t('subd.panel.plane.yz')}</option><option value="xy">{t('subd.panel.plane.xy')}</option>
+            </select>
+          </label>
+          <button type="button" class="fedit-card-btn subd-wide" data-act="halfmirror" onClick={p.half.onRun}>{t('subd.half.go')}</button>
+          {p.half.problem ? <div class="thread-hint" role="status" data-testid="subd-half-problem">{p.half.problem}</div> : null}
+        </EditorSection>
       ) : null}
       <EditorSection id="subd.smoothing" title={t('subd.sec.smoothing')} help={t('subd.level.tip')}>
         <div class="subd-smooth">

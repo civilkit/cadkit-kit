@@ -123,6 +123,9 @@ export function measureLocal(picks: Pick[]): Outcome | null {
     if (a.edge.circle && b.edge.circle) {
       const cd = dist(a.edge.circle.c, b.edge.circle.c);
       o.rows.push(row('centerDistance', cd, 'mm'));
+      // far side to far side: exact only for two whole circles in one plane
+      const off = sub(a.edge.circle.c as V3, b.edge.circle.c as V3).reduce((s, x, i) => s + x * a.edge.circle!.n[i], 0);
+      if (circleLength(a.edge) !== null && circleLength(b.edge) !== null && angleDeg(a.edge.circle.n as V3, b.edge.circle.n as V3) % 180 < 1e-4 && Math.abs(off) < 1e-6) o.rows.push(row('maxDistance', cd + a.edge.circle.r + b.edge.circle.r, 'mm'));
       if (angleDeg(a.edge.circle.n, b.edge.circle.n) < 90.0001) o.rows.push(row('angle', lineAngleDeg(a.edge.circle.n, b.edge.circle.n), 'deg'));
       o.marks.push(leader(a.edge.circle.c, b.edge.circle.c, `${fmt(cd, 3)}`));
     }

@@ -5,6 +5,7 @@ import { shellOps } from './featureCommands';
 import { DiagnosticsCard } from './DiagnosticsCard';
 import { diagnose } from './errorSummary';
 import { adviceOf, maxSizeOf } from './diagnosticsText';
+import { autoSizeFix } from './editorFixes';
 import './i18n';
 
 afterEach(cleanup);
@@ -182,5 +183,23 @@ describe('a chamfer too large offers its own field', () => {
     expect(r.fixes).toHaveLength(1);
     expect(r.fixes[0]).toMatchObject({ key: 'maxSize', path: 'distance', value: 4.2 });
     expect(r.fixes[0].label).toMatch(/4\.2 mm/);
+  });
+
+  describe('autoSizeFix: a new round whose starting size is too big takes the largest size', () => {
+    const root = { code: 'blendTooLarge', params: { maxSize: { param: 'radius', value: 0.97, unit: 'mm' } } };
+    it('for a new fillet or chamfer the user has not touched', () => {
+      expect(autoSizeFix(root, { type: 'fillet', radius: 10 }, {}, true)).toMatchObject({ key: 'maxSize', path: 'radius', value: 0.97 });
+      expect(autoSizeFix(root, { type: 'chamfer', distance: 10 }, {}, true)).toMatchObject({ path: 'distance', value: 0.97 });
+    });
+    it('not for an existing feature, one the user has edited, another feature, or a refusal with no largest size', () => {
+      expect(autoSizeFix(root, { type: 'fillet', radius: 10 }, {}, false)).toBeNull();
+      expect(autoSizeFix(root, { type: 'fillet', radius: 10 }, { radius: 5 }, true)).toBeNull();
+      expect(autoSizeFix(root, { type: 'shell', thickness: 10 }, {}, true)).toBeNull();
+      expect(autoSizeFix({ code: 'blendFailed', params: {} }, { type: 'fillet', radius: 10 }, {}, true)).toBeNull();
+      expect(autoSizeFix(null, { type: 'fillet', radius: 10 }, {}, true)).toBeNull();
+    });
+    it('not when the size already is the largest', () => {
+      expect(autoSizeFix(root, { type: 'fillet', radius: 0.97 }, {}, true)).toBeNull();
+    });
   });
 });

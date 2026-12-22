@@ -111,3 +111,15 @@ describe('mass numbers', () => {
   });
   it('massText switches to kg at 1000 g', () => { expect(massText(16.2)).toBe('16.2 g'); expect(massText(2500)).toBe('2.5 kg'); });
 });
+
+describe('two round edges: the maximum distance (between their far sides)', () => {
+  const ring = (key: string, c: number[], r: number, closed = true): EdgeInfo => ({ key, faces: ['C', 'D'], pts: Array.from({ length: closed ? 65 : 9 }, (_, i) => [c[0] + r * Math.cos((i * Math.PI) / 32), c[1] + r * Math.sin((i * Math.PI) / 32), c[2]]), mid: [c[0] - r, c[1], c[2]], circle: { c, n: [0, 0, 1], r } });
+  const of = (a: EdgeInfo, b: EdgeInfo) => val(measureLocal([{ kind: 'edge', name: a.key!, edge: a }, { kind: 'edge', name: b.key!, edge: b }])!, 'maxDistance');
+  it('is the centre distance and both radii for two circles in one plane', () => {
+    expect(of(ring('a|b#1', [0, 0, 0], 4), ring('a|b#2', [30, 0, 0], 3))).toBeCloseTo(37, 9);
+  });
+  it('is not given for circles at different heights or for an arc', () => {
+    expect(of(ring('a|b#1', [0, 0, 0], 4), ring('a|b#2', [30, 0, 5], 3))).toBeUndefined();
+    expect(of(ring('a|b#1', [0, 0, 0], 4), ring('a|b#2', [30, 0, 0], 3, false))).toBeUndefined();
+  });
+});

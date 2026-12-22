@@ -1,6 +1,7 @@
 // Pure helpers for the feature tree: which feature a face belongs to, what depends on what, multi-select,
 // the rollback marker, and the ops for rename and delete. No DOM, no kernel.
 import type { EditOp } from '@ck/session';
+import { componentRefs, refContext, refLeaves } from '../../../packages/agent-tools/src/featureRefs';
 
 /** Feature that owns a face or edge name: `F2.C1` -> `F2`. A bare feature id gives itself; anything else null. */
 export function faceOwner(name: string): string | null {
@@ -40,25 +41,14 @@ export function revealTargets(name: string, rows: ReadonlySet<string> | readonly
 
 type Feat = { id: string; [k: string]: unknown };
 
-/** String leaves of a feature that can refer to another feature (everything but its own id and display name). */
-function refStrings(f: Feat): string[] {
-  const out: string[] = [];
-  for (const [k, v] of Object.entries(f)) if (k !== 'id' && k !== 'name') walk(v);
-  function walk(v: unknown): void {
-    if (typeof v === 'string') out.push(v);
-    else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
-  }
-  return out;
-}
-
 /** For every feature, the ids of the features that refer to it directly: by id (a sketch, a path, a seed) or as the prefix
  *  of a face / edge name (`F2.C1`). Only features other than itself; the answer is in document order. */
 export function dependents(features: Feat[]): Map<string, string[]> {
-  const refs = features.map((f) => ({ id: f.id, strings: refStrings(f) }));
+  const ctx = refContext(features);
+  const refs = features.map((f) => ({ id: f.id, strings: refLeaves(f, ['id', 'name'], ctx) }));
   const out = new Map<string, string[]>();
   for (const f of features) {
-    const hit = refs.filter((r) => r.id !== f.id && r.strings.some((s) => s === f.id || faceOwner(s) === f.id)).map((r) => r.id);
+    const hit = refs.filter((r) => r.id !== f.id && r.strings.some((s) => componentRefs(s, ctx)?.includes(f.id) ?? (s === f.id || faceOwner(s) === f.id))).map((r) => r.id);
     out.set(f.id, hit);
   }
   return out;
@@ -100,6 +90,14 @@ export function rollbackCount(anchor: string | null, ids: string[]): number | nu
   return i < 0 ? null : i + 1;
 }
 
+/** A file may carry `rollback: n` (a script or another tool wrote it). The session would build only those features on every regen,
+ *  with nothing on screen saying so and no op to change it: the number is taken off the document and becomes the app's own marker. */
+export function takeFileRollback<D extends { rollback?: unknown; features: Array<{ id: string }> }>(doc: D): { doc: D; anchor: string | null } {
+  const n = doc.rollback;
+  if (typeof n !== 'number') return { doc, anchor: null };
+  return { doc: { ...doc, rollback: null }, anchor: n >= doc.features.length ? null : n <= 0 ? '' : doc.features[Math.floor(n) - 1].id };
+}
+
 /** When the anchor feature is gone (deleted, undone), the nearest earlier feature that is still there. `before` is the
  *  id list from when the anchor was last valid. */
 export function repairAnchor(anchor: string | null, before: string[], now: string[]): string | null {
@@ -119,22 +117,30 @@ export function withRollbackInsert(ops: EditOp[], count: number | null): EditOp[
 export const renameOps = (id: string, name: string): EditOp[] => [{ op: 'set', id, path: 'name', value: name }, { op: 'set', id, path: 'autoName', value: false }];
 
 /** Ops to delete these features. A feature other features still use is removed with them only when all of them are in
- *  the selection too; otherwise the plain `remove` goes through and the session refuses it with its reason. */
+ *  the selection too; otherwise the plain `remove` goes through and the session refuses it with its reason.
+ *  In an assembly nothing cascades: the session takes a component's inner ids for features of the assembly, and a cascade would remove
+ *  components with it. A feature whose users all go is detached (only that one is removed). */
 export function deleteOps(features: Feat[], ids: string[]): EditOp[] {
   const d = dependents(features);
   const sel = new Set(ids);
+  const assembly = features.some((f) => f.type === 'insertPart');
   return features.filter((f) => sel.has(f.id)).map((f) => {
     const users = d.get(f.id) ?? [];
+    if (assembly) return { op: 'remove' as const, id: f.id, ...(users.every((u) => sel.has(u)) ? { detach: true } : {}) };
     return { op: 'remove' as const, id: f.id, ...(users.length && users.every((u) => sel.has(u)) ? { cascade: true } : {}) };
   });
 }
 
 /** The features that block a delete, read from the session's refusal ("F3 is still referenced by F4, F7 (use cascade to remove them too)"):
- *  their ids, without the ones already being deleted. Empty when the refusal is about something else. */
-export function blockingFeatures(refusal: string | undefined | null, deleting: string[]): string[] {
+ *  their ids, without the ones already being deleted. Empty when the refusal is about something else. In an assembly (`features`) only
+ *  the ones that really refer to them: the session also names components whose own ids happen to match. */
+export function blockingFeatures(refusal: string | undefined | null, deleting: string[], features: Feat[] = []): string[] {
   const m = /still referenced by (.+?) \(use cascade/.exec(refusal ?? '');
   if (!m) return [];
-  return m[1].split(',').map((x) => x.trim()).filter((x) => x && !deleting.includes(x));
+  const named = m[1].split(',').map((x) => x.trim()).filter((x) => x && !deleting.includes(x));
+  if (!features.some((f) => f.type === 'insertPart')) return named;
+  const d = dependents(features);
+  return named.filter((x) => deleting.some((id) => d.get(id)?.includes(x)));
 }
 
 /** Ops to toggle suppression on all of these: if every one is suppressed they come back, else they are all suppressed. */

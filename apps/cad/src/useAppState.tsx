@@ -12,6 +12,7 @@ import { MODE_FILTER, type DisplayLayer } from '@kit/store';
 import { Viewport } from '@kit/viewport';
 import { tangentChainOn, chainSelection } from './roundChain';
 import { edgePolylines, refLight, type RefWorld } from './refHover';
+import { replaceBoundary } from './boundaryRules';
 import { faceNames, pickValue, LIST_PATHS } from './featureCommands';
 import { selectionInField } from './listPick';
 import { type TypedPoint, type FieldSpec, type PanelSpec, type ToolOutput, type FreeItem, type Suggestion } from '@kit/sketch';
@@ -527,7 +528,15 @@ export function useAppState(deps: AppStateDeps) {
       return;
     }
     const value = pickValue(pickingPath, sel, controller.bodyEdges(), tangentChainOn());
-    if (value !== null) { setPicked({ path: pickingPath, value }); setPickingPath(null); }
+    if (value !== null) {
+      const side = /^boundaries\.(\d)$/.exec(pickingPath);
+      if (side) {
+        const patch = replaceBoundary({ boundaries: fieldNow(editingId, 'boundaries'), neighbours: fieldNow(editingId, 'neighbours') }, Number(side[1]), value as Record<string, unknown>);
+        draftRef.current = { ...draftRef.current, ...patch };
+        setPicked({ path: 'boundaries', value: patch.boundaries });
+      } else setPicked({ path: pickingPath, value });
+      setPickingPath(null);
+    }
   }, [store.selection.value, pickingPath]);
   // An edges field is read on the body its feature is applied to (the features before it), not the body on screen, which has the
   // feature applied: an edge the feature shortened or split names the edge it was, and the tangent chain runs on the edges as they were

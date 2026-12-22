@@ -1,15 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { boundaryReadout, readoutNumber, boundariesPatch, boundaryFromEdges, boundaryFromSketch, boundaryNeedsFace, boundaryNeedsFour, boundaryRefs, continuityOf, continuityPatch, neighbourOf, neighbourPatch } from './boundaryRules';
+import { boundaryReadout, readoutNumber, boundariesPatch, boundaryFromEdges, boundaryFromSketch, boundaryNeedsFace, boundaryWrongCount, boundaryRefs, boundaryOwnFace, magnitudeOf, magnitudePatch, replaceBoundary, continuityOf, continuityPatch, neighbourOf, neighbourPatch } from './boundaryRules';
 
 const edge = (f: string) => ({ kind: 'edge', faces: [f], at: [0, 0, 0] });
 const four = [edge('F2.C1'), edge('F2.C2'), edge('F2.C3'), edge('F2.C4')];
 
 describe('boundary surface rules', () => {
-  it('needs exactly four boundaries', () => {
-    expect(boundaryNeedsFour({ boundaries: four })).toBe(false);
-    expect(boundaryNeedsFour({ boundaries: four.slice(0, 3) })).toBe(true);
-    expect(boundaryNeedsFour({})).toBe(true);
+  it('takes two profiles or four curves', () => {
+    expect(boundaryWrongCount({ boundaries: four })).toBe(false);
+    expect(boundaryWrongCount({ boundaries: four.slice(0, 2) })).toBe(false);
+    expect(boundaryWrongCount({ boundaries: four.slice(0, 3) })).toBe(true);
+    expect(boundaryWrongCount({})).toBe(true);
     expect(boundaryRefs({ boundaries: ['S1', four[0]] }).map((r) => r.kind)).toEqual(['curve', 'edge']);
+  });
+  it('starts from two picked edges as the profiles', () => {
+    expect(boundaryFromEdges(four.slice(0, 2).map((e) => ({ faces: e.faces, at: e.at as [number, number, number] })))).toHaveLength(2);
+    expect(boundaryFromEdges(four.slice(0, 3).map((e) => ({ faces: e.faces, at: e.at as [number, number, number] })))).toBeNull();
+  });
+  it('with two profiles the per-boundary lists have two entries', () => {
+    const eff = { boundaries: four.slice(0, 2) };
+    expect(continuityPatch(eff, 0, 'G1')).toEqual({ continuity: ['G1', 'G0'] });
+    expect(neighbourPatch(eff, 1, 'F9')).toEqual({ neighbours: [null, 'F9'] });
+  });
+  it('magnitude is per boundary, 1 by default, and all 1 removes the field', () => {
+    const eff = { boundaries: four.slice(0, 2) };
+    expect(magnitudeOf(eff, 0)).toBe(1);
+    expect(magnitudeOf({ ...eff, magnitude: 2 }, 1)).toBe(2);
+    expect(magnitudePatch(eff, 0, 1.5)).toEqual({ magnitude: [1.5, 1] });
+    expect(magnitudePatch({ ...eff, magnitude: [1.5, 1] }, 0, 1)).toEqual({ magnitude: null });
+  });
+  it('replacing an edge keeps the others and drops the face named for the old one', () => {
+    const eff = { boundaries: four.slice(0, 2), neighbours: ['F9', 'F8'] };
+    expect(replaceBoundary(eff, 0, edge('F7.C1'))).toEqual({ boundaries: [edge('F7.C1'), four[1]], neighbours: [null, 'F8'] });
+    expect(boundaryOwnFace(eff, 0)).toBe(true);
+    expect(boundaryOwnFace({ boundaries: [{ kind: 'sketchCurve', sketch: 'S', entity: 'e1' }] }, 0)).toBe(false);
   });
   it('starts from four picked edges, or the first four curves of a sketch; otherwise nothing', () => {
     expect(boundaryFromEdges([{ faces: ['F1'], at: [1, 2, 3] }])).toBeNull();
@@ -45,7 +68,8 @@ describe('boundary surface rules', () => {
     const r = boundaryReadout({ kind: 'boundary', boundaryDeviation: 2e-7, angles: [0.012, null, 0.5, null] })!;
     expect(r.deviation).toBe(2e-7);
     expect(r.angles).toEqual([0.012, null, 0.5, null]);
-    expect(boundaryReadout({ kind: 'boundary' })!.angles).toEqual([null, null, null, null]);
+    expect(boundaryReadout({ kind: 'boundary' })!.angles).toEqual([]);
+    expect(boundaryReadout({ kind: 'boundary', angles: [0.01, null] })!.angles).toEqual([0.01, null]);
     expect(readoutNumber(0)).toBe('0');
     expect(readoutNumber(2e-7)).toBe('0');
     expect(readoutNumber(0.0000123)).toBe('0.000012');

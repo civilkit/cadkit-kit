@@ -6,11 +6,12 @@ CadKit uses Catmull-Clark subdivision. The kernel turns the cage into a solid ma
 
 ## Make a SubD solid
 
-On the **Home** tab, in the Create group, **SubD box** is the main button. Its drop-down holds the other two:
+On the **Home** tab, in the Create group, **SubD box** is the main button. Its drop-down holds the others, including **SubD plane**, the start of a body panel:
 
 | Command | The cage it starts from |
 |---|---|
 | **SubD box** | A box cage of 2 x 2 quads on each side, so it has points to move in the middle of every face |
+| **SubD plane** | A flat sheet of 4 x 4 quads in the XY plane, facing up, with its four corners held. It is a surface, not a solid: add edge loops, shape it, **Cut in half and mirror** to work one half, and give it a thickness in the Panel section |
 | **SubD ball** | A box cage pushed onto a ball. It is not a true sphere: its radius varies by about 2% |
 | **SubD cylinder** | An 8-sided cylinder about Z with two bands. The ends come out rounded, not flat |
 
@@ -45,7 +46,12 @@ Select a SubD feature in the tree (a new SubD solid is selected for you). The ca
 - **Selection.** Choose what a click picks: **Points**, **Edges** or **Faces**. The line under the buttons says what to do, and how many are selected once you have picked; **Clear** empties the selection. Shift or Ctrl adds to the selection. A face is picked by clicking inside its outline or on its centre dot. The **?** explains the dragging below.
 - **Move.** Set the **Step (mm)**, then the **−** and **+** buttons of X, Y and Z move the selection by that much, for a precise move. A **Soft radius** above 0 makes a move (by button or by drag) bring the points around the selection along, less the further they are, up to that distance. With a reference mesh shown, **Slide on reference mesh** keeps the points that move on the mesh's surface.
 - **Shape.** With faces picked, give a **Distance (mm)** and press **Extrude**: the faces grow outwards as new cage faces. With an edge picked, **Insert edge loop** adds a ring of new points and edges across the cage, so there is more cage to shape there. These appear only in the mode they belong to.
-- **Crease.** In Edges mode, **Crease the edges** keeps the picked edges sharp and **Clear the crease** makes them smooth again. A crease is where a SubD solid gets a hard edge.
+- **SubD tab, pie and commands.** Every action below is also a command: on the **SubD** ribbon tab, in the command search, and in the **SubD pie**, which opens on **R** (tap it, then flick or click a slice, or hold R and release over the slice). A command that cannot run says what it needs. **Select creased** (Edges mode) picks every creased edge at once, and **Delete faces** (Faces mode) deletes the picked faces: the cage opens, so a solid becomes a sheet (give it a Thickness to make it solid again), and a face another feature points at is kept.
+- **Box select.** Press **X** (or Shift+drag from empty space) and drag a box over the cage: the points, edges or faces inside it, by the Pick mode, are picked. A box dragged to the right takes what is wholly inside; one dragged to the left also takes what it touches. Shift adds to the pick; nothing is hidden by the body, so the whole cage inside the box is picked.
+- **Select loop / Select ring.** In Edges mode, these two buttons grow every picked edge: **Select loop** to its edge loop (the same as a double-click), **Select ring** to its edge ring, the row of parallel edges across a band of faces (it stops at a face that is not a four-sided one, or at an open edge). The picked edges then move, crease or loop together, so a whole band of the cage is one pick.
+- **Mirror half.** On a closed SubD solid, **Cut in half and mirror** cuts the cage at the **Plane** (Y = 0, X = 0 or Z = 0, through the origin), keeps the half on the side you have picked (the + side when nothing is picked) and turns the mirror on, so you shape one half and the other follows. If the cage has no points on the plane yet, an edge loop is added there first, which makes the surface a little fuller. The cage must cross the plane; the card says why when it cannot cut. Switching the mirror off afterwards leaves just the half.
+- **Edge loops.** In Edges mode, a double-click on an edge picks its whole loop: the run of edges that carries on straight through every point where four edges meet, stopping at a corner or an open edge. Shift and double-click adds the loop to what is picked. It is the quick way to pick a line round a body to crease.
+- **Crease.** In Edges mode, **Crease the edges** keeps the picked edges sharp and **Clear the crease** makes them smooth again. A crease is where a SubD solid gets a hard edge. **Weight** sets how sharp the picked edges are: 1 is a full crease, 0 is smooth, and in between the edge stays sharp for a few smoothing steps and then rounds over a short distance, like a soft character line on a car panel. The slider shows the weight the picked edges share (a dash when they differ); each release is one undo step.
 - **Shrinkwrap to mesh.** With a reference mesh shown, pulls every point of this cage onto the nearest place on the mesh, then relaxes it so the quads stay even (one undo step). **Offset** keeps the cage that far outside (or, negative, inside) the mesh.
 - **Smoothing.** How many times the cage is subdivided in the solid, from 1 to 4. Higher is smoother and slower.
 - **Done** (or the close button) leaves Edit SubD.

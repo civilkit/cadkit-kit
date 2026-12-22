@@ -4,6 +4,7 @@
 // scratch copy of the document (a `deleteBody` in `keep` mode at the end), so the file holds exactly the solids the kernel built, and the
 // open document is never touched. No DOM and no kernel here: the planning is pure, the build goes through a request function.
 import type { PartDoc } from '@ck/part-model';
+import { componentRefs, refContext, refLeaves, type RefContext } from '../../../packages/agent-tools/src/featureRefs';
 import { refOf } from './bodyOps';
 import type { BodyRow } from './bodies';
 import { partOfStep, VOLUME_TOLERANCE } from './files/sldprtImport';
@@ -131,17 +132,8 @@ export type ExtractPlan =
   | { ok: true; part: PartDoc; /** the variables that travel with it */ variables: string[]; /** bodies of the folder that other features also changed: the part builds without those changes */ shared: number }
   | { ok: false; reason: ExtractRefusal; outside: string[]; params: Record<string, string | number> };
 
-/** Every string leaf of a feature that can refer to something else: all but its own id, name, type and folder. */
-function refLeaves(f: Record<string, unknown>): string[] {
-  const out: string[] = [];
-  const walk = (v: unknown): void => {
-    if (typeof v === 'string') out.push(v);
-    else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
-  };
-  for (const [k, v] of Object.entries(f)) if (k !== 'id' && k !== 'name' && k !== 'type' && k !== 'group') walk(v);
-  return out;
-}
+/** What can refer to something else: every string leaf but the feature's own id, name, type and folder. */
+const leaves = (f: object, ctx: RefContext): string[] => refLeaves(f, ['id', 'name', 'type', 'group'], ctx);
 
 const WORD = /[A-Za-z_][A-Za-z0-9_]*/g;
 
@@ -161,9 +153,12 @@ export function planExtract(doc: PartDoc, name: string, ids: readonly string[], 
   const outsideBodies = new Set(doc.features.filter((f) => !idSet.has(f.id)).map((f) => (f as { body?: unknown }).body).filter((b): b is string => typeof b === 'string' && b !== ''));
   for (const f of feats) { const b = f.body; if (typeof b === 'string') outsideBodies.delete(b); }
   const byKind = { features: new Set<string>(), faces: new Set<string>(), bodies: new Set<string>() };
+  const ctx = refContext(doc.features);
   for (const f of feats) {
-    for (const s of refLeaves(f)) {
-      if (outsideIds.has(s)) byKind.features.add(s);
+    for (const s of leaves(f, ctx)) {
+      const component = componentRefs(s, ctx);
+      if (component) { if (component.some((x) => outsideIds.has(x))) byKind.faces.add(s); }
+      else if (outsideIds.has(s)) byKind.features.add(s);
       else { const owner = /^(F\d+)[.:@#|]/.exec(s)?.[1]; if (owner && outsideIds.has(owner)) byKind.faces.add(s); else if (outsideBodies.has(s)) byKind.bodies.add(s); }
     }
   }
@@ -173,7 +168,7 @@ export function planExtract(doc: PartDoc, name: string, ids: readonly string[], 
   // variables: the ones a feature names, and the ones those use
   const all = ((doc as unknown as { variables?: Array<{ name?: string; expr?: unknown }> }).variables ?? []).filter((v) => typeof v?.name === 'string');
   const byName = new Map(all.map((v) => [v.name!, v] as const));
-  const used = new Set<string>(), queue = feats.flatMap(refLeaves);
+  const used = new Set<string>(), queue = feats.flatMap((f) => leaves(f, ctx));
   while (queue.length) for (const w of String(queue.pop()).match(WORD) ?? []) if (byName.has(w) && !used.has(w)) { used.add(w); const e = byName.get(w)!.expr; if (typeof e === 'string') queue.push(e); }
   const variables = all.filter((v) => used.has(v.name!));
   const part = { ...doc, name, features: feats.map(({ group: _grp, ...rest }) => rest), seq: doc.seq } as unknown as Record<string, unknown>;

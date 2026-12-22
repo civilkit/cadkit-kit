@@ -249,3 +249,32 @@ describe('radial offset dimension (raddiff)', () => {
     expect(setConstraintValue(d, 'k1', 6)?.constraints[0].value).toBe(6);
   });
 });
+
+describe('a circle or arc centred on an existing point (kit #22)', () => {
+  const base = (): SketchDraft => ({
+    name: 's', plane: { kind: 'std', id: 'top' },
+    points: [{ id: 'o', x: 0, y: 0, fixed: true }, { id: 'p1', x: 10, y: 0 }, { id: 'p2', x: 20, y: 0 }, { id: 'p3', x: 40, y: 0 }, { id: 'p4', x: 45, y: 0 }, { id: 'p5', x: 40, y: 5 }],
+    entities: [{ id: 'l', type: 'line', p1: 'p1', p2: 'p2' }, { id: 'c1', type: 'circle', c: 'p1', r: 3 }],
+    constraints: [],
+  } as unknown as SketchDraft);
+  const marks = (d: SketchDraft) => annotate(d, { coincident: true }).filter((a) => a.type === 'coincident');
+  it('shows one Coincident mark at the centre that sits on a line end', () => {
+    expect(marks(base())).toEqual([{ id: 'on:c1', type: 'coincident', kind: 'mark', text: '●', at: { x: 10, y: 0 }, refs: ['c1', 'p1'] }]);
+  });
+  it('shows it for a circle at the origin and for an arc centred on another curve\'s point', () => {
+    const d = base();
+    d.entities = [{ id: 'c1', type: 'circle', c: 'o', r: 3 }, { id: 'l', type: 'line', p1: 'p3', p2: 'p2' }, { id: 'a', type: 'arc', c: 'p3', p1: 'p4', p2: 'p5' }] as never;
+    expect(marks(d).map((m) => m.id)).toEqual(['on:c1', 'on:a']);
+  });
+  it('shows none for a centre of its own, or when not asked for coincident marks', () => {
+    const d = base();
+    d.entities = [{ id: 'c1', type: 'circle', c: 'p3', r: 3 }] as never;
+    expect(marks(d)).toEqual([]);
+    expect(annotate(base())).toEqual([]);
+  });
+  it('does not double a Coincident constraint the sketch already has on that centre', () => {
+    const d = base();
+    d.constraints = [{ id: 'k', type: 'coincident', refs: ['p1', 'p2'] }] as never;
+    expect(marks(d).map((m) => m.id)).toEqual(['k']);
+  });
+});

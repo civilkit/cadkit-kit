@@ -12,7 +12,7 @@ export const SHEET_SIZES: Record<string, V2> = {
 export const SHEET_NAMES = Object.keys(SHEET_SIZES);
 export const SCALES = ['10:1', '5:1', '4:1', '2:1', '1:1', '1:2', '1:4', '1:5', '1:10', '1:20', '1:50', '1:100'];
 
-export interface Sheet { size: string; orientation: 'landscape' | 'portrait'; units: 'mm' | 'in'; scale: string; projection: 'third' | 'first'; margin: number }
+export interface Sheet { size: string; orientation: 'landscape' | 'portrait'; units: 'mm' | 'in'; scale: string; projection: 'third' | 'first'; margin: number; /** zone letters and numbers in the margin */ grid?: boolean }
 export interface TitleBlock { title: string; partNo: string; material: string; author: string; date: string; revision: string; mass: string; company: string }
 
 export type ViewKind = 'std' | 'proj' | 'section' | 'detail' | 'aux';

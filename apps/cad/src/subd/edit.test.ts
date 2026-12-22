@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { subd } from '@ck/part-model';
-import { mirrorRebuildOps, mirrorStandsApart, isPanel, mirrorOps, mirrorProblem, movedData, rebuildOps, thicknessOps, opensInEditSubd, creaseOps, dataOf, extrudeOps, isSubd, levelOps, loopOps, moveOps, opsFor, selectedPoints, shapeOf, cageProblems } from './edit';
+import { subdPlaneOps } from '../subdCreators';
+import { mirrorRebuildOps, mirrorStandsApart, isPanel, mirrorOps, mirrorProblem, movedData, rebuildOps, thicknessOps, opensInEditSubd, creaseOps, halfMirrorOps, sideOfSelection, edgeWeight, weightOps, weightToSharpness, sharpnessToWeight, dataOf, extrudeOps, isSubd, levelOps, loopOps, moveOps, opsFor, selectedPoints, shapeOf, cageProblems } from './edit';
 
 const f = { id: 'F1', type: 'subd', cage: subd.boxCage([20, 20, 20]), creases: [], corners: [], level: 1 };
 const apply = (ops: Array<{ path?: string; value?: unknown }>) => ({ ...f, ...Object.fromEntries(ops.map((o) => [o.path!, o.value])) });
@@ -33,6 +34,24 @@ describe('subd edits', () => {
     const g = apply(loopOps(f, [0, 1]) as never);
     expect(g.cage.faces.length).toBeGreaterThan(f.cage.faces.length);
     expect(cageProblems(g)).toEqual([]);
+  });
+  it('a crease weight maps to the kernel sharpness and back, and the picked edges report their shared weight', () => {
+    expect(weightToSharpness(1)).toBeUndefined();          // a full crease
+    expect(weightToSharpness(0)).toBe(0);                  // clears it
+    expect(weightToSharpness(0.5)).toBe(2);                // sharp for two levels
+    expect(sharpnessToWeight(undefined)).toBe(1);
+    expect(sharpnessToWeight(1)).toBe(0.25);
+    expect(sharpnessToWeight(9)).toBe(1);
+    expect(weightOps(f, [], 0.5)).toBeNull();
+    const half = apply(weightOps(f, [[0, 1], [1, 2]], 0.5) as never);
+    expect(half.creases).toEqual([[0, 1, 2], [1, 2, 2]]);
+    expect(edgeWeight(half, [[1, 0], [1, 2]])).toBe(0.5);   // either direction of an edge
+    expect(edgeWeight(half, [[0, 1], [2, 3]])).toBeNull();  // mixed: one creased, one smooth
+    expect(edgeWeight(half, [[2, 3]])).toBe(0);
+    expect(edgeWeight(half, [])).toBeNull();
+    const full = apply(weightOps(half, [[0, 1]], 1) as never);
+    expect(edgeWeight(full, [[0, 1]])).toBe(1);
+    expect(apply(weightOps(full, [[0, 1], [1, 2]], 0) as never).creases).toEqual([]);
   });
   it('creases and uncreases edges', () => {
     expect(creaseOps(f, [])).toBeNull();
@@ -138,6 +157,51 @@ describe('body panels: mirror, thickness, rebuild, seam', () => {
     const bad = mirrorRebuildOps({ ...base, source: { ...src, pointsPerSection: 2 } } as never, true, 'xz', cross);
     expect(bad.ops).toBeNull(); expect(bad.problem).toMatch(/crosses the symmetry plane|plane/);
     expect(mirrorRebuildOps(sheet(), true, 'xz', ls)).toEqual({ ops: null, problem: null });   // no sections: the plain mirror is used
+  });
+  it('cuts a closed cage in half at a plane and mirrors the half back (Mirror half)', () => {
+    for (const div of [[2, 2, 2], [1, 1, 1], [3, 3, 3]] as Array<[number, number, number]>) {
+      const box = { ...f, cage: subd.boxCage([20, 20, 20], div) };
+      const r = halfMirrorOps(box, 'xz', 1);
+      expect(r.problem).toBeNull();
+      const g = (r.ops![0] as unknown as { feature: typeof f & { symmetry?: { plane: { id: string } } } }).feature;
+      expect(g.symmetry?.plane.id).toBe('xz');
+      const ys = (g.cage.points as number[][]).map((p) => p[1]);
+      expect(Math.min(...ys)).toBeGreaterThanOrEqual(-1e-9);                          // only the Y >= 0 half is kept
+      expect(ys.some((y) => Math.abs(y) < 1e-9)).toBe(true);                          // with points on the plane
+      // the half is open along the seam and mirrors to a closed cage of the same shape as the whole box
+      expect(subd.checkCage(g.cage, { open: true })).toEqual([]);
+      const m = subd.mirrorCage({ cage: g.cage, creases: g.creases, corners: g.corners }, { origin: [0, 0, 0], normal: [0, 1, 0] });
+      expect(subd.checkCage(m.data.cage)).toEqual([]);
+      const ys2 = (m.data.cage.points as number[][]).map((p) => p[1]);
+      expect(Math.min(...ys2)).toBeCloseTo(-10, 6); expect(Math.max(...ys2)).toBeCloseTo(10, 6);
+    }
+    // the other side, and the plane the cage does not cross, and a panel
+    const box = { ...f, cage: subd.boxCage([20, 20, 20], [2, 2, 2]) };
+    const neg = (halfMirrorOps(box, 'yz', -1).ops![0] as unknown as { feature: typeof f }).feature;
+    expect(Math.max(...(neg.cage.points as number[][]).map((p) => p[0]))).toBeLessThanOrEqual(1e-9);
+    const off = { ...f, cage: subd.boxCage([20, 20, 20], [2, 2, 2], [0, 100, 0]) };
+    expect(halfMirrorOps(off, 'xz').problem).toMatch(/does not cross/);
+    expect(halfMirrorOps({ ...f, thickness: { t: 1 } }, 'xz').problem).toMatch(/already mirrored/);
+    // creases on the kept half stay, on the cut half go
+    const cr = { ...box, creases: [[0, 1]] as never };
+    expect(halfMirrorOps(cr, 'xz').ops).not.toBeNull();
+  });
+  it('a SubD plane (a sheet) is cut in half and mirrored too: half the points, the seam on the plane, open all round', () => {
+    const plane = subdPlaneOps({ doc: { features: [] }, box: null } as never)![0] as unknown as { feature: Record<string, unknown> };
+    const sheet = { ...f, ...(plane.feature as object), id: 'F9' } as never as typeof f;
+    const r = halfMirrorOps(sheet, 'xz', 1);
+    expect(r.problem).toBeNull();
+    const g = (r.ops![0] as unknown as { feature: typeof f }).feature;
+    expect((g.cage.points as number[][]).every((p) => p[1] >= -1e-9)).toBe(true);
+    expect(g.cage.faces.length).toBe(8);
+    expect(subd.checkCage(g.cage, { open: true })).toEqual([]);
+  });
+  it('the side kept follows the selection', () => {
+    const box = { ...f, cage: subd.boxCage([20, 20, 20], [2, 2, 2]) };
+    const P = box.cage.points as number[][];
+    const neg = P.findIndex((p) => p[1] < -1);
+    expect(sideOfSelection(box, { points: [neg] }, 'xz')).toBe(-1);
+    expect(sideOfSelection(box, {}, 'xz')).toBe(1);
   });
 });
 

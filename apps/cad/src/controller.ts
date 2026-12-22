@@ -33,7 +33,7 @@ import { t } from './i18n';
 import { Profiler, lastProfile, profileLine, PROFILE_NOTE_MS, recipeStamp, rememberBuild, startProgress, typicalBuild } from './regenProfile';
 import { clampDepthOps, clampToTip, editsDraft, limitsOf, mayHaveTip, tipErrors, type Tip } from '@kit/viewdata';
 import { refLabel, syncNameOps } from './featureCreators';
-import { deleteOps, repairAnchor, rollbackCount as countOf, withRollbackInsert } from './treeActions';
+import { deleteOps, repairAnchor, rollbackCount as countOf, takeFileRollback, withRollbackInsert } from './treeActions';
 import { detachDeleteOps, isValidFrame } from './frozenPose';
 import { listPick } from './listPick';
 import { fetchSurfaces, hasSurfaceFeatures, mergedView, surfaceNames, toViewSurfaces, withSurfaces } from './surfaceView';
@@ -245,7 +245,7 @@ export class Controller {
     this.store.busy.value = true;
     setFoldFraction(1);   // a new session builds folded; the fold slider follows
     try {
-      normalizePartFormat(doc);
+      normalizePartFormat(doc); const fromFile = takeFileRollback(doc); doc = fromFile.doc;
       if (isNewerPart(doc)) this.store.notify(t('app.notice.newerPart', { version: String((doc as { version?: unknown }).version) }), 'warn');
       if (this.realLoad) await this.whenReal();   // an earlier part is still being built in the background: it finishes first
       // the fonts travel in the file, not in the session's document (they would be copied with every edit and sent with every regen)
@@ -256,7 +256,7 @@ export class Controller {
         this.documentId = `d${++docIdSeq}-${Math.random().toString(36).slice(2, 8)}`;
         this.docExtra = {}; this.extraRev++;
         for (const k of ['explode', 'drawing', 'script', 'scriptLang', 'scriptSig', 'appearance', 'faceAppearance', 'bodyNames', 'view', 'sources', 'cosmeticKnurls', 'meshes', 'underlays', 'pluginRuns']) { const v = (doc as unknown as Record<string, unknown>)[k]; if (v) this.docExtra[k] = structuredClone(v); }
-        this.rollbackAnchor = null; this.rejected = null; this.lastIds = []; this.docName = null; this.material = null; this.materialSteps = []; this.redoStack = []; this.docSteps.clear();
+        this.rollbackAnchor = fromFile.anchor; this.rejected = null; this.lastIds = []; this.docName = null; this.material = null; this.materialSteps = []; this.redoStack = []; this.docSteps.clear();
         this.tipNoteV = null; this.limits = new Map();
         this.dropSketchSession();   // a sketch open on the old part has nothing to stand on in the new one
       };

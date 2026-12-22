@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { subd } from '@ck/part-model';
-import { chainPolyline, panelCage, panelSource, sectionPolyline, sectionsOf, symmetryPlane, type FrameLike, type SketchLike } from './sections';
+import { chainPolyline, panelCage, panelSource, sectionPolyline, sectionsOf, symmetryPlane, symmetryPlaneRef, type FrameLike, type SketchLike } from './sections';
 
 const pts = (...xy: Array<[number, number]>) => xy.map(([x, y], i) => ({ id: `p${i + 1}`, x, y }));
 const polyline = (id: string, xy: Array<[number, number]>): SketchLike => ({ id, type: 'sketch', points: pts(...xy), entities: xy.slice(1).map((_, i) => ({ id: `e${i + 1}`, type: 'line', p1: `p${i + 1}`, p2: `p${i + 2}` })) });
@@ -61,6 +61,9 @@ describe('section sketches', () => {
     expect(symmetryPlane({})!.normal).toEqual([0, 1, 0]);
     expect(symmetryPlane({ plane: { kind: 'std', id: 'yz' } })!.normal).toEqual([1, 0, 0]);
     expect(symmetryPlane({ plane: { kind: 'std', id: 'xy' }, tolerance: 0.01 })!.tolerance).toBe(0.01);
+    expect(symmetryPlaneRef('xy')).toEqual({ kind: 'std', id: 'front' });                       // the kernel knows Z = 0 as `front`
+    expect(symmetryPlaneRef('yz')).toEqual({ kind: 'std', id: 'yz' });
+    expect(symmetryPlane({ plane: { kind: 'std', id: 'front' } })!.normal).toEqual([0, 0, 1]);
     expect(symmetryPlane({ plane: { kind: 'plane', id: 'F3' } as never })).toBeNull();
     expect(symmetryPlane(undefined)).toBeNull();
   });

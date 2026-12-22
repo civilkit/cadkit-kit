@@ -50,6 +50,7 @@ import { draftOf as sk3dDraftOf, emptyDraft as sk3dEmpty, normalPlane as sk3dNor
 import { MeshPanel } from './meshes/MeshPanel';
 import { decode as decodeMesh, meshesOf, nearestOnMeshes, pickMeshes, worldBox, MESH_KEY, MeshRec } from './meshes/meshDoc';
 import { DENSITY_MAX_AXIS, buildHalfShellCage, buildQuadBoxCage, chooseGridDivisions, shrinkwrapCage } from './subd/shrinkwrap';
+import { symmetryPlaneRef } from './subd/sections';
 import { buildMeshRecord, guessUnit, meshNoteLines, probeMesh, type MeshKind, type MeshProbe } from './meshes/meshImport';
 import { planeThrough, type PlaneKind } from './meshes/meshEdit';
 import type { StlUnit } from '@kit/io';
@@ -1364,7 +1365,7 @@ export function useWizards(deps: WizardsDeps) {
             id, name: `${rec.name} (SubD)`, type: 'subd',
             op: half && !(preset.thickness > 0) ? 'surface' : 'newBody',
             level: 1, cage: { points, faces: base.faces }, creases: [], corners: [],
-            ...(half ? { symmetry: { plane: { kind: 'std', id: preset.mirrorPlane } } } : {}),
+            ...(half ? { symmetry: { plane: symmetryPlaneRef(preset.mirrorPlane) } } : {}),
             ...(half && preset.thickness > 0 ? { thickness: { t: preset.thickness, side: preset.side } } : {}),
           };
           await timed(() => controller.edit([{ op: 'add', feature: feat as never }], 'shrinkwrap'));

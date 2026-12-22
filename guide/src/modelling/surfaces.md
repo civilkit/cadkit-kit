@@ -100,12 +100,13 @@ A closed blend (a full torus round a circular edge) can be knitted into a solid 
 
 ## Boundary surface
 
-Boundary surface makes one four-sided sheet through four curves that form a closed loop (a Coons patch, a smooth blend of the four sides). Use it to close a gap whose edges you already have.
+Boundary surface makes one sheet (a Coons patch, a smooth blend of its sides) between two edges, or through four curves that form a closed loop. Use it to close a gap whose edges you already have.
 
-1. Pick the four edges in order round the loop, or have a sketch with four curves.
+1. Shift+click two opposite edges (the **profiles**), or four edges in order round the loop, or have a sketch with four curves.
 2. Choose **Surfaces > Create > Boundary surface**.
-3. Check the order of the curves in the form: each one must start where the one before ends. The face normal follows this order (right-hand rule).
-4. For each boundary choose **Touching (G0)** or **Tangent (G1)**. A tangent boundary needs its neighbour face; an edge picked on a face uses that face.
+3. With two profiles the other two sides are made for you: straight where neither profile is tangent, and leaving a tangent profile square to it, in line with its face. With four curves, check their order in the form: each one must start where the one before ends. The face normal follows this order (right-hand rule).
+4. For each side you picked choose **Touching (G0)** or **Tangent (G1)**. A tangent side uses the face its edge belongs to; for any other curve, name the face. **Magnitude** (1 by default, up to 10) sets how far the surface holds that direction before it turns to the other side.
+5. **Pick** beside a side swaps it for another edge.
 
 The tolerances are the largest distance of the sides from your curves (0.001 mm), the largest gap at a corner (0.00001 mm) and the largest tangent angle error (0.1 degrees). Curvature continuity (G2, G3) is not offered. If the curves do not meet, cross, fold the patch or are too detailed, the command says which boundary and where.
 

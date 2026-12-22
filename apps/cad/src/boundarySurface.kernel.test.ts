@@ -31,4 +31,22 @@ describe('boundary surface on the real kernel', () => {
     const doc = { features: [quad('F1', [[0, 0], [20, 0], [10, 15]])] };
     expect(boundarySurfaceOps({ doc, selection: [], selectedId: 'F1', mode: 'none', edges: [], box: null } as never)).toBeNull();
   });
+  // Sheets as picked in the view: their open edges (one face each) become the sides.
+  const arc = (id: string, y: number, h: number): Wire[] => [
+    { type: 'plane', id: 'P' + id, mode: 'frame', origin: [0, y, 0], xDir: [y < 0 ? 1 : -1, 0, 0], yDir: [0, 0, 1] },
+    { type: 'sketch', id: 'S' + id, plane: { kind: 'feature', id: 'P' + id }, constraints: [],
+      points: [{ id: 'c', x: 0, y: (h * h - 400) / (2 * h) }, { id: 'a', x: 20, y: 0 }, { id: 'b', x: -20, y: 0 }], entities: [{ id: 'e1', type: 'arc', c: 'c', p1: 'a', p2: 'b' }] },
+    { type: 'surfaceExtrude', id, sketch: 'S' + id, end: 'blind', depth: 15 },
+  ];
+  it('two picked sheet edges make a surface between them', async () => {
+    const sheets = [...arc('W1', -20, 12), ...arc('W2', 20, 8)];
+    const s0 = await open(sheets);
+    const edges = ((await s0.regenReport()).surfaces as Array<[string, { edges: Array<{ key: string; faces: string[]; mid: number[]; line?: boolean }> }]>).flatMap((x) => x[1].edges);
+    const near = (id: string) => edges.find((e) => e.faces[0] === id + '.S.e1' && !e.line && Math.abs(Math.abs(e.mid[1]) - 20) < 1e-6)!;
+    const ops = boundarySurfaceOps({ doc: { features: sheets }, selection: [near('W1').key, near('W2').key], selectedId: null, mode: 'edge', edges, box: null } as never);
+    const feature = (ops![0] as { feature: Wire }).feature;
+    expect(feature.boundaries).toHaveLength(2);
+    const s = await open([...sheets, { ...feature, id: 'B', continuity: ['G1', 'G1'] }]);
+    expect((await s.regenReport()).errors).toEqual([]);
+  }, 120_000);
 });

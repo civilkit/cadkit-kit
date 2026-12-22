@@ -162,7 +162,7 @@ function PartsSection({ host }: { host: AsmHost }): JSX.Element {
     if (!chosen) return;
     setBusy(true);
     try {
-      const f = insertFeature(chosen.part, place, { source: chosen.source, fixed });
+      const f = insertFeature(chosen.part, place, { source: chosen.source, fixed, doc: host.doc });
       if (await host.edit([{ op: 'add', feature: f }])) host.notify(t('asm.insert.inserted', { name: String(f.name) }));
     } finally { setBusy(false); }
   };
@@ -256,6 +256,13 @@ function PartsSection({ host }: { host: AsmHost }): JSX.Element {
     await refreshFromFile(r);
   };
 
+  const staleLinks = rows.filter((r) => { const s = getComponentLinkStatus(host.doc, r.id, availableSources); return s?.linked && s.outOfDate && s.sourceAvailable; });
+  const updateAllLinks = async () => {
+    if (!host.doc) return;
+    const { ops, updatedIds } = updateLinkedComponentsOps(host.doc, availableSources, staleLinks.map((r) => r.id));
+    if (ops.length && (await host.edit(ops))) host.notify(t('asm.link.updatedDone', { n: updatedIds.length }));
+  };
+
   const breakLink = async (r: ComponentRow) => {
     if (!host.doc) return;
     const ops = breakComponentLinkOps(host.doc, r.id);
@@ -287,6 +294,7 @@ function PartsSection({ host }: { host: AsmHost }): JSX.Element {
       </section>
       <div class="grp">{t('asm.parts.list')}</div>
       {rows.some((r) => r.source) ? <div class="asm-bar"><button class="btn" disabled={busy} title={t('asm.refresh.allTip')} data-action="refresh-all" onClick={() => void refresh()}>{t('asm.refresh.all')}</button></div> : null}
+      {staleLinks.length ? <div class="asm-bar"><button class="btn" data-action="update-all-links" onClick={() => void updateAllLinks()}>{t('asm.link.updateAll', { n: staleLinks.length })}</button></div> : null}
       {rows.length === 0 ? <div class="empty">{t('asm.parts.empty')}</div> : null}
       {rows.map((r) => {
         const hidden = host.hidden.includes(r.id);

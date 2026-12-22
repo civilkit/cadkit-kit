@@ -4,6 +4,64 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.54 - 2026-12-22
+
+- **Deleting in an assembly never takes other components along.** The app took an inserted part's own feature numbers for the assembly's, so deleting a mate could pull a component into the delete.
+- **Deleting a component with mates works again.** It was refused with a message that a mate is still referenced.
+- **Sketch: Mirror stays on screen on a laptop.** It now sits next to Trim, and the Make construction label is no longer cut off.
+- **Update all for linked components.** When linked components are out of date, one button above the list brings them all up to date in one step.
+- **BOM item numbers stay put.** Removing a part no longer renumbers the others, so balloons and the parts list keep matching.
+- **Drawing: grid references.** Sheet and title block has a Grid references switch: zone numbers and letters in the margin.
+- **An axis can be changed after it is made:** along a line, or where two planes meet.
+- **Split face: the cutting plane can be changed** in the editor, with its offset and a flip.
+- **Three more options can be set in the editor.** A circular pattern has Reverse direction, a mirror has its Mirror plane (a standard plane or a Plane feature) and a draft has its Neutral plane.
+- **Sketch: a circle or arc centred on an existing point shows the Coincident mark,** as other joined points do.
+- **SolidCraft import: two more kinds of extrude come in.** Profiles named by their number in the sketch's profile list, and an extrude that goes Through All one way and a set distance the other.
+- **Save no longer replaces a file that changed elsewhere.** If another tab or a synced folder changed it since you opened or saved it, you are told and asked where to save.
+- **Measure shows the maximum distance between two round edges** in one plane (far side to far side), beside the minimum and centre distances.
+- **A hole can end at a face.** End condition has Up to face and Offset from face: click the face in the view.
+- **Variable chamfer.** Chamfer type has Variable: a distance at one end of each edge and another at the other.
+- **Partial fillets and chamfers, and a corner setback.** Start and End offset stop a blend short of the ends of its edges; a fillet also has Setback for a corner where three edges meet.
+- **Torus and coil: centre and New body / Add / Cut in the editor,** and a coil's length can be given by its height.
+
+## 0.8.53 - 2026-12-22
+
+- Boundary surface: each row names its edge by the surface it belongs to and lights it on hover, and the row's number is shown on the edge in the view.
+- **Boundary surface works from the edges of surfaces.** Picking open edges of sheets left the button greyed out.
+- **Thicken works on every surface you pick.** Picking faces of several surfaces makes a Thicken for each in one step; before, only one was thickened, and it could be a surface you had not picked.
+- **Boundary surface from two edges, with a tangent magnitude.** Pick two opposite edges and the sides between them are made for you; a tangent side has a Magnitude, and any picked edge can be swapped in the form.
+- **A file saved with a rollback position now opens rolled back.** Such files (written by a script or another tool) used to show every feature as on while building only the first ones; now the tree shows where the model stops and Roll forward builds the rest.
+- **SolidCraft files: surface lofts and the walls thickened from them.** A surface loft now imports as a loft sheet, and a thicken of it (a cone wall on a plate, say) builds on the side SolidCraft grows it, instead of the loft being left out and the thicken failing.
+- **SolidCraft files: surface revolves, cones, pipes, drafts and bounding boxes.** These features now convert instead of being left out, and a revolve about a world axis converts too; checked against the volumes SolidCraft gives for the same files.
+- **SolidCraft files: copies of bodies keep SolidCraft's names.** Bodies copied by a pattern or a mirror are named `Body (2)`, `Body (3)` as in SolidCraft, so later features that name them find them, and a rectangular pattern of bodies converts.
+- **Delete faces works on a mirrored SubD body.** After **Cut in half and mirror**, Delete faces was refused ("the cage is open, so it makes a sheet"). The feature now becomes a sheet, as it does for an unmirrored body; give it a **Thickness** to make it solid again.
+
+## 0.8.52 - 2026-12-21
+
+- **A new Fillet or Chamfer starts at the largest size that builds.** When the size a new fillet or chamfer starts with (the last one you used) is too big for the edges you picked, the editor now sets the largest size the kernel names instead of opening on an error, and says so. A size you type yourself, or an existing feature, still shows the error with its **Use the largest size** button.
+
+## 0.8.51 - 2026-12-21
+
+- **Box select in Edit SubD.** Press **X**, or Shift+drag from empty space, and drag a box over the cage: what is inside is picked in the pick mode (a box dragged right takes what is wholly inside, one dragged left also what it touches); Shift adds to the pick.
+- **A SubD pie menu on R.** Press R in Edit SubD for a pie of the SubD actions (select loop or ring, insert edge loop, extrude, crease, delete faces, cut in half and mirror, select creased); a flick picks one, and a slice that cannot run says why.
+- **A SubD tab, Delete faces and Select creased.** The Edit SubD actions are commands now: on a new **SubD** tab, in the pie and in the command search. **Delete faces** opens the cage where you pick (the body becomes a sheet; a face another feature points at is kept), and **Select creased** picks every creased edge.
+
+- **SubD plane.** **SubD plane**, in the SubD drop-down, adds a flat sheet of 4 x 4 quads with its four corners held: the start of a body panel. Cut it in half and mirror it, shape one half, and the other side follows.
+- **Greyed-out commands say what to do.** Hover a greyed-out command and its tooltip says what it needs (a face to pick, a closed sketch, two profile sketches, a part to open first); before, most said only that it was unavailable, and the tip never opened on a disabled button. Edit SubD says why Move and Select loop/ring are off.
+
+## 0.8.50 - 2026-12-21
+
+- **Crease weight for SubD edges.** In Edit SubD the Crease section has a **Weight** slider: 1 is a full crease, 0 is smooth, and in between the edge stays sharp for a little and then rounds.
+- **Double-click a SubD edge to pick its loop.** In Edit SubD a double-click on a cage edge picks its whole edge loop; Shift+double-click adds the loop to the pick.
+- **Select ring and Select loop in Edit SubD.** In Edges mode, **Select ring** grows the picked edges to the row of parallel edges across a band of faces, and **Select loop** to their loop, so a whole band moves or creases together.
+- **Cut a SubD body in half and mirror it.** A closed SubD solid gets a **Mirror half section**: pick a plane, **Cut in half and mirror**, and shaping one side shapes both. The Z = 0 mirror plane works now.
+- **Booleans on small or far overlaps.** Cuts and unions of analytic bodies that overlap by a very small amount, or sit far from the origin, are built exactly; when a case cannot be resolved the card says so (overlap unresolved) instead of giving a wrong body.
+- **Booleans between turned bodies.** Solids of revolution about one axis are solved on their profiles when the general boolean refuses.
+- **Exact volume and mass for more bodies.** Cylinder, cone and sphere faces use closed forms where they can be trusted and fall back to numeric integration where they cannot.
+- **Sweep, loft, thicken and extend are steadier.** A bend narrower than the profile is refused as a pinch, a loft section too small to resolve says so, and cylinder and cone walls thicken and extend.
+- **Large hole and pattern arrays are fast again.** A countersink as wide as its hole becomes the plain bore with a warning, and pattern copies are checked apart without the slowdown on big arrays.
+- **A cut that misses can keep the body.** The `noEffectOk` option keeps the body with a warning when a cut is proved to miss it.
+
 ## 0.8.49 - 2026-12-18
 
 - **Shrinkwrap a mesh into a SubD body.** In the mesh panel, **Shrinkwrap to SubD** wraps a clean all-quad SubD cage onto an imported mesh: a closed solid, or an open half-shell mirrored on a plane, at Coarse, Medium or Fine density, with a thickness, the skin side (inward or outward), an offset and a clip below a height. In Edit SubD, **Shrinkwrap to mesh** pulls an existing cage onto the visible reference mesh in one undo step, and Move has a **Soft radius** and **Slide on reference mesh**, which keeps the dragged points on the mesh surface.

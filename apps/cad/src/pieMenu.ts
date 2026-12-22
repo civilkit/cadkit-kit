@@ -13,16 +13,17 @@ export const PIE_INNER = 58, PIE_OUTER = 150, PIE_HUB = 52, PIE_GAP = 4, PIE_ICO
 /** A key released sooner than this after opening the pie leaves it open (click or flick to choose). */
 export const PIE_TAP_MS = 280;
 
-/** The three pies, by the ribbon's own command ids: curves, surfaces, and edit (trim, knit and friends). Keys: see PIE_KEYS. */
+/** The four pies, by the ribbon's own command ids: curves, surfaces, edit (trim, knit and friends) and SubD (the Edit SubD actions). Keys: see PIE_KEYS. */
 export const PIES: PieDef[] = [
   { id: 'pie-curves', title: 'pie.curves', items: ['sketch-here', 'add-helix', 'add-project-curve', 'add-edit-curve', 'add-offset-curve', 'add-composite-curve', 'add-pipe', 'sketch-pick-plane'] },
   { id: 'pie-surfaces', title: 'pie.surfaces', items: ['add-surface-planar', 'add-surface-extrude', 'add-surface-revolve', 'add-surface-loft', 'add-sweep-surface', 'add-blend-surface', 'add-fill', 'add-extend'] },
   { id: 'pie-edit', title: 'pie.edit', items: ['add-fillet', 'add-trim-surface', 'add-knit', 'add-thicken', 'add-offset-surface', 'add-freeform', 'add-delete-face', 'add-split-face'] },
+  { id: 'pie-subd', title: 'pie.subd', items: ['subd-select-loop', 'subd-select-ring', 'subd-insert-loop', 'subd-extrude', 'subd-crease', 'subd-delete-faces', 'subd-mirror-half', 'subd-select-creased'] },
 ];
 export const PIE_IDS = PIES.map((p) => p.id);
 export const isPieId = (id: string): boolean => PIE_IDS.includes(id);
 /** The keys the pies ship on (rebindable in the keyboard shortcuts like any other). A, D and W are free in the model view; while sketching the sketch tools own the letters. */
-export const PIE_KEYS: Record<string, string> = { 'pie-curves': 'A', 'pie-surfaces': 'D', 'pie-edit': 'W' };
+export const PIE_KEYS: Record<string, string> = { 'pie-curves': 'A', 'pie-surfaces': 'D', 'pie-edit': 'W', 'pie-subd': 'R' };
 
 export const pieById = (id: string): PieDef | undefined => PIES.find((p) => p.id === id);
 

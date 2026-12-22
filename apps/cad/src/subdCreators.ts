@@ -23,6 +23,22 @@ export function subdBoxOps(c: Ctx): EditOp[] | null {
   return make(subd.boxCage([s, s, s], [2, 2, 2]));
 }
 
+/**
+ * A flat SubD plane: a sheet of 4 x 4 quads lying in the XY plane at the origin, facing up, with its four corners held. It is a
+ * surface (an open cage), the start of a body panel: shape it, add edge loops, mirror it (Mirror half) and give it a thickness.
+ */
+export function subdPlaneOps(c: Ctx): EditOp[] | null {
+  if (!c.doc) return null;
+  const s = subdSize(c) * 1.5, n = 4;
+  const at = (i: number) => -s / 2 + (s * i) / n;
+  const id = (ix: number, iy: number) => iy * (n + 1) + ix;
+  const points: Array<[number, number, number]> = [];
+  for (let iy = 0; iy <= n; iy++) for (let ix = 0; ix <= n; ix++) points.push([at(ix), at(iy), 0]);
+  const faces: number[][] = [];
+  for (let iy = 0; iy < n; iy++) for (let ix = 0; ix < n; ix++) faces.push([id(ix, iy), id(ix + 1, iy), id(ix + 1, iy + 1), id(ix, iy + 1)]);
+  return [{ op: 'add', feature: { type: 'subd', op: 'surface', cage: { points, faces }, corners: [id(0, 0), id(n, 0), id(0, n), id(n, n)], level: 1 } }];
+}
+
 /** A ball-like SubD cage at the origin (its radius within about 2% of half the size). */
 export function subdBallOps(c: Ctx): EditOp[] | null {
   if (!c.doc) return null;

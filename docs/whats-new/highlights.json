@@ -1,4 +1,131 @@
 {
+ "0.8.54": [
+  {
+   "id": "variable-chamfer",
+   "title": "Variable chamfer",
+   "blurb": "Chamfer type has Variable: give one distance for one end of the edge and another for the other.",
+   "guide": "/docs/cad/modelling/edges.html#chamfer",
+   "guideText": "Chamfer"
+  },
+  {
+   "id": "partial-fillet",
+   "title": "Partial fillets and chamfers",
+   "blurb": "Start offset and End offset stop a fillet or chamfer short of the ends of its edge.",
+   "guide": "/docs/cad/modelling/edges.html#fillet",
+   "guideText": "Fillet"
+  },
+  {
+   "id": "mirror-plane",
+   "title": "Change the plane of a mirror",
+   "blurb": "A mirror now has its Mirror plane in the editor. A draft, a split face and an axis can be changed in the same way.",
+   "guide": "/docs/cad/modelling/patterns.html#mirror",
+   "guideText": "Mirror"
+  },
+  {
+   "id": "coil-height",
+   "title": "Set a coil by its height",
+   "blurb": "A coil can be given a height instead of a number of turns, and a coil or torus has its centre and New body, Add or Cut in the editor.",
+   "guide": "/docs/cad/modelling/solids.html#coil",
+   "guideText": "Coil"
+  }
+ ],
+ "0.8.53": [
+  {
+   "id": "boundary-two-edges",
+   "title": "Boundary surface from two edges",
+   "blurb": "Pick an edge of one sheet, Shift+click an edge of another and press Boundary: the sides between them are made for you. Set an edge to Tangent and its Magnitude sets how far the tangent holds.",
+   "guide": "/docs/cad/modelling/surfaces.html#boundary-surface",
+   "guideText": "Boundary surface"
+  },
+  {
+   "id": "boundary-sheet-edges",
+   "title": "Boundary surface from the edges of sheets",
+   "blurb": "The open edges of surfaces can be picked as sides. Each row of the card carries a number that also sits on its edge in the view, and hovering a row lights the edge.",
+   "guide": "/docs/cad/modelling/surfaces.html#boundary-surface",
+   "guideText": "Boundary surface"
+  },
+  {
+   "id": "thicken-several",
+   "title": "Thicken several surfaces at once",
+   "blurb": "Pick faces of several surfaces and Thicken makes one for each in one step.",
+   "guide": "/docs/cad/modelling/surfaces.html#trim-knit-thicken",
+   "guideText": "Trim, knit, thicken"
+  },
+  {
+   "id": "opens-rolled-back",
+   "title": "A rolled back file opens rolled back",
+   "blurb": "A file saved with a rollback position now opens that way: the tree shows where the model stops, and Roll forward builds the rest.",
+   "guide": "/docs/cad/modelling/history.html#the-rollback-bar",
+   "guideText": "Guide"
+  }
+ ],
+  "0.8.51": [
+    {
+      "id": "subd-plane",
+      "title": "SubD plane: start a body panel from a flat sheet",
+      "blurb": "SubD plane, in the SubD drop-down, adds a flat sheet of 4 x 4 quads with its corners held, the start of a body panel. Cut it in half and mirror it, then lift a point of the half: the other side follows.",
+      "guide": "/docs/cad/modelling/subd.html#make-a-subd-solid",
+      "guideText": "Make a SubD solid"
+    },
+    {
+      "id": "disabled-hints",
+      "title": "Greyed-out commands say what to do",
+      "blurb": "Hover a greyed-out command and its tooltip now says what it needs: a face to pick, a closed sketch, two profile sketches, a part to open first. Before, most only said they were unavailable, and the tooltip never opened at all.",
+      "guide": "/docs/cad/modelling/subd.html#make-a-subd-solid",
+      "guideText": "Make a SubD solid"
+    },
+    {
+      "id": "subd-pie",
+      "title": "A SubD pie menu on R",
+      "blurb": "Press R in Edit SubD for a pie of the SubD actions: select loop or ring, insert an edge loop, extrude, crease, delete faces and cut in half and mirror. A flick picks one, and a slice that cannot run says why.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    },
+    {
+      "id": "subd-delete-faces",
+      "title": "SubD tab, Delete faces and Select creased",
+      "blurb": "The Edit SubD actions are commands now, on a new SubD tab and in the command search. Delete faces opens the cage where you pick (the body becomes a sheet), and Select creased picks every creased edge at once.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    },
+    {
+      "id": "subd-box-select",
+      "title": "Box select in Edit SubD",
+      "blurb": "Press X, or Shift+drag from empty space, and drag a box over the cage: what is inside is picked in the pick mode (a box dragged right takes what is wholly inside, one dragged left also what it touches), and the picked points move together.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    }
+  ],
+  "0.8.50": [
+    {
+      "id": "subd-crease-weight",
+      "title": "Crease weight for SubD edges",
+      "blurb": "In Edit SubD the Crease section has a Weight slider: 1 is a full crease, 0 is smooth, and in between the edge stays sharp for a little and then rounds, for soft character lines like those on a car panel.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    },
+    {
+      "id": "subd-edge-loop",
+      "title": "Double-click a SubD edge to pick its loop",
+      "blurb": "In Edit SubD a double-click on a cage edge picks its whole edge loop, all the way round the body, so a character line is one pick: crease it and set its weight.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    },
+    {
+      "id": "subd-mirror-half",
+      "title": "Cut a SubD body in half and mirror it",
+      "blurb": "Edit SubD has a Mirror half section: it cuts a closed cage at a plane, keeps one half and mirrors it back, so shaping one side of a tank or a body panel shapes both. The Z = 0 mirror plane also works now.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    },
+    {
+      "id": "subd-edge-ring",
+      "title": "Select a ring of SubD edges",
+      "blurb": "In Edit SubD, Select ring grows a picked cage edge to the row of parallel edges across a band of faces, and Select loop to its loop, so a whole band of the cage moves or creases in one go.",
+      "guide": "/docs/cad/modelling/subd.html#edit-subd",
+      "guideText": "Edit SubD"
+    }
+  ],
   "0.8.49": [
     {
       "id": "shrinkwrap",

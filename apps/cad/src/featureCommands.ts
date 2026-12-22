@@ -87,6 +87,7 @@ export function pickValue(path: string, selection: string[], edges: ViewEdge[], 
     return all.length ? all : null;
   }
   if (path === 'sections') { const f = faceNames(selection); return f.length >= 2 ? f.slice(0, 2).map((id) => ({ kind: 'face', id })) : null; }   // a loft between two body faces: ends when the second face is picked
+  if (path.startsWith('boundaries.')) { const e = edges.find((x) => x.key === selection[0]); return e?.faces && e.mid ? { kind: 'edge', faces: [...e.faces], at: [...e.mid] } : null; }   // one side of a boundary surface, replaced
   if (path === 'faces') { const r = faceNames(selection); return r.length ? r : null; }
   if (path === 'face') return faceNames(selection)[0] ?? null;   // an offset curve's support face
   if (path === 'side1' || path === 'center' || path === 'side2') return faceNames(selection)[0] ?? null;   // a full round's faces
@@ -271,27 +272,27 @@ export function featureCommands(a: FeatureActions): Command[] {
       const sk = pointSketch(ctx);
       if (sk) a.create(holeOps(sk.id, a.holeFlip(sk.id)));
       else a.holePickFace?.();
-    }),
-    cmd('add-thread', canThread, () => { const f = faceNames(c().selection); if (f.length) a.addThread(f); }),
+    }, (x) => (x.doc ? t('need.add-hole') : t('why.noDocument'))),
+    cmd('add-thread', canThread, () => { const f = faceNames(c().selection); if (f.length) a.addThread(f); }, (x) => (x.doc ? t('need.add-thread') : t('why.noDocument'))),
     cmd('select-same-size', canSelectSame, () => {
       const ctx = c();
       const all = faceNames(ctx.selection).flatMap((f) => sameSizeFaces(f, ctx.edges));
       a.select?.([...new Set(all)]);
-    }),
+    }, (x) => (x.doc ? t('need.select-same-size') : t('why.noDocument'))),
     cmd('select-junction', (x) => !!x.selectedId && junctionEdgeKeys(x.selectedId, x.edges).length > 0, () => { const x = c(); if (x.selectedId) a.selectEdges?.(junctionEdgeKeys(x.selectedId, x.edges)); }, (x) => (x.selectedId ? t('why.junction.none') : t('why.junction.pick'))),
     cmd('add-revolve', canRevolve, () => {
       const sk = revolveSketch(c());
       const ops = sk ? revolveOps(sk) : null;
       if (ops) a.create(ops); else a.notify(t('app.noAxis'), 'error');
-    }),
+    }, (x) => (x.doc ? t('need.add-revolve') : t('why.noDocument'))),
     cmd('add-thin-revolve', canRevolve, () => {
       const sk = revolveSketch(c());
       const ops = sk ? revolveOps(sk) : null;
       if (!ops || !sk) { a.notify(t('app.noAxis'), 'error'); return; }
       const thin = { thickness: defaultThickness(sk), side: 'inside', ends: 'flat', cornerStyle: 'mitre' };
       a.create(ops.map((o) => (o.op === 'add' ? { ...o, feature: { ...(o as { feature: object }).feature, thin } } : o)) as EditOp[]);
-    }),
-    cmd('add-lpattern', canPattern, () => { const s = patternSeed(c()); if (s) a.create(linearPatternOps(s, c().box)); }),
-    cmd('add-cpattern', canPattern, () => { const s = patternSeed(c()); if (s) a.create(circularPatternOps(s, c().box)); }),
+    }, (x) => (x.doc ? t('need.add-revolve') : t('why.noDocument'))),
+    cmd('add-lpattern', canPattern, () => { const s = patternSeed(c()); if (s) a.create(linearPatternOps(s, c().box)); }, (x) => (x.doc ? t('need.add-pattern') : t('why.noDocument'))),
+    cmd('add-cpattern', canPattern, () => { const s = patternSeed(c()); if (s) a.create(circularPatternOps(s, c().box)); }, (x) => (x.doc ? t('need.add-pattern') : t('why.noDocument'))),
   ];
 }

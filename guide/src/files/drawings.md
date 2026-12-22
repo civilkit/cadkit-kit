@@ -26,6 +26,8 @@ The sheet scale applies to every view that does not have its own scale. In third
 
 The **Title block** at the bottom right has Title, Part number, Material, Author, Date, Revision, Mass and Company, plus the sheet scale and number. Title and Material start from the part (its name and its material), and the mass is the part's volume times the material density, kept up to date while the field still holds the computed value. Type over any field to set it yourself. **From the part** puts the computed values back.
 
+Turn on **Grid references** (under Sheet) to mark zones of about 50 mm in the margin: numbers across, letters down.
+
 ## Make views
 
 The toolbar groups the view tools first.

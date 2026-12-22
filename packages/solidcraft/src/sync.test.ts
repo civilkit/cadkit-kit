@@ -204,11 +204,11 @@ describe('patterns, mirrors, tori and sheets', () => {
     const apart = await run([...bodies, { id: 5, name: 'Mir', type: 'mirror', suppressed: false, features: [], bodies: ['Left'], plane, combine: false }]);
     expect(apart.r.geometryComplete, JSON.stringify(apart.r.rows)).toBe(true);
     const copy = ofType(apart.f, 'moveBody')[0];
-    expect(copy).toMatchObject({ copy: true, bodies: [{ body: 'Left' }], body: 'Left (mirror)' });
+    expect(copy).toMatchObject({ copy: true, bodies: [{ body: 'Left' }], body: 'Left (2)' });
     expect(copy.mirror).toBeDefined();
     expect(ofType(apart.f, 'combine')).toHaveLength(0);
     const joined = await run([...bodies, { id: 5, name: 'Mir', type: 'mirror', suppressed: false, features: [], bodies: ['Left'], plane, combine: true }]);
-    expect(ofType(joined.f, 'combine')[0]).toMatchObject({ op: 'union', target: { body: 'Left' }, tools: [{ body: 'Left (mirror)' }], keepTools: false });
+    expect(ofType(joined.f, 'combine')[0]).toMatchObject({ op: 'union', target: { body: 'Left' }, tools: [{ body: 'Left (2)' }], keepTools: false });
   });
   it('a torus is a circle of the tube radius turned about a vertical line through the centre', async () => {
     const { f, r } = await run([{ id: 1, name: 'Ring', type: 'torus', suppressed: false, center: [10, 20, 30], major: '15 mm', minor: '4 mm', operation: 'new_body' }]);

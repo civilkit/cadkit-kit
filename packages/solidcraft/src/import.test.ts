@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { importSolidcraft, importSolidcraftDocument, noteKind, turnAbout, WHOLE_CUT_NOTE, type EdgeResolver, type FaceResolver } from './import';
+import { loftWallDoc, revolveWallDoc } from './fixtures';
 
 // Sample files are not part of this repository: they are read from the corpus folder next to the kit (cadkit/corpus/solidcraft, see its
 // README) and the tests that need them are skipped when it is absent. Everything else here builds its documents in the test.
@@ -378,7 +379,7 @@ describe('what is refused or reported', () => {
     ]), 'x');
     expect(r.rows.map((x) => x.status), JSON.stringify(r.rows)).toEqual(['converted', 'converted', 'converted', 'converted', 'converted']);
     const moves = (r.part!.features as Array<Record<string, any>>).filter((x) => x.type === 'moveBody');
-    expect(moves.map((m) => [m.body, m.rotate.angle])).toEqual([['Peg 2', 90], ['Peg 3', 180], ['Peg 4', 270]]);
+    expect(moves.map((m) => [m.body, m.rotate.angle])).toEqual([['Peg (2)', 90], ['Peg (3)', 180], ['Peg (4)', 270]]);
     expect(moves[0]).toMatchObject({ copy: true, bodies: [{ body: 'Peg' }], rotate: { axis: [0, 1, 0], origin: [10, 0, 0] } });
     const part = await importSolidcraftDocument(doc([sketch(1), extrude(2, 1, { body_names: ['Block'] }), sketch(3), extrude(4, 3, { body_names: ['Peg'] }), { id: 5, name: 'Arc', type: 'pattern', suppressed: false, bodies: ['Peg'], features: [], pattern: { type: 'circular', axis: [0, 0, 1], origin: [0, 0, 0], count: '3', angle: '90 deg' } }]), 'x');
     expect((part.part!.features as Array<Record<string, any>>).filter((x) => x.type === 'moveBody').map((m) => m.rotate.angle)).toEqual([45, 90]);   // a part circle spreads the copies over its angle, ends included
@@ -890,5 +891,100 @@ describe('coil start angle', () => {
     expect(await part({ start_angle: '360 deg' })).toBe(zero);
     expect(await part({ start_angle: '1440 deg' })).toBe(zero);
     expect(await part({ start_angle: '-720 deg' })).toBe(zero);
+  });
+});
+
+const feats = (r: { part?: { features: unknown[] } | null }) => r.part!.features as Array<Record<string, any>>;
+
+describe('surface loft, surface revolve and thicken', () => {
+  it('a surface loft becomes a loft sheet, and the thicken of it joins the plate on the side their app grows it', async () => {
+    const r = await importSolidcraftDocument(loftWallDoc(), 'cone');
+    expect(r.rows.map((x) => `${x.type}:${x.status}`)).toEqual(['box:converted', 'sketch:converted', 'sketch:converted', 'surface_loft:converted', 'thicken:converted']);
+    expect(r.geometryComplete).toBe(true);
+    const loft = feats(r).find((x) => x.type === 'loft')!;
+    expect(loft).toMatchObject({ op: 'add', surface: true, name: 'Loft' });
+    expect(loft.sketches).toHaveLength(2);
+    // a loft saved before `faced` grows into the cone; ours faces in when it runs against the first section's normal (from z 18 down to z 3)
+    expect(feats(r).find((x) => x.type === 'thicken')).toMatchObject({ surface: loft.id, thickness: 3, side: 'front' });
+    expect(r.rows.find((x) => x.type === 'thicken')!.notes ?? []).toEqual([]);
+    const side = async (loftOver: Record<string, unknown>, wallOver: Record<string, unknown> = {}) => feats(await importSolidcraftDocument(loftWallDoc(loftOver, wallOver), 'cone')).find((x) => x.type === 'thicken')!.side;
+    expect(await side({ sections: [{ sketch: 3 }, { sketch: 2 }] })).toBe('back');   // the other order: still into the cone, ours the other way round
+    expect(await side({ faced: true })).toBe('back');                                 // faced: the walls face out of the region
+    expect(await side({}, { thickness: '-3' })).toBe('back');                         // a negative thickness grows against the normal
+    expect(await side({}, { symmetric: true })).toBe('both');
+  });
+  it('a loft section that lists its curves takes just those, and what cannot be carried is reported', async () => {
+    const sub = await importSolidcraftDocument(loftWallDoc({ sections: [{ sketch: 2, curves: ['c1'] }, { sketch: 3 }] }), 'cone');
+    expect(sub.geometryComplete).toBe(true);
+    const bad = async (loft: Record<string, unknown>, wall: Record<string, unknown> = {}) => (await importSolidcraftDocument(loftWallDoc(loft, wall), 'cone')).rows.filter((x) => x.status === 'unsupported').map((x) => x.reason);
+    expect((await bad({ continuity: ['g1', 'g0'] }))[0]).toMatch(/tangent or curvature/);
+    expect((await bad({ crown: [0.5, 0] }))[0]).toMatch(/crown/);
+    expect((await bad({}, { operation: 'cut' }))[0]).toMatch(/does "cut"/);
+  });
+  it('a thicken that joins only some of the bodies is reported: the kernel thicken has no body filter', async () => {
+    const d = loftWallDoc();
+    d.features.splice(1, 0, { id: 9, name: 'Other', type: 'box', suppressed: false, corner: [100, 0, 0], length: '5', width: '5', height: '5', operation: 'new_body', body_names: ['Other'] } as never);
+    const r = await importSolidcraftDocument(d, 'cone');
+    expect(r.rows.find((x) => x.type === 'thicken')).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/only some of the bodies/) });
+  });
+  it('a surface revolve becomes a revolved sheet; the thicken side follows `faced` and the profile direction', async () => {
+    const side = async (line: [number, number, number, number], rev: Record<string, unknown> = {}) => {
+      const r = await importSolidcraftDocument(revolveWallDoc(line, rev), 'turn');
+      expect(r.geometryComplete, JSON.stringify(r.rows)).toBe(true);
+      const f = feats(r);
+      expect(f.find((x) => x.type === 'surfaceRevolve')).toMatchObject({ end: 'blind', angle: 360 });
+      return f.find((x) => x.type === 'thicken')!.side;
+    };
+    // their XZ sketch: y is -Z. A line from (10, 0) up and in to (5, 15). Ours grows towards the axis ('front').
+    expect(await side([10, 0, 5, -15], { faced: true })).toBe('front');   // direction x sketch normal points in
+    expect(await side([5, -15, 10, 0], { faced: true })).toBe('back');    // the line the other way: out
+    expect(await side([10, 0, 5, -15])).toBe('back');                     // saved before `faced`: away from the axis
+    expect(await side([-10, 0, -5, -15], { faced: true })).toBe('back');  // the far side of the axis
+  });
+  it('a surface sweep is reported with what the kernel lacks', async () => {
+    const d = revolveWallDoc([10, 0, 5, -15]);
+    d.features[1] = { id: 2, name: 'Sw', type: 'surface_sweep', suppressed: false, sketch: 1, curves: ['l1'], path_sketch: 1, path: ['l1'], body_names: ['Skin'] } as never;
+    const r = await importSolidcraftDocument(d, 'sw');
+    expect(r.rows.find((x) => x.type === 'surface_sweep')).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/surface sweep/) });
+  });
+});
+
+describe('copies of bodies, cones, pipes, bounding solids', () => {
+  const box = { id: 1, name: 'Box1', type: 'box', suppressed: false, corner: [-20, -15, 0], length: '40', width: '30', height: '10', operation: 'new_body', body_names: ['Base'] };
+  const doc = (...more: unknown[]) => ({ format: 'solidcraft/76', units: 'mm', params: [], features: [box, ...more] });
+  it('copies of a body are named as their app names them, "<body> (2)", "<body> (3)", so later features find them', async () => {
+    const r = await importSolidcraftDocument(doc(
+      { id: 2, name: 'Ring', type: 'pattern', suppressed: false, bodies: ['Base'], features: [], pattern: { type: 'circular', axis: [0, 0, 1], origin: [0, 0, 0], count: '3', angle: '360 deg' } },
+      { id: 3, name: 'Gone', type: 'remove', suppressed: false, bodies: ['Base (3)'] }), 'p');
+    expect(r.geometryComplete, JSON.stringify(r.rows)).toBe(true);
+    expect(feats(r).filter((x) => x.type === 'moveBody').map((x) => x.body)).toEqual(['Base (2)', 'Base (3)']);
+  });
+  it('a rectangular pattern of bodies is a moved copy at each place of the grid; another way of setting it out is reported', async () => {
+    const r = await importSolidcraftDocument(doc({ id: 2, name: 'Row', type: 'pattern', suppressed: false, bodies: ['Base'], features: [], body_names: ['Base (2)', 'Base (3)'], pattern: { type: 'rectangular', dir1: [1, 0, 0], count1: '3', spacing1: '50' } }), 'p');
+    expect(r.geometryComplete, JSON.stringify(r.rows)).toBe(true);
+    expect(feats(r).filter((x) => x.type === 'moveBody').map((x) => [x.body, x.translate])).toEqual([['Base (2)', [50, 0, 0]], ['Base (3)', [100, 0, 0]]]);
+    const odd = await importSolidcraftDocument(doc({ id: 2, name: 'Row', type: 'pattern', suppressed: false, bodies: ['Base'], features: [], pattern: { type: 'rectangular', dir1: [1, 0, 0], count1: '3', spacing1: '50', alignment: 'center' } }), 'p');
+    expect(odd.rows.find((x) => x.type === 'pattern')).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/alignment/) });
+  });
+  it('a cone is its half section turned about its axis; a pipe is our pipe of half the diameter; a bounding solid is a box body', async () => {
+    const cone = feats(await importSolidcraftDocument(doc({ id: 2, name: 'Cone1', type: 'cone', suppressed: false, base: [1, 2, 3], axis: [0, 0, 1], radius: '10', top_radius: '4', height: '20', operation: 'new_body', body_names: ['C'] }), 'p'));
+    const rev = cone.find((x) => x.type === 'revolve')!;
+    const sk = cone.find((x) => x.id === rev.sketch)!;
+    expect(sk.points.filter((q: any) => q.id.startsWith('p')).map((q: any) => [q.x, q.y])).toEqual([[0, 0], [10, 0], [4, 20], [0, 20]]);
+    expect(cone.find((x) => x.id === sk.plane.id)).toMatchObject({ mode: 'frame', origin: [1, 3, -2], yDir: [0, 1, 0] });
+    const pipe = await importSolidcraftDocument({ format: 'solidcraft/76', units: 'mm', params: [], features: [
+      { id: 1, name: 'Path', type: 'sketch', suppressed: false, plane: { type: 'origin', name: 'XZ' }, sketch: { constraints: [], curves: [{ id: 'l1', type: 'line', a: 0, b: 1, construction: false }], points: [{ id: 'p1', pos: [0, 0], fixed: false }, { id: 'p2', pos: [0, -30], fixed: false }] } },
+      { id: 2, name: 'Pipe1', type: 'pipe', suppressed: false, path_sketch: 1, path: ['l1'], diameter: '10', wall: '2', operation: 'new_body', body_names: ['Body1'] }] }, 'p');
+    expect(feats(pipe).find((x) => x.type === 'pipe')).toMatchObject({ radius: 5, wall: 2 });
+    const bound = await importSolidcraftDocument(doc({ id: 2, name: 'Box around', type: 'bounding_solid', suppressed: false, bodies: [], margin: '2', body_names: ['Bounding'] }), 'p');
+    expect(bound.geometryComplete).toBe(true);
+    expect(feats(bound).find((x) => x.type === 'boundingSolid')).toMatchObject({ op: 'newBody', body: 'Bounding', bodies: [{ body: 'Base' }], padding: 2 });
+  });
+  it('an elliptical dome is reported (the kernel builds the spherical one only); a draft needs the kernel to find its faces', async () => {
+    const r = await importSolidcraftDocument(doc(
+      { id: 2, name: 'Dome1', type: 'dome', suppressed: false, face: [0, 0, 10], height: '5' },
+      { id: 3, name: 'Draft1', type: 'draft', suppressed: false, faces: [[20, 0, 5]], angle: '5', neutral: { type: 'origin', name: 'XY' }, pull: [0, 0, 1] }), 'p');
+    expect(r.rows.find((x) => x.type === 'dome')).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/elliptical dome/) });
+    expect(r.rows.find((x) => x.type === 'draft')).toMatchObject({ status: 'unsupported', reason: expect.stringMatching(/kernel/) });
   });
 });

@@ -15,7 +15,7 @@ export const SLOTS: Record<string, string[]> = {
   thin: ['add-thin-extrude', 'add-thin-cut', 'add-thin-revolve'],
   primitives: ['add-block', 'add-cylinder', 'add-sphere', 'add-cone', 'add-torus', 'add-boss', 'add-slot'],
   solids: ['add-pipe', 'add-coil', 'add-bounding-solid', 'add-wrap'],
-  subd: ['add-subd-box', 'add-subd-ball', 'add-subd-cylinder', 'add-subd-panel'],
+  subd: ['add-subd-box', 'add-subd-plane', 'add-subd-ball', 'add-subd-cylinder', 'add-subd-panel'],
   hole: ['add-hole', 'add-thread', 'teardrop-hole', 'heat-set-seat'],
   catalog: ['open-catalog', 'open-variables', 'open-script'],
   'edge-round': ['add-fillet', 'add-chamfer'],
@@ -83,6 +83,11 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
     { id: 'Create', entries: ['add-surface-planar', 'add-surface-extrude', 'add-surface-revolve', 'add-surface-loft', 'add-sweep-surface', 'add-blend-surface', 'add-boundary-surface', 'add-fill'] },
     { id: 'Edit', entries: ['add-offset-surface', 'add-extend', 'add-match-surface', 'add-trim-surface', 'add-knit', 'add-thicken', 'add-freeform'] },
   ],
+  // SubD: the Edit SubD actions as commands (subd/commands.ts); they run while a SubD feature is open for editing and say what they need otherwise.
+  SubD: [
+    { id: 'Select', entries: ['subd-select-loop', 'subd-select-ring', 'subd-select-creased'] },
+    { id: 'Edit', entries: ['subd-insert-loop', 'subd-extrude', 'subd-crease', 'subd-uncrease', 'subd-delete-faces', 'subd-mirror-half'] },
+  ],
   View: [
     { id: 'Views', entries: [slot('views'), 'view-previous', 'fit', 'toggle-projection', 'toggle-up-axis'] },
     { id: 'Show', entries: ['hide-selection', 'isolate', 'show-all', 'view-face-history'] },
@@ -133,7 +138,7 @@ export const RAIL_SECTIONS: { id: string; entries: RibbonEntry[] }[] = [
 /** Commands that have no cell on the palette on purpose: files (the sketch DXF/SVG imports live in the sketch ribbon), export, camera and display settings live in the ribbon
  *  and the command search only. Everything else (every modelling, surface, inspect, assembly and selection command) must be on it. */
 export const notOnRail = (id: string): boolean =>
-  /^(layer-|export|view-|style-|light-|bg-|studio-|shader-|sky-|motion-|pie-|sheet-(dxf|bends))/.test(id) ||
+  /^(layer-|export|view-|style-|light-|bg-|studio-|shader-|sky-|motion-|pie-|subd-|sheet-(dxf|bends))/.test(id) ||
   ['new-part', 'open', 'save', 'save-as', 'embed-geometry', 'recover-versions', 'samples', 'import-step', 'mesh-to-solid', 'print-plate', 'sketch-import-dxf', 'sketch-import-svg', 'import-skp-hidden', 'rotate-skp', 'recognise-features', 'palette', 'keyboard-shortcuts', 'drawer', 'settings', 'toggle-left-panel', 'reset-layout', 'toggle-projection', 'toggle-up-axis', 'display-panel', 'photo-preview', 'fit', 'hide-selection', 'isolate', 'show-all', 'group-selected'].includes(id);
 
 // ---- contextual ribbon: which tab shows, which commands are idle -----------------------------------------------------------

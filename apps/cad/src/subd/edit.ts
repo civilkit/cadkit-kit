@@ -4,7 +4,8 @@
 import { subd, type SubdCage, type SubdCrease, type SubdData } from '@ck/part-model';
 import type { EditOp } from '@ck/session';
 import type { CageEdge, CageShape } from '@kit/viewport';
-import { panelCage, symmetryPlane, SYMMETRY_PLANES, type PanelSource, type PlaneId, type SymmetryField } from './sections';
+import { t } from '../i18n';
+import { panelCage, symmetryPlane, symmetryPlaneRef, SYMMETRY_PLANES, type PanelSource, type PlaneId, type SymmetryField } from './sections';
 
 export interface SubdFeatureLike {
   id: string; type?: string; cage?: SubdCage; creases?: SubdCrease[]; corners?: number[]; level?: number; suppressed?: boolean;
@@ -112,6 +113,23 @@ export function creaseOps(f: SubdFeatureLike, edges: CageEdge[], sharpness?: num
   return opsFor(f.id, subd.setCreases(dataOf(f), edges, sharpness));
 }
 
+/** The card's crease Weight runs from 0 (smooth) to 1 (a full crease); the kernel's sharpness counts the subdivision
+ *  levels an edge stays sharp for, so a weight w below 1 is w x WEIGHT_LEVELS levels (fractions blend, as in OpenSubdiv). */
+export const WEIGHT_LEVELS = 4;
+export const weightToSharpness = (w: number): number | undefined => (w >= 1 ? undefined : w <= 0 ? 0 : w * WEIGHT_LEVELS);
+export const sharpnessToWeight = (s: number | undefined): number => (s === undefined || !Number.isFinite(s) ? 1 : Math.max(0, Math.min(1, s / WEIGHT_LEVELS)));
+
+/** The crease weight the picked edges share (0 when none is creased), or null with no edge picked or when they differ. */
+export function edgeWeight(f: SubdFeatureLike, edges: CageEdge[]): number | null {
+  if (!edges.length) return null;
+  const by = new Map((f.creases ?? []).map((c) => [c[0] < c[1] ? `${c[0]}_${c[1]}` : `${c[1]}_${c[0]}`, sharpnessToWeight(c[2])]));
+  const ws = edges.map(([a, b]) => by.get(a < b ? `${a}_${b}` : `${b}_${a}`) ?? 0);
+  return ws.every((w) => Math.abs(w - ws[0]) < 1e-9) ? ws[0] : null;
+}
+
+/** Give the picked edges a crease weight (0 clears the crease, 1 is a full crease). Null with no edge picked. */
+export const weightOps = (f: SubdFeatureLike, edges: CageEdge[], w: number): EditOp[] | null => creaseOps(f, edges, weightToSharpness(w));
+
 export const levelOps = (f: SubdFeatureLike, level: number): EditOp[] => [set(f.id, 'level', Math.max(1, Math.min(4, Math.round(level))))];
 
 /** A panel feature: a sheet (`surface`), a thickened skin, a mirrored half or one made from sections. Plain SubD solids are not. */
@@ -120,7 +138,12 @@ export const isPanel = (f: SubdFeatureLike): boolean => f.op === 'surface' || !!
 const openAllowed = (f: SubdFeatureLike): boolean => f.op === 'surface' || !!f.thickness;
 
 /** Why the cage cannot be sent to the kernel (empty when it can): the kernel refuses an inconsistently oriented cage, and an open one unless the feature is a sheet or a thickened skin. */
-export const cageProblems = (f: SubdFeatureLike): string[] => subd.checkCage(dataOf(f).cage, { open: openAllowed(f) });
+export const cageProblems = (f: SubdFeatureLike): string[] => {
+  const sym = symmetryPlane(f.symmetry);
+  // a mirrored half is checked as the whole cage the kernel builds from it (the half is open along the seam, the whole may be closed)
+  if (sym) { try { return subd.checkCage(subd.mirrorCage(dataOf(f), sym).data.cage, { open: openAllowed(f) }); } catch { /* the mirror's own problem is shown by the card */ } }
+  return subd.checkCage(dataOf(f).cage, { open: openAllowed(f) });
+};
 
 /** Why the half cage cannot be mirrored in `plane` (a sentence from the cage maths), or null when it can. */
 export function mirrorProblem(f: SubdFeatureLike, plane: PlaneId | null = null): string | null {
@@ -151,7 +174,71 @@ export function mirrorOps(f: SubdFeatureLike, on: boolean, plane: PlaneId = 'xz'
   // a corner tag on the seam would keep the whole panel's centre line sharp: the seam is inner points once mirrored, so those tags go
   const sym = SYMMETRY_PLANES[plane], l = Math.hypot(...sym.normal), tol = 1e-3;
   const onSeam = (i: number): boolean => { const p = f.cage?.points[i]; return !!p && Math.abs(p.reduce((a, v, k) => a + (v - sym.origin[k]) * (sym.normal[k] / l), 0)) <= tol; };
-  return replaceOps(f, { symmetry: { plane: { kind: 'std', id: plane } }, corners: (f.corners ?? []).filter((i) => !onSeam(i)) });
+  return replaceOps(f, { symmetry: { plane: symmetryPlaneRef(plane) }, corners: (f.corners ?? []).filter((i) => !onSeam(i)) });
+}
+
+/**
+ * Cut a closed cage in half at a plane through the origin and mirror the half back, so shaping one half shapes both: a loop of points is
+ * made on the plane when none is there yet (an edge loop through the edges that cross it, its new points snapped onto the plane), the
+ * faces on the side not kept are deleted, and the mirror is turned on in that plane. `keep` is the side kept: +1 the side the plane's
+ * normal points to (Y > 0 for the centre plane), -1 the other. `problem` says why it cannot be done (nothing is changed then).
+ */
+export function halfMirrorOps(f: SubdFeatureLike, plane: PlaneId, keep: 1 | -1 = 1): { ops: EditOp[] | null; problem: string | null } {
+  const fail = (problem: string) => ({ ops: null, problem });
+  const sym = SYMMETRY_PLANES[plane], l = Math.hypot(...sym.normal), tol = 1e-3;
+  const dist = (p: number[]): number => p.reduce((a, v, k) => a + (v - sym.origin[k]) * (sym.normal[k] / l), 0);
+  let d = dataOf(f);
+  if (!d.cage.points.length) return fail(t('subd.half.noPoints'));
+  if (f.symmetry || f.thickness || f.source?.kind === 'sections') return fail(t('subd.half.alreadyPanel'));   // a flat sheet (a SubD plane) can be cut: only a mirrored, thickened or section panel cannot
+  const label = plane === 'xz' ? t('subd.panel.plane.xz') : plane === 'yz' ? t('subd.panel.plane.yz') : t('subd.panel.plane.xy');
+  const ds0 = d.cage.points.map(dist);
+  if (!(ds0.some((x) => x > tol) && ds0.some((x) => x < -tol))) return fail(t('subd.half.noCross', { plane: label }));
+  // a loop of points on the plane: through the edges that cross it (the loop's new points are snapped onto the plane)
+  for (let guard = 0; guard < 4; guard++) {
+    const ds = d.cage.points.map(dist);
+    const crossing = subd.cageEdges(d.cage).filter(([a, b]) => Math.abs(ds[a]) > tol && Math.abs(ds[b]) > tol && ds[a] * ds[b] < 0);
+    if (!crossing.length) break;
+    const [a, b] = crossing[0];
+    const n0 = d.cage.points.length;
+    const next = subd.insertEdgeLoop(d, [a, b], ds[a] / (ds[a] - ds[b]));
+    if (next.cage.points.length === n0) return fail(t('subd.half.noLoop'));
+    d = { ...next, cage: { ...next.cage, points: next.cage.points.map((p, i) => (i >= n0 ? (p.map((v, k) => v - dist(p) * (sym.normal[k] / l)) as [number, number, number]) : p)) } };
+  }
+  const ds = d.cage.points.map(dist);
+  if (subd.cageEdges(d.cage).some(([a, b]) => Math.abs(ds[a]) > tol && Math.abs(ds[b]) > tol && ds[a] * ds[b] < 0)) return fail(t('subd.half.stillCross'));
+  const drop = d.cage.faces.map((q, i) => i).filter((i) => d.cage.faces[i].every((v) => keep * ds[v] <= tol) && d.cage.faces[i].some((v) => keep * ds[v] < -tol));
+  if (!drop.length || drop.length === d.cage.faces.length) return fail(t('subd.half.nothing'));
+  let half: SubdData;
+  try { half = subd.deleteFaces(d, drop); } catch (e) { return fail((e as Error).message); }
+  try { subd.mirrorCage(half, sym); } catch (e) { return fail((e as Error).message); }
+  const onSeam = (i: number): boolean => Math.abs(dist(half.cage.points[i])) <= tol;
+  return { problem: null, ops: replaceOps(f, { cage: half.cage, creases: half.creases ?? [], corners: (half.corners ?? []).filter((i) => !onSeam(i)), symmetry: { plane: symmetryPlaneRef(plane) } }) };
+}
+
+/**
+ * Delete the picked cage faces. A face another feature points at is not deleted (the card says which feature); deleting from a closed solid
+ * opens the cage, so the feature becomes a surface (a sheet), a mirrored half included, unless it already is one or is a skin: give it a Thickness to make it solid again.
+ */
+export function deleteFaceOps(f: SubdFeatureLike, faces: number[], referenced?: Map<number, string[]>): { ops: EditOp[] | null; problem: string | null } {
+  if (!faces.length) return { ops: null, problem: t('subd.delete.need') };
+  let d: SubdData;
+  try { d = subd.deleteFaces(dataOf(f), faces, referenced ? { referenced } : {}); } catch (e) { return { ops: null, problem: (e as Error).message }; }
+  if (!d.cage.faces.length) return { ops: null, problem: t('subd.delete.all') };
+  const open = isOpenCage(d.cage) && !f.thickness && f.op !== 'surface';   // a mirrored solid too: its half is open at the plane, and a hole in it is a hole in the body
+  return { problem: null, ops: replaceOps(f, { cage: d.cage, creases: d.creases ?? [], corners: d.corners ?? [], ...(open ? { op: 'surface' } : {}) }) };
+}
+
+/** The edges of the cage that carry a crease (full or semi-sharp), as a selection. */
+export function creasedEdges(f: SubdFeatureLike): CageEdge[] {
+  return (f.creases ?? []).map((c): CageEdge => [c[0], c[1]]);
+}
+
+/** The side of the plane `plane` the selection lies on: +1 or -1, +1 when nothing is selected or it straddles. */
+export function sideOfSelection(f: SubdFeatureLike, sel: CageSelection, plane: PlaneId): 1 | -1 {
+  const sym = SYMMETRY_PLANES[plane], l = Math.hypot(...sym.normal);
+  const pts = subd.pointsOf(dataOf(f), sel).map((i) => f.cage?.points[i]).filter((p): p is [number, number, number] => !!p);
+  const sum = pts.reduce((a, p) => a + p.reduce((q, v, k) => q + (v - sym.origin[k]) * (sym.normal[k] / l), 0), 0);
+  return sum < 0 ? -1 : 1;
 }
 
 /**
@@ -246,7 +333,7 @@ export function mirrorRebuildOps(f: SubdFeatureLike, on: boolean, plane: PlaneId
   try { data = panelCage(lines, { pointsPerSection: f.source.pointsPerSection, spacing: f.source.spacing, symmetry: sym }).data; } catch (e) { return { ops: null, problem: (e as Error).message }; }
   if (sym) { try { subd.mirrorCage(data, sym); } catch (e) { return { ops: null, problem: (e as Error).message }; } }
   const next = { ...(f as unknown as Record<string, unknown>), cage: data.cage, corners: data.corners ?? [], creases: data.creases ?? [] } as Record<string, unknown>;
-  if (sym) next.symmetry = { plane: { kind: 'std', id: plane } }; else delete next.symmetry;
+  if (sym) next.symmetry = { plane: symmetryPlaneRef(plane) }; else delete next.symmetry;
   return { ops: [{ op: 'replace', id: f.id, feature: next } as EditOp], problem: null };
 }
 

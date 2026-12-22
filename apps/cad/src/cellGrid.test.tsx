@@ -181,7 +181,7 @@ describe('quiet and open states', () => {
     const cmds = (editing: string | null) => creatorCommands({ context: () => ({ ...base, editing }) } as never);
     const del = (editing: string | null) => cmds(editing).find((c) => c.id === 'add-delete-face')!;
     expect(del('deleteFace').why?.()).toBe('Delete face is open');
-    expect(del(null).why?.()).toBeUndefined();
-    expect(del('fillet').why?.()).toBeUndefined();
+    expect(del(null).why?.()).toMatch(/part first/i);   // no part open: it says so
+    expect(del('fillet').why?.()).toMatch(/part first/i);
   });
 });

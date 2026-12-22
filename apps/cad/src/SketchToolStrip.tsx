@@ -20,7 +20,7 @@ export const PALETTE_SLOTS: Record<ToolGroup, string[][]> = {
     ['horizontal', 'vertical'], ['coincident', 'midpoint', 'fix'], ['equal', 'parallel', 'perpendicular', 'collinear'],
     ['tangent', 'concentric', 'symmetric'],
   ],
-  edit: [['trim', 'extend', 'split', 'break'], ['close-gaps'], ['fillet', 'chamfer'], ['offset'], ['mirror'], ['pattern-linear', 'pattern-circular'], ['project', 'convert-edges', 'construction'], ['move', 'copy', 'rotate', 'scale']],
+  edit: [['trim', 'extend', 'split', 'break'], ['mirror'], ['close-gaps'], ['fillet', 'chamfer'], ['offset'], ['pattern-linear', 'pattern-circular'], ['project', 'convert-edges', 'construction'], ['move', 'copy', 'rotate', 'scale']],
 };
 
 export interface PaletteSlot { id: string; tools: ToolEntry[] }

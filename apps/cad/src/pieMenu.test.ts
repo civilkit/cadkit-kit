@@ -79,7 +79,7 @@ describe('the shipped pies', () => {
     setView() {}, fit() {}, setMode() {}, mode: () => 'face', toggleLayer() {}, layer: () => true,
   } as never);
   it('has 3 pies of at most 8 existing command ids each, each with a shipped key', () => {
-    expect(PIE_IDS).toEqual(['pie-curves', 'pie-surfaces', 'pie-edit']);
+    expect(PIE_IDS).toEqual(['pie-curves', 'pie-surfaces', 'pie-edit', 'pie-subd']);
     for (const d of PIES) { expect(d.items.length).toBeGreaterThan(0); expect(d.items.length).toBeLessThanOrEqual(8); expect(new Set(d.items).size).toBe(d.items.length); expect(PIE_KEYS[d.id]).toBeTruthy(); }
   });
   it('every pie item is a command of the real table (no new command is invented)', async () => {

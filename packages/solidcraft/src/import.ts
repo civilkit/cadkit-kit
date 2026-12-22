@@ -7,10 +7,12 @@
 import { zipFile } from '@kit/fcstd';
 import { evalExpr, ExprError, kernelExpr, namesIn, usableName } from './expr';
 import { bodyLooks, type ScLook } from './appearance';
-import { followSketches, strandedSketches, STD_PLANES } from './follow';
+import { followSketches, strandedSketches } from './follow';
 import { closureOf, finalBodies, NUDGE, nudgeOf, tangentCylinders, type Tangent } from './nudge';
+import { IDENTITY4, OUR_PLANE, Unsupported, apply4, area2, axisOf, boundaryRegions, clean, corners2, cross3, dot3, faceFrame, frameFor, geoBox, hasEnclosingOutline, inv4, isMatrix4, loopOutline, mapXY, mirrored, mul4, near2, offsetPolygon, originFrameFor, placeFrame, rigidMove, row4, sampleBSpline, scPlane, swapsAxes, toYUp, turnAbout, unit, type Geo, type M4, type P2, type Placed, type ScFrame, type V3 } from './geom';
+import { indexedOutline, outlineSketch } from './regions';
+export { type FaceInfo, assembleLoops, axisLabel, boundaryRegions, clean, faceAtPoint, faceOutlines, toYUp, turnAbout, type V3 } from './geom';
 
-export type V3 = [number, number, number];
 export type FeatureJson = Record<string, unknown>;
 /** The body rules the importer's parts are built for: 2 is join-by-default (a join of a body that does not touch keeps the target's name). */
 export const BODY_RULES = 2;
@@ -124,7 +126,6 @@ export interface ImportOpts {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Rec = Record<string, any>;
 
-class Unsupported extends Error {}
 /** The key under which `importComponents` hands a body transfer its worked-out motion (`TransferPose`) to `importOne`. */
 const POSE = Symbol('transferPose');
 
@@ -145,330 +146,6 @@ const SOLIDWORKS_FILE = /\.sld(prt|asm)$/i;
 /** Whether `doc` was converted from a SolidWorks file (the `import` feature names its source file). */
 export const fromSolidWorks = (doc: { features?: unknown }): boolean =>
   Array.isArray(doc.features) && doc.features.some((f: { type?: unknown; file?: unknown }) => f?.type === 'import' && typeof f.file === 'string' && SOLIDWORKS_FILE.test(f.file));
-/** The turn from the file's axes to this kit's: from Z up (the default) or none when the file is already Y up. */
-const frameFor = (yUp: boolean) => (p: V3): V3 => (yUp ? [p[0], p[1], p[2]] : [p[0], p[2], -p[1]]);
-/** The turn from Z up. */
-export const toYUp = frameFor(false);
-const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-/** x0 (square to the unit axis a) turned `deg` degrees right-handed about a: where a helix with that start angle starts, which is the same
- * for either hand (the kernel's helix puts its start at x cos s + y sin s of its sketch frame, y = a x x). Quarter turns are exact, and
- * a whole number of turns gives x0 itself back. */
-export const turnAbout = (x0: V3, a: V3, deg: number): V3 => {
-  const q = ((deg % 360) + 360) % 360;
-  if (q === 0) return x0;
-  const y0 = cross3(a, x0);
-  const r = (q * Math.PI) / 180;
-  const [c, s] = q === 90 ? [0, 1] : q === 180 ? [-1, 0] : q === 270 ? [0, -1] : [Math.cos(r), Math.sin(r)];
-  return [x0[0] * c + y0[0] * s, x0[1] * c + y0[1] * s, x0[2] * c + y0[2] * s];
-};
-
-/** SolidCraft's origin planes: in-plane axes u, v in their world (the normal is u x v). */
-const SC_PLANE: Record<string, { u: V3; v: V3 }> = {
-  XY: { u: [1, 0, 0], v: [0, 1, 0] },
-  XZ: { u: [1, 0, 0], v: [0, 0, -1] },
-  YZ: { u: [0, 1, 0], v: [0, 0, 1] },   // their sketch x = +Y, y = +Z, normal +X (their geometry source, plane.rs)
-};
-/** Our standard planes in our world: in-plane axes x, y and the normal z. */
-const OUR_PLANE = STD_PLANES;
-type P2 = [number, number];
-/** A sketch curve in their sketch coordinates (the points as stored). */
-type Geo = { type: 'line'; a: P2; b: P2 } | { type: 'arc'; a: P2; b: P2; c: P2 } | { type: 'circle'; c: P2; r: number };
-const near2 = (p: P2, q: P2, tol = 1e-6) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol;
-/** The crossing of two infinite lines, or null when they are parallel. */
-function crossLines(g: Geo, h: Geo): P2 | null {
-  if (g.type !== 'line' || h.type !== 'line') return null;
-  const d = [g.b[0] - g.a[0], g.b[1] - g.a[1]], e = [h.b[0] - h.a[0], h.b[1] - h.a[1]];
-  const den = d[0] * e[1] - d[1] * e[0];
-  if (Math.abs(den) < 1e-12 * Math.hypot(...d) * Math.hypot(...e)) return null;
-  const t = ((h.a[0] - g.a[0]) * e[1] - (h.a[1] - g.a[1]) * e[0]) / den;
-  return [g.a[0] + t * d[0], g.a[1] + t * d[1]];
-}
-/** Joins polylines end to end into closed loops (the edges of a face); null when they do not close into loops. */
-export function assembleLoops(lines: V3[][], tol = 1e-6): V3[][] | null {
-  const same = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= tol;
-  const left = lines.map((l) => l.slice());
-  const loops: V3[][] = [];
-  while (left.length) {
-    const loop = left.pop()!;
-    for (let guard = 0; guard < 10000; guard++) {
-      if (loop.length > 2 && same(loop[0], loop[loop.length - 1])) break;
-      const end = loop[loop.length - 1];
-      const i = left.findIndex((l) => same(l[0], end) || same(l[l.length - 1], end));
-      if (i < 0) return null;
-      const next = left.splice(i, 1)[0];
-      if (!same(next[0], end)) next.reverse();
-      loop.push(...next.slice(1));
-    }
-    if (!(loop.length > 2 && same(loop[0], loop[loop.length - 1]))) return null;
-    loop.pop();
-    loops.push(loop);
-  }
-  return loops;
-}
-/** The outlines of one face from the kernel's view edges (each has a key "faceA|faceB#n" and a polyline): null when any edge of it is curved or they do not close. */
-export function faceOutlines(edges: Array<{ key?: string; pts: number[][] }>, face: string): V3[][] | null {
-  const mine = edges.filter((e) => (e.key ?? '').split('#')[0].split('|').includes(face));
-  if (!mine.length || mine.some((e) => e.pts.length !== 2)) return null;   // a straight edge is two points; a curve has more
-  return assembleLoops(mine.map((e) => e.pts.map((q) => [q[0], q[1], q[2]] as V3)));
-}
-/** A face as the kernel's query lists it (the label is the axis of a flat face's normal, "+y"). */
-export interface FaceInfo { name: string; normal?: string; centroid: number[] }
-/**
- * The face a point lies ON: among the flat, axis-aligned faces whose plane passes through the point, the one whose outline contains it
- * (several faces can share a plane, like a rim and the floor of a groove). The kernel's own "nearest" ranks by face centre, so it
- * mistakes a point near the edge of a big face for a neighbour with a nearer centre.
- */
-export function faceAtPoint(point: V3, faces: FaceInfo[], edges: Array<{ key?: string; pts: number[][] }>): string | null {
-  const tol = 1e-5;
-  const onPlane = faces.filter((f) => {
-    const n = axisLabel(f.normal);
-    return n && Math.abs(dot3(n, [point[0] - f.centroid[0], point[1] - f.centroid[1], point[2] - f.centroid[2]])) < tol;
-  });
-  if (onPlane.length <= 1) return onPlane[0]?.name ?? null;
-  const inside = onPlane.filter((f) => {
-    const loops = faceOutlines(edges, f.name);
-    if (!loops) return false;
-    const k = [0, 1, 2].find((i) => Math.abs(axisLabel(f.normal)![i]) === 1)!;
-    const drop = (q: V3): P2 => { const a = [0, 1, 2].filter((i) => i !== k); return [q[a[0]], q[a[1]]]; };
-    const [px, py] = drop(point);
-    let crossings = 0;   // even-odd over every outline: an inner outline makes a hole
-    for (const loop of loops.map((l) => l.map(drop))) {
-      for (let i = 0; i < loop.length; i++) {
-        const a = loop[i], b = loop[(i + 1) % loop.length];
-        if ((a[1] > py) !== (b[1] > py) && px < a[0] + ((py - a[1]) / (b[1] - a[1])) * (b[0] - a[0])) crossings++;
-      }
-    }
-    return crossings % 2 === 1;
-  });
-  return inside.length === 1 ? inside[0].name : null;
-}
-/** An axis label of the kernel's face query ("+y", "-z") as a unit vector. */
-export function axisLabel(label: string | undefined): V3 | null {
-  const m = /^([+-])([xyz])$/.exec(label ?? '');
-  if (!m) return null;
-  const v: V3 = [0, 0, 0];
-  v['xyz'.indexOf(m[2])] = m[1] === '+' ? 1 : -1;
-  return v;
-}
-/** The vertices of a closed polygon without the collinear ones. */
-function corners2(pts: P2[]): P2[] {
-  const out: P2[] = [];
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[(i + pts.length - 1) % pts.length], b = pts[i], c = pts[(i + 1) % pts.length];
-    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-    if (Math.abs(cr) > 1e-9 * Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1])) out.push(b);
-  }
-  return out;
-}
-const area2 = (p: P2[]) => p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]; return a + (q[0] * r[1] - r[0] * q[1]) / 2; }, 0);
-/** A simple polygon moved sideways by `d` (positive = outwards): each edge line is shifted and neighbouring lines meet at the new corners. */
-function offsetPolygon(poly: P2[], d: number): P2[] {
-  const p = corners2(poly), n = p.length;
-  const sgn = area2(p) > 0 ? 1 : -1;   // counter-clockwise polygons have their outside on the right of each edge
-  const lines = p.map((a, i) => {
-    const b = p[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const nx = sgn * (b[1] - a[1]) / len, ny = sgn * -(b[0] - a[0]) / len;
-    return { a: [a[0] + nx * d, a[1] + ny * d] as P2, b: [b[0] + nx * d, b[1] + ny * d] as P2 };
-  });
-  return lines.map((ln, i) => {
-    const prev = lines[(i + n - 1) % n];
-    const c = crossLines({ type: 'line', a: prev.a, b: prev.b }, { type: 'line', a: ln.a, b: ln.b });
-    if (!c) throw new Unsupported('a rim with a doubled-back edge');
-    return c;
-  });
-}
-
-/** Points on a clamped B-spline of degree p over the control points (knots: the file's when they fit, else clamped uniform); both ends are included. */
-function sampleBSpline(cv: V3[], p: number, knots?: number[]): V3[] {
-  const n = cv.length, spans = n - p;
-  let k = knots && knots.length === n + p + 1 ? knots : null;
-  if (!k) { k = new Array(p + 1).fill(0); for (let i = 1; i < spans; i++) k.push(i / spans); k.push(...new Array(p + 1).fill(1)); }
-  const t0 = k[p], t1 = k[n];
-  const at = (t: number): V3 => {
-    let s = p; while (s < n - 1 && t >= k![s + 1]) s++;
-    const d = cv.slice(s - p, s + 1).map((q) => [...q] as V3);
-    for (let r = 1; r <= p; r++) for (let j = p; j >= r; j--) {
-      const den = k![s + j + 1 - r] - k![s - p + j];
-      const a = den > 0 ? (t - k![s - p + j]) / den : 0;
-      d[j] = [0, 1, 2].map((c) => (1 - a) * d[j - 1][c] + a * d[j][c]) as V3;
-    }
-    return d[p];
-  };
-  const m = Math.min(160, Math.max(16, 12 * spans));
-  return Array.from({ length: m + 1 }, (_, i) => at(i === m ? t1 : t0 + ((t1 - t0) * i) / m));
-}
-
-/** The bounding box of a sketch curve in its sketch: [x0, y0, x1, y1] (an arc runs counter-clockwise from a to b). */
-function geoBox(g: Geo): [number, number, number, number] {
-  if (g.type === 'circle') return [g.c[0] - g.r, g.c[1] - g.r, g.c[0] + g.r, g.c[1] + g.r];
-  if (g.type === 'line') return [Math.min(g.a[0], g.b[0]), Math.min(g.a[1], g.b[1]), Math.max(g.a[0], g.b[0]), Math.max(g.a[1], g.b[1])];
-  const r = Math.hypot(g.a[0] - g.c[0], g.a[1] - g.c[1]), a0 = Math.atan2(g.a[1] - g.c[1], g.a[0] - g.c[0]);
-  let sw = Math.atan2(g.b[1] - g.c[1], g.b[0] - g.c[0]) - a0;
-  while (sw <= 1e-12) sw += 2 * Math.PI;
-  const xs: number[] = [], ys: number[] = [];
-  for (let i = 0; i <= 32; i++) { xs.push(g.c[0] + r * Math.cos(a0 + (sw * i) / 32)); ys.push(g.c[1] + r * Math.sin(a0 + (sw * i) / 32)); }
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-}
-/**
- * True when a sketch looks like the outline of a part with smaller shapes inside it: some curves reach the sketch's overall bounding box
- * and at least one other curve lies strictly inside it. A cut that selects "all" regions of such a sketch removes the outline's whole area.
- * Construction curves (`skip`) bound no region, so they are left out: a slot with its centre line drawn as construction is one region.
- */
-function hasEnclosingOutline(geo: Map<string, Geo>, skip: Set<string> = new Set()): boolean {
-  const boxes = [...geo].filter(([id]) => !skip.has(id)).map(([, g]) => geoBox(g));
-  if (boxes.length < 2) return false;
-  const lo = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1]))], hi = [Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
-  const tol = 1e-6 * Math.max(1, hi[0] - lo[0], hi[1] - lo[1]);
-  const inside = (b: [number, number, number, number]) => b[0] > lo[0] + tol && b[1] > lo[1] + tol && b[2] < hi[0] - tol && b[3] < hi[1] - tol;
-  return boxes.some(inside) && boxes.some((b) => !inside(b));
-}
-
-/**
- * The outline of one profile loop of theirs (curve ids in order, closed): when every curve is used whole, the ids select the region as they
- * are; when a curve is only partly used (the loop runs along part of a longer line) the ids would also pick the neighbouring regions that
- * share it, so the real outline is returned as polygon corners instead. Only straight loops can be cut down; others must be whole.
- */
-function loopOutline(ids: string[], geo: Map<string, Geo>): { whole: true } | { whole: false; corners: P2[] } {
-  const g = ids.map((i) => geo.get(i));
-  if (g.some((x) => !x)) throw new Unsupported('a profile curve that is not in the sketch');
-  const gg = g as Geo[];
-  if (gg.length === 1 && gg[0].type === 'circle') return { whole: true };
-  const ends = (x: Geo): P2[] => (x.type === 'circle' ? [] : [x.a, x.b]);
-  // whole when each curve meets the next at one of its own end points
-  let chain = true;
-  for (let i = 0; i < gg.length && chain; i++) {
-    const a = ends(gg[i]), b = ends(gg[(i + 1) % gg.length]);
-    chain = a.some((p) => b.some((q) => near2(p, q)));
-  }
-  if (chain) return { whole: true };
-  if (gg.some((x) => x.type !== 'line')) throw new Unsupported('a profile that runs along only part of an arc or circle');
-  const corners: P2[] = [];
-  let wholeAll = true;
-  for (let i = 0; i < gg.length; i++) {
-    const prev = gg[(i + gg.length - 1) % gg.length], cur = gg[i], next = gg[(i + 1) % gg.length];
-    const c0 = crossLines(prev, cur), c1 = crossLines(cur, next);
-    if (!c0 || !c1) throw new Unsupported('a profile with parallel neighbouring curves that do not meet');
-    corners.push(c0);
-    const seg = cur as Extract<Geo, { type: 'line' }>;
-    if (!((near2(c0, seg.a) && near2(c1, seg.b)) || (near2(c0, seg.b) && near2(c1, seg.a)))) wholeAll = false;
-  }
-  return wholeAll ? { whole: true } : { whole: false, corners };
-}
-
-/**
- * The regions of `profiles: {type: "whole_boundaries", profiles: [{outer, holes}]}`: each profile is a region bounded by the whole curves of its
- * outer loop, with the loops of its holes inside. The part picks a region by one curve of its outer boundary (it keeps the holes inside the region
- * by itself, and a hole curve in the list would add the hole as a region of its own), so one curve of each outer loop is returned: a curve that
- * no hole uses and that no other profile shares when there is one, because a shared curve also selects the region on its other side.
- */
-export function boundaryRegions(profiles: Rec, entityOf: Map<string, string>): string[] {
-  const list = (profiles.profiles ?? []) as Array<{ outer?: unknown; holes?: unknown }>;
-  if (!Array.isArray(list) || !list.length) throw new Unsupported('a profile selection with no region');
-  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
-  const holeCurves = new Set(list.flatMap((p) => (Array.isArray(p.holes) ? p.holes.flatMap(ids) : [])));
-  const uses = new Map<string, number>();
-  for (const p of list) for (const c of new Set(ids(p.outer))) uses.set(c, (uses.get(c) ?? 0) + 1);
-  return list.map((p) => {
-    const outer = ids(p.outer).filter((c) => entityOf.has(c));
-    if (!outer.length) throw new Unsupported('a profile whose outline is not in the sketch');
-    const pick = outer.find((c) => !holeCurves.has(c) && uses.get(c) === 1) ?? outer.find((c) => !holeCurves.has(c)) ?? outer[0];
-    return entityOf.get(pick)!;
-  });
-}
-
-/** Where a sketch plane of theirs lands in our Y-up world: one of our standard planes, an offset along its normal, and how the in-plane axes map. */
-interface Placed {
-  /** Our standard plane and the offset of the sketch plane along its normal. */
-  std: string; offset: number;
-  /** our in-plane coordinates = [t0 t1; t2 t3] * theirs + [sx, sy] */
-  t: [number, number, number, number];
-  s: [number, number];
-  /** +1 when their plane normal points along ours, -1 against it (an extrude "forward" then runs the other way). */
-  sign: 1 | -1;
-  /** A plane that lies on none of our standard ones (tilted): the frame itself in our world; `std` is then 'frame', the axes map straight across and `sign` is 1. */
-  frame?: { o: V3; x: V3; y: V3; z: V3 };
-}
-/** A plane frame in their world: origin and the two in-plane axes (the normal is u x v). */
-interface ScFrame { o: V3; u: V3; v: V3 }
-const unit = (a: V3): V3 => { const l = Math.hypot(...a); if (!(l > 1e-12)) throw new Unsupported('a plane with a zero axis'); return [a[0] / l, a[1] / l, a[2] / l]; };
-
-/** A frame of theirs (any origin and in-plane axes) as our standard plane: it must lie flat on one of them, with its axes along ours. */
-function placeFrame(fr: ScFrame, general = false, toYUp: (p: V3) => V3): Placed {
-  const u = toYUp(unit(fr.u)), v = toYUp(unit(fr.v)), n = cross3(u, v), o = toYUp(fr.o);
-  // a sketch may stand on any plane (it becomes a `frame` plane of ours); a face frame for a hole or a rim must lie on a standard one
-  const anywhere = (): Placed => ({ std: 'frame', offset: 0, t: [1, 0, 0, 1], s: [0, 0], sign: 1, frame: { o: o.map(clean) as V3, x: u.map(clean) as V3, y: v.map(clean) as V3, z: n.map(clean) as V3 } });
-  for (const [std, f] of Object.entries(OUR_PLANE)) {
-    const d = dot3(n, f.z);
-    if (Math.abs(Math.abs(d) - 1) > 1e-6) continue;
-    const t: [number, number, number, number] = [dot3(u, f.x), dot3(v, f.x), dot3(u, f.y), dot3(v, f.y)];
-    if (t.some((c) => Math.abs(c - Math.round(c)) > 1e-6)) {
-      if (general) return anywhere();
-      throw new Unsupported('a sketch plane turned about its normal by an angle that is not a multiple of 90 degrees');
-    }
-    return { std, offset: dot3(o, f.z), t: t.map(Math.round) as [number, number, number, number], s: [dot3(o, f.x), dot3(o, f.y)], sign: d > 0 ? 1 : -1 };
-  }
-  if (general) return anywhere();
-  throw new Unsupported('a sketch plane that is not parallel to one of the three standard planes');
-}
-/** Before format 6 their XZ plane had sketch y = +Z (normal -Y); from 6 on it is y = -Z (normal +Y). Older files keep the frame they were drawn on. */
-const scPlane = (name: string, version: number): { u: V3; v: V3 } | undefined => (version < 6 && name === 'XZ' ? { u: [1, 0, 0], v: [0, 0, 1] } : SC_PLANE[name]);
-const originFrameFor = (name: string, distance: number, version: number): ScFrame => {
-  const sc = scPlane(name, version);
-  if (!sc) throw new Unsupported(`plane ${name}`);
-  const n = cross3(sc.u, sc.v);
-  return { o: [n[0] * distance, n[1] * distance, n[2] * distance], u: sc.u, v: sc.v };
-};
-/** A frame at a point on a face with the face's outward direction as its normal; `along` (a direction across the face) is its x axis, else the first axis across. */
-function faceFrame(position: V3, dir: V3, along?: V3): ScFrame {
-  const n = unit(dir);
-  const across = (a: V3) => Math.hypot(...cross3(a, n)) > 1e-6;
-  const u0 = unit(along && across(along) ? along : ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).find(across)!), k = dot3(u0, n);
-  const u = unit([u0[0] - n[0] * k, u0[1] - n[1] * k, u0[2] - n[2] * k]);   // square to the normal (it already is when the normal lies along an axis)
-  return { o: position, u, v: cross3(n, u) };   // u x v = n
-}
-/** Snaps float noise (`1.9999999999999976`, from a rotated or recomputed value in their file) to 9 decimals: far below any tolerance, so the model is unchanged but names and numbers read clean. */
-export const clean = (x: number): number => { const r = Math.round(x * 1e9) / 1e9; return Object.is(r, -0) ? 0 : r; };
-const mapXY = (pl: Placed, x: number, y: number): [number, number] => [clean(pl.t[0] * x + pl.t[1] * y + pl.s[0]), clean(pl.t[2] * x + pl.t[3] * y + pl.s[1])];
-/** A reflection of the sketch plane (their counter-clockwise is our clockwise). */
-const mirrored = (pl: Placed) => pl.t[0] * pl.t[3] - pl.t[1] * pl.t[2] < 0;
-/** Their horizontal is our vertical when the plane axes swap. */
-const swapsAxes = (pl: Placed) => pl.t[0] === 0;
-/** A direction of theirs as one of our axes ("x" | "y" | "z") and whether it points the negative way. */
-function axisOf(dir: V3, what: string, toYUp: (p: V3) => V3): { axis: 'x' | 'y' | 'z'; neg: boolean } {
-  const d = unit(toYUp(dir));
-  const i = [0, 1, 2].find((k) => Math.abs(Math.abs(d[k]) - 1) < 1e-6);
-  if (i === undefined) throw new Unsupported(`${what} along ${JSON.stringify(dir)}, which is not one of the three axes`);
-  return { axis: 'xyz'[i] as 'x' | 'y' | 'z', neg: d[i] < 0 };
-}
-
-/**
- * A rigid motion of theirs (`M4`) as the motion of a `moveBody` in our world: a turn about an axis through the origin (degrees), then a translation.
- * Refused when it is not a rotation (a scale or a mirror) or is a half turn, whose axis the matrix does not give cleanly.
- */
-function rigidMove(m: M4, toYUp: (p: V3) => V3): { rotate?: { axis: V3; origin: V3; angle: number }; translate?: V3 } {
-  const e: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const ye = e.map(toYUp);   // the columns of the turn into our axes; it is orthogonal, so its inverse is its transpose
-  const back = (q: V3): V3 => [dot3(ye[0], q), dot3(ye[1], q), dot3(ye[2], q)];
-  const g = (q: V3): V3 => toYUp(apply4(m, back(q)));
-  const t = g([0, 0, 0]);
-  const c = e.map((q) => { const p = g(q); return [p[0] - t[0], p[1] - t[1], p[2] - t[2]] as V3; });   // c[j] = the image of our axis j
-  const M = [0, 1, 2].map((i) => [0, 1, 2].map((j) => c[j][i]));   // column form: q' = M q + t
-  const ortho = [0, 1, 2].every((i) => [0, 1, 2].every((j) => Math.abs(dot3(c[i], c[j]) - (i === j ? 1 : 0)) < 1e-6));
-  if (!ortho || dot3(cross3(c[0], c[1]), c[2]) < 0) throw new Unsupported('a body transfer that scales or mirrors the bodies');
-  const cos = Math.max(-1, Math.min(1, (M[0][0] + M[1][1] + M[2][2] - 1) / 2));
-  const v: V3 = [M[2][1] - M[1][2], M[0][2] - M[2][0], M[1][0] - M[0][1]];
-  const sin = Math.hypot(...v) / 2;
-  const out: { rotate?: { axis: V3; origin: V3; angle: number }; translate?: V3 } = {};
-  if (sin > 1e-12 || cos < 0) {
-    if (sin < 1e-6) throw new Unsupported('a body transfer that turns the bodies half round');
-    const angle = (Math.atan2(sin, cos) * 180) / Math.PI;
-    out.rotate = { axis: v.map((x) => clean(x / (2 * sin))) as V3, origin: [0, 0, 0], angle: clean(angle) };
-  }
-  if (t.some((x) => clean(x) !== 0)) out.translate = t.map(clean) as V3;
-  return out;
-}
-
 const refuse = (name: string, why: string): ScImport => ({ name, part: null, rows: [], summary: summarize([]), geometryComplete: false, refused: why });
 
 /** True when the bytes look like a plain JSON document (older files are the bare document, newer ones a zip around it). */
@@ -526,20 +203,6 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(h, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const row4 = (m: number[][], i: number): V3 => [m[i][0], m[i][1], m[i][2]];
-
-/** A rigid motion of theirs as a 4 x 4 matrix of row vectors (a point p goes to p R + t; the rows are the images of the axes, then the translation). */
-type M4 = number[][];
-const IDENTITY4: M4 = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
-const mul4 = (a: M4, b: M4): M4 => a.map((r) => [0, 1, 2, 3].map((j) => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j] + r[3] * b[3][j]));
-/** The inverse of a rigid motion (rotation rows transposed, translation turned back). */
-const inv4 = (m: M4): M4 => {
-  const r = [0, 1, 2].map((i) => [0, 1, 2].map((j) => m[j][i]));
-  const t = [0, 1, 2].map((j) => -(m[3][0] * r[0][j] + m[3][1] * r[1][j] + m[3][2] * r[2][j]));
-  return [[...r[0], 0], [...r[1], 0], [...r[2], 0], [...t, 1]];
-};
-const apply4 = (m: M4, p: V3): V3 => [0, 1, 2].map((j) => p[0] * m[0][j] + p[1] * m[1][j] + p[2] * m[2][j] + m[3][j]) as V3;
-const isMatrix4 = (m: unknown): m is M4 => Array.isArray(m) && m.length === 4 && m.every((r) => Array.isArray(r) && r.length === 4 && r.every((x) => Number.isFinite(Number(x))));
 /** A body transfer that moves its bodies by less than this (mm, at the points that built them) is taken as the identity. */
 export const TRANSFER_MOVE_TOLERANCE = 0.02;
 /** How a transfer moves its bodies, worked out from the whole document (`transferPoses`): per body the motion in the frame of the part it is built in, and how far it moves. */
@@ -645,6 +308,16 @@ function partsOf(doc: Rec): Map<Rec, number | undefined> {
     }
     out.set(f, part);
     for (const n of names(f.body_names)) home.set(n, part);
+    // the copies a pattern or a mirror of bodies makes are named `<body> (2)`, `<body> (3)`, ... (the first free number) and stay where it runs
+    if ((f.type === 'pattern' || f.type === 'mirror') && !f.suppressed) {
+      const pt = (f.pattern ?? {}) as Rec, count = (v: unknown) => (v === undefined ? 1 : Number(v));
+      const copies = f.type === 'mirror' ? (f.combine === true ? 0 : 1) : pt.type === 'circular' ? count(pt.count) - 1 : pt.type === 'rectangular' ? count(pt.count1) * count(pt.count2) - 1 : 0;
+      for (const b of names(f.bodies)) for (let i = 0; Number.isInteger(copies) && i < copies; i++) {
+        let k = 2;
+        while (home.has(`${b} (${k})`)) k++;
+        home.set(`${b} (${k})`, part);
+      }
+    }
   }
   return out;
 }
@@ -836,7 +509,7 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
    * The file refers to bodies by name (a target, a move, a combine, a remove, an intersect) or makes several: then every new body is a
    * named `newBody` lump, so what comes later can find it. A file of one body keeps the plain output (`add`).
    */
-  const namedBodies = (doc.features as Rec[]).some((q) => !q.suppressed && (['move', 'scale', 'combine', 'remove'].includes(q.type) || (q[POSE as unknown as string] as TransferPose | undefined)?.moves?.some((x) => x.dist >= TRANSFER_MOVE_TOLERANCE) || (q.type === 'mirror' && Array.isArray(q.bodies) && q.bodies.length > 0) || q.operation === 'intersect' || cutTargets(q).length > 0))
+  const namedBodies = (doc.features as Rec[]).some((q) => !q.suppressed && (['move', 'scale', 'combine', 'remove'].includes(q.type) || (q[POSE as unknown as string] as TransferPose | undefined)?.moves?.some((x) => x.dist >= TRANSFER_MOVE_TOLERANCE) || ((q.type === 'mirror' || q.type === 'pattern') && Array.isArray(q.bodies) && q.bodies.length > 0) || q.type === 'bounding_solid' || q.operation === 'intersect' || cutTargets(q).length > 0))
     || (doc.features as Rec[]).filter((q) => !q.suppressed && (q.operation === 'new_body' || q.type === 'import')).length > 1;
   /** names of the bodies alive, in creation order; `bodyCount` is how many were ever made (unnamed ones are Body1, Body2, ... in that order) */
   let live: string[] = [];
@@ -852,7 +525,30 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
   /** feature name (theirs) -> the ids of the features it made (ours), for patterns and mirrors */
   const named = new Map<string, string[]>();
   /** Surface bodies of the file (surface extrude) by body name, to the feature that makes them: what a thicken refers to. */
-  const surfaceBodies = new Map<string, string>();
+  const surfaceBodies = new Map<string, { id: string; front?: 'front' | 'back'; used?: boolean }>();
+  /**
+   * Whether the drawn curves of one of our sketches make one closed loop (true) or one open chain (false); null for anything else (several
+   * pieces, a branch). A circle or an ellipse alone is a loop. Points are compared by id: our sketches share an end point between curves.
+   */
+  const closedSection = (sketchId: string): boolean | null => {
+    const sk = features.find((x) => x.type === 'sketch' && x.id === sketchId);
+    const ents = ((sk?.entities ?? []) as FeatureJson[]).filter((e) => !e.construction && e.type !== 'point');
+    if (!ents.length) return null;
+    if (ents.length === 1 && (ents[0].type === 'circle' || ents[0].type === 'ellipse')) return true;
+    if (ents.some((e) => e.type !== 'line' && e.type !== 'arc')) return null;
+    const deg = new Map<string, number>(), link = new Map<string, string[]>();
+    for (const e of ents) for (const p of [String(e.p1), String(e.p2)]) { deg.set(p, (deg.get(p) ?? 0) + 1); link.set(p, [...(link.get(p) ?? []), String(e.id)]); }
+    if ([...deg.values()].some((d) => d > 2)) return null;
+    // one connected piece: walk from any curve through shared points
+    const seen = new Set<string>([String(ents[0].id)]), todo = [ents[0]];
+    while (todo.length) {
+      const e = todo.pop()!;
+      for (const p of [String(e.p1), String(e.p2)]) for (const o of link.get(p)!) if (!seen.has(o)) { seen.add(o); todo.push(ents.find((x) => String(x.id) === o)!); }
+    }
+    if (seen.size !== ents.length) return null;
+    const ends = [...deg.values()].filter((d) => d === 1).length;
+    return ends === 0 ? true : ends === 2 ? false : null;
+  };
   /** Features that act on named bodies through a tool body of their own: what a mirror of them needs (the tool body is kept until it is mirrored). */
   const targeted = new Map<string, { tool: string; op: string; targets: string[] }>();
   /**
@@ -993,6 +689,8 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
     if (pl.frame) return dot3([p[0] - pl.frame.o[0], p[1] - pl.frame.o[1], p[2] - pl.frame.o[2]], pl.frame.z);
     return dot3(p, (OUR_PLANE as Record<string, { z: V3 }>)[pl.std].z) - pl.offset;
   };
+  /** A point of the plane of a placed sketch (its origin), in our world. */
+  const planeOrigin = (pl: Placed): V3 => pl.frame ? pl.frame.o : (OUR_PLANE as Record<string, { z: V3 }>)[pl.std].z.map((c) => c * pl.offset) as V3;
 
   /** The two faces of an edge by their names in the file (`F2:side:l5@F5.1|F2:start@F5.1`; pieces of a split face carry `#1`, `#2`, which is ignored here: the nearest edge between any pieces of those faces is meant, and the stored position is tried first) as the names this kit gives them; undefined for any other form (a shell's inner faces, other features). */
   const faceNames = (edgeName: string | undefined): [FaceName, FaceName] | undefined => {
@@ -1231,6 +929,14 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
     named.set(f.name, made);
     return [];
   };
+  /** The name their app gives a copy of a body (a pattern or a mirror of bodies): `<body> (2)`, `<body> (3)`, ..., the first that is free. */
+  const copyName = (b: string, given?: string[]): string => {
+    const g = given?.shift();
+    if (g !== undefined) { if (live.includes(g)) throw new Unsupported(`the body name "${g}" is used twice`); return g; }
+    let k = 2;
+    while (live.includes(`${b} (${k})`)) k++;
+    return `${b} (${k})`;
+  };
   // A circular pattern of whole bodies: rotated copies about an axis that may lie anywhere (the kernel's own circular pattern only turns about the world axes).
   const circularPattern = (f: Rec, pt: Rec): string[] => {
     const srcs = Array.isArray(f.bodies) ? (f.bodies as string[]) : [];
@@ -1245,10 +951,10 @@ async function importOne(doc: Rec, name: string, opts: ImportOpts): Promise<ScIm
     if (!(count >= 2) || !Number.isInteger(count)) throw new Unsupported('a pattern with a single instance');
     const step = Math.abs(Math.abs(angle) - 360) < 1e-9 ? angle / count : angle / (count - 1);
     const axis = toYUp(ax).map(clean), origin = toYUp(org).map(clean);
+    const given = Array.isArray(f.body_names) ? (f.body_names as unknown[]).map(String) : undefined;
     for (const src of srcs) {
       for (let k = 1; k < count; k++) {
-        const nm = `${src} ${k + 1}`;
-        if (live.includes(nm)) throw new Unsupported(`the body name "${nm}" is used twice`);
+        const nm = copyName(src, given);
         bodyCount++; live.push(nm);
         features.push({ type: 'moveBody', id: nid(), name: `${f.name} (${nm})`, bodies: [{ body: src }], copy: true, body: nm, rotate: { axis, origin, angle: clean(step * k) } });
       }
@@ -1315,14 +1021,53 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
    * A sketch of ours that holds exactly the curves `ids` of their sketch `src` (lines and arcs, joined by shared points): the sketch itself when
    * it draws nothing else, else a hidden copy. A sweep path or a guide rail is the whole drawn content of the sketch it is given as.
    */
-  const curveSketch = (src: number | string, ids: string[], name: string): string => {
+  /**
+   * The side of a surface revolve a positive thicken grows to, as our thicken's side. Ours grows towards the axis ('front'). Theirs, read from
+   * their app: a revolve saved with `faced` faces along the profile's direction crossed with its sketch normal (the profile is the curves it
+   * lists, in their order, or the sketch's one chain); one saved before it (no `faced`) faces away from the axis. Undefined when it cannot be told
+   * (a profile square to the axis, a profile that is not one chain).
+   */
+  const revolveFront = (f: Rec, s: { placed: Placed; geo: Map<string, Geo>; construction?: Set<string> }, axis: { o: P2; d: P2 }): 'front' | 'back' | undefined => {
+    const curves = Array.isArray(f.curves) ? (f.curves as unknown[]).map(String) : typeof f.curves === 'string' ? [f.curves] : [...s.geo.keys()].filter((c) => !s.construction?.has(c));
+    const gs = curves.map((c) => s.geo.get(c));
+    if (!gs.length || gs.some((g) => !g || g.type === 'circle')) return undefined;
+    const first = gs[0] as Exclude<Geo, { type: 'circle' }>;
+    // the point and the direction of the profile there (their sketch), in the order of the chain
+    let p: P2, t: P2;
+    if (first.type === 'line') { p = [(first.a[0] + first.b[0]) / 2, (first.a[1] + first.b[1]) / 2]; t = [first.b[0] - first.a[0], first.b[1] - first.a[1]]; }
+    else {
+      const ra = Math.atan2(first.a[1] - first.c[1], first.a[0] - first.c[0]);
+      let rb = Math.atan2(first.b[1] - first.c[1], first.b[0] - first.c[0]);
+      if (rb <= ra) rb += 2 * Math.PI;
+      const m = (ra + rb) / 2, r = Math.hypot(first.a[0] - first.c[0], first.a[1] - first.c[1]);
+      p = [first.c[0] + r * Math.cos(m), first.c[1] + r * Math.sin(m)]; t = [-Math.sin(m), Math.cos(m)];
+    }
+    if (gs.length > 1) {
+      const next = gs[1] as Exclude<Geo, { type: 'circle' }>;
+      if (![next.a, next.b].some((q) => near2(q, first.b))) t = [-t[0], -t[1]];
+    }
+    // into our sketch's coordinates (a mirrored plane reverses the turn; their normal is ours times `sign`)
+    const P = mapXY(s.placed, p[0], p[1]), Q = mapXY(s.placed, p[0] + t[0], p[1] + t[1]), T: P2 = [Q[0] - P[0], Q[1] - P[1]];
+    const dl = Math.hypot(axis.d[0], axis.d[1]), d: P2 = [axis.d[0] / dl, axis.d[1] / dl];
+    const w: P2 = [P[0] - axis.o[0], P[1] - axis.o[1]], k = w[0] * d[0] + w[1] * d[1];
+    const out: P2 = [w[0] - k * d[0], w[1] - k * d[1]];   // from the axis to the profile
+    if (Math.hypot(...out) < 1e-9) return undefined;
+    const N: P2 = [s.placed.sign * T[1], -s.placed.sign * T[0]];   // T x n, in the plane
+    const across = N[0] * out[0] + N[1] * out[1];
+    if (Math.abs(across) < 1e-9 * Math.hypot(...N) * Math.hypot(...out)) return undefined;   // the profile runs square to the axis
+    const away = f.faced === true ? across > 0 : true;
+    return away ? 'back' : 'front';
+  };
+
+  const curveSketch = (src: number | string, ids: string[], name: string, path = true): string => {
     const s = sketches.get(src);
     if (!s) throw new Unsupported(failedSketches.has(src) ? `depends on sketch ${src}, which was not imported` : `refers to sketch ${src}, which is not in the file`);
+    if (path && ids.some((c) => s.geo.get(String(c))?.type === 'circle')) throw new Unsupported('a path or rail that is not made of lines and arcs');
     const chosen = new Set(ids.map((c) => s.entityOf.get(String(c))));
     if (chosen.has(undefined)) throw new Unsupported('a curve that is not in its sketch');
-    if (ids.some((c) => { const g = s.geo.get(String(c)); return !g || g.type === 'circle'; })) throw new Unsupported('a path or rail that is not made of lines and arcs');
     const drawn = s.json.entities.filter((e) => !e.construction && e.type !== 'text');
     if (drawn.every((e) => chosen.has(e.id as string)) && [...chosen].every((c) => drawn.some((e) => e.id === c))) return s.id;
+    if (ids.some((c) => { const g = s.geo.get(String(c)); return !g || g.type === 'circle'; })) throw new Unsupported('some of the curves of a sketch, among them a circle or a curve that is not a line or an arc');
     const pts: FeatureJson[] = [{ id: 'O', x: 0, y: 0, fixed: true }], ents: FeatureJson[] = [], at = new Map<string, string>();
     const m = (q: P2): string => {
       const [x, y] = mapXY(s.placed, q[0], q[1]), key = `${x.toFixed(6)},${y.toFixed(6)}`;
@@ -1380,26 +1125,19 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
             if (regions.some((r) => !r)) throw new Unsupported('the chosen profile refers to a curve that is not in the sketch');
           } else {
             // a loop runs along only part of a curve: draw just the chosen outline(s) on the same plane and extrude that
-            const pts: FeatureJson[] = [{ id: 'O', x: 0, y: 0, fixed: true }], ents: FeatureJson[] = [];
-            plans.forEach((p, li) => {
-              if (p.whole) {
-                // a whole loop next to a trimmed one: copy its curves as they are
-                for (const cid of shapeLoops[li]) {
-                  const g = s.geo.get(String(cid))!;
-                  const m = (q: P2) => { const [x, y] = mapXY(s.placed, q[0], q[1]); const id = `q${pts.length}`; pts.push({ id, x, y }); return id; };
-                  if (g.type === 'circle') ents.push({ id: `c${ents.length + 1}`, type: 'circle', c: m(g.c), r: g.r });
-                  else if (g.type === 'line') ents.push({ id: `c${ents.length + 1}`, type: 'line', p1: m(g.a), p2: m(g.b) });
-                  else { const [a, b] = mirrored(s.placed) ? [g.b, g.a] : [g.a, g.b]; ents.push({ id: `c${ents.length + 1}`, type: 'arc', c: m(g.c), p1: m(a), p2: m(b) }); }
-                }
-                return;
-              }
-              const ids = p.corners.map((q) => { const [x, y] = mapXY(s.placed, q[0], q[1]); const id = `q${pts.length}`; pts.push({ id, x, y }); return id; });
-              ids.forEach((id, k) => ents.push({ id: `c${ents.length + 1}`, type: 'line', p1: id, p2: ids[(k + 1) % ids.length] }));
-            });
+            const outline: Geo[] = plans.flatMap((p, li): Geo[] => (p.whole ? shapeLoops[li].map((cid) => s.geo.get(String(cid))!) : p.corners.map((a, k) => ({ type: 'line', a, b: p.corners[(k + 1) % p.corners.length] }))));
             const nsid = nid();
-            features.push({ type: 'sketch', id: nsid, name: `${f.name} profile`, plane: s.plane, points: pts, entities: ents, constraints: [], visible: false });
+            features.push({ type: 'sketch', id: nsid, name: `${f.name} profile`, plane: s.plane, ...outlineSketch(outline, (q) => mapXY(s.placed, q[0], q[1]), mirrored(s.placed)), constraints: [], visible: false });
             sk = { ...s, id: nsid };
           }
+        } else if (f.profiles?.type === 'indices') {
+          // profiles by their place in their profile list: find the sketch's regions and draw the outline of the listed ones
+          const chosen = Array.isArray(f.profiles.indices) ? (f.profiles.indices as unknown[]).map(Number) : [];
+          if (!chosen.length) throw new Unsupported('an extrude with an empty profile');
+          const outline = indexedOutline([...s.entityOf.keys()].filter((id) => !s.construction?.has(id)), s.geo, chosen);
+          const nsid = nid();
+          features.push({ type: 'sketch', id: nsid, name: `${f.name} profile`, plane: s.plane, ...outlineSketch(outline, (q) => mapXY(s.placed, q[0], q[1]), mirrored(s.placed)), constraints: [], visible: false });
+          sk = { ...s, id: nsid };
         } else if (f.profiles?.type === 'whole_boundaries') regions = boundaryRegions(f.profiles, s.entityOf);
         else if (f.profiles?.type !== 'all') throw new Unsupported(`extrude profile selection "${f.profiles?.type}"`);
         // older files have no `convention`; their extents are the same total distance. `legacy_per_side` only differs from the total for a
@@ -1410,7 +1148,8 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         const symmetric = ext.direction === 'symmetric';
         if (!symmetric && ext.direction !== 'positive' && ext.direction !== 'negative') throw new Unsupported(`extrude direction "${ext.direction}"`);
         const dist2 = ext.distance2 !== undefined ? num(ext.distance2, 'second extrude distance') : undefined;
-        if (dist2 !== undefined && (symmetric || conv !== 'total_distance' || ext.direction !== 'positive' || ext.through_all || ext.to !== undefined || !(dist2 > 0))) throw new Unsupported('an extrude with a second distance (two sides) that is not a plain distance each way');
+        // two sides: a distance each way, or Through All one way and a distance the other
+        if (dist2 !== undefined && (symmetric || conv !== 'total_distance' || (ext.direction !== 'positive' && !ext.through_all) || ext.to !== undefined || !(dist2 > 0))) throw new Unsupported('an extrude with a second distance (two sides) that is not a plain distance each way');
         const taper = ext.taper !== undefined ? num(ext.taper, 'extrude taper') : 0;
         if (taper !== 0 && (symmetric || dist2 !== undefined || ext.through_all || ext.to !== undefined)) throw new Unsupported('a tapered extrude that is symmetric, two-sided, through all or stops at a face');
         if (ext.to_offset !== undefined && num(ext.to_offset, 'end offset') !== 0) throw new Unsupported('an extrude that stops at an offset from a face');
@@ -1450,7 +1189,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         if (dist2 !== undefined) {
           if (Math.abs(startOffset) > 1e-12 || ext.from !== undefined) throw new Unsupported('an extrude with a second distance (two sides) and a start offset');
           // the sketch plane lies inside the solid: start the profile the second distance back and run the two distances together
-          delta = -s.placed.sign * dist2;
+          delta = (forward ? -1 : 1) * s.placed.sign * dist2;
           total = Math.abs(dist) + dist2;
         }
         if (Math.abs(delta) > 1e-12) {
@@ -1494,7 +1233,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         if (!symmetric && along < 0) e.flip = true;
         features.push(e);
         const bn = (f.body_names as unknown[] | undefined)?.map(String) ?? [];
-        if (bn[0]) surfaceBodies.set(bn[0], e.id as string);
+        if (bn[0]) surfaceBodies.set(bn[0], { id: e.id as string });
         return [];
       }
       case 'thicken': {
@@ -1502,14 +1241,27 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         if (!refs.length) throw new Unsupported('a thicken with no surface named');
         if (refs.length > 1) throw new Unsupported('a thicken of more than one surface');
         const surf = surfaceBodies.get(refs[0]);
-        if (!surf) throw new Unsupported(`thickens "${refs[0]}", which is not a surface built by a surface extrude in this file`);
+        if (!surf) throw new Unsupported(`thickens "${refs[0]}", which is not a surface built by a surface extrude, loft, revolve or sweep in this file`);
+        if (surf.used) throw new Unsupported(`thickens "${refs[0]}" a second time (the kernel's thicken uses its surface up)`);
         if (f.operation !== 'new_body' && f.operation !== 'join') throw new Unsupported(`a thicken that does "${f.operation}"`);
         if (f.operation === 'new_body' && namedBodies) throw new Unsupported('a thicken that starts a named body');
         if (f.direction !== undefined || f.flip) throw new Unsupported('a thicken with a direction other than the default');
-        operation(f);
+        const targets = cutTargets(f);
+        if (f.operation === 'join' && targets.length) {
+          // the kernel's thicken joins the wall to the body it touches and has no body filter: a join limited to the bodies that exist is the same
+          for (const t of targets) if (!live.includes(t)) throw new Unsupported(`"${f.name}" refers to the body "${t}", which does not exist at this point`);
+          if (live.some((b) => !targets.includes(b))) throw new Unsupported('a thicken that joins only some of the bodies (the kernel\'s thicken has no body filter)');
+          bodies = Math.max(bodies, 1);
+        } else operation(f);
         newName = undefined;
-        features.push({ type: 'thicken', id: nid(), name: f.name, surface: surf, thickness: field(f.thickness, 'thickness'), side: f.symmetric ? 'both' : 'front' });
-        return f.symmetric ? [] : [`${f.name}: thickened on the front side of the surface (its natural normal); the file's own side is not read, so check it and switch to Back if the wall grew the wrong way`];
+        surf.used = true;
+        // a negative thickness grows the wall against the surface's normal
+        const t = num(f.thickness, 'thickness');
+        if (!(Math.abs(t) > 0)) throw new Unsupported('a thicken of zero thickness');
+        const front = surf.front ?? 'front', back = front === 'front' ? 'back' : 'front';
+        const side = f.symmetric ? 'both' : t > 0 ? front : back;
+        features.push({ type: 'thicken', id: nid(), name: f.name, surface: surf.id, thickness: t > 0 ? field(f.thickness, 'thickness') : -t, side });
+        return f.symmetric || surf.front ? [] : [`${f.name}: thickened on the ${side} side of the surface (its natural normal${t < 0 ? ', reversed for the negative thickness' : ''}); the file's own side is not read, so check it and switch sides if the wall grew the wrong way`];
       }
       case 'box': {
         // a rectangle on their XY plane at z = corner z, extruded up; a `centred` box has its centre at `corner` (all three axes) instead of its corner
@@ -1543,6 +1295,87 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         const sid = nid();
         features.push({ type: 'sketch', id: sid, name: `${f.name} sketch`, plane, points: [{ id: 'O', x: 0, y: 0, fixed: true }, { id: 'p1', x: cx, y: cy }], entities: [{ id: 'e1', type: 'circle', c: 'p1', r: num(f.radius, 'cylinder radius') }], constraints: [] });
         features.push(extrudeOf(f, sid, field(f.height, 'cylinder height'), hit ? hit.positive : true, pl.sign));
+        named.set(f.name, [features[features.length - 1].id as string]);
+        return [];
+      }
+      case 'cone': {
+        // the half section (base radius, top radius, height) on a plane through the axis, turned a full turn about the axis
+        const b = (f.base ?? [0, 0, 0]) as V3, axRaw = (f.axis ?? [0, 0, 1]) as V3;
+        if (!Array.isArray(axRaw) || Math.hypot(...axRaw) < 1e-12) throw new Unsupported('a cone with no axis');
+        const r = num(f.radius ?? 0, 'cone radius'), rt = num(f.top_radius ?? 0, 'cone top radius'), h0 = num(f.height, 'cone height');
+        if (!(r >= 0 && rt >= 0) || r + rt === 0 || h0 === 0) throw new Unsupported('a cone with no size');
+        const a = unit(toYUp(axRaw).map((c) => (h0 < 0 ? -c : c)) as V3), h = Math.abs(h0), o = toYUp(b);
+        // any direction across the axis: the world axis least along it, made square to it
+        const w: V3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((e) => e as V3).sort((p, q) => Math.abs(dot3(p, a)) - Math.abs(dot3(q, a)))[0];
+        const k = dot3(w, a), x = unit([w[0] - k * a[0], w[1] - k * a[1], w[2] - k * a[2]]);
+        const op = operation(f);
+        const pid = nid(), sid = nid();
+        features.push({ type: 'plane', id: pid, mode: 'frame', origin: o.map(clean), xDir: x.map(clean), yDir: a.map(clean), visible: false });
+        const corners = ([[0, 0], [r, 0], [rt, h], [0, h]] as P2[]).filter((q, i) => i === 0 || i === 3 || q[0] > 0);
+        const points = [{ id: 'O', x: 0, y: 0, fixed: true }, ...corners.map(([px, py], i) => ({ id: `p${i + 1}`, x: clean(px), y: clean(py) })), { id: 'a1', x: 0, y: 0 }, { id: 'a2', x: 0, y: 10 }];
+        const entities: FeatureJson[] = corners.map((_, i) => ({ id: `e${i + 1}`, type: 'line', p1: `p${i + 1}`, p2: `p${(i + 1) % corners.length + 1}` }));
+        entities.push({ id: 'ax', type: 'line', p1: 'a1', p2: 'a2', construction: true });
+        features.push({ type: 'sketch', id: sid, name: `${f.name} section`, plane: { kind: 'feature', id: pid }, points, entities, constraints: [], visible: false });
+        features.push({ type: 'revolve', id: nid(), op, sketch: sid, axis: 'ax', end: 'blind', angle: 360, name: f.name, ...(op === 'newBody' ? { body: newName } : {}) });
+        newName = undefined;
+        named.set(f.name, [features[features.length - 1].id as string]);
+        return [];
+      }
+      case 'pipe': {
+        // a round section, solid or with a wall, swept along a path of the sketch's lines and arcs
+        if (f.path_body !== undefined || f.path_edges !== undefined) throw new Unsupported('a pipe along the edges of a body');
+        const curveIds = Array.isArray(f.path) ? (f.path as unknown[]).map(String) : typeof f.path === 'string' ? [f.path] : [];
+        if (!curveIds.length) throw new Unsupported('a pipe without a path');
+        const pathId = curveSketch(f.path_sketch, curveIds, `${f.name} path`);
+        const d = field(f.diameter, 'pipe diameter');
+        const op = operation(f);
+        features.push({ type: 'pipe', id: nid(), name: f.name, op, path: { kind: 'sketch', id: pathId }, radius: typeof d === 'number' ? clean(d / 2) : `=(${d.slice(1)}) / 2`, ...(f.wall !== undefined && num(f.wall, 'pipe wall') > 0 ? { wall: field(f.wall, 'pipe wall') } : {}), ...(op === 'newBody' ? { body: newName } : {}) });
+        newName = undefined;
+        named.set(f.name, [features[features.length - 1].id as string]);
+        return [];
+      }
+      case 'bounding_solid': {
+        // a box around bodies, as a body of its own (ours too is a box along the world axes, and their axes turn into ours)
+        if (f.component !== undefined && !Array.isArray(f.bodies)) throw new Unsupported('a bounding solid around a component');
+        if (Array.isArray(f.margins)) throw new Unsupported('a bounding solid with a margin per side');
+        const srcs = Array.isArray(f.bodies) && f.bodies.length ? (f.bodies as unknown[]).map(String) : [...live];
+        if (!srcs.length) throw new Unsupported('a bounding solid around no body');
+        for (const b of srcs) if (!live.includes(b)) throw new Unsupported(`"${f.name}" surrounds the body "${b}", which does not exist at this point`);
+        const margin = f.margin === undefined ? 0 : num(f.margin, 'bounding margin');
+        if (margin < 0) throw new Unsupported('a bounding solid set into its bodies');
+        const op = operation({ ...f, operation: 'new_body' });
+        features.push({ type: 'boundingSolid', id: nid(), name: f.name, op, bodies: srcs.map((b) => ({ body: b })), ...(margin ? { padding: field(f.margin, 'bounding margin') } : {}), ...(op === 'newBody' ? { body: newName } : {}) });
+        newName = undefined;
+        named.set(f.name, [features[features.length - 1].id as string]);
+        return [];
+      }
+      case 'dome': {
+        // the kernel's dome is the spherical cap on a flat face bounded by one circle; their default quarter-ellipse dome is not built there yet
+        if (f.shape !== 'spherical') throw new Unsupported('an elliptical dome (the kernel builds only the spherical dome, on a round face)');
+        if (f.reverse === true) throw new Unsupported('a dome cut into the body');
+        if (!opts.faceResolver) throw new Unsupported('needs the kernel to find its faces');
+        const at = Array.isArray(f.face) ? toYUp(f.face as V3) : null;
+        if (!at) throw new Unsupported('a dome without a position on its face');
+        const [nm] = await opts.faceResolver(part(), [at], typeof f.body === 'string' ? [{ body: f.body }] : undefined).catch(() => [null]);
+        if (!nm) throw new Unsupported('a face was not found, or not found uniquely, on the body built so far');
+        features.push({ type: 'dome', id: nid(), name: f.name, face: nm, height: field(f.height, 'dome height') });
+        named.set(f.name, [features[features.length - 1].id as string]);
+        return [];
+      }
+      case 'draft': {
+        // faces turned about where they meet the neutral plane, pulled along its normal (or the pull direction given)
+        if (!opts.faceResolver) throw new Unsupported('needs the kernel to find its faces');
+        const points = (Array.isArray(f.faces) ? (f.faces as unknown[]) : []).filter((p): p is V3 => Array.isArray(p) && p.length === 3).map(toYUp);
+        if (!points.length) throw new Unsupported('no face positions in the file');
+        const nfr = frameOf(f.neutral as Rec);
+        const nrm = unit(cross3(nfr.u, nfr.v));
+        const pull = Array.isArray(f.pull) ? unit(f.pull as V3) : nrm;
+        const along = dot3(pull, nrm);
+        if (Math.abs(Math.abs(along) - 1) > 1e-9) throw new Unsupported('a draft pulled along a direction that is not square to its neutral plane');
+        const names = await opts.faceResolver(part(), points, typeof f.body === 'string' ? points.map(() => ({ body: f.body as string })) : undefined).catch(() => null);
+        if (!names || !names.every(Boolean)) throw new Unsupported('a face was not found, or not found uniquely, on the body built so far');
+        const pl = placeFrame(nfr, true, toYUp);
+        features.push({ type: 'draft', id: nid(), name: f.name, neutral: planeRef(pl), faces: names, angle: field(f.angle, 'draft angle'), ...((along < 0) !== (pl.sign < 0) ? { flip: true } : {}) });
         named.set(f.name, [features[features.length - 1].id as string]);
         return [];
       }
@@ -1793,6 +1626,10 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         named.set(f.name, [features[features.length - 1].id as string]);
         return [];
       }
+      case 'surface_sweep':
+        // the kernel's sweep has no sheet form yet (`surface: true` is refused), and its procedural sheet sweep (`sweepSurface`) fits one
+        // B-spline, which fails on a path of lines and arcs that meet with a jump in curvature, and does not carry a profile placed off the path
+        throw new Unsupported('a surface sweep: the kernel cannot build an open sheet swept along a sketch path yet');
       case 'sweep': {
         const s = sketches.get(f.sketch);
         if (!s) throw new Unsupported(failedSketches.has(f.sketch) ? `depends on sketch ${f.sketch}, which was not imported` : 'its profile sketch is not in the file');
@@ -1819,6 +1656,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         if (Array.isArray(f.rails) && f.rails.length) throw new Unsupported('a sweep guided by a rail');
         const spline = splinePaths.get(f.path_sketch);
         const curveIds = Array.isArray(f.path) ? (f.path as unknown[]).map(String) : [];
+        if (f.path_body !== undefined || f.path_edges !== undefined) throw new Unsupported('a sweep along the edges of a body');
         if (!spline && !failedSketches.has(f.path_sketch) && !sketches.has(f.path_sketch)) throw new Unsupported('its path sketch is not in the file');
         if (spline && curveIds.length > 1) throw new Unsupported('a path of several curves');
         if (!spline && !curveIds.length) throw new Unsupported('a sweep without a path');
@@ -1830,23 +1668,52 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         named.set(f.name, [features[features.length - 1].id as string]);
         return [];
       }
-      case 'revolve': {
+      case 'revolve': case 'surface_revolve': {
+        const surface = f.type === 'surface_revolve';
         const s = sketches.get(f.sketch);
         if (!s) throw new Unsupported(failedSketches.has(f.sketch) ? `depends on sketch ${f.sketch}, which was not imported` : 'its sketch is not in the file');
-        const regions = wholeRegions(f, s, 'revolve');
-        const ax = f.axis as Rec | undefined;
+        if (f.angle2 !== undefined) throw new Unsupported('a revolve with a second angle (two sides)');
+        // a surface revolve turns the curves it lists (open or closed), or the whole sketch; ours turns every drawn curve of its sketch, so a
+        // selection of curves becomes a sketch of just those
+        let regions: string[] | undefined;
+        let sk: { id: string; points: FeatureJson[]; entities: FeatureJson[] } = { id: s.id, points: s.json.points, entities: s.json.entities };
+        if (surface) {
+          const curves = Array.isArray(f.curves) ? (f.curves as unknown[]).map(String) : typeof f.curves === 'string' ? [f.curves] : [];
+          if (curves.length) {
+            if (f.profiles !== undefined && f.profiles?.type !== 'all') throw new Unsupported('a surface revolve of curves and profiles together');
+            const id = curveSketch(f.sketch, curves, `${f.name} profile`, false);
+            if (id !== s.id) {
+              const copy = features.find((q) => q.type === 'sketch' && q.id === id)!;
+              sk = { id, points: copy.points as FeatureJson[], entities: copy.entities as FeatureJson[] };
+            }
+          } else if (f.profiles !== undefined && f.profiles?.type !== 'all') throw new Unsupported('a surface revolve of only some of the regions of its sketch');
+        } else regions = wholeRegions(f, s, 'revolve');
+        // the axis: their forms, including the newer `{type: world, axis}` and the plain string of the command (x / y of the sketch, X / Y / Z of the world, a line id)
+        let ax = (typeof f.axis === 'string' ? (/^[xy]$/.test(f.axis) ? { type: 'sketch_axis', axis: f.axis } : /^[XYZ]$/.test(f.axis) ? { type: 'world', axis: f.axis } : { type: 'sketch_line', curve: f.axis }) : f.axis) as Rec | undefined;
+        if (ax && ax.type === undefined && Array.isArray(ax.dir)) ax = { type: 'line', origin: ax.origin ?? [0, 0, 0], dir: ax.dir };
+        if (ax?.type === 'world') {
+          const k = ['X', 'Y', 'Z'].indexOf(String(ax.axis).toUpperCase());
+          if (k < 0) throw new Unsupported(`a revolve about the world axis "${ax.axis}"`);
+          ax = { type: 'line', origin: [0, 0, 0], dir: [0, 1, 2].map((i) => (i === k ? 1 : 0)) };
+        }
+        if (ax?.type === 'sketch_line' && ax.sketch !== undefined && ax.sketch !== f.sketch) throw new Unsupported('a revolve about a line of another sketch');
         if (ax?.type !== 'sketch_axis' && ax?.type !== 'sketch_line' && ax?.type !== 'line') throw new Unsupported(`a revolve about "${ax?.type ?? 'an unknown axis'}"`);
         if (ax.type === 'sketch_axis' && ax.axis !== 'x' && ax.axis !== 'y') throw new Unsupported(`a revolve about "${ax.type}"`);
+        if (ax.type === 'line' && (!Array.isArray(ax.dir) || ax.dir.length !== 3)) throw new Unsupported('a revolve about a line without a direction');
         const pl = s.placed;
         // the axis as a line of the profile's sketch: one of its own lines, or a construction line through the given place
         let axisId: string | undefined;
         let axisLine: { o: P2; d: P2 } | undefined;
         if (ax.type === 'sketch_line') {
           const g = s.geo.get(String(ax.curve));
-          axisId = s.entityOf.get(String(ax.curve));
-          if (!axisId || g?.type !== 'line') throw new Unsupported('a revolve about a curve of its sketch that is not a straight line');
+          const ours = s.entityOf.get(String(ax.curve));
+          if (!ours || g?.type !== 'line') throw new Unsupported('a revolve about a curve of its sketch that is not a straight line');
+          // the profile may be a copy of some of the sketch's curves: the axis line then goes into the copy as a construction line
+          const a = mapXY(pl, g.a[0], g.a[1]), b = mapXY(pl, g.b[0], g.b[1]);
+          axisLine = { o: a, d: [clean(b[0] - a[0]), clean(b[1] - a[1])] };
+          if (sk.id === s.id) axisId = ours;
         } else if (ax.type === 'line') {
-          const o = toYUp(ax.origin as V3), d = unit(toYUp(ax.dir as V3));
+          const o = toYUp((ax.origin ?? [0, 0, 0]) as V3), d = unit(toYUp(ax.dir as V3));
           const nrm = pl.frame ? pl.frame.z : (OUR_PLANE as Record<string, { z: V3 }>)[pl.std].z;
           if (Math.abs(heightAbove(pl, o)) > 1e-6 || Math.abs(dot3(d, nrm)) > 1e-6) throw new Unsupported('a revolve about an axis that is not in the plane of its sketch');
           const fr = pl.frame ?? { o: [0, 0, 0] as V3, ...(OUR_PLANE as Record<string, { x: V3; y: V3 }>)[pl.std] };
@@ -1855,26 +1722,63 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         } else {
           axisLine = { o: mapXY(pl, 0, 0), d: ax.axis === 'x' ? [pl.t[0], pl.t[2]] : [pl.t[1], pl.t[3]] };
         }
-        const op = operation(f);
-        const angle = num(f.angle, 'revolve angle');
+        const op = surface ? 'add' : operation(f);
+        const angle = num(f.angle ?? 360, 'revolve angle');
         if (!axisId) {
-          const k = s.json.entities.length + 1, { o, d } = axisLine!;
-          s.json.points.push({ id: `ax${k}a`, x: o[0], y: o[1] }, { id: `ax${k}b`, x: clean(o[0] + d[0] * 10), y: clean(o[1] + d[1] * 10) });
-          s.json.entities.push({ id: `ax${k}`, type: 'line', p1: `ax${k}a`, p2: `ax${k}b`, construction: true });
+          const k = sk.entities.length + 1, { o, d } = axisLine!;
+          sk.points.push({ id: `ax${k}a`, x: o[0], y: o[1] }, { id: `ax${k}b`, x: clean(o[0] + d[0] * 10), y: clean(o[1] + d[1] * 10) });
+          sk.entities.push({ id: `ax${k}`, type: 'line', p1: `ax${k}a`, p2: `ax${k}b`, construction: true });
           axisId = `ax${k}`;
         }
         // a symmetric extent turns half the angle each way from the sketch plane (a full turn has no sides)
-        const mid = f.symmetric === true && Math.abs(angle) < 360 - 1e-9;
-        features.push({ type: 'revolve', id: nid(), op, sketch: s.id, axis: axisId, end: mid ? 'mid' : 'blind', angle: angle > 0 ? field(f.angle, 'revolve angle') : angle, name: f.name, ...(regions ? { regions } : {}), ...(op === 'newBody' ? { body: newName } : {}) });
+        const mid = (f.symmetric === true || f.direction === 'symmetric') && Math.abs(angle) < 360 - 1e-9;
+        const id = nid();
+        if (surface) {
+          features.push({ type: 'surfaceRevolve', id, name: f.name, sketch: sk.id, axis: axisId, end: mid ? 'mid' : 'blind', angle: angle > 0 ? field(f.angle ?? 360, 'revolve angle') : Math.abs(angle), ...(angle < 0 ? { flip: true } : {}) });
+          const bn = (f.body_names as unknown[] | undefined)?.map(String) ?? (f.body_name !== undefined ? [String(f.body_name)] : []);
+          if (bn[0]) surfaceBodies.set(bn[0], { id, front: revolveFront(f, s, axisLine!) });
+          named.set(f.name, [id]);
+          return [];
+        }
+        features.push({ type: 'revolve', id, op, sketch: s.id, axis: axisId, end: mid ? 'mid' : 'blind', angle: angle > 0 ? field(f.angle, 'revolve angle') : angle, name: f.name, ...(regions ? { regions } : {}), ...(op === 'newBody' ? { body: newName } : {}) });
         newName = undefined;
-        named.set(f.name, [features[features.length - 1].id as string]);
+        named.set(f.name, [id]);
         return [];
       }
-      case 'loft': {
+      case 'loft': case 'surface_loft': {
+        const surface = f.type === 'surface_loft';
         const given = (f.sections as Rec[] | undefined) ?? [];
-        const secs = given.map((q) => sketches.get(q.sketch)?.id);
+        if (given.some((q) => q.body !== undefined || q.face !== undefined)) throw new Unsupported('a loft section taken from the edges or a face of a body');
+        if (surface && Array.isArray(f.continuity) && (f.continuity as unknown[]).some((c) => String(c).toLowerCase() !== 'g0')) throw new Unsupported('a surface loft that repeats the tangent or curvature of a surface at its ends');
+        if (surface && Array.isArray(f.crown) && (f.crown as unknown[]).some((c) => Number(c) !== 0)) throw new Unsupported('a surface loft with a crown at its ends');
+        // a surface loft's section may list the curves of its sketch it runs through (an open chain, or one loop of several): a sketch of just those
+        const secs = given.map((q, i) => (surface && Array.isArray(q.curves) && q.curves.length ? curveSketch(q.sketch, (q.curves as unknown[]).map(String), `${f.name} section ${i + 1}`, false) : sketches.get(q.sketch)?.id));
         if (secs.length < 2 || secs.some((x) => !x)) throw new Unsupported('a loft section whose sketch was not imported');
         if (given.some((q) => q.profiles && q.profiles.type !== 'all')) throw new Unsupported('a loft section that uses only some of the regions of its sketch');
+        if (surface) {
+          if (given.some((q) => q.point !== undefined)) throw new Unsupported('a surface loft through a point');
+          const closed = secs.map((id) => closedSection(id!));
+          if (closed.some((c) => c === null)) throw new Unsupported('a surface loft section that is not one chain of curves');
+          if (closed.some((c) => c !== closed[0])) throw new Unsupported('a surface loft through open and closed sections together');
+          const rails = Array.isArray(f.rails) ? (f.rails as Rec[]) : [];
+          if (rails.length > 2) throw new Unsupported('a loft guided by more than two rails');
+          const guides = rails.map((r) => ({ sketch: curveSketch(r.sketch, (r.curves as unknown[]).map(String), `${f.name} rail`), influence: 'next' }));
+          const id = nid();
+          features.push({ type: 'loft', id, op: 'add', surface: true, sketches: secs, ...(guides.length ? { guides } : {}), name: f.name });
+          const bn = (f.body_names as unknown[] | undefined)?.map(String) ?? (f.body_name !== undefined ? [String(f.body_name)] : []);
+          // the side a thicken grows to. Through closed sections their app faces the walls out of the region (`faced`, the default of newer
+          // files) or, in a loft saved before that (no `faced`), along the skinned normal, which points into the region whatever the order of
+          // the sections. Ours faces out when the loft runs from its first section along that section's plane normal, else in.
+          let front: 'front' | 'back' | undefined;
+          if (closed[0]) {
+            const a = sketches.get(given[0].sketch)?.placed, b = sketches.get(given[given.length - 1].sketch)?.placed;
+            const along = a && b ? heightAbove(a, planeOrigin(b)) : 0;
+            if (Math.abs(along) > 1e-9) front = (along > 0) === (f.faced === true) ? 'front' : 'back';
+          }
+          if (bn[0]) surfaceBodies.set(bn[0], { id, front });
+          named.set(f.name, [id]);
+          return [];
+        }
         // a section that is a point (the apex of a cone): the sketch holds only its origin, which the part wants as a point entity
         given.forEach((q, i) => {
           if (q.point === undefined) return;
@@ -1900,8 +1804,7 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
           const plane = planeRef(placeFrame(frameOf(f.plane), true, toYUp));
           for (const b of f.bodies as string[]) {
             if (!live.includes(b)) throw new Unsupported(`"${f.name}" mirrors the body "${b}", which does not exist at this point`);
-            let nm = `${b} (mirror)`;
-            for (let k = 2; live.includes(nm); k++) nm = `${b} (mirror ${k})`;
+            const nm = copyName(b);
             bodyCount++; live.push(nm);
             features.push({ type: 'moveBody', id: nid(), name: `${f.name} (${nm})`, bodies: [{ body: b }], copy: true, body: nm, mirror: plane });
             if (f.combine === true) {
@@ -1931,6 +1834,34 @@ const pathPattern = (f: Rec, pt: Rec): string[] => {
         if (pt?.type === 'path') return pathPattern(f, pt);
         if (pt?.type === 'circular') return circularPattern(f, pt);
         if (pt?.type !== 'rectangular') throw new Unsupported(`a ${pt?.type ?? 'unknown'} pattern`);
+        // the grid is the seed and copies `spacing` apart along each direction; any other way of setting it out is not carried
+        const DEFAULTS: Record<string, unknown> = { alignment: 'right', alignment2: 'right', reversed: false, reversed2: false, distance1: 'count_spacing', distance2: 'count_spacing', copy_at_end1: false, copy_at_end2: false };
+        const extra = Object.keys(pt).filter((k) => !['type', 'dir1', 'dir2', 'count1', 'count2', 'spacing1', 'spacing2'].includes(k) && !(k in DEFAULTS && DEFAULTS[k] === pt[k]));
+        if (extra.length) throw new Unsupported(`a rectangular pattern set out with ${extra.join(', ')}`);
+        if (f.join === true) throw new Unsupported('a rectangular pattern whose copies are joined');
+        const srcs = Array.isArray(f.bodies) ? (f.bodies as unknown[]).map(String) : [];
+        if (srcs.length) {
+          // whole bodies: a moved copy of each body at every place of the grid but the first, named as their app names copies
+          if (seedNames(f.features).length) throw new Unsupported('a rectangular pattern of features together with bodies');
+          for (const b of srcs) if (!live.includes(b)) throw new Unsupported(`"${f.name}" repeats the body "${b}", which does not exist at this point`);
+          const rows = ([[pt.dir1, pt.count1, pt.spacing1], [pt.dir2, pt.count2, pt.spacing2]] as Array<[V3 | undefined, unknown, unknown]>)
+            .map(([dir, count, spacing]) => ({ dir, c: count === undefined ? 1 : num(count, 'pattern count'), d: spacing === undefined ? 0 : num(spacing, 'pattern spacing') }))
+            .filter((r) => r.dir && r.c > 1);
+          if (!rows.length) throw new Unsupported('a pattern with a single instance');
+          if (rows.some((r) => !Number.isInteger(r.c) || Math.hypot(...r.dir!) < 1e-9)) throw new Unsupported('a rectangular pattern without a direction or a whole count');
+          const steps = rows.map((r) => { const u = unit(toYUp(r.dir!)); return u.map((x) => x * r.d) as V3; });
+          const given = Array.isArray(f.body_names) ? (f.body_names as unknown[]).map(String) : undefined;
+          for (const src of srcs) {
+            for (let j = 0; j < (rows[1]?.c ?? 1); j++) for (let i = 0; i < rows[0].c; i++) {
+              if (i === 0 && j === 0) continue;
+              const by = [0, 1, 2].map((k) => clean(steps[0][k] * i + (steps[1] ? steps[1][k] * j : 0))) as V3;
+              const nm = copyName(src, given);
+              bodyCount++; live.push(nm);
+              features.push({ type: 'moveBody', id: nid(), name: `${f.name} (${nm})`, bodies: [{ body: src }], copy: true, body: nm, translate: by });
+            }
+          }
+          return [];
+        }
         let cur = patternSeeds(seedNames(f.features));
         if (!cur.length) throw new Unsupported('a pattern with nothing to repeat');
         const made: string[] = [];

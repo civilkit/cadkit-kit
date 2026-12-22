@@ -1,0 +1,26 @@
+#!/bin/sh
+# Warns when a branch you create or switch to does not contain ci/main, e.g. a worktree made from a stale
+# local `main`: a branch on an old base gets tested and reviewed against code that main has since replaced.
+# Acts only in a clone with a remote named "ci" whose main has been fetched; a no-op everywhere else.
+# Never blocks: git returns this hook's status, so it always exits 0. Enable once per clone: npm run hooks:install
+[ "${3:-0}" = 1 ] || exit 0                                   # branch checkouts only, not file checkouts
+git config --get remote.ci.url >/dev/null 2>&1 || exit 0      # no remote named "ci"
+br=$(git symbolic-ref -q --short HEAD) || exit 0              # detached HEAD (release / probe worktrees): fine
+git rev-parse -q --verify refs/remotes/ci/main >/dev/null || exit 0
+git merge-base --is-ancestor refs/remotes/ci/main HEAD 2>/dev/null && exit 0
+mb=$(git merge-base HEAD refs/remotes/ci/main 2>/dev/null) || exit 0
+behind=$(git rev-list --count HEAD..refs/remotes/ci/main 2>/dev/null)
+own=$(git rev-list --count refs/remotes/ci/main..HEAD 2>/dev/null)
+{
+  echo ""
+  echo "!! Branch '$br' does not contain ci/main: it is $behind commits behind."
+  echo "   Its base $(git log -1 --format='%h %ad' --date=short "$mb"); ci/main $(git log -1 --format='%h %ad' --date=short refs/remotes/ci/main) (as of the last fetch)."
+  if [ "$own" = 0 ]; then
+    echo "   It has no commits of its own yet. Fix it now:  git fetch ci && git merge --ff-only ci/main"
+  else
+    echo "   Rebase before you test or hand it over:  git fetch ci && git rebase ci/main"
+  fi
+  echo "   New worktrees:  git fetch ci && git worktree add ../worktrees/wt-kit-<topic> -b <topic> ci/main  (never the local main)"
+  echo ""
+} >&2
+exit 0

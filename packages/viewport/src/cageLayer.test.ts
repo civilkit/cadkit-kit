@@ -41,6 +41,20 @@ describe('dragging cage points with the mouse', () => {
     expect(sink.drag.end.mock.calls[0][1][0]).toBeCloseTo(3);
     expect(sink.drag.cancel).not.toHaveBeenCalled();
   });
+  it('a second press on the same thing within the double-click time goes to double; a later one or another point is an ordinary press', () => {
+    const { dom, sink, layer } = setup(); layers.push(layer);
+    const double = vi.fn(); layer.set(cube, { ...sink, double }, 'point');
+    const now = vi.spyOn(performance, 'now');
+    const press = (x: number, y: number, at: number) => { now.mockReturnValue(at); dom.dispatchEvent(ev('pointerdown', x, y)); window.dispatchEvent(ev('pointerup', x, y)); };
+    press(110, 90, 1000); press(110, 90, 1200);
+    expect(sink.pick).toHaveBeenCalledTimes(1);
+    expect(double).toHaveBeenCalledTimes(1);
+    expect(double.mock.calls[0]![0]).toEqual({ kind: 'point', index: 7 });
+    press(110, 90, 3000); press(110, 90, 4000);           // too slow: no double
+    press(90, 90, 4100);                                  // another point: no double
+    expect(double).toHaveBeenCalledTimes(1);
+    now.mockRestore();
+  });
   it('a press and release that never moved is a pick, not an edit', () => {
     const { dom, sink, layer } = setup(); layers.push(layer);
     dom.dispatchEvent(ev('pointerdown', 110, 90));
@@ -66,5 +80,31 @@ describe('dragging cage points with the mouse', () => {
     expect(sink.miss).toHaveBeenCalledTimes(1);
     window.dispatchEvent(ev('pointermove', 60, 150));
     expect(sink.drag.move).not.toHaveBeenCalled();
+  });
+});
+
+describe('box select over the cage', () => {
+  it('hands what is inside the box to the sink, a window to the right and a crossing box to the left; nothing without a box handler', () => {
+    const { dom, sink, layer } = setup(); layers.push(layer);
+    const box = vi.fn(); layer.set(cube, { ...sink, box }, 'point');
+    layer.boxSelect({ x0: 0, y0: 0, x1: 200, y1: 200 }, false);
+    expect(box).toHaveBeenCalledTimes(1);
+    expect(box.mock.calls[0]![0].points.length).toBe(8);
+    expect(box.mock.calls[0]![1]).toBe(false);
+    layer.boxSelect({ x0: 200, y0: 200, x1: 0, y1: 0 }, true);
+    expect(box.mock.calls[1]![1]).toBe(true);
+    layer.set(cube, sink, 'point');
+    layer.boxSelect({ x0: 0, y0: 0, x1: 200, y1: 200 }, false);
+    expect(box).toHaveBeenCalledTimes(2);
+    void dom;
+  });
+  it('in Box select mode a press on empty space is left to the viewport (the cage does not clear the selection)', () => {
+    const { dom, sink, layer } = setup(); layers.push(layer);
+    layer.boxMode = true;
+    dom.dispatchEvent(ev('pointerdown', 400, 400));
+    expect(sink.miss).not.toHaveBeenCalled();
+    layer.boxMode = false;
+    dom.dispatchEvent(ev('pointerdown', 400, 400));
+    expect(sink.miss).toHaveBeenCalledTimes(1);
   });
 });

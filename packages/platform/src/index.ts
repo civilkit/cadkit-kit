@@ -15,7 +15,7 @@ export interface Platform {
    * with `pick` (or no handle) the browser's save dialog is used where it exists, else the file is downloaded.
    * Resolves null when the user cancelled the dialog. `handle` in the result is opaque and null after a download.
    */
-  saveDocument?(name: string, data: string, opts?: { handle?: unknown; pick?: boolean }): Promise<SavedDocument | null>;
+  saveDocument?(name: string, data: string, opts?: { handle?: unknown; pick?: boolean; /** the file behind `handle` changed elsewhere: told before the picker asks where to save */ onChanged?: (name: string) => void }): Promise<SavedDocument | null>;
   /** Read a file from a handle kept earlier. `denied` when the permission is not granted any more. */
   readHandle?(handle: unknown): Promise<{ name: string; text: string } | 'denied' | null>;
   /** Small persistent store for file handles (IndexedDB on the web). Null when unavailable. */

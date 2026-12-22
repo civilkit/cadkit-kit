@@ -4,6 +4,7 @@ import type { Command } from '@kit/ui';
 import { selectCommands, type SelectActions } from './select/selectCommands';
 import { t } from './i18n';
 import { PIES, PIE_IDS, PIE_KEYS } from './pieMenu';
+import { subdCommands } from './subd/commands';
 import { matchCombo } from './keymap';
 import { applyKeymap, registerDefaults } from './keymapStore';
 import type { DisplayLayer, SelectionMode } from '@kit/store';
@@ -270,6 +271,7 @@ export function buildCommands(a: Actions): Command[] {
   if (a.triball) { const tb = a.triball; cmds.push({ id: 'triball', label: t('cmd.triball'), tab: 'Select', group: 'Position', keys: 'F10', enabled: tb.canToggle, pressed: tb.isOn, run: tb.toggle }); }
   if (a.pie) { const pie = a.pie; for (const d of PIES) cmds.push({ id: d.id, label: t('cmd.' + d.id), tip: t('tip.pie'), tab: 'Home', group: 'Workspace', keys: PIE_KEYS[d.id], keywords: 'pie radial marking menu flick', enabled: pie.isOn, why: () => (pie.isOn() ? undefined : t('pie.off')), run: () => pie.open(d.id) }); }
   if (a.features) cmds.push(...featureCommands(a.features), ...creatorCommands(a.features));
+  cmds.push(...subdCommands());
   if (a.sheet) cmds.push(...sheetCommands(a.sheet));
   if (a.look) cmds.push(...lookCommands(a.look));
   if (a.inspect) cmds.push(...inspectCommands(a.inspect));

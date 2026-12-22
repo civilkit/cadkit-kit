@@ -5,6 +5,7 @@ import { Session } from '@ck/session';
 import type { PartDoc } from '@ck/part-model';
 import { importSolidcraft, importSolidcraftDocument, type ScPart } from './import';
 import { kernelResolvers } from './kernelResolvers';
+import { loftWallDoc, revolveWallDoc } from './fixtures';
 
 // Sample files are read from the corpus folder next to the kit (cadkit/corpus/solidcraft); they are not part of this repository.
 const CORPUS = join(process.cwd(), '..', 'corpus', 'solidcraft');
@@ -480,5 +481,45 @@ describe('surface extrude and thicken of a closed spline', { skip: !process.env.
     expect(val.issues.filter((i: { code: string }) => i.code !== 'TESSELLATION_OPEN'), JSON.stringify(val.issues)).toEqual([]);
     expect(val.issues.length, JSON.stringify(val.issues)).toBeLessThanOrEqual(1);
     expect(Date.now() - t).toBeLessThan(30_000);
+  });
+});
+
+// Volumes their own app gives for the same documents (measured in SolidCraft on these documents).
+describe('surface loft and revolve, thickened; cones, pipes, drafts and copies of bodies', { skip: !process.env.CK_WASM, timeout: 120_000 }, () => {
+  const near = (v: number, want: number) => expect(Math.abs(v - want) / want, `${v} against ${want}`).toBeLessThan(1e-6);
+  it('the lofted cone wall on the plate: 15014.2883 mm3, as theirs (the plate is 9075)', async () => {
+    const { r, errors, volume } = await volumeOf(loftWallDoc());
+    expect(r.geometryComplete).toBe(true);
+    expect(errors).toEqual([]);
+    near(volume, 15014.288258561228);
+  });
+  it('the revolved cone wall grows on the side theirs does: in (697.9702) or out (792.2180)', async () => {
+    for (const [line, rev, want] of [
+      [[10, 0, 5, -15], { faced: true }, 697.9702301308612], [[5, -15, 10, 0], { faced: true }, 792.2180097385534],
+      [[10, 0, 5, -15], {}, 792.2180097385531], [[-10, 0, -5, -15], { faced: true }, 792.2180097385556], [[5, 0, 10, -15], { faced: true }, 697.9702301308605],
+    ] as Array<[[number, number, number, number], Record<string, unknown>, number]>) {
+      const { errors, volume } = await volumeOf(revolveWallDoc(line, rev));
+      expect(errors).toEqual([]);
+      near(volume, want);
+    }
+  });
+  it('a cone, a hollow pipe, a draft of a box face, a bounding box and a row of copies match their volumes', async () => {
+    const box = { id: 1, name: 'Box1', type: 'box', suppressed: false, corner: [-20, -15, 0], length: '40', width: '30', height: '10', operation: 'new_body', body_names: ['Base'] };
+    const doc = (...more: unknown[]) => ({ format: 'solidcraft/76', units: 'mm', params: [], features: [...more] });
+    const cases: Array<[ReturnType<typeof doc>, number]> = [
+      [doc({ id: 1, name: 'Cone1', type: 'cone', suppressed: false, base: [1, 2, 3], axis: [0, 0, 1], radius: '10', top_radius: '4', height: '20', operation: 'new_body', body_names: ['Body1'] }), 3267.2563597333865],
+      [doc({ id: 1, name: 'Cone1', type: 'cone', suppressed: false, base: [0, 0, 0], axis: [1, 0, 0], radius: '10', top_radius: '0', height: '20', operation: 'new_body', body_names: ['Body1'] }), 2094.395102393194],
+      [doc({ id: 1, name: 'Path', type: 'sketch', suppressed: false, plane: { type: 'origin', name: 'XZ' }, sketch: { constraints: [], curves: [{ id: 'l1', type: 'line', a: 0, b: 1, construction: false }], points: [{ id: 'p1', pos: [0, 0], fixed: false }, { id: 'p2', pos: [0, -30], fixed: false }] } },
+        { id: 2, name: 'Pipe1', type: 'pipe', suppressed: false, path_sketch: 1, path: ['l1'], diameter: '10', wall: '2', operation: 'new_body', body_names: ['Body1'] }), 1507.9644737231004],
+      [doc(box, { id: 2, name: 'Draft1', type: 'draft', suppressed: false, faces: [[20, 0, 5]], angle: '5', neutral: { type: 'origin', name: 'XY' }, pull: [0, 0, 1] }), 11868.76700471111],
+      [doc(box, { id: 2, name: 'Around', type: 'bounding_solid', suppressed: false, bodies: [], margin: '2', body_names: ['Bounding'] }), 32944],
+      [doc(box, { id: 2, name: 'Row', type: 'pattern', suppressed: false, bodies: ['Base'], features: [], pattern: { type: 'rectangular', dir1: [1, 0, 0], count1: '3', spacing1: '50' } }), 36000],
+    ];
+    for (const [d, want] of cases) {
+      const { r, errors, volume } = await volumeOf(d, { faceResolver });
+      expect(r.geometryComplete, JSON.stringify(r.rows.filter((x) => x.status !== 'converted'))).toBe(true);
+      expect(errors).toEqual([]);
+      near(volume, want);
+    }
   });
 });

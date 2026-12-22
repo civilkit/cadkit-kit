@@ -7,7 +7,7 @@ interface Writable { write(d: string | Uint8Array): Promise<void>; close(): Prom
 export interface FsHandle {
   name: string;
   createWritable(): Promise<Writable>;
-  getFile?(): Promise<{ arrayBuffer?(): Promise<ArrayBuffer>; text?(): Promise<string> }>;
+  getFile?(): Promise<{ lastModified?: number; arrayBuffer?(): Promise<ArrayBuffer>; text?(): Promise<string> }>;
   queryPermission?(o: { mode: 'read' | 'readwrite' }): Promise<string>;
   requestPermission?(o: { mode: 'read' | 'readwrite' }): Promise<string>;
 }
@@ -28,17 +28,29 @@ async function ensureWrite(h: FsHandle): Promise<boolean> {
   } catch { return false; }
 }
 
+/** When each handle's file was last changed, as this app last read or wrote it (so a later change by someone else is seen). */
+const seen = new WeakMap<FsHandle, number>();
+const changedAt = async (h: FsHandle): Promise<number | undefined> => { try { return (await h.getFile?.())?.lastModified; } catch { return undefined; } };
+async function changedSince(h: FsHandle): Promise<boolean> {
+  const was = seen.get(h), now = was === undefined ? undefined : await changedAt(h);
+  return now !== undefined && now !== was;
+}
+
 async function write(h: FsHandle, data: string): Promise<void> {
   const w = await h.createWritable();
   await w.write(wantsGzip(h.name) ? await gzipText(data) : data);   // the name the file ended up with decides, the picker may have changed it
   await w.close();
+  const at = await changedAt(h);
+  if (at !== undefined) seen.set(h, at);
 }
 
-/** Save through a remembered handle, the picker or a download (in that order of preference). Null when the user cancelled. */
-export async function saveDocumentWith(env: FsEnv, name: string, data: string, opts: { handle?: unknown; pick?: boolean } = {}): Promise<SavedDocument | null> {
+/** Save through a remembered handle, the picker or a download (in that order of preference). Null when the user cancelled.
+ *  A file changed elsewhere since it was read or written here is not replaced: `onChanged` is told and the picker asks where to save. */
+export async function saveDocumentWith(env: FsEnv, name: string, data: string, opts: { handle?: unknown; pick?: boolean; onChanged?: (name: string) => void } = {}): Promise<SavedDocument | null> {
   const old = opts.handle as FsHandle | undefined | null;
   if (old && !opts.pick && typeof old.createWritable === 'function' && (await ensureWrite(old))) {
-    try { await write(old, data); return { name: old.name, handle: old }; } catch { /* file gone or locked: ask again below */ }
+    if (await changedSince(old)) opts.onChanged?.(old.name);
+    else try { await write(old, data); return { name: old.name, handle: old }; } catch { /* file gone or locked: ask again below */ }
   }
   if (env.showSaveFilePicker) {
     try {
@@ -62,6 +74,7 @@ export async function readHandleWith(handle: unknown): Promise<{ name: string; t
       if ((await h.requestPermission?.({ mode: 'read' })) !== 'granted') return 'denied';
     }
     const f = await h.getFile();
+    if (f.lastModified !== undefined) seen.set(h, f.lastModified);
     return { name: h.name, text: await fileText(f) };
   } catch { return null; }
 }

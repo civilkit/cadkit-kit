@@ -18,6 +18,9 @@
 
 /* ---- the slot */
 .slot { position: relative; flex: none; display: flex; }
+/* a disabled button gets no pointer events: its tooltip (what to do to enable it) hangs on this wrapper */
+.slot-off { display: flex; }
+.slot-off > .slot-btn:disabled { pointer-events: none; }
 .slot-btn { position: relative; display: flex; align-items: center; justify-content: center; font: inherit; color: var(--text); cursor: pointer; touch-action: manipulation; -webkit-touch-callout: none; }
 .slot-btn:disabled { opacity: .38; cursor: default; }
 .slot-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }

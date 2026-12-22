@@ -19,6 +19,7 @@ export const assemblyStrings: Record<string, string> = {
   'asm.refresh.done': '{changed} updated, {same} already current, {gone} source not available',
   'asm.link.linked': 'Linked', 'asm.link.outOfDate': 'Linked (out of date)',
   'asm.link.update': 'Update link', 'asm.link.break': 'Break link', 'asm.link.linkTo': 'Link to tab/file',
+  'asm.link.updateAll': 'Update all ({n})',
   'asm.link.linkedDone': 'Linked {name} to {source}.', 'asm.link.updatedDone': 'Updated {n} linked component(s).', 'asm.link.brokenDone': 'Broke link for {name} (now embedded).',
   'asm.subasm.flexible': 'Flexible', 'asm.subasm.rigid': 'Rigid',
   'asm.subasm.flexibleTip': 'Flexible subassembly: internal mates articulate in parent assembly (click to make Rigid)',

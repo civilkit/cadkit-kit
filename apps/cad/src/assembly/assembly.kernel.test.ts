@@ -5,7 +5,7 @@ import type { PartDoc } from '@ck/part-model';
 import { createStore } from '@kit/store';
 import { Controller, type KernelFactory } from '../controller';
 import { displayBody } from './display';
-import { bomItems, insertFeature, insertIds, NO_PLACEMENT } from './model';
+import { bomItems, deleteComponentOps, insertFeature, insertIds, NO_PLACEMENT } from './model';
 import { mateFeature, newDraft } from './mateKinds';
 import { densityOf } from '../inspect/mass';
 
@@ -39,6 +39,27 @@ describe('assembly against the kernel', () => {
     const mateId = c.document()!.features.at(-1)!.id;
     expect((await c.edit([{ op: 'remove', id: mateId }])).ok).toBe(true);
     expect(c.components().find((x) => x.id === id)?.dof).toBe(6);
+  });
+  it('keeps a stored BOM item number through the kernel, and pins the others when a component goes', async () => {
+    const { c } = await load(sample());
+    const block = (c.document()!.features[0] as unknown as { part: Record<string, unknown> }).part;
+    expect((await c.edit([{ op: 'add', feature: insertFeature({ ...block, name: 'Spare' }, { ...NO_PLACEMENT, dx: 200 }, { doc: c.document() as never }) }])).ok).toBe(true);
+    const id = c.document()!.features.at(-1)!.id;
+    expect((c.document()!.features.at(-1) as unknown as { bomNo: number }).bomNo).toBe(3);
+    const gone = await c.edit(deleteComponentOps(c.document()! as never, 'F2'));
+    expect(gone.ok, JSON.stringify(gone).slice(0, 400)).toBe(true);
+    expect(bomItems(c.document() as never, () => null).map((i) => i.no)).toEqual([1, 3]);
+    expect(c.document()!.features.some((f) => f.id === id)).toBe(true);
+  });
+  it('the tree delete removes what was picked and nothing else, though the parts reuse the assembly\'s ids', async () => {
+    const { c } = await load(sample());
+    const ids = () => c.document()!.features.map((f) => f.id);
+    const mate = await c.deleteFeatures(['F3']);
+    expect(mate?.ok, JSON.stringify(mate).slice(0, 300)).toBe(true);
+    expect(ids()).toEqual(['F1', 'F2', 'F4']);
+    const bolt = await c.deleteFeatures(['F2', 'F4']);
+    expect(bolt?.ok, JSON.stringify(bolt).slice(0, 300)).toBe(true);
+    expect(ids()).toEqual(['F1']);
   });
   it('Center between puts a second bolt midway between the block faces and leaves three degrees of freedom', async () => {
     const { c } = await load(sample());

@@ -151,6 +151,8 @@ export const SYMMETRY_PLANES: Record<PlaneId, subd.SymmetryPlane> = {
   yz: { origin: [0, 0, 0], normal: [1, 0, 0] },
   xy: { origin: [0, 0, 0], normal: [0, 0, 1] },
 };
+/** The `symmetry.plane` reference for a symmetry plane: the kernel's std planes are `xz` (Y = 0) and `yz` (X = 0); Z = 0 is its `front` plane (it knows no `xy`). */
+export const symmetryPlaneRef = (plane: PlaneId): { kind: 'std'; id: string } => ({ kind: 'std', id: plane === 'xy' ? 'front' : plane });
 export interface SymmetryField { plane?: { kind?: string; id?: string } | { origin?: V3; normal?: V3 }; tolerance?: number }
 /** The plane a feature's `symmetry` field means (no `plane` is Y = 0), or null for a plane this app cannot work out (a plane feature or a face: the kernel still builds it). */
 export function symmetryPlane(s: SymmetryField | undefined | null): subd.SymmetryPlane | null {
@@ -159,6 +161,7 @@ export function symmetryPlane(s: SymmetryField | undefined | null): subd.Symmetr
   const tolerance = s.tolerance;
   if (!p) return { ...SYMMETRY_PLANES.xz, ...(tolerance !== undefined ? { tolerance } : {}) };
   if (p.kind === 'std' && (p.id === 'xz' || p.id === 'yz' || p.id === 'xy')) return { ...SYMMETRY_PLANES[p.id], ...(tolerance !== undefined ? { tolerance } : {}) };
+  if (p.kind === 'std' && p.id === 'front') return { ...SYMMETRY_PLANES.xy, ...(tolerance !== undefined ? { tolerance } : {}) };
   if (p.normal && p.origin) return { origin: p.origin, normal: p.normal, ...(tolerance !== undefined ? { tolerance } : {}) };
   return null;
 }

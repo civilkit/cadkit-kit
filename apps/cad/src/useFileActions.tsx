@@ -897,7 +897,7 @@ export function useFileActions(deps: FileDeps) {
     if (saveAs && files.needsNameDialog()) { setSaveAsOpen(true); return; }
     const v = controller.viewData();   // the view of this very document, taken before anything is awaited
     const out = withViewUp(d);
-    finishSave(await files.save(out, { saveAs, thumbnail: await saveThumbs.forSave(d), ...embedOpt(embedNow(), v) }), d, out);
+    finishSave(await files.save(out, { saveAs, onChanged: (name) => store.notify(t('files.changedElsewhere', { name }), 'warning'), thumbnail: await saveThumbs.forSave(d), ...embedOpt(embedNow(), v) }), d, out);
   };
   /** An imported part that seems to lie on its back (Z up in the Y-up view) is offered the Z-up view; nothing is rotated and nothing is offered otherwise. */
   const offerZUp = (mesh: Parameters<typeof seemsZUp>[0]) => {

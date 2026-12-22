@@ -244,6 +244,9 @@ describe('sketchRibbonGroups (the contextual Sketch tab)', () => {
   });
 });
 describe('Mirror in the strip', () => {
+  it('Mirror sits next to Trim, so the ribbon still shows it on a laptop screen', () => {
+    expect(slotsFor('edit', sketchTools()).map((x) => x.id).slice(0, 2)).toEqual(['trim', 'mirror']);
+  });
   it('is a button of its own in the Edit group, not hidden in the Offset flyout (#72)', () => {
     const slots = slotsFor('edit', sketchTools());
     const slot = slots.find((x) => x.tools.some((t) => t.id === 'mirror'));

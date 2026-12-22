@@ -478,7 +478,7 @@ export class Viewport {
   private boxDrag: { x0: number; y0: number; id: number; add: boolean } | null = null;
   private boxEl: HTMLDivElement | null = null;
   /** Box select mode: a left drag draws a box instead of orbiting. */
-  setBoxMode(on: boolean): void { this.boxMode = on; this.dom.style.cursor = on ? 'crosshair' : ''; }
+  setBoxMode(on: boolean): void { this.boxMode = this.cageLayer.boxMode = on; this.dom.style.cursor = on ? 'crosshair' : ''; }
   isBoxMode(): boolean { return this.boxMode; }
 
   /** Ctrl (or Cmd) + middle drag zooms: up zooms in. OrbitControls would pan, so this takes the press first. */
@@ -720,8 +720,7 @@ export class Viewport {
     this.controls.enabled = true;
     try { this.dom.releasePointerCapture(d.id); } catch { /* not captured */ }
     const had = !!this.boxEl;
-    this.boxEl?.remove();
-    this.boxEl = null;
+    this.boxEl?.remove(); this.boxEl = null;
     if (!had) {
       // no drag: a plain click in Box select mode is an ordinary pick
       if (this.boxMode) { const at = this.pickAt(e.clientX, e.clientY); this.opts.onPick(at.name ? [at.name] : [], e.shiftKey || e.ctrlKey || e.metaKey, at.mode); }
@@ -729,7 +728,7 @@ export class Viewport {
       return;
     }
     this.suppressUp = true;
-    this.opts.onBoxSelect?.(this.pickBox({ x0: d.x0, y0: d.y0, x1: e.clientX, y1: e.clientY }), d.add || e.shiftKey, this.boxKind());
+    if (this.cageLayer.active) this.cageLayer.boxSelect({ x0: d.x0, y0: d.y0, x1: e.clientX, y1: e.clientY }, d.add || e.shiftKey); else this.opts.onBoxSelect?.(this.pickBox({ x0: d.x0, y0: d.y0, x1: e.clientX, y1: e.clientY }), d.add || e.shiftKey, this.boxKind());
   };
   private suppressUp = false;
   /** A box selects faces in auto pick, else the chosen kind. */

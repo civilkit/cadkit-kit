@@ -57,7 +57,7 @@ describe('ribbon commands', () => {
   it('has unique ids and the expected tabs', () => {
     const cmds = buildCommands(actions());
     expect(new Set(cmds.map((c) => c.id)).size).toBe(cmds.length);
-    expect([...new Set(cmds.map((c) => c.tab))]).toEqual(['Home', 'View', 'Select']);
+    expect([...new Set(cmds.map((c) => c.tab))]).toEqual(['Home', 'View', 'Select', 'SubD']);   // SubD: the Edit SubD actions (subd/commands.ts)
   });
   it('disables save and undo without a document, enables them with one', () => {
     const off = buildCommands(actions()).filter((c) => ['save', 'undo', 'redo'].includes(c.id));

@@ -93,6 +93,7 @@ export function renderSheet(ctx: RenderCtx): Prim[] {
   const [sw, sh] = sheetSize(doc.sheet);
   const m = doc.sheet.margin;
   out.push({ t: 'poly', pts: [m, m, sw - m, m, sw - m, sh - m, m, sh - m], closed: true, w: 0.7, layer: 'border' });
+  if (doc.sheet.grid) gridRefs(out, sw, sh, m);
   titleBlock(ctx, out, sw - m, sh - m);
 
   for (const v of doc.views) {
@@ -338,6 +339,28 @@ function dimPrims(ctx: RenderCtx, d0: DDim, v: DView, g: ViewData, out: Prim[]):
     }
     const mid = a1 + d1 / 2;
     out.push({ t: 'text', x: V[0] + Math.cos(mid) * (R + 3), y: V[1] - Math.sin(mid) * (R + 3), s: text, size: tsz, anchor: 'middle', rot: 0, layer: 'text', tag });
+  }
+}
+
+// ---- grid references ------------------------------------------------------------------------------------------------------
+const ZONE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';   // no I or O: they read as 1 and 0
+
+/** Zones of about 50 mm: numbers along the top and bottom, letters down the sides, with a tick at each boundary (in the margin). */
+function gridRefs(out: Prim[], sw: number, sh: number, m: number): void {
+  const size = Math.min(3, Math.max(1.5, m * 0.6)), tick = Math.min(m, 5);
+  const text = (x: number, y: number, s: string) => out.push({ t: 'text', x, y, s, size, anchor: 'middle', rot: 0, layer: 'border' });
+  const line = (pts: number[]) => out.push({ t: 'poly', pts, w: 0.35, layer: 'border' });
+  const across = Math.max(2, Math.round(sw / 50)), down = Math.min(ZONE_LETTERS.length, Math.max(2, Math.round(sh / 50)));
+  const dx = (sw - 2 * m) / across, dy = (sh - 2 * m) / down;
+  for (let i = 0; i < across; i++) {
+    const x = m + dx * (i + 0.5);
+    text(x, m / 2 + size / 2, String(i + 1)); text(x, sh - m / 2 + size / 2, String(i + 1));
+    if (i) { line([m + dx * i, m - tick, m + dx * i, m]); line([m + dx * i, sh - m, m + dx * i, sh - m + tick]); }
+  }
+  for (let i = 0; i < down; i++) {
+    const y = m + dy * (i + 0.5) + size / 2;
+    text(m / 2, y, ZONE_LETTERS[i]!); text(sw - m / 2, y, ZONE_LETTERS[i]!);
+    if (i) { line([m - tick, m + dy * i, m, m + dy * i]); line([sw - m, m + dy * i, sw - m + tick, m + dy * i]); }
   }
 }
 

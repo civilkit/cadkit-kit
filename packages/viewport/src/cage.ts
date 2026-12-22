@@ -162,3 +162,41 @@ export function rayOnAxis(r: Ray, through: Vec3, axis: Vec3): number | null {
   if (den < 1e-6) return null;
   return (b * e - d) / den;
 }
+
+export interface ScreenBox { x0: number; y0: number; x1: number; y1: number }
+
+const segHitsSeg = (a: [number, number], b: [number, number], c: [number, number], d: [number, number]): boolean => {
+  const o = (p: [number, number], q: [number, number], r: [number, number]) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+};
+
+/**
+ * What a screen box picks in the cage, in the pick mode: points inside it, edges and faces wholly inside it (a window, dragged to the
+ * right) or touching it (a crossing box, dragged to the left). A face counts by its corners or its centre. The cage is drawn on top of
+ * the body, so nothing is hidden: everything in the box is picked.
+ */
+export function boxPickCage(shape: CageShape, project: (p: Vec3) => [number, number] | null, box: ScreenBox, mode: CageMode, crossing: boolean): { points: number[]; edges: CageEdge[]; faces: number[] } {
+  const x0 = Math.min(box.x0, box.x1), x1 = Math.max(box.x0, box.x1), y0 = Math.min(box.y0, box.y1), y1 = Math.max(box.y0, box.y1);
+  const inside = (q: [number, number] | null): boolean => !!q && q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1;
+  const scr = shape.points.map((p) => project(p));
+  const out = { points: [] as number[], edges: [] as CageEdge[], faces: [] as number[] };
+  const corners: Array<[number, number]> = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  if (mode === 'point') { scr.forEach((q, i) => { if (inside(q)) out.points.push(i); }); return out; }
+  if (mode === 'edge') {
+    for (const e of edgesOf(shape.faces)) {
+      const a = scr[e[0]], b = scr[e[1]];
+      if (!a || !b) continue;
+      const hit = crossing ? inside(a) || inside(b) || corners.some((c, i) => segHitsSeg(a, b, c, corners[(i + 1) % 4]!)) : inside(a) && inside(b);
+      if (hit) out.edges.push(e);
+    }
+    return out;
+  }
+  shape.faces.forEach((f, i) => {
+    const q = f.map((v) => scr[v]);
+    if (q.some((x) => !x)) return;
+    const qs = q as Array<[number, number]>;
+    const c: [number, number] = [qs.reduce((s, v) => s + v[0], 0) / qs.length, qs.reduce((s, v) => s + v[1], 0) / qs.length];
+    if (crossing ? qs.some(inside) || inside(c) : qs.every(inside)) out.faces.push(i);
+  });
+  return out;
+}

@@ -25,13 +25,13 @@ import {
 import {
   THIN_CORNERS, THIN_ENDS, THIN_SIDES, gapSummary, openProfile, patchThin, patchThinOn, thinOf, type OpenProfile, type ThinCorner, type ThinEnds, type ThinSide,
 } from './thinRules';
-import { sketchOpenChains } from '@kit/sketch';
+import { sketchOpenChains } from '@kit/sketch'; import { SideName, SideTags, type TagView } from './BoundarySides';
 import { axisChoices, SKETCH_X, SKETCH_Y } from './revolveAxis';
 import { rememberRoundPick, roundPickOf, setTangentChain, tangentChainOn } from './roundChain';
 import { sheetOptionsFor } from './sheet/SheetOptions';
 import { ExtendOptions } from './ExtendOptions';
 import { VariableRadii } from './RadiusPoints';
-import { loftAutoOrder, loftPointIssue } from './featureCreators';
+import { loftAutoOrder, loftPointIssue } from './featureCreators'; import { RefOptions } from './RefOptions'; import { BlendExtras } from './BlendExtras'; import { SolidOptions, SolidPlacement } from './SolidPlacement';
 import { newNames, targetChoices } from './splitRules';
 import { carriesThreads, carryPatch, seedInfos, seedLabel } from './patternThreads';
 import {
@@ -54,7 +54,7 @@ import {
 } from './surfaceRules';
 
 import {
-  BOUNDARY_CONTINUITIES, BOUNDARY_DEFAULTS, boundariesPatch, boundaryReadout, readoutNumber, boundaryNeedsFace, boundaryNeedsFour, boundaryRefs, continuityOf as boundaryContinuityOf, continuityPatch as boundaryContinuityPatch, neighbourOf, neighbourPatch,
+  BOUNDARY_CONTINUITIES, BOUNDARY_DEFAULTS, boundariesPatch, boundaryReadout, readoutNumber, boundaryNeedsFace, boundaryWrongCount, boundaryOwnFace, magnitudeOf, magnitudePatch, boundaryRefs, continuityOf as boundaryContinuityOf, continuityPatch as boundaryContinuityPatch, neighbourOf, neighbourPatch,
 } from './boundaryRules';
 import { previewChecking, previewRefused, previewRefusal } from './previewState';
 import { enterFitPatch, fitInputs, fitPatch, isFit, suggestFit } from './cellGridFit';
@@ -115,7 +115,7 @@ function ObjectRefField(p: { name: string; label: string; value: unknown; doc: P
 const endLabel = (e: string): string => t('opt.end.' + e);
 
 /** The body names the other features of the part use (this feature's own is not counted). */
-const otherBodyNames = (doc: PartDoc | null, eff: Wire): Set<string> =>
+export const otherBodyNames = (doc: PartDoc | null, eff: Wire): Set<string> =>
   usedBodyNames(((doc?.features ?? []) as unknown as Array<Record<string, unknown>>).filter((x) => x.id !== eff.id));
 
 /** Which body an Add or Cut acts on: Automatic (every body the shape reaches) or one of the named bodies of the part. Shown once the part names a body. */
@@ -382,17 +382,12 @@ function LipJointOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }):
   );
 }
 
-/** A ball: where its centre is, how big, and whether it is a body of its own, joins the part or cuts it. */
+/** A ball: how big it is, where its centre is, and whether it is a body of its own, joins the part or cuts it. */
 function SphereOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element {
-  const { eff, change } = p;
-  const c = Array.isArray(eff.center) ? eff.center : [0, 0, 0];
-  const at = (i: number, v: number | string) => change({ center: [0, 1, 2].map((k) => (k === i ? v : c[k] ?? 0)) });
   return (
     <Section id="sphere" title={t('opt.sphere.title')}>
-      <Num name="radius" label={t('opt.sphere.radius')} value={eff.radius} unit="mm" onChange={(v) => change({ radius: v })} />
-      {[t('opt.sphere.centerX'), t('opt.sphere.centerY'), t('opt.sphere.centerZ')].map((label, i) => <Num key={i} name={`center.${i}`} label={label} value={c[i] ?? 0} unit="mm" onChange={(v) => at(i, v)} />)}
-      <Select name="op" label={t('opt.op')} value={opChoiceOf(eff.op)} options={opChoices().map((k) => [k, t('opt.op.' + k)] as [string, string])} onChange={(v) => change(opPatch(v as 'new' | 'add' | 'cut', eff, otherBodyNames(p.doc, eff)))} />
-      {opChoiceOf(eff.op) === 'new' ? <BodyNameField eff={eff} change={change} /> : null}
+      <Num name="radius" label={t('opt.sphere.radius')} value={p.eff.radius} unit="mm" onChange={(v) => p.change({ radius: v })} />
+      <SolidPlacement {...p} />
     </Section>
   );
 }
@@ -501,7 +496,7 @@ function DeleteBodyOptions(p: { eff: Wire }): JSX.Element {
 }
 
 /** The name a new body gets in the document: the Bodies panel lists it, and later features refer to it. */
-function BodyNameField(p: { eff: Wire; change: Change }): JSX.Element {
+export function BodyNameField(p: { eff: Wire; change: Change }): JSX.Element {
   return (
     <label class="fedit-fld" data-path="body">
       <span class="fedit-fld-label">{t('opt.bodyName')}</span>
@@ -635,7 +630,7 @@ export interface ThinActions {
   /** The marker the kernel returned for a feature on screen now (Cell Grid's live cell count), or null. */
   marker?(id: string): Record<string, unknown> | null;
   /** Blend surface: the default two-point span of the two faces (blendSpanFromFaces on the meshes on screen; null when it cannot be told). */
-  blendSpan?(faces: string[]): BlendSpan | null;
+  blendSpan?(faces: string[]): BlendSpan | null; view?: TagView;
 }
 
 const ARCH = 'M3 14 Q12 0 21 14';
@@ -747,17 +742,17 @@ function ChamferOptions(p: { eff: Wire; change: Change; actions?: ThinActions })
   const blend = useBlendOptions(eff, 'chamfer', p.actions);
   const why = chamferRefusal(blend, type);
   // the edges of a ring may list their two faces in a mixed order: measure distance 1 on the face they all border, kept up to date as picks change
-  const common = type === 'equal' ? null : commonPickFace(eff);
+  const sided = type === 'distances' || type === 'angle'; const common = sided ? commonPickFace(eff) : null;
   useEffect(() => { if (common && eff.face !== common) change({ face: common }); }, [common, eff.face]);
   return (
     <Section id="chamfer" title={t('opt.section.chamfer')}>
       <Select name="chamferType" label={t('opt.chamfer.type')} value={type} options={CHAMFER_TYPES.map((c): [string, string] | [string, string, string] => { const r = chamferRefusal(blend, c); return r ? [c, t('opt.chamfer.type.' + c), r] : [c, t('opt.chamfer.type.' + c)]; })} onChange={(v) => change(patchChamferType(eff, v as ChamferType))} />
       {why ? <div class="fedit-note" data-path="blendWhy">{why}</div> : null}
-      <Num name="distance" label={first} value={eff.distance} unit="mm" onChange={(v) => change({ distance: v })} />
+      {type !== 'variable' ? <Num name="distance" label={first} value={eff.distance} unit="mm" onChange={(v) => change({ distance: v })} /> : <><Num name="startDistance" label={t('opt.chamfer.startDistance')} value={eff.startDistance} unit="mm" onChange={(v) => change({ startDistance: v })} /><Num name="endDistance" label={t('opt.chamfer.endDistance')} value={eff.endDistance} unit="mm" onChange={(v) => change({ endDistance: v })} /></>}
       {type === 'distances' ? <Num name="distance2" label={t('opt.chamfer.distance2')} value={eff.distance2} unit="mm" onChange={(v) => change({ distance2: v })} /> : null}
       {type === 'angle' ? <Num name="angle" label={t('opt.chamfer.angle')} value={eff.angle} unit="°" onChange={(v) => change({ angle: v })} /> : null}
-      {type !== 'equal' ? <Check name="flip" label={t('opt.chamfer.flip')} value={eff.flip === true} onChange={(v) => change({ flip: v ? true : null })} /> : null}
-      <TangentChain eff={eff} change={change} actions={p.actions} />
+      {sided ? <Check name="flip" label={t('opt.chamfer.flip')} value={eff.flip === true} onChange={(v) => change({ flip: v ? true : null })} /> : null}
+      <TangentChain eff={eff} change={change} actions={p.actions} /><BlendExtras eff={eff} change={change} />
     </Section>
   );
 }
@@ -827,7 +822,7 @@ function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pi
       {profile === 'curvature' ? <Num name="shape" label={t('opt.fillet.shape')} value={eff.shape ?? 0.5} unit="" onChange={(v) => change({ shape: v })} /> : null}
       <Select name="cornerStyle" label={t('opt.fillet.cornerStyle')} value={cornerStyleOf(eff)} disabled={!!cornerWhy && cornerStyleOf(eff) === 'mitre'} why={cornerWhy} options={CORNER_STYLES.map((c): [string, string] => [c, t('opt.fillet.cornerStyle.' + c)])} onChange={(v) => change(cornerStylePatch(v))} />
       {[profileRefusal(blend, profile), filletRefusal(blend, 'variableRadius'), cornerWhy].filter(Boolean).slice(0, 1).map((why) => <div key={why} class="fedit-note" data-path="blendWhy">{why}</div>)}
-      <TangentChain eff={eff} change={change} actions={p.actions} />
+      <TangentChain eff={eff} change={change} actions={p.actions} /><BlendExtras eff={eff} change={change} setback />
     </Section>
   );
 }
@@ -1609,7 +1604,7 @@ function ChainInput(p: { eff: Wire; change: Change; doc: PartDoc | null; id: str
   );
 }
 
-function BoundarySurfaceOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; actions?: ThinActions }): JSX.Element {
+function BoundarySurfaceOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; actions?: ThinActions } & PickArgs): JSX.Element {
   const { eff, change, doc } = p;
   const readout = boundaryReadout(p.actions?.marker?.(String(eff.id ?? '')));
   const refs = boundaryRefs(eff);
@@ -1621,7 +1616,7 @@ function BoundarySurfaceOptions(p: { eff: Wire; change: Change; doc: PartDoc | n
     <>
       <Section id="boundaryCurves" title={t('opt.section.boundaryCurves')}>
         <div class="fedit-order" data-path="boundaries">
-          <div class="fedit-fld-label">{t('opt.boundary.note')}</div>
+          <div class="fedit-fld-label">{t('opt.boundary.note')}</div><SideTags refs={refs} view={p.actions?.view} />
           {refs.map((r, i) => (
             <Fragment key={i}>
             <div class="fedit-order-row" data-index={i}>
@@ -1633,22 +1628,26 @@ function BoundarySurfaceOptions(p: { eff: Wire; change: Change; doc: PartDoc | n
                     {(() => { const ids = curveEntities(doc, String(r.sketch)); return (ids.includes(String(r.entity)) ? ids : [String(r.entity), ...ids]).map((id) => <option key={id} value={id}>{id}</option>); })()}
                   </select>
                 </>
-              ) : <span class="fedit-ref-text" data-path={`boundaries.${i}`}>{curveRefLabel(doc, r) || t('opt.boundary.curve', { n: String(i + 1) })}</span>}
+              ) : <SideName doc={doc} r={r} i={i} />}
+              {p.onPick ? <button type="button" class={'fedit-pick' + (p.pickingPath === `boundaries.${i}` ? ' on' : '')} data-act={`replace-${i}`} aria-pressed={p.pickingPath === `boundaries.${i}`} title={t('opt.boundary.replaceNote')} onClick={() => p.onPick!(`boundaries.${i}`)}>{p.pickingPath === `boundaries.${i}` ? t('ui.editor.pickDone') : t('ui.editor.pick', undefined, 'Pick')}</button> : null}
             </div>
             <div class="fedit-order-row" data-index={i} data-sub="continuity">
               <span class="fedit-order-n" />
               <select data-path={`continuity.${i}`} title={t('opt.boundary.continuity')} value={boundaryContinuityOf(eff, i)} onChange={(e) => change(boundaryContinuityPatch(eff, i, (e.currentTarget as HTMLSelectElement).value as 'G0' | 'G1'))}>
                 {BOUNDARY_CONTINUITIES.map((c) => <option key={c} value={c}>{t(c === 'G0' ? 'opt.boundary.G0' : 'opt.boundary.G1')}</option>)}
               </select>
-              {boundaryContinuityOf(eff, i) === 'G1' ? (
-                <input type="text" data-path={`neighbours.${i}`} placeholder={t('opt.boundary.neighbour')} title={t('opt.boundary.neighbourNote')} value={neighbourOf(eff, i)} onChange={(e) => change(neighbourPatch(eff, i, (e.currentTarget as HTMLInputElement).value))} />
-              ) : null}
             </div>
+            {boundaryContinuityOf(eff, i) === 'G1' ? <Num name={`magnitude.${i}`} label={t('opt.boundary.magnitude')} value={magnitudeOf(eff, i)} unit="" plain onChange={(v) => change(magnitudePatch(eff, i, v as number | string))} /> : null}
+            {boundaryContinuityOf(eff, i) === 'G1' && !boundaryOwnFace(eff, i) ? (
+              <div class="fedit-order-row" data-index={i} data-sub="neighbour">
+                <span class="fedit-order-n" /><input type="text" data-path={`neighbours.${i}`} placeholder={t('opt.boundary.neighbour')} title={t('opt.boundary.neighbourNote')} value={neighbourOf(eff, i)} onChange={(e) => change(neighbourPatch(eff, i, (e.currentTarget as HTMLInputElement).value))} />
+              </div>
+            ) : null}
             {readout && boundaryContinuityOf(eff, i) === 'G1' && readout.angles[i] !== null ? <div class="fedit-hint-line fedit-readout" data-readout={`angle.${i}`}>{t('opt.boundary.angle', { deg: readoutNumber(readout.angles[i]!) })}</div> : null}
             </Fragment>
           ))}
         </div>
-        {boundaryNeedsFour(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="needFour">{t('opt.boundary.needFour', { count: String(refs.length) })}</div> : null}
+        {boundaryWrongCount(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="count">{t('opt.boundary.count', { count: String(refs.length) })}</div> : null}
         {refs.some((_, i) => boundaryNeedsFace(eff, i)) ? <div class="fedit-note fedit-warn" role="alert" data-note="needFace">{t('opt.boundary.needFace')}</div> : null}
       </Section>
       {readout && readout.deviation !== null ? (
@@ -1947,7 +1946,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'loft': return { hide, node: <LoftOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'sweep': return { hide, node: <SweepOptions {...common} doc={doc} /> };
     case 'combine': return { hide, node: <CombineOptions {...common} /> };
-    case 'sphere': return { hide, node: <SphereOptions {...common} doc={doc} /> };
+    case 'sphere': return { hide, node: <SphereOptions {...common} doc={doc} /> }; case 'torus': case 'coil': return { hide, node: <SolidOptions {...common} doc={doc} /> };
     case 'cellGrid': return { hide, node: <CellGridOptions {...common} actions={actions} /> };
     case 'scale': return { hide, node: <ScaleOptions {...common} /> };
     case 'split': return { hide, node: <SplitOptions {...common} doc={doc} /> };
@@ -1957,7 +1956,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'deleteBody': return { hide, node: <DeleteBodyOptions eff={a.eff} /> };
     case 'fill': return { hide, node: <FillOptions {...common} /> };
     case 'extend': return { hide, node: <ExtendOptions {...common} /> };
-    case 'lpattern': case 'cpattern': case 'mirror': case 'curvepattern': return { hide, node: <PatternOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
+    case 'lpattern': case 'cpattern': case 'mirror': case 'curvepattern': return { hide, node: <><RefOptions {...common} doc={doc} /><PatternOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /></> };   case 'draft': case 'splitLine': case 'axis': return { hide, node: <RefOptions {...common} doc={doc} /> };
     case 'knit': return { hide, node: <KnitOptions {...common} doc={doc} /> };
     case 'thicken': return { hide, node: <ThickenOptions {...common} /> };
     case 'sheetRules': case 'baseFlange': case 'contourFlange': case 'edgeFlange': case 'hem': case 'fold': case 'sheetConvert': case 'sheetCut': case 'sheetCorner': case 'hingeLine': case 'foldCheck':
@@ -1968,7 +1967,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'projectCurve': return { hide, node: <ProjectCurveOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'editCurve': return { hide, node: <EditCurveOptions {...common} doc={doc} /> };
     case 'offsetCurve': return { hide, node: <OffsetCurveOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
-    case 'boundarySurface': return { hide, node: <BoundarySurfaceOptions {...common} doc={doc} actions={actions} /> };
+    case 'boundarySurface': return { hide, node: <BoundarySurfaceOptions {...common} doc={doc} actions={actions} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'compositeCurve': return { hide, node: <CompositeCurveOptions {...common} doc={doc} /> };
     case 'sweepSurface': return { hide, node: <SweepSurfaceOptions {...common} doc={doc} /> };
     case 'blendSurface': return { hide, node: <BlendSurfaceOptions {...common} actions={actions} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };

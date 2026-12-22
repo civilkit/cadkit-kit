@@ -9,7 +9,7 @@ import { EMBED_FIELD } from './viewCache';
 import { packDoc } from './assets';
 
 export interface FilePlatform {
-  saveDocument?(name: string, data: string, opts?: { handle?: unknown; pick?: boolean }): Promise<SavedDocument | null>;
+  saveDocument?(name: string, data: string, opts?: { handle?: unknown; pick?: boolean; onChanged?: (name: string) => void }): Promise<SavedDocument | null>;
   saveFile(name: string, data: string | Uint8Array, mime?: string): Promise<void>;
   canOverwrite?(): boolean;
   readHandle?(handle: unknown): Promise<{ name: string; text: string } | 'denied' | null>;
@@ -70,7 +70,7 @@ export class FileManager {
    * Write the document. `saveAs` asks for a new file (the browser's picker, or the `name` the Save As dialog gave).
    * The document's name inside the file is the part name chosen (or the document's own).
    */
-  async save(doc: { name: string }, opts: { saveAs?: boolean; fileName?: string; /** written as the file's `thumbnail` field */ thumbnail?: DocThumbnail | null; /** given the document as it will be written, the value of its `viewCache` field (the part's built view), or null */ embed?: (written: { name: string }) => Promise<unknown | null> } = {}): Promise<SaveOutcome> {
+  async save(doc: { name: string }, opts: { saveAs?: boolean; fileName?: string; /** told when the file changed elsewhere, so it is not written back without asking */ onChanged?: (name: string) => void; /** written as the file's `thumbnail` field */ thumbnail?: DocThumbnail | null; /** given the document as it will be written, the value of its `viewCache` field (the part's built view), or null */ embed?: (written: { name: string }) => Promise<unknown | null> } = {}): Promise<SaveOutcome> {
     const part = opts.fileName ? partNameOf(opts.fileName) : this.partName ?? doc.name ?? 'Part1';
     const file = opts.fileName ?? this.fileName ?? `${part || 'part'}${PART_EXT}`;
     const { thumbnail: _old, [EMBED_FIELD]: _oldView, ...body } = doc as { name: string; thumbnail?: unknown; viewCache?: unknown };
@@ -84,7 +84,7 @@ export class FileManager {
       if (this.platform.saveDocument) {
         // a name typed in the Save As dialog is final; without a picker it goes straight to a download
         const pick = !!opts.saveAs && !opts.fileName;
-        saved = await this.platform.saveDocument(file, data, { handle: opts.saveAs ? undefined : this.handle, pick });
+        saved = await this.platform.saveDocument(file, data, { handle: opts.saveAs ? undefined : this.handle, pick, onChanged: opts.onChanged });
       } else {
         await this.platform.saveFile(file, data);
         saved = { name: file, handle: null };

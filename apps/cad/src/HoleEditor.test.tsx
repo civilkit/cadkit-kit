@@ -125,8 +125,8 @@ describe('HoleEditor', () => {
     expect(m.q('tip')).toBeNull();
   });
 
-  it('offers Blind, Through and Up to next (the kernel stops at the first wall); a hole that says upToNext shows it selected', () => {
-    expect([...mount().sel('end').options].map((o) => o.value)).toEqual(['blind', 'through', 'upToNext']);
+  it('offers its ends; Up to next stops at the first wall; a hole that says upToNext shows it selected', () => {
+    expect([...mount().sel('end').options].map((o) => o.value)).toEqual(['blind', 'through', 'upToNext', 'upToFace', 'offsetFromFace']);
     cleanup();
     const m = mount({ ...HOLE, end: 'upToNext' });
     expect(m.sel('end').value).toBe('upToNext');
@@ -371,5 +371,35 @@ describe('Escape', () => {
     expect(cancels).toBe(1);
     fireEvent.keyDown(r.container.querySelector('.hole-editor')!, { key: 'Escape' });   // the card's own handler
     expect(cancels).toBe(2);
+  });
+});
+
+describe('ends at a face (kit #71)', () => {
+  const FACE_END = { ...HOLE, end: 'through' };
+  it('offers Up to face and Offset from face, and asks for the face to be picked', () => {
+    const asked: string[] = [];
+    const m = mount(FACE_END, { onPickRequest: (p: string) => asked.push(p) });
+    expect([...m.sel('end').options].map((o) => o.textContent)).toEqual(['Blind', 'Through', 'Up to next', 'Up to face', 'Offset from face']);
+    fireEvent.change(m.sel('end'), { target: { value: 'upToFace' } });
+    expect(m.drafts.at(-1)).toMatchObject({ end: 'upToFace' });
+    expect(m.q('endRef')!.textContent).toContain('No face picked');
+    expect(asked).toEqual(['endRef']);   // choosing the end starts the pick
+    expect(m.q('offset')).toBeNull();
+  });
+  it('a picked face goes into the draft, and Offset from face has a distance', () => {
+    const drafts: Array<Record<string, unknown>> = [];
+    const el = (picked: { path: string; value: unknown } | null) => <HoleEditor feature={{ ...HOLE, end: 'offsetFromFace', offset: 0 }} onDraft={(d) => drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} picked={picked} />;
+    const r = render(el(null));
+    r.rerender(el({ path: 'endRef', value: { kind: 'face', id: 'F2.C0' } }));
+    expect(drafts.at(-1)).toMatchObject({ endRef: { kind: 'face', id: 'F2.C0' } });
+    expect(r.container.querySelector('[data-path="endRef"]')!.textContent).toContain('F2.C0');
+    fireEvent.input(r.container.querySelector('[data-path="offset"] input')!, { target: { value: '-2' } });
+    fireEvent.change(r.container.querySelector('[data-path="offset"] input')!, { target: { value: '-2' } });
+    expect(drafts.at(-1)).toMatchObject({ offset: -2 });
+  });
+  it('another end drops the face and the offset', () => {
+    const m = mount({ ...HOLE, end: 'offsetFromFace', endRef: { kind: 'face', id: 'F2.C0' }, offset: 3 });
+    fireEvent.change(m.sel('end'), { target: { value: 'through' } });
+    expect(m.drafts.at(-1)).toMatchObject({ end: 'through', endRef: null, offset: null });
   });
 });

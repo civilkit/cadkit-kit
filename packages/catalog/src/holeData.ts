@@ -4,7 +4,7 @@
 
 export type HoleKind = 'simple' | 'cbore' | 'csink';
 export type HoleFit = 'tap' | 'close' | 'normal' | 'loose';
-export type HoleEnd = 'blind' | 'through' | 'upToNext';
+export type HoleEnd = 'blind' | 'through' | 'upToNext' | 'upToFace' | 'offsetFromFace';
 export const HOLE_KINDS: HoleKind[] = ['simple', 'cbore', 'csink'];
 export const HOLE_FITS: HoleFit[] = ['tap', 'close', 'normal', 'loose'];
 /**
@@ -13,7 +13,7 @@ export const HOLE_FITS: HoleFit[] = ['tap', 'close', 'normal', 'loose'];
  * that change (holeTool.kernel.test.ts then fails the other way round). A hole that already says upToNext always shows it.
  */
 export const KERNEL_HOLE_UP_TO_NEXT = true;
-export const HOLE_ENDS: HoleEnd[] = KERNEL_HOLE_UP_TO_NEXT ? ['blind', 'through', 'upToNext'] : ['blind', 'through'];
+export const HOLE_ENDS: HoleEnd[] = KERNEL_HOLE_UP_TO_NEXT ? ['blind', 'through', 'upToNext', 'upToFace', 'offsetFromFace'] : ['blind', 'through'];
 /** The value of the Size dropdown that means "no ISO size, type the diameter". */
 export const CUSTOM = 'custom';
 /** Included angle of the drill point (the kernel's `tip`). */
@@ -183,8 +183,12 @@ export function patchSize(f: Wire, choice: string): Wire {
   return { size: choice, diameter: null, fit: effectiveFit(kind, f.fit ?? 'normal'), ...dimsFor(kind, choice) };
 }
 export function patchFit(f: Wire, fit: HoleFit): Wire { return { fit: effectiveFit(kindOf(f), fit) }; }
+/** An end that names the face the hole stops at (`endRef`). */
+export const endsAtFace = (end: string): boolean => end === 'upToFace' || end === 'offsetFromFace';
 export function patchEnd(f: Wire, end: HoleEnd): Wire {
-  if (end !== 'blind') return { end };
+  // the face the hole ends at and the distance from it belong to the face ends only
+  const face: Wire = { ...(!endsAtFace(end) && f.endRef !== undefined ? { endRef: null } : {}), ...(end === 'offsetFromFace' ? (f.offset === undefined ? { offset: 0 } : {}) : f.offset !== undefined ? { offset: null } : {}) };
+  if (end !== 'blind') return { end, ...face };
   const d = num(f.depth);
-  return { end, ...(d && d > 0 ? {} : { depth: defaultDepth(holeDiameter(f)) }) };
+  return { end, ...face, ...(d && d > 0 ? {} : { depth: defaultDepth(holeDiameter(f)) }) };
 }

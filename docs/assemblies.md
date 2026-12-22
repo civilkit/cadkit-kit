@@ -116,6 +116,7 @@ interference card.)
 One item per distinct part document (same inserted part = one item, Qty counts the instances, copies made by a component pattern count
 too; suppressed components are left out). Mass each = volume of the part measured alone (kernel `massProps` under a separate tag, cached)
 times the density of the PART's material (`inspect/mass.ts` table and material catalogue); no density known: the mass is blank. Total row.
+An item's number is stored on its components (`bomNo`), so removing a part leaves a gap instead of renumbering the rest.
 A row click selects the bodies of its components. Save CSV writes `bom.csv` through `platform.saveFile`
 (`No.,Part,Qty,Material,Mass each (g),Mass total (g)` and a Total row). Geometry of the root part itself is not an item.
 

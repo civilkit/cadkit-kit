@@ -10,7 +10,7 @@ import type { TriPrefs } from './triball/triballPrefs';
 import type { JSX } from 'preact';
 import type { Workspace } from '@kit/store';
 import { EditOp } from '@ck/session';
-import { cutProblem, editorFixes } from './editorFixes';
+import { autoSizeFix, cutProblem, editorFixes } from './editorFixes';
 import { featureLabel, loftMoveAfter } from './featureCreators';
 import { blendSpanFromFaces } from './procSurfaceRules';
 import { chainRefs, noRoundEdges } from './roundChain';
@@ -240,6 +240,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
     selectedFaces: () => faceNames(store.selection.value),
     blendOptions: (kind: 'fillet' | 'chamfer', picks: unknown[], beforeId?: string) => controller.blendOptions(kind, picks, beforeId),
     marker: (id: string) => controller.markerOf(id),
+    view: { project: (at: readonly number[]) => app.viewport?.projectToClient(at) ?? null, onFrame: (fn: () => void) => app.viewport?.onFrame(fn) ?? (() => {}) },
     blendSides: (id: string) => { const s = controller.markerOf(id)?.sides; return Array.isArray(s) && s.length === 2 ? (s as number[]) : null; },
     blendSpan: (faces: string[]) => blendSpanFromFaces([controller.bodyFaces(), ...controller.surfaceMeshes()], faces[0], faces[1]),
   };
@@ -368,6 +369,19 @@ export function useFeatureEditor(deps: FeatureDeps) {
     const r = editorFixes(root, editingFeature as never, draft);
     return { ...(r.message ? { message: r.message } : {}), fixes: r.fixes.map((f) => ({ key: f.key, label: f.label, run: () => setPicked({ path: f.path, value: f.value, once: true }) })) };
   };
+  // a NEW fillet or chamfer (just made, or refused when made and kept as a draft) whose starting size is too big for its edges takes the largest size the kernel names, once, and says so
+  const autoSized = useRef<string | null>(null);
+  useEffect(() => {
+    if (!editingId || autoSized.current === editingId) return;
+    const root = previewDiag?.d.roots[0];
+    const fix = editingFeature ? autoSizeFix(root, editingFeature as never, draft, newFeatureRef.current === editingId || !!(editingFeature as { draftNew?: boolean }).draftNew) : null;
+    if (!fix || !root) return;
+    autoSized.current = editingId;
+    const from = (editingFeature as { radius?: number; distance?: number }).radius ?? (editingFeature as { distance?: number }).distance;
+    setPicked({ path: fix.path, value: fix.value, once: true });
+    const m = maxSizeOf(root.params);
+    if (m) store.notify(t('diag.autoSize', { size: maxSizeText(m), from: String(from ?? '') }), 'info');
+  }, [previewDiag, editingId]);
   /** The Hole editor's one-click fix: the largest counterbore depth / countersink diameter the kernel named for this hole. */
   const holeFix = () => {
     const root = previewDiag?.d.roots[0];

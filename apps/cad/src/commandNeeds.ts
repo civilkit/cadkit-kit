@@ -1,0 +1,50 @@
+// What a disabled creator command needs, as a sentence for its tooltip: "Not available right now" never says what to do. Explicit keys
+// (the i18n scan cannot follow a built key). The specific guard of a command is its own `refusal` when it has one; this is the fallback.
+import { t } from './i18n';
+
+/** Why no creator works: there is no part open. */
+export const needsDoc = (): string => t('need.nodoc');
+
+export const NEEDS: Record<string, () => string> = {
+  'add-draft': () => t('need.add-draft'),
+  'add-rib': () => t('need.add-rib'),
+  'add-lip': () => t('need.add-lip'),
+  'add-mirror': () => t('need.add-mirror'),
+  'add-pathpattern': () => t('need.add-pathpattern'),
+  'add-press-pull': () => t('need.add-press-pull'),
+  'add-combine': () => t('need.add-combine'),
+  'add-pipe': () => t('need.add-pipe'),
+  'add-bounding-solid': () => t('need.add-bounding-solid'),
+  'add-dome': () => t('need.add-dome'),
+  'add-cell-grid': () => t('need.add-cell-grid'),
+  'add-wrap': () => t('need.add-wrap'),
+  'add-split-face': () => t('need.add-split-face'),
+  'add-offset-surface': () => t('need.add-offset-surface'),
+  'add-scale': () => t('need.add-scale'),
+  'add-split': () => t('need.add-split'),
+  'add-lip-joint': () => t('need.add-lip-joint'),
+  'add-helix': () => t('need.add-helix'),
+  'add-project-curve': () => t('need.add-project-curve'),
+  'add-shutline': () => t('need.add-shutline'),
+  'add-edit-curve': () => t('need.add-edit-curve'),
+  'add-offset-curve': () => t('need.add-offset-curve'),
+  'add-composite-curve': () => t('need.add-composite-curve'),
+  'add-pipe-cut': () => t('need.add-pipe-cut'),
+  'add-delete-body': () => t('need.add-delete-body'),
+  'add-surface-planar': () => t('need.add-surface-planar'),
+  'add-surface-extrude': () => t('need.add-surface-extrude'),
+  'add-surface-revolve': () => t('need.add-surface-revolve'),
+  'add-trim-surface': () => t('need.add-trim-surface'),
+  'add-knit': () => t('need.add-knit'),
+  'add-thicken': () => t('need.add-thicken'),
+  'add-loft': () => t('need.add-loft'),
+  'add-sweep': () => t('need.add-sweep'),
+  'add-surface-loft': () => t('need.add-surface-loft'),
+  'add-sweep-surface': () => t('need.add-sweep-surface'),
+  'add-blend-surface': () => t('need.add-blend-surface'),
+  'add-boundary-surface': () => t('need.add-boundary-surface'),
+  'add-fill': () => t('need.add-fill'),
+  'add-extend': () => t('need.add-extend'),
+  'add-freeform': () => t('need.add-freeform'),
+  'add-delete-face': () => t('need.add-delete-face'),
+};

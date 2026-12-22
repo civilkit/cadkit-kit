@@ -22,7 +22,7 @@ export const inspectStrings: Record<string, string> = {
   'measure.items': 'Selections', 'measure.results': 'Results', 'measure.unavailable': 'No measurement for this pair.',
   'inspect.pick.vertex': 'Corner ({at})', 'inspect.pick.meshPoint': 'Point on mesh {name} ({at})', 'inspect.pick.edge': 'Edge {name}', 'inspect.pick.face': 'Face {name}',
   'measure.length': 'Length', 'measure.area': 'Area', 'measure.radius': 'Radius', 'measure.diameter': 'Diameter', 'measure.center': 'Center',
-  'measure.distance': 'Minimum distance', 'measure.normalDistance': 'Normal distance', 'measure.centerDistance': 'Center distance', 'measure.angle': 'Angle',
+  'measure.distance': 'Minimum distance', 'measure.normalDistance': 'Normal distance', 'measure.centerDistance': 'Center distance', 'measure.maxDistance': 'Maximum distance', 'measure.angle': 'Angle',
   'quick.circumference': 'Circumference', 'quick.count': '{n} items', 'quick.label': 'Size of the selection',
   'measure.position': 'Position', 'measure.delta': 'Offset (x, y, z)',
   'measure.areaA': 'Area (first)', 'measure.areaB': 'Area (second)', 'measure.lengthA': 'Length (first)', 'measure.lengthB': 'Length (second)',

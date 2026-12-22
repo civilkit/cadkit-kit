@@ -10,7 +10,7 @@ import { HoleThreadOptions, HoleThreadPick, threadOptionsSummary, useHoleThread,
 import { canThreadHole, capLength, threadCfgOf, threadMaxLength, type HoleThread } from './holeThread';
 import {
   CUSTOM, DRILL_TIP_ANGLE, HOLE_ENDS, HOLE_FITS, HOLE_KINDS, ISO_SIZES,
-  holeDiameter, kindOf, patchEnd, patchFit, patchKind, patchSize, saveHolePrefs, sizeChoice, type HoleEnd, type HoleFit, type HoleKind,
+  endsAtFace, holeDiameter, kindOf, patchEnd, patchFit, patchKind, patchSize, saveHolePrefs, sizeChoice, type HoleEnd, type HoleFit, type HoleKind,
 } from './holeData';
 import { HelpButton } from './HelpButton';
 
@@ -29,6 +29,10 @@ export interface HoleEditorProps {
   linked?: Wire[];
   /** A draft patch from outside (the position handle on the part): applied once per `seq`, as if it had been typed. */
   inject?: { seq: number; patch: Wire } | null;
+  /** The face an Up to face / Offset from face end stops at is picked in the view: the request, what is being picked, and the pick. */
+  onPickRequest?(path: string): void;
+  pickingPath?: string | null;
+  picked?: { path: string; value: unknown } | null;
   /** Thread tables and what the part shows for the thread; without it the editor has no Threaded option. */
   threads?: HoleThreadApi;
   /**
@@ -73,6 +77,8 @@ export function HoleEditor(p: HoleEditorProps): JSX.Element {
   const applyRef = useRef<(patch: Wire, thread: HoleThread | null) => void>(() => {});
   const seenInject = useRef(p.inject?.seq ?? 0);
   useEffect(() => { if (p.inject && p.inject.seq !== seenInject.current) { seenInject.current = p.inject.seq; applyRef.current(p.inject.patch, undefined as unknown as HoleThread | null); } }, [p.inject?.seq]);   // before the early return: hooks keep their order
+  const seenPicked = useRef(p.picked);
+  useEffect(() => { if (p.picked !== seenPicked.current) { seenPicked.current = p.picked; if (p.picked?.path === 'endRef') applyRef.current({ endRef: p.picked.value }, undefined as unknown as HoleThread | null); } }, [p.picked]);
   // Escape cancels the editor from anywhere on the page (the same rule as the other editors): not while a text box, an open dialog or a popover wants the key
   const cancelRef = useRef(p.onCancel); cancelRef.current = p.onCancel;
   useEffect(() => {
@@ -122,6 +128,8 @@ export function HoleEditor(p: HoleEditorProps): JSX.Element {
   const end = (HOLE_ENDS as string[]).includes(String(eff.end)) || eff.end === 'upToNext' ? String(eff.end) : 'through';
   const ends: HoleEnd[] = (HOLE_ENDS as string[]).includes(end) ? HOLE_ENDS : [...HOLE_ENDS, end as HoleEnd];   // an end the menu no longer offers stays visible
   const dia = holeDiameter(eff);
+  const endFace = typeof eff.endRef === 'string' ? eff.endRef : (eff.endRef as { id?: string } | undefined)?.id;
+  const chooseEnd = (v: HoleEnd): void => { change(patchEnd(eff, v)); if (endsAtFace(v) && !endFace && p.pickingPath !== 'endRef') p.onPickRequest?.('endRef'); };
   const sizes: Array<[string, string]> = ISO_SIZES.map((s) => [s, s]);
   if (!ISO_SIZES.includes(choice) && choice !== CUSTOM) sizes.unshift([choice, choice]);   // keep an unknown size visible (the kernel reports it)
   sizes.push([CUSTOM, t('hole.size.custom')]);
@@ -181,7 +189,17 @@ export function HoleEditor(p: HoleEditorProps): JSX.Element {
       {threaded && th ? <Section id="thread" title={t('hole.section.thread')} summary={threadOptionsSummary(th)}><HoleThreadOptions s={ts} /></Section> : null}
 
       <Section id="end" title={t('hole.section.end')}>
-        <Select name="end" label={t('hole.end')} value={end} options={ends.map((e) => [e, t('hole.end.' + e)])} onChange={(v) => change(patchEnd(eff, v as HoleEnd))} />
+        <Select name="end" label={t('hole.end')} value={end} options={ends.map((e) => [e, t('hole.end.' + e)])} onChange={(v) => chooseEnd(v as HoleEnd)} />
+        {endsAtFace(end) ? (
+          <label class={'fedit-fld ref' + (p.pickingPath === 'endRef' ? ' picking' : '')} data-path="endRef">
+            <span class="fedit-fld-label">{t('hole.endFace')}</span>
+            <span class="fedit-ref">
+              <span>{endFace ?? t('hole.endFace.none')}</span>
+              {p.onPickRequest ? <button type="button" class={'fedit-pick' + (p.pickingPath === 'endRef' ? ' on' : '')} aria-pressed={p.pickingPath === 'endRef'} onClick={() => p.onPickRequest!('endRef')}>{p.pickingPath === 'endRef' ? t('ui.editor.pickDone') : t('ui.editor.pick', undefined, 'Pick')}</button> : null}
+            </span>
+          </label>
+        ) : null}
+        {end === 'offsetFromFace' ? <Num name="offset" label={t('hole.endOffset')} value={eff.offset ?? 0} unit="mm" onChange={(v) => change({ offset: v })} /> : null}
         {end === 'blind' ? <Num name="depth" label={t('hole.depth')} value={eff.depth} unit="mm" onChange={(v) => change({ depth: v })} /> : null}
       </Section>
 

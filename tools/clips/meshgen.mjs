@@ -76,3 +76,22 @@ export function quadBoxCage(min, max, nx, ny, nz) {
   for (let iy = 0; iy < ny; iy++) for (let iz = 0; iz < nz; iz++) faces.push([pt(0, iy, iz), pt(0, iy, iz + 1), pt(0, iy + 1, iz + 1), pt(0, iy + 1, iz)]);
   return { points, faces };
 }
+
+/** A closed all-quad cage in the shape of a motorcycle petrol tank (nose at -x, tail at +x, sitting on z = 0): a box cage pulled
+ *  into a rounded block, narrow at the nose and full width at the tail, a raised hump behind the nose, sloping down to the seat,
+ *  a flat belly, and a shallow dent in each side behind the middle for the rider's knees. Lengths in mm. */
+export function tankCage(nx = 6, ny = 4, nz = 4, L = 440, W = 250, H = 240) {
+  const c = quadBoxCage([-1, -1, -1], [1, 1, 1], nx, ny, nz);
+  const points = c.points.map(([x, y, z]) => {
+    const inf = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)), l2 = Math.hypot(x, y, z);
+    const k = 1 - 0.5 * (1 - inf / l2);                        // the corners are pulled in, the middle of each face stays out
+    let [px, py, pz] = [x * k, y * k, z * k];
+    const t = (px + 1) / 2;                                    // 0 at the nose, 1 at the tail
+    py *= 0.28 + 0.72 * Math.pow(t, 0.8);                     // narrow nose, full width towards the tail
+    py *= 1 - 0.2 * Math.exp(-(((t - 0.7) / 0.18) ** 2) - (((pz + 0.1) / 0.45) ** 2));   // the knee dents
+    if (pz > 0) pz *= 1 - 0.46 * t + 0.34 * Math.exp(-(((t - 0.3) / 0.2) ** 2));          // sloping top with a hump behind the nose
+    else pz *= 0.36 + 0.26 * t;                                 // belly, higher at the nose
+    return [px * L / 2, py * W / 2, (pz + 1) * H / 2 * 0.8 + 6];
+  });
+  return { points, faces: c.faces };
+}
