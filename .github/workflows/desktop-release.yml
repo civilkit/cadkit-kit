@@ -185,7 +185,11 @@ jobs:
 
       - name: Generate SHA256SUMS
         working-directory: out
-        run: sha256sum * > SHA256SUMS
+        run: |
+          # the installers arrive in their bundle folders: bring the files up, then checksum them
+          find . -mindepth 2 -type f -exec mv -t . {} +
+          find . -mindepth 1 -type d -empty -delete
+          sha256sum * > SHA256SUMS
 
       - name: Create or update draft release
         env:
