@@ -17,6 +17,7 @@ import { combineBodyOps, refOf as bodyRefOf, type BodyTarget } from './bodyOps';
 import { cylinderOfFace } from './threadData';
 import { boundaryFromEdges, boundaryFromSketch, BOUNDARY_DEFAULTS } from './boundaryRules';
 import { curveEntities } from './surfaceRules';
+import { thickenStart } from './thickenRules';
 import { newCellGrid } from './cellGrid';
 import { NEEDS, needsDoc } from './commandNeeds';
 import { subdBoxOps, subdPlaneOps, subdBallOps, subdCylinderOps, subdPanelOps, canSubdPanel, panelPlan } from './subdCreators';
@@ -386,7 +387,7 @@ export function knitOps(c: Ctx): EditOp[] | null {
 export function thickenOps(c: Ctx): EditOp[] | null {
   const picked = surfacesInSelection(c), one = surfaceTarget(c);   // Thicken takes one surface, so each picked one gets its own
   const list = picked.length ? picked : one ? [one] : [];
-  return list.length ? list.map((s) => ({ op: 'add' as const, feature: { type: 'thicken', surface: s.id, thickness: niceSize(c.box, 0.1), side: 'front' } })) : null;
+  return list.length ? list.map((s) => ({ op: 'add' as const, feature: { type: 'thicken', surface: s.id, thickness: thickenStart(c.box), side: 'front' } })) : null;
 }
 
 // ---- loft, sweep, fill, extend ----

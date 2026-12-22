@@ -132,7 +132,7 @@ export function managedPaths(type: string): Set<string> {
     case 'trimSurface': return new Set(['surface', 'toolSurface', 'flip', 'mutual', 'deleteTool']);
     case 'plane': return new Set(['base', 'offset', 'flip', 'axis', 'angle', 'base2']);
     case 'connector': return new Set(['anchor', 'offset', 'flip', 'rotateZ', 'frozenFrame']);
-    case 'thicken': return new Set(['thickness', 'thicknessAt']);
+    case 'thicken': return new Set(['thickness', 'thicknessAt', 'surface', 'surfaces']);
     default: { const sheet = sheetManagedPaths(type); if (sheet.size) return sheet; const curve = curveManaged(type); return curve.size ? curve : procSurfaceManaged(type); }
   }
 }

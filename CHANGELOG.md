@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.55 - 2026-12-22
+
+- **Propeller wizard: the preview builds when a section or the bore is taken away.**
+- **Thicken opens its panel even when the wall cannot be made.** It starts at 1 mm or your last thickness, tries smaller ones, and shows the largest wall that fits.
+- **Thicken: pick several surfaces in the panel.** Click a surface to add it and click it again to take it out.
+
 ## 0.8.54 - 2026-12-22
 
 - **Deleting in an assembly never takes other components along.** The app took an inserted part's own feature numbers for the assembly's, so deleting a mate could pull a component into the delete.

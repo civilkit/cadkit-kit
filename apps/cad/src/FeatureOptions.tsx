@@ -2,6 +2,9 @@
 // fillet profile with the dependent fields shown and hidden as the kernel reads them (rules in featureOptions.ts). It plugs
 // into the generic FeatureEditor through its `options` prop, so sketch, axis, edges and faces keep their pick buttons and
 // the shape list. Only fields the kernel really reads are offered.
+import { featureLabel } from './featureLabels';
+import type { ThickenLimit } from './thickenRules';
+import { ThickenMax, ThickenSurfaces } from './ThickenPick';
 import { cutFromPatch, nextBodyName, opChoiceOf, opChoices, opPatch, targetBodiesOf, targetBodyOf, targetPatch } from './extrudeOp';
 import { isValidFrame, makeIndependentConnectorPatch, makeIndependentPlanePatch } from './frozenPose';
 import { usedBodyNames } from './bodyOps';
@@ -605,6 +608,8 @@ function ExtrudeOptions(p: { eff: Wire; change: Change; pickingPath?: string | n
 
 /** What the open-profile hint card can do beyond changing the feature's own fields; the app implements them (each is ONE undo step). */
 export interface ThinActions {
+  thickenSurfaces?(id: string): string[];   // the surfaces of the Thickens edited together
+  thickenLimit?(id: string, draft: Wire): Promise<ThickenLimit | null>;   // the largest wall that builds (null: no limit)
   /** Add the closing line to the sketch. */
   closeWithLine(sketchId: string): void;
   /** Join near loose ends and drop duplicate lines in the sketch. */
@@ -1034,7 +1039,7 @@ function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; pickin
   );
 }
 
-function ThickenOptions(p: { eff: Wire; change: Change }): JSX.Element {
+function ThickenOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; actions?: ThinActions } & PickArgs): JSX.Element {
   const { eff, change } = p;
   const variable = thickenVariable(eff);
   const stops = stopsOf(eff);
@@ -1054,7 +1059,7 @@ function ThickenOptions(p: { eff: Wire; change: Change }): JSX.Element {
           </div>
         ))}
         <button type="button" class="fedit-pick" data-act="add-stop" disabled={stops.length >= MAX_STOPS} onClick={() => change(addStop(eff))}>{t('opt.thicken.addStop')}</button>
-      </> : <Num name="thickness" label={t('opt.thicken.thickness')} value={eff.thickness} unit="mm" onChange={(v) => change({ thickness: v })} />}
+      </> : <><Num name="thickness" label={t('opt.thicken.thickness')} value={eff.thickness} unit="mm" onChange={(v) => change({ thickness: v })} /><ThickenMax eff={eff} actions={p.actions} /></>}
     </Section>
   );
 }
@@ -1958,7 +1963,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'extend': return { hide, node: <ExtendOptions {...common} /> };
     case 'lpattern': case 'cpattern': case 'mirror': case 'curvepattern': return { hide, node: <><RefOptions {...common} doc={doc} /><PatternOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /></> };   case 'draft': case 'splitLine': case 'axis': return { hide, node: <RefOptions {...common} doc={doc} /> };
     case 'knit': return { hide, node: <KnitOptions {...common} doc={doc} /> };
-    case 'thicken': return { hide, node: <ThickenOptions {...common} /> };
+    case 'thicken': return { hide, node: <><ThickenSurfaces {...common} doc={doc} actions={actions} pickingPath={a.pickingPath} onPick={a.onPickRequest} /><ThickenOptions {...common} doc={doc} actions={actions} /></> };
     case 'sheetRules': case 'baseFlange': case 'contourFlange': case 'edgeFlange': case 'hem': case 'fold': case 'sheetConvert': case 'sheetCut': case 'sheetCorner': case 'hingeLine': case 'foldCheck':
       return sheetOptionsFor(type, { ...common, doc, pickingPath: a.pickingPath, onPick: a.onPickRequest });
     case 'plane': return { hide, node: <PlaneOptions {...common} doc={doc} /> };

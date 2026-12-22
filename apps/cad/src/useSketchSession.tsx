@@ -15,6 +15,7 @@ import { markerStyleFor } from '@kit/viewport';
 import { autoCutFlip } from './editorFixes';
 import { defaultExtrudeOp, KERNEL_SUPPORTS_NEW_BODY, nextBodyName } from './extrudeOp';
 import { featureLabel, pipeCutNotice } from './featureCreators';
+import { findThickness, thickenGroup, thickenMade, thickenTryOps } from './thickenRules';
 import { hasPointEntities, holeOps, revolveOps } from './featureCommands';
 import { annotate, gridCapture, expandFocus, rectangleAxisLocks, layoutDimensions, placementsOf, placementFromPointer, setDimPlacement, resetDimPlacement, applySnapConstraints, boxSelect, conflictingGeometry, constraintTargets, definitionMap, deleteEntity, fullyDefine, makeDriven, makeDriving, replaceCandidates, withoutConstraint, refAnnotations, refDimsOf, shownValue, removeDimension, removeRefDim, toggleRadiusDiameter, markNewAsConstruction, setConstruction, entityDims, entityShape, pickEntity, withPickedEntity, pointDims, removeConstraintById, setConstraintValue, setEntityDim, setPointDim, snapAt, alignSourceAt, toolById, OFFSET_FACE_KEY, sketchReferenceEdges, buildModelSnaps, attachModelSnap, constrainTypedPoint, newPointAt, opensCoordBox, coordBoxText, EMPTY_MODEL_SNAPS, TypedPoint, ExtrusionSpan, ModelSnaps, SnapHit, ToolEnv, ToolEvent, ToolOutput, describeFree, freeParts, suggestionsFor, applySuggestion, tooltipItems, effectiveMarkMode, freedomHighlight, withoutSuggestion, Suggestion } from '@kit/sketch';
 import type { SketchPreviewShape } from '@kit/viewport';
@@ -1179,7 +1180,7 @@ export function useSketchSession(deps: SketchDeps) {
   };
   // Add the feature the ops describe as one edit, clear the selection that fed it, and open the Editor on it.
   // features whose first try is kept as a draft in their editor when the kernel refuses it (the toast alone left nothing to fix)
-  const DRAFTABLE = new Set(['projectCurve', 'loft', 'shell', 'extrude', 'revolve', 'fillet', 'chamfer', 'sweep', 'edgeFlange', 'hem', 'sheetCorner']);
+  const DRAFTABLE = new Set(['projectCurve', 'loft', 'shell', 'extrude', 'revolve', 'fillet', 'chamfer', 'sweep', 'edgeFlange', 'hem', 'sheetCorner', 'surfaceOffset', 'moveFace', 'extend', 'blendSurface', 'rib', 'pipe', 'dome']);
   const newFeatureRef = useRef<string | null>(null);   // the feature just made and not yet accepted: accepting a new boss offers to round its junction
   /** Offer, as a toast with a button, to fillet the edges where the boss `id` meets the older body (the fillet opens with them picked). */
   const offerJunction = (id: string) => {
@@ -1187,7 +1188,31 @@ export function useSketchSession(deps: SketchDeps) {
     if (!addsMaterial(f) || !junctionFilletOps(controller.document(), id, controller.bodyEdges(), controller.bodyBox())) return;
     store.notify(t('junction.prompt'), 'info', { label: t('junction.fillet'), run: () => { const ops = junctionFilletOps(controller.document(), id, controller.bodyEdges(), controller.bodyBox()); if (ops) void createFeature(ops); } });
   };
+  /** Thicken: find a wall that builds (the start, the kernel's limit, halves of it) and open the panel on it; none builds: the panel opens on a draft with the refusal, to be edited. */
+  const createThicken = async (ops: EditOp[]) => {
+    const picked = [...store.selection.value];
+    store.select([]);
+    const adds = ops.map((o) => (o as unknown as { feature: Record<string, unknown> }).feature);
+    const at = (thickness: number, extra: object = {}): EditOp[] => adds.map((f) => ({ op: 'add', feature: { ...f, thickness, ...extra } }) as unknown as EditOp);
+    const start = Number(adds[0].thickness);
+    const found = await findThickness((v) => controller.tryOps(at(v)), start);
+    const had = new Set((controller.document()?.features ?? []).map((f) => f.id));
+    const made = () => (controller.document()?.features ?? []).filter((f) => !had.has(f.id)).map((f) => f.id);
+    const r = found.value === null ? await controller.edit(at(start, { suppressed: true, draftNew: true })) : await controller.edit(at(found.value));
+    redraw((n) => n + 1);
+    const ids = made();
+    if (!r.ok || !ids.length) { store.select(picked); return; }
+    thickenMade.current = ids;
+    newFeatureRef.current = ids[0];
+    startEditing(ids[0]);
+    if (found.value !== null) return;
+    // show why it does not build: the preview of the drafts made real is the refusal, on the Thickness field
+    const why = await controller.preview(thickenTryOps((controller.document()?.features ?? []) as unknown as Array<Record<string, unknown>>, thickenGroup(ids, ids[0]), {}, start), 0);
+    setPreviewHint(why.ok ? null : (why.hint ?? null));
+    if (!why.ok && why.diagnosis) setPreviewDiag({ d: why.diagnosis, fresh: [] });
+  };
   const createFeature = async (ops: EditOp[]) => {
+    if (ops.length && ops.every((o) => o.op === 'add' && (o.feature as { type?: string }).type === 'thicken')) return createThicken(ops);
     const before = controller.document()?.features.length ?? 0;
     // the picked edges, faces or corners are consumed by the feature: clear them first so the rebuild does not report them as lost
     const picked = [...store.selection.value];

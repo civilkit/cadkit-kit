@@ -144,7 +144,15 @@ If the tool no longer crosses the sheet, the trim fails with "the surfaces do no
 - The Editor lists the surfaces with a checkbox each.
 - **Make a solid when the result is closed** turns a sealed shell into a solid. It is off by default. If the shell still has open edges, the Editor reports that it is not closed.
 
-**Thicken.** Thicken turns a sheet into a solid. The Editor has Surface, **Thickness**, Side (Front, Back or Both) and Operation (Add or Cut). Thickness starts at about 10% of the body size at first, or 1 mm with no body. A thickness larger than the surface's tightest bend radius allows is refused, and the message gives the largest thickness that works (for example "its smallest radius of curvature is 3.63 mm, use at most 2.90 mm"). For a sheet that tight, set Side to **Both** instead.
+**Thicken.** Thicken turns a sheet into a solid wall.
+
+1. Pick a surface (Shift+click picks more) and choose **Surfaces > Edit > Thicken**. The Editor opens with the wall shown.
+2. Under **Surfaces**, press **Add or remove** and click surfaces in the view. A click adds a surface, a second click takes it out. Press **Done**. Each surface gets its own Thicken, all with the same settings.
+3. Set **Thickness** and **Side** (Front, Back or Both), and confirm.
+
+A new Thicken starts at 1 mm (less on a tiny part), or at the last thickness you accepted. If that does not build, a smaller one is tried. If none builds, the Editor still opens and shows why, so you can change the value.
+
+When there is a largest wall on the chosen side, the Editor says **Max about N mm here** under the field. A wall past the tightest bend of the surface cannot be made; the other side, or **Both**, may take more.
 
 Tick **Variable thickness** and the single thickness becomes a ramp: the sheet is thick at one end and thin at the other, which is what a blade or a tapered plate needs.
 

@@ -1,6 +1,7 @@
 // The feature editor session: the feature being edited and its draft, the live preview and its diagnostics,
 // the draft operations (opsFromDraft, onDraft, onConfirm, onCancel), the edge-flange sketch editing, threads,
 // the move/rotate ball and the contextual handles. Extracted from main.tsx.
+import { findMax, findThickness, thickenGroup, thickenGroupOps, thickenMade, thickenSurfaces, thickenTryOps } from './thickenRules';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { PickMode } from '@kit/viewport';
@@ -90,6 +91,8 @@ export function useFeatureEditor(deps: FeatureDeps) {
   const offerJunction = late.offerJunction as FeatureLate['offerJunction'];
   const startEditing = late.startEditing as FeatureLate['startEditing'];
   const createFeature = late.createFeature as FeatureLate['createFeature'];
+  const thickenIds = (id: string): string[] => thickenGroup(thickenMade.current, id);
+  const docFeatures = (): Array<Record<string, unknown>> => (controller.document()?.features ?? []) as unknown as Array<Record<string, unknown>>;
 
   const editShapes = (() => {
     const ef = editingId && doc ? doc.features.find((f) => f.id === editingId) as unknown as { type?: string; sketch?: string } | undefined : undefined;
@@ -240,6 +243,15 @@ export function useFeatureEditor(deps: FeatureDeps) {
     selectedFaces: () => faceNames(store.selection.value),
     blendOptions: (kind: 'fillet' | 'chamfer', picks: unknown[], beforeId?: string) => controller.blendOptions(kind, picks, beforeId),
     marker: (id: string) => controller.markerOf(id),
+    thickenSurfaces: (id: string) => thickenSurfaces(docFeatures(), thickenIds(id), {}),
+    thickenLimit: async (id: string, draft: Record<string, unknown>) => {
+      const probe = (v: number) => controller.tryOps(thickenTryOps(docFeatures(), thickenIds(id), draft, v));
+      const box = controller.bodyBox();
+      const big = box ? Math.hypot(...[0, 1, 2].map((i) => box.max[i] - box.min[i])) : 100;
+      const now = Number(draft.thickness ?? docFeatures().find((f) => f.id === id)?.thickness ?? 1);
+      const good = (await probe(now)).ok ? now : (await findThickness(probe, now)).value;
+      return good === null ? null : findMax(probe, good, Math.max(big, good * 4));
+    },
     view: { project: (at: readonly number[]) => app.viewport?.projectToClient(at) ?? null, onFrame: (fn: () => void) => app.viewport?.onFrame(fn) ?? (() => {}) },
     blendSides: (id: string) => { const s = controller.markerOf(id)?.sides; return Array.isArray(s) && s.length === 2 ? (s as number[]) : null; },
     blendSpan: (faces: string[]) => blendSpanFromFaces([controller.bodyFaces(), ...controller.surfaceMeshes()], faces[0], faces[1]),
@@ -260,6 +272,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
   const opsFromDraft = (next: Record<string, unknown>, thread?: HoleThread | null): EditOp[] => {
     if (!editingFeature) return [];
     const feats = (doc?.features ?? []) as unknown as Array<Record<string, unknown>>;
+    if (editingFeature.type === 'thicken' && editingId) return thickenGroupOps(feats, thickenIds(editingId), next);
     const ops = editingFeature.type === 'thread' && groupIds.length > 1
       ? groupIds.flatMap((id) => { const f = feats.find((x) => x.id === id); return f ? opsOne(f, id, next) : []; })
       : opsOne(editingFeature, editingId!, next);
@@ -323,6 +336,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
     app.viewport?.highlightSketchEntities(null, []);
     if (noRoundEdges(editingFeature?.type, next)) { setPreviewHint(t('ui.editor.pickEdgesNote')); setPreviewDiag(null); return; }   // nothing to round yet: stay in the editor and say what to pick
     const ops = opsFromDraft(next, thread);
+    if (editingFeature?.type === 'thicken' && Array.isArray(next.surfaces) && !next.surfaces.length) { setPreviewHint(t('opt.thicken.noSurface')); return; }
     const moved = ops.find((o) => o.op === 'move' && o.id === editingId) as { to: number } | undefined;
     const movedAfter = moved ? (controller.document()?.features ?? [])[moved.to] : undefined;
     const hw = isNewHelixNow() && hwOpts.on ? helixWireFor(next) : null;
@@ -400,8 +414,10 @@ export function useFeatureEditor(deps: FeatureDeps) {
     // Ctrl+Z nor Redo after the X brings it back; otherwise (or if the undo was refused) it is removed with a step of its own
     const isDraft = !!(editingFeature as { draftNew?: boolean } | null)?.draftNew;
     if (editingId && (isNew || isDraft)) {
-      if (controller.document()?.features.at(-1)?.id === editingId) await controller.undoAndForget();
-      if (controller.document()?.features.some((f) => f.id === editingId)) await controller.deleteFeatures([editingId]);
+      const together = editingFeature?.type === 'thicken' ? thickenIds(editingId) : [editingId];   // Thickens made together go together
+      if (together.includes(String(controller.document()?.features.at(-1)?.id))) await controller.undoAndForget();
+      const left = together.filter((id) => controller.document()?.features.some((f) => f.id === id));
+      if (left.length) await controller.deleteFeatures(left);
     }
     if (pickingPath === 'corners') { cornerSelRef.current = []; store.select([]); }   // the corners picked for a cancelled Corner must not feed the next command
     setEditingId(null); setDraft({}); setPicked(null); setPickingPath(null); setPreviewHint(null);

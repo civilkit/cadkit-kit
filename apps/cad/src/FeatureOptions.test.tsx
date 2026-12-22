@@ -511,7 +511,7 @@ describe('variable thicken', () => {
   it('the box swaps the thickness for a ramp with stops', () => {
     const m = mount(TH);
     expect(m.num('thickness').value).toBe('4');
-    expect(m.q('surface')).not.toBeNull();   // the generic fields stay
+    expect(m.q('surfaces')).not.toBeNull();   // the surfaces are a list, not a text box
     fireEvent.click(m.box('thicknessAt'));
     expect(m.drafts.at(-1)).toMatchObject({ thickness: null, thicknessAt: { along: [0, 0, 1], stops: [[0, 4], [10, 2]] } });
     expect(m.q('thickness')).toBeNull();

@@ -1278,6 +1278,7 @@ export const en: Catalog = {
   'opt.sweepSurface.caps': 'Cap the ends', 'opt.sweepSurface.capsNote': 'A plane face closes each end, so the sweep is a closed shell that can be knitted into a solid.',
   'opt.sweepSurface.toleranceInvalid': 'A tolerance must be larger than 0.',
   'opt.section.boundaryCurves': 'Boundary curves', 'opt.section.boundaryTol': 'Tolerances', 'opt.section.boundaryResult': 'Measured',
+  'opt.thicken.surfaces': 'Surfaces', 'opt.thicken.pickSurfaces': 'Add or remove', 'opt.thicken.pickNote': 'Click a surface to add it, click it again to take it out. Each gets its own Thicken.', 'opt.thicken.removeSurface': 'Remove {name}', 'opt.thicken.noSurface': 'Pick at least one surface.', 'opt.thicken.max': 'Max about {mm} mm here',
   'opt.boundary.angle': '{deg}° to the neighbour', 'opt.boundary.deviation': 'The sides lie at most {mm} mm from your curves.',
   'opt.boundary.note': 'Two profiles (the sides between them are made for you), or four curves in order round a loop.', 'opt.boundary.magnitude': 'Magnitude', 'opt.boundary.replaceNote': 'Pick another edge for this side',
   'opt.boundary.count': 'A boundary surface needs two profiles or four curves ({count} listed).', 'opt.boundary.curve': 'Boundary {n}', 'opt.boundary.edgeOf': 'Edge of {name}',

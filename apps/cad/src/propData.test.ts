@@ -225,7 +225,10 @@ describe('features', () => {
     expect(more.filter((o) => o.op === 'add').length).toBe(4);
     expect(more.filter((o) => o.op === 'replace').length).toBe(ops.length);
     const fewer = propOps(made, { ...rec.params, sections: 5, boreDia: 0 }, rec.roles);
-    expect(fewer.filter((o) => o.op === 'remove').map((o) => (o as { id: string }).id)).toEqual([rec.roles.bore, rec.roles.boreSketch]);
+    // something vanishes: every old feature goes, last first, and the new ones are appended (nothing is replaced after a cascade took it)
+    expect(fewer.filter((o) => o.op === 'remove').map((o) => (o as { id: string }).id)).toEqual(made.features.slice(2).map((f) => f.id).reverse());
+    expect(fewer.some((o) => o.op === 'replace')).toBe(false);
+    expect(fewer.filter((o) => o.op === 'add').length).toBe(rolesFor(P({ sections: 5, boreDia: 0 })).length);
   });
   it('merging variables keeps the document\'s own and replaces ours; a second propeller gets a free prefix', () => {
     const own = [{ name: 'w', expr: '4' }, { name: 'prop_hub_d', expr: '1' }];

@@ -1,4 +1,13 @@
 {
+ "0.8.55": [
+  {
+   "id": "thicken-panel",
+   "title": "Pick surfaces in the Thicken panel",
+   "blurb": "Press Add or remove and click surfaces in the view. The panel shows the largest wall that fits, and it opens even when a thickness cannot be made.",
+   "guide": "/docs/cad/modelling/surfaces.html#trim-knit-thicken",
+   "guideText": "Thicken"
+  }
+ ],
  "0.8.54": [
   {
    "id": "variable-chamfer",

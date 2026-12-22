@@ -444,26 +444,26 @@ export class PropError extends Error {
 }
 
 /** Ops that create (no `existing`) or regenerate a propeller as ONE edit, with plain numbers where the real features use variables: the wizard's live
- *  preview and the tests use these (the document need not have the variables yet); `propPlan` is what gets committed. Features keep their ids across edits; extra section roles are added after the
- *  last section, vanished ones removed (the sketch goes with its plane). Throws PropError when the parameters have errors. */
+ *  preview and the tests use these (the document need not have the variables yet); `propPlan` is what gets committed. Features keep their ids across edits and extra
+ *  section roles are added after the last section. When one vanishes (fewer sections, no bore) all the old features are removed and the new ones appended, as `propPlan`
+ *  does: removing single ones cascades into the blade and the pattern, which could then not be replaced. Throws PropError when the parameters have errors. */
 export function propOps(doc: { features: Array<{ id?: string }>; seq?: number }, p: PropParams, existing?: Record<string, string>): EditOp[] {
   const errs = propErrors(p);
   if (errs.length) throw new PropError(errs);
   const wanted = rolesFor(p);
   let seq = nextSeq(doc);
+  if (existing && Object.keys(existing).some((r) => !wanted.includes(r))) {
+    const gone = new Set(Object.values(existing));
+    const removes = doc.features.map((f) => f.id as string).filter((id) => gone.has(id)).reverse().map((id) => ({ op: 'remove', id, cascade: true }) as EditOp);
+    const fresh: Record<string, string> = {};
+    for (const r of wanted) fresh[r] = `F${seq++}`;
+    return [...removes, ...propFeatures(p, fresh, false).map((f) => ({ op: 'add', feature: f as unknown as Record<string, unknown> }) as EditOp)];
+  }
   const ids: Record<string, string> = {};
   for (const r of wanted) ids[r] = existing?.[r] ?? `F${seq++}`;
   const feats = propFeatures(p, ids, false);
   const ops: EditOp[] = [];
   const list = doc.features.map((f) => f.id as string);
-  if (existing) {
-    const gone = Object.keys(existing).filter((r) => !wanted.includes(r));
-    for (const r of gone.reverse()) {
-      ops.push({ op: 'remove', id: existing[r], cascade: true });
-      const at = list.indexOf(existing[r]);
-      if (at >= 0) list.splice(at, 1);
-    }
-  }
   let last = existing && ids.hubSketch ? list.indexOf(existing.hubSketch) - 1 : list.length - 1;
   wanted.forEach((r, i) => {
     const feature = feats[i] as unknown as Record<string, unknown>;

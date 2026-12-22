@@ -13,6 +13,7 @@ export const MEMORY_KEYS: Record<string, string[]> = {
   fillet: ['radius'],
   chamfer: ['chamferType', 'distance', 'distance2', 'angle'],
   shell: ['thickness'],
+  thicken: ['thickness'],
 };
 export const remembersType = (type: string): boolean => type in MEMORY_KEYS;
 

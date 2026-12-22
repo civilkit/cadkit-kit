@@ -2,7 +2,7 @@ import type { BlendOptionsReply } from './optionRules';
 import { isNewerPart, normalizePartFormat } from './partVersion';
 import type { SolveReply, SweepReply } from '@kit/motion';
 import { originalCandidates, originalsToHide, type LumpVolume } from './referenceBody';
-import { type Session, type EditRecord, type EditOp, type EditResult, type PreviewResult, type ViewFrame, type ExportMeshReport } from '@ck/session';
+import { type Session, type EditRecord, type EditOp, type EditResult, type PreviewResult, type ViewFrame, type ExportMeshReport } from '@ck/session';; import { quietPreview, type PreviewSlot } from './quietPreview';
 import { BODY_RULES, type PartDoc, type SketchFeature, type SketchSolverStatus } from '@ck/part-model';
 import { vertexName, BODY, type Store } from '@kit/store';
 import { bumpViewportContent } from './startContent';
@@ -918,8 +918,8 @@ export class Controller {
   private foldViewSeq = 0;
   /** Whether the kernel session can show the part at a fold fraction (`Session.setFold`); the on-screen fold slider needs it. */
   canViewFold(): boolean { return !!this.session && typeof this.session.setFold === 'function'; }
-  /** The ops of the latest preview that reached the kernel (the fold slider builds them again). */
-  private lastPreviewOps: EditOp[] | null = null;
+  private lastPreviewOps: EditOp[] | null = null;   // of the latest preview that reached the kernel (the fold slider builds them again)
+  tryOps = (ops: EditOp[]) => quietPreview(this as unknown as PreviewSlot, ops);   // would they build? nothing is shown
   /** A preview of the open editor's draft; `previewChecking` is on while any is in flight (the editor shows "checking", not the last answer). */
   async preview(ops: EditOp[], delayMs = 150): Promise<PreviewResult & { hint?: string; diagnosis?: Diagnosis | null; tip?: Tip }> {
     this.previewPending++; previewChecking.value = true;
