@@ -52,6 +52,43 @@ images and live text are not. The drawing is saved with the part unless the file
 
 The flat-to-shape mapping is the mesh drape, so it is as good as that: check heavily skewed areas.
 
+## Wire frame
+
+Choose **Wire frame** at the top of the panel to turn the skin into single wires all over, at the gauge you set.
+
+| Pattern | What it makes |
+|---|---|
+| Sections, two ways | Flat cuts through the whole skin across its two longest directions. Each wire lies in a plane. |
+| Square grid (one side) | The draped square mesh as wires. It covers the side you pick, not the whole skin. |
+| Triangles | Triangles about the spacing across, over the whole skin. The stiffest and the most wire. |
+| Hexagons | A honeycomb over the whole skin. |
+| Cage or body edges | A wire on the skin under every edge of the SubD cage, or along the body edges when there is no SubD. |
+
+A surface with an open border also gets a rim wire round it. The panel lists the number of wires, total length, weight and joints.
+
+**Add the wires to the model** puts them in as a mesh body (one undo step). Each wire is a closed tube and crossing
+wires run into each other. **STL** saves the same tubes. **STEP lines** saves the centre lines only, not solid rods.
+**Bending templates** (PDF, SVG or DXF) draw each wire at full size on A4: lay the wire on the paper and bend it
+to the line. X marks its start, ticks mark where other wires cross, numbered. A wire that lies flat (every wire of
+the Sections pattern) is exact. One that does not is drawn from two sides with a bend table of straight lengths,
+bend angles and turns; treat it as a guide and check it on the former. A wire bigger than a page runs over several
+sheets to tape together. Check the 50 mm bar after printing.
+
+**Cut list** saves a CSV of every wire and its length. Weight and lengths are along the centre line and do not allow
+for joints or bend radius.
+
+## Flat panels
+
+For sheet metal, card or fabric, **Flat panels** cuts the skin along seams and lays each panel flat at full size.
+A surface curved two ways cannot lie flat without stretching. More seams mean less of it, and the panel shows what
+is left: green keeps its size, yellow is 5% and red 10% or more stretch or shrink. Stiff sheet will not take the
+red areas; fabric may.
+
+Seams are suggested from the direction each part of the skin faces (**Six sides** or **Two halves**); picking your
+own seam lines is not built yet. **Draw the wire pattern on them** carries the current wire frame pattern onto the
+panels. SVG and DXF hold the outlines and pattern at full size. **Seam allowance** (0 to start) adds that much
+round each panel: cut on the solid line and join on the dashed one. No bend lines are added.
+
 ## The former
 
 **Export former** downloads a zip of STL pieces: the shape shrunk by one wire gauge, hollowed to the

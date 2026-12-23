@@ -2829,5 +2829,42 @@
   "wireMesh.patternError.notSvg",
   "wireMesh.patternError.nothing",
   "wireMesh.patternError.tooBig"
+ ],
+ "wireMesh.mode.${m}": [
+  "wireMesh.mode.drape",
+  "wireMesh.mode.frame",
+  "wireMesh.mode.panels"
+ ],
+ "wireMesh.pattern.${p}": [
+  "wireMesh.pattern.sections",
+  "wireMesh.pattern.grid",
+  "wireMesh.pattern.triangles",
+  "wireMesh.pattern.hexagons",
+  "wireMesh.pattern.edges"
+ ],
+ "wireMesh.pattern.${s.framePattern}": [
+  "wireMesh.pattern.sections",
+  "wireMesh.pattern.grid",
+  "wireMesh.pattern.triangles",
+  "wireMesh.pattern.hexagons",
+  "wireMesh.pattern.edges"
+ ],
+ "wireMesh.patternNote.${s.framePattern}": [
+  "wireMesh.patternNote.sections",
+  "wireMesh.patternNote.grid",
+  "wireMesh.patternNote.triangles",
+  "wireMesh.patternNote.hexagons",
+  "wireMesh.patternNote.edges"
+ ],
+ "wireMesh.error.${made.error}": [
+  "wireMesh.error.noSurface",
+  "wireMesh.error.badSize",
+  "wireMesh.error.tooFine",
+  "wireMesh.error.noEdges",
+  "wireMesh.error.tooMany"
+ ],
+ "wireMesh.split.${x}": [
+  "wireMesh.split.sides",
+  "wireMesh.split.halves"
  ]
 }

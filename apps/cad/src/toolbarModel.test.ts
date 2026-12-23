@@ -149,3 +149,9 @@ describe('while a feature editor is open', () => {
     expect(fit!.enabled!()).toBe(true);
   });
 });
+
+describe('the Assembly tab', () => {
+  it('shows each of its commands as its own button, Mate among them', () => {
+    expect(RIBBON_LAYOUT.Assembly.flatMap((g) => g.entries)).toEqual(['insert-part', 'mate', 'bom', 'explode', 'asm-interference']);
+  });
+});

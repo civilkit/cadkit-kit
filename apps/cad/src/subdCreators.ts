@@ -4,6 +4,7 @@
 import type { EditOp } from '@ck/session';
 import { subd } from '@ck/part-model';
 import { niceSize, type Ctx } from './featureCommands';
+import { t } from './i18n';
 import { panelCage, panelSource, sectionsOf, sectionsPlan, type SkippedSection, type SketchLike } from './subd/sections';
 import { panelFeature } from './subd/edit';
 
@@ -14,13 +15,15 @@ export function subdSize(c: Ctx): number {
   return niceSize({ min: [0, 0, 0], max: [span, span, span] }, 0.5);
 }
 
-const make = (cage: subd.SubdCage): EditOp[] => [{ op: 'add', feature: { type: 'subd', op: 'add', cage, level: 1 } }];
+/** "SubD box 2": what it is, numbered after the SubD features there are (without a name the tree shows only an id). */
+const named = (c: Ctx, what: string): string => `${what} ${1 + (c.doc?.features ?? []).filter((f) => f.type === 'subd').length}`;
+const make = (name: string, cage: subd.SubdCage): EditOp[] => [{ op: 'add', feature: { type: 'subd', op: 'add', name, cage, level: 1 } }];
 
 /** A SubD box cage (2 x 2 x 2 quads per side, so it can be shaped) at the origin. */
 export function subdBoxOps(c: Ctx): EditOp[] | null {
   if (!c.doc) return null;
   const s = subdSize(c);
-  return make(subd.boxCage([s, s, s], [2, 2, 2]));
+  return make(named(c, t('cmd.add-subd-box')), subd.boxCage([s, s, s], [2, 2, 2]));
 }
 
 /**
@@ -36,20 +39,20 @@ export function subdPlaneOps(c: Ctx): EditOp[] | null {
   for (let iy = 0; iy <= n; iy++) for (let ix = 0; ix <= n; ix++) points.push([at(ix), at(iy), 0]);
   const faces: number[][] = [];
   for (let iy = 0; iy < n; iy++) for (let ix = 0; ix < n; ix++) faces.push([id(ix, iy), id(ix + 1, iy), id(ix + 1, iy + 1), id(ix, iy + 1)]);
-  return [{ op: 'add', feature: { type: 'subd', op: 'surface', cage: { points, faces }, corners: [id(0, 0), id(n, 0), id(0, n), id(n, n)], level: 1 } }];
+  return [{ op: 'add', feature: { type: 'subd', op: 'surface', name: named(c, t('cmd.add-subd-plane')), cage: { points, faces }, corners: [id(0, 0), id(n, 0), id(0, n), id(n, n)], level: 1 } }];
 }
 
 /** A ball-like SubD cage at the origin (its radius within about 2% of half the size). */
 export function subdBallOps(c: Ctx): EditOp[] | null {
   if (!c.doc) return null;
-  return make(subd.sphereCage(subdSize(c) / 2));
+  return make(named(c, t('cmd.add-subd-ball')), subd.sphereCage(subdSize(c) / 2));
 }
 
 /** A SubD cylinder cage about Z at the origin: 8 sides, 2 bands, height = diameter. */
 export function subdCylinderOps(c: Ctx): EditOp[] | null {
   if (!c.doc) return null;
   const s = subdSize(c);
-  return make(subd.cylinderCage(s / 2, s, 8, 2));
+  return make(named(c, t('cmd.add-subd-cylinder')), subd.cylinderCage(s / 2, s, 8, 2));
 }
 
 /** One `subd` entry of the regen result (features/subd.rs in the kernel). */

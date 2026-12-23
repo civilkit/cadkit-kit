@@ -1,6 +1,6 @@
 [package]
 name = "civilkit-cad"
-version = "0.8.60"
+version = "0.8.61"
 description = "CivilKit CAD desktop shell"
 edition = "2021"
 rust-version = "1.77"

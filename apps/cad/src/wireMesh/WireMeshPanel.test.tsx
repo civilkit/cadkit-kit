@@ -13,6 +13,7 @@ function mount(saved: Record<string, unknown> | null = null, bodies = [{ name: '
     bodies: () => bodies, key: () => bodies[0]?.positions, load: () => saved, store: (s) => log.saved.push(s as unknown as Record<string, unknown>),
     view: () => ({ toViewer: [0, -1, 0], up: [0, 0, 1] }), overlay: (l) => log.lines.push(l), pick: (f) => { log.pick = f; },
     save: (name, data) => log.files.push({ name, data }), close: () => undefined,
+    edges: () => [], addMesh: (name, mesh) => { log.files.push({ name, data: mesh as never }); },
     openSvg: async () => ({ name: 'weave.svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><rect x="0" y="0" width="40" height="20"/></svg>' }),
   };
   const r = render(<WireMeshPanel host={host} />);
@@ -105,4 +106,36 @@ describe('a pattern on the mesh', () => {
     fireEvent.click(m.el('unload')!);
     expect(m.lines()!.length).toBe(wires);
   });
+});
+
+describe('the wire frame mode', () => {
+  it('works out the wires, shows them and adds them as a body', async () => {
+    const m = mount({ cell: 6, wire: 1 });
+    fireEvent.click(m.el('mode-frame')!);
+    await waitFor(() => expect(m.lines()?.length).toBe(Number(m.text('wires'))));
+    expect(Number(m.text('wires'))).toBeGreaterThan(2);
+    fireEvent.click(m.el('addBodies')!);
+    expect(m.log.files.at(-1)!.name).toBe('Wire frame, Sections, two ways');
+    fireEvent.click(m.el('tpl-pdf')!);
+    expect(m.log.files.at(-1)!.name).toMatch(/bending-templates\.pdf$/);
+    fireEvent.click(m.el('cutlist')!);
+    expect(m.log.files.at(-1)!.data).toContain('wire,type,length_mm');
+    fireEvent.click(m.el('mode-drape')!);
+    expect(m.el('svg')).toBeTruthy();
+  });
+});
+
+describe('the flat panels mode', () => {
+  it('flattens the skin, lists how much each panel stretches, and saves outlines', async () => {
+    const m = mount({ cell: 6, wire: 1 });
+    fireEvent.click(m.el('mode-panels')!);
+    await waitFor(() => expect(m.el('preview')).toBeTruthy(), { timeout: 20000 });
+    expect(m.el('panels')!.children.length).toBeGreaterThan(1);
+    await waitFor(() => expect(m.lines()?.length).toBeGreaterThan(1));
+    m.set('allowance', '8');
+    fireEvent.click(m.el('flat-svg')!);
+    expect(m.log.saved.at(-1)).toMatchObject({ allowance: 8 });
+    expect(m.log.files.at(-1)!.name).toMatch(/flat-panels\.svg$/);
+    expect(m.log.files.at(-1)!.data).toContain('Panel 1');
+  }, 30000);
 });

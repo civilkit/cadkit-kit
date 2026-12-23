@@ -7,6 +7,8 @@ import { t } from '../i18n';
 import { blankDxf, blankSvg } from './blank';
 import { coverFrame, drape, edgeSkew, netEdges, type Net } from './drape';
 import { formerPieces, type Piece } from './former';
+import { FrameSection } from './FrameSection';
+import { PanelsSection } from './PanelsSection';
 import { readPattern, wrapPattern } from './pattern';
 import { wireReport } from './report';
 import { frontOf, MATERIALS, PATTERN_KEPT, readSettings, SIDES, type Material, type MeshSettings, type Side } from './settings';
@@ -27,6 +29,10 @@ export interface MeshHost {
   pick(found: ((point: V3 | null) => void) | null): void;
   save(name: string, data: string | Uint8Array, mime: string): void;
   openSvg(): Promise<{ name: string; text: string } | null>;
+  /** the SubD cage's edges, else the body's edges */
+  edges(): V3[][];
+  /** add the wires to the document as a mesh body (undoable) */
+  addMesh(name: string, mesh: { vertices: Float32Array; indices: Uint32Array }): void;
   close(): void;
 }
 
@@ -79,6 +85,7 @@ export function WireMeshPanel({ host }: { host: MeshHost }): JSX.Element {
   const moved = (patch: Partial<NonNullable<MeshSettings['pattern']>>) => change({ pattern: { ...s.pattern!, ...patch } });
 
   useEffect(() => {
+    if (s.mode !== 'drape') return;
     if (!net || !surface) { host.overlay(null); return; }
     const bb = bounds(surface.verts), lift = net.wire / 2 + len(sub(bb.max, bb.min)) * 0.0015;
     const tree = new Tree(surface.verts, surface.tris);
@@ -90,7 +97,7 @@ export function WireMeshPanel({ host }: { host: MeshHost }): JSX.Element {
     });
     const drawn: MeshLine[] = (wrapped?.runs ?? []).map((r) => ({ points: r.on.map(on), ratios: r.on.map(() => 0), color: [0.05, 0.3, 0.85] }));
     host.overlay([...wires, ...drawn]);
-  }, [net, wrapped]);
+  }, [net, wrapped, s.mode]);
   useEffect(() => () => { host.overlay(null); host.pick(null); }, []);
 
   const pick = () => {
@@ -117,20 +124,29 @@ export function WireMeshPanel({ host }: { host: MeshHost }): JSX.Element {
   return (
     <section class="wm fedit" data-testid="wire-mesh" aria-label={t('wireMesh.title')}>
       <div class="fedit-head"><span class="fedit-title">{t('wireMesh.title')}</span><button type="button" class="fedit-cancel" data-wm="close" aria-label={t('wireMesh.close')} title={t('wireMesh.close')} onClick={() => host.close()}>✕</button></div>
+      <div class="wm-sec wm-row" role="tablist">
+        {(['drape', 'frame', 'panels'] as const).map((m) => <button type="button" key={m} role="tab" data-wm={`mode-${m}`} aria-selected={s.mode === m} aria-pressed={s.mode === m} onClick={() => change({ mode: m })}>{t(`wireMesh.mode.${m}`)}</button>)}
+      </div>
       <div class="wm-sec fedit-sec-fields">
         <label class="fedit-fld"><span class="fedit-fld-label">{t('wireMesh.body')}</span>
           <select data-wm="body" value={body?.name ?? ''} onChange={(e) => change({ body: (e.currentTarget as HTMLSelectElement).value, start: null })}>{bodies.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}</select></label>
-        <Num id="cell" label={t('wireMesh.cell')} unit="mm" value={s.cell} set={(cell) => change({ cell })} />
-        <Num id="wire" label={t('wireMesh.wire')} unit="mm" value={s.wire} set={(wire) => change({ wire })} />
-        <label class="fedit-fld"><span class="fedit-fld-label">{t('wireMesh.material')}</span>
-          <select data-wm="material" value={s.material} onChange={(e) => change({ material: (e.currentTarget as HTMLSelectElement).value as Material })}>{Object.keys(MATERIALS).map((m) => <option key={m} value={m}>{t(`wireMesh.material.${m}`)}</option>)}</select></label>
+        {s.mode === 'drape' ? <Num id="cell" label={t('wireMesh.cell')} unit="mm" value={s.cell} set={(cell) => change({ cell })} /> : null}
+        {s.mode !== 'panels' ? <Num id="wire" label={t('wireMesh.wire')} unit="mm" value={s.wire} set={(wire) => change({ wire })} /> : null}
+        {s.mode !== 'panels' ? <label class="fedit-fld"><span class="fedit-fld-label">{t('wireMesh.material')}</span>
+          <select data-wm="material" value={s.material} onChange={(e) => change({ material: (e.currentTarget as HTMLSelectElement).value as Material })}>{Object.keys(MATERIALS).map((m) => <option key={m} value={m}>{t(`wireMesh.material.${m}`)}</option>)}</select></label> : null}
+        {s.mode === 'drape' || s.framePattern === 'grid' ? (
+          <>
         <label class="fedit-fld"><span class="fedit-fld-label">{t('wireMesh.side')}</span>
           <select data-wm="side" value={s.side} onChange={(e) => { const side = (e.currentTarget as HTMLSelectElement).value as Side; change({ side, start: null, ...(side === 'view' ? { view: host.view().toViewer } : {}) }); }}>{SIDES.map((k) => <option key={k} value={k}>{k === 'view' ? t('wireMesh.side.view') : k.toUpperCase()}</option>)}</select></label>
         {s.side === 'view' ? <button type="button" data-wm="reaim" onClick={() => change({ view: host.view().toViewer, start: null })}>{t('wireMesh.reaim')}</button> : null}
         <Num id="angle" label={t('wireMesh.angle')} unit="°" step={5} value={s.angle} set={(angle) => change({ angle })} />
         <div class="wm-row"><button type="button" data-wm="pick" aria-pressed={picking} onClick={pick}>{picking ? t('wireMesh.picking') : t('wireMesh.pick')}</button>
           <button type="button" data-wm="middle" disabled={!s.start} onClick={() => change({ start: null })}>{t('wireMesh.middle')}</button></div>
+          </>
+        ) : null}
       </div>
+      {s.mode === 'panels' ? <PanelsSection host={host} surface={surface} s={s} change={change} stem={(body?.name || 'part').replace(/[^\w.-]+/g, '-')} /> : s.mode === 'frame' ? <FrameSection host={host} surface={surface} s={s} change={change} stem={(body?.name || 'part').replace(/[^\w.-]+/g, '-')} /> : (
+      <>
       {report ? (
         <div class="wm-sec">
           <dl class="wm-facts">
@@ -177,6 +193,8 @@ export function WireMeshPanel({ host }: { host: MeshHost }): JSX.Element {
         <button type="button" data-wm="former" disabled={!net || busy} onClick={exportFormer}>{busy ? t('wireMesh.making') : t('wireMesh.former')}</button>
         {pieces ? <div class="fedit-note" data-wm="pieces">{t(pieces.every((p) => p.fits) ? 'wireMesh.pieces' : 'wireMesh.piecesBig', { n: String(pieces.length) })}</div> : null}
       </div>
+      </>
+      )}
     </section>
   );
 }

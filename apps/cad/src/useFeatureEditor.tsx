@@ -1,6 +1,7 @@
 // The feature editor session: the feature being edited and its draft, the live preview and its diagnostics,
 // the draft operations (opsFromDraft, onDraft, onConfirm, onCancel), the edge-flange sketch editing, threads,
 // the move/rotate ball and the contextual handles. Extracted from main.tsx.
+import { withoutUsedPicks } from './usedPicks';
 import { boundaryOps, boundaryStateFor, faultOf, keepTangent, tangencyRefused, toSlots, toWire } from './boundarySlots';
 import { findMax, findThickness, thickenGroup, thickenGroupOps, thickenMade, thickenSurfaces, thickenTryOps } from './thickenRules';
 import { useState, useEffect, useRef } from 'preact/hooks';
@@ -374,7 +375,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
       const fold = !!editingId && newFeatureRef.current === editingId && ops.every((o) => (o.op === 'set' || o.op === 'replace') && (o as { id?: string }).id === editingId) && !(editingFeature as { draftNew?: boolean } | null)?.draftNew;
       // the fold takes the add back for a moment: only when the edits are known to build (a refused edit must leave the feature, and the open panel, exactly as they were)
       const foldOk = fold && (await controller.preview(ops, 0)).ok;
-      const r = await timed(() => (foldOk ? controller.commitFoldedIntoAdd(editingId!, ops) : controller.commit(ops)));
+      const r = await withoutUsedPicks(store, editingFeature?.type, () => timed(() => (foldOk ? controller.commitFoldedIntoAdd(editingId!, ops) : controller.commit(ops))));
       if (!r.ok) {
         // refused: the editor stays open on the same draft with the structured error and its hint (nothing is reverted or discarded silently)
         const rej = controller.rejection();

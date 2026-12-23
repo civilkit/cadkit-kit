@@ -4,6 +4,16 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.61 - 2026-12-23
+
+- **Wire frame.** Evaluate > Wire mesh can turn a skin into single wires (sections, square grid, triangles, hexagons or SubD cage edges), add them as a body, and save STL, centre lines as STEP, a cut list and full-size bending templates.
+- **Flat panels.** The same panel cuts a skin into panels, lays them flat with the stretch shown in colour, and saves the outlines as SVG or DXF.
+- Ticking a Fillet, Chamfer or Shell no longer pops up "Selection lost" for the edges it has just used.
+- Two new motion samples: a pin in a slot and a slider-crank.
+- Assembly ribbon: Mate, Explode and Interference have their own buttons instead of hiding in dropdowns.
+- New SubD shapes are named (SubD box 1), and a long note no longer squeezes a feature name out of the tree.
+- **Parts with thousands of faces rebuild faster**, about a third faster on the largest sample, with the same results.
+
 ## 0.8.60 - 2026-12-23
 
 - Wire mesh: load an SVG drawing onto the mesh like fabric; it shows on the part and goes onto the flat blank (SVG, DXF) in its own layer.

@@ -81,7 +81,8 @@ function outerSkin(verts: V3[], tris: Tri[]): { verts: V3[]; tris: Tri[] } {
     const from = add(mul(add(add(verts[a]!, verts[b]!), verts[c]!), 1 / 3), mul(n, 1e-3));
     return !tree.blocked(from, n) || axes.some((d) => dot(d, n) > 0.3 && !tree.blocked(from, d));
   });
-  if (kept.length === tris.length || !kept.length) return { verts, tris };
+  // an inner wall is a good share of the surface; a few hidden scraps are not, and taking them out would leave holes
+  if (kept.length === tris.length || !kept.length || area(verts, kept) > 0.95 * area(verts, tris)) return { verts, tris };
   const ix = new Map<number, number>(), out: V3[] = [];
   const use = (i: number) => { let n = ix.get(i); if (n === undefined) { n = out.push(verts[i]!) - 1; ix.set(i, n); } return n; };
   return { verts: out, tris: kept.map((t): Tri => [use(t[0]), use(t[1]), use(t[2])]) };
@@ -123,7 +124,7 @@ export function clip(verts: readonly V3[], tris: readonly Tri[], point: V3, n: V
 }
 
 interface Node { min: V3; max: V3; kids?: [Node, Node]; tris?: number[] }
-export interface Hit { point: V3; normal: V3; dist: number }
+export interface Hit { point: V3; normal: V3; dist: number; /** the triangle it is on */ tri: number }
 
 /** Nearest-point and ray queries over a triangle list (a box tree). */
 export class Tree {
@@ -160,7 +161,7 @@ export class Tree {
       if (ds < best) walk(second);
     };
     walk(this.root);
-    return { point, normal: this.normal(this.tris[tri]!), dist: Math.sqrt(best) };
+    return { point, normal: this.normal(this.tris[tri]!), dist: Math.sqrt(best), tri };
   }
 
   /** Does a ray from `origin` along `dir` meet the surface at all? */

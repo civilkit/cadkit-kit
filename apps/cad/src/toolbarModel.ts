@@ -109,8 +109,9 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
     { id: 'Surface analysis', entries: [slot('surface-check'), 'wire-mesh'] },
   ],
   Assembly: [
-    { id: 'Components', entries: [slot('asm-parts')] },
-    { id: 'Review', entries: [slot('asm-review')] },
+    // plain buttons: the tab is nearly empty, and folded into a dropdown Mate could not be found
+    { id: 'Components', entries: ['insert-part', 'mate'] },
+    { id: 'Review', entries: ['bom', 'explode', 'asm-interference'] },
   ],
   // Motion: drive a mechanism, key it over time, play it, export a clip (the timeline docks along the bottom of the view while this tab is open)
   Motion: [

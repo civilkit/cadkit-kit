@@ -2954,6 +2954,9 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .tree .row:is(:hover, .sel, :focus-within) .row-actions { position: static; transform: none; margin: 0 -4px 0 0; padding: 0; flex: none; }
 .tree .row:is(:hover, .sel, :focus-within) > :is(.row-id, .row-type) { display: none; }
 .tree .row .row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a long note (a SubD report) gives way before the name does; on a hovered or selected row the buttons take the note's place */
+.tree .row:not(:is(:hover, .sel, :focus-within)) .row-name:has(~ .row-note) { flex: 1 0 auto; max-width: 70%; }
+.tree .row:is(:hover, .sel, :focus-within) > .row-note { display: none; }
 
 /* panel headers: the title gives way (ellipsis) before the close button, never runs under it */
 .fh-head b, .dm-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

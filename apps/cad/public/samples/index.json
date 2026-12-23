@@ -1167,6 +1167,30 @@
   ]
  },
  {
+  "id": "assembly-slot-slider",
+  "title": "Assembly: slot slider",
+  "file": "assembly-slot-slider.ckpart",
+  "detail": "Assembly: slot slider (a 4 mm pin in a 20 mm slot; drive it until it meets the end)",
+  "category": "mechanisms",
+  "tags": [
+   "slot",
+   "motion",
+   "assembly"
+  ]
+ },
+ {
+  "id": "assembly-slider-crank",
+  "title": "Assembly: slider-crank",
+  "file": "assembly-slider-crank.ckpart",
+  "detail": "Assembly: slider-crank (crank radius 20, rod 50; turn the crank and the slider travels 40 mm)",
+  "category": "mechanisms",
+  "tags": [
+   "mechanism",
+   "motion",
+   "assembly"
+  ]
+ },
+ {
   "id": "assembly-nist-ftc-7-8-9-10",
   "title": "NIST test assembly: FTC 7, 8, 9, 10",
   "file": "assembly-nist-ftc-7-8-9-10.ckpart",

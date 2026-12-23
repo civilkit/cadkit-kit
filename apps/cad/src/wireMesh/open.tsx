@@ -1,10 +1,11 @@
 // The Wire mesh panel over the viewport and what the app gives it.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { app, bodyRowsFor, controller, platform } from '../appContext';
+import { app, bodyRowsFor, controller, platform, refreshMeshes, store } from '../appContext';
 import { splitBodies } from '../bodies';
 import { refMeshBodies } from '../meshes/meshExport';
-import { meshesOf } from '../meshes/meshDoc';
+import { meshesOf, meshRecFromArrays, nextMeshId, MESH_KEY } from '../meshes/meshDoc';
+import { t } from '../i18n';
 import { useSignals } from '../useSignals';
 import { DOC_KEY } from './settings';
 import { wireMeshOpen } from './state';
@@ -28,6 +29,24 @@ const appHost = (): MeshHost => ({
   pick: (found) => app.viewport?.setPickIntercept(found ? (_name, point) => found(point) : null),
   save: (name, data, mime) => void platform.saveFile(name, data, mime),
   openSvg: () => platform.openFile({ accept: ['.svg'] }),
+  edges: () => {
+    const cages = (controller.document()?.features ?? []).filter((f) => f.type === 'subd' && f.suppressed !== true) as unknown as Array<{ cage?: { points?: V3[]; faces?: number[][] } }>;
+    const out: V3[][] = [], seen = new Set<string>();
+    cages.forEach((f, n) => {
+      for (const face of f.cage?.faces ?? []) face.forEach((a, i) => {
+        const b = face[(i + 1) % face.length]!, k = `${n}:${Math.min(a, b)},${Math.max(a, b)}`;
+        if (!seen.has(k)) { seen.add(k); out.push([f.cage!.points![a]!, f.cage!.points![b]!]); }
+      });
+    });
+    return out.length ? out : controller.bodyEdges().flatMap((e) => (e.pts && e.pts.length > 1 ? [e.pts as V3[]] : []));
+  },
+  addMesh: (name, mesh) => {
+    const have = meshesOf(controller.document());
+    const rec = meshRecFromArrays(mesh, { id: nextMeshId(have), name, unit: 'mm', watertight: true, color: '#8d9299' });
+    void controller.setUndoableExtra(MESH_KEY, [...have, rec]);
+    refreshMeshes(true);
+    store.notify(t('wireMesh.added', { name }), 'success');
+  },
   close: () => { wireMeshOpen.value = false; },
 });
 

@@ -36,9 +36,9 @@ export function tablesCsv(tables: Array<{ title?: string; head: string[]; rows: 
   return csvText(rows);
 }
 
-/** A one-page PDF of the sheet at its real size (vector lines, Helvetica text). */
-export function toPdf(prims: Prim[], size: V2): Uint8Array {
-  const [W, H] = size;
+/** The drawing operators of one page. */
+function pageStream(prims: Prim[], size: V2): string {
+  const H = size[1];
   const H_ = H * MM;
   const px = (x: number) => f(x * MM), py = (y: number) => f(H_ - y * MM);
   const c: string[] = ['0 G 0 g 1 J 1 j'];
@@ -68,12 +68,26 @@ export function toPdf(prims: Prim[], size: V2): Uint8Array {
       texts.push(`BT /${p.bold ? 'F2' : 'F1'} ${f(p.size * MM)} Tf ${f(cs)} ${f(sn)} ${f(-sn)} ${f(cs)} ${px(ox)} ${py(oy)} Tm (${bytes}) Tj ET`);
     }
   }
-  const stream = c.join('\n') + '\n' + texts.join('\n');
+  return c.join('\n') + '\n' + texts.join('\n');
+}
+
+/** A one-page PDF of the sheet at its real size (vector lines, Helvetica text). */
+export const toPdf = (prims: Prim[], size: V2): Uint8Array => toPdfPages([prims], size);
+
+/** The same with one page for each list, all of one size. */
+export function toPdfPages(pages: Prim[][], size: V2): Uint8Array {
+  const W = size[0], H_ = size[1] * MM;
+  const n = pages.length, font = 3 + 2 * n;
   const objs: string[] = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(W * MM)} ${f(H_)}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>`,
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + 2 * i} 0 R`).join(' ')}] /Count ${n} >>`,
+    ...pages.flatMap((prims, i) => {
+      const stream = pageStream(prims, size);
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(W * MM)} ${f(H_)}] /Contents ${4 + 2 * i} 0 R /Resources << /Font << /F1 ${font} 0 R /F2 ${font + 1} 0 R >> >> >>`,
+        `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+      ];
+    }),
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
   ];
