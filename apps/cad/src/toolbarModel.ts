@@ -63,7 +63,7 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
     // Plain buttons where there is room: the tab is wide and short. The long parts family, the four curve tools and the plugin tools are dropdowns: a tab that outgrows one row loses its button names (Ribbon drops them to fit), so keep it narrow enough to show them.
     { id: 'Reference', entries: ['add-plane', 'add-axis', 'add-connector', 'add-helix', slot('curves')] },
     { id: 'Create', entries: [slot('gear'), slot('plugins')] },
-    { id: 'Modify', entries: ['add-draft', 'add-rib', 'add-lip', 'add-dome', 'add-mirror', 'add-scale', 'add-split', 'add-split-face', 'add-combine', 'add-lip-joint', 'add-pipe-cut'] },
+    { id: 'Modify', entries: ['add-draft', 'add-rib', 'add-lip', 'add-dome', 'add-mirror', 'add-scale', 'add-sweep-body', 'add-split', 'add-split-face', 'add-combine', 'add-lip-joint', 'add-pipe-cut'] },
     { id: 'Bodies', entries: ['add-delete-body', 'add-delete-face'] },
   ],
   // Frame is its own tab (a phone's tool sheet shows the same tabs): plain buttons, no dropdown. Add the bracket and connector tools to this group.
@@ -125,7 +125,7 @@ export const RAIL_SECTIONS: { id: string; entries: RibbonEntry[] }[] = [
   { id: 'history', entries: ['undo', 'redo', 'repeat-last', slot('history')] },
   { id: 'sketch', entries: [slot('new-sketch', { fixed: true }), 'add-sketch3d'] },
   { id: 'create', entries: [slot('extrude', { fixed: true }), slot('thin'), 'add-revolve', slot('loft-sweep'), slot('primitives'), slot('solids'), slot('subd'), slot('hole'), slot('gear'), 'add-plugin', 'community-hub', slot('reference'), slot('catalog')] },
-  { id: 'modify', entries: [slot('edge-round'), 'add-shell', 'add-press-pull', slot('draft'), 'add-mirror', 'add-scale', 'add-split', 'add-split-face', 'add-combine', 'add-lip-joint', 'triball', 'add-pipe-cut', slot('delete-geom')] },
+  { id: 'modify', entries: [slot('edge-round'), 'add-shell', 'add-press-pull', slot('draft'), 'add-mirror', 'add-scale', 'add-sweep-body', 'add-split', 'add-split-face', 'add-combine', 'add-lip-joint', 'triball', 'add-pipe-cut', slot('delete-geom')] },
   { id: 'frame', entries: ['add-frame', 'frame-cutlist'] },
   { id: 'sheet', entries: ['sheet-rules', 'add-base-flange', 'add-edge-flange', 'add-contour-flange', 'add-sheet-convert', 'add-hem', 'add-fold', 'add-sheet-cut', 'add-sheet-corner', 'add-hinge-line', 'add-fold-check', 'sheet-unfold', 'sheet-refold', 'sheet-flat'] },
   { id: 'surfaces', entries: [slot('surface-new'), slot('surface-reshape'), slot('surface-edit')] },

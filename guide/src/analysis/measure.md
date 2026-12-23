@@ -107,6 +107,8 @@ Interference finds bodies of one part that share volume. Press **Check** in the 
 
 For components in an assembly, the Assembly tab has its own **Interference check** that names the pairs by component. See [Assemblies and mates](../assemblies/assemblies.md). Note that bodies made by overlapping features in one part are merged by the kernel, so this check mainly finds overlaps between separate bodies you have kept apart.
 
+An overlap that is meant, such as a press fit, can be marked with **Intended**. It is then listed apart under **Intended overlaps** and no longer counted as a clash. **Count again** takes the mark off. The mark is saved with the part, and the pair counts again if its overlap grows by more than 5%.
+
 ## Intersection check
 
 The Intersection check proves where faces meet. Where two faces cross, the kernel traces the curve of intersection; the check then tests every span of that curve and says whether it is proved to lie on one arc of the true intersection. Choose **Evaluate > Measure > Intersect** (or **Check intersection** in command search) and press **Check** in the Intersection check card. Nothing in the part changes.

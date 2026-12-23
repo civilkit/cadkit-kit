@@ -4,6 +4,8 @@
 export interface Platform {
   /** Pick one file and read it as bytes, plus text for the text kinds (see kinds.ts). `accept` limits the picker to those extensions (like ['.step', '.stp']); without it every file shows. */
   openFile(opts?: { accept?: string[] }): Promise<{ name: string; text: string; bytes?: Uint8Array } | null>;
+  /** The same, for any number of files; empty when cancelled. */
+  openFiles(opts?: { accept?: string[] }): Promise<Array<{ name: string; text: string; bytes?: Uint8Array }>>;
   /** Download a file. Text goes out as UTF-8; bytes as they are. `mime` defaults from the file extension. */
   saveFile(name: string, data: string | Uint8Array, mime?: string): Promise<void>;
   listSamples(): Promise<Array<{ id: string; title: string; url: string; detail?: string; category?: string; tags?: string[] }>>;

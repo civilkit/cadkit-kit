@@ -87,7 +87,8 @@ describe('DropOverlay and drop planning', () => {
   });
   it('plans by file count and type, and only reacts to file drags', () => {
     expect(planDrop([])).toEqual({ action: 'none' });
-    expect(planDrop(['a.ckpart', 'b.step'])).toEqual({ action: 'multiple' });
+    expect(planDrop(['a.ckpart', 'b.step'])).toEqual({ action: 'many' });
+    expect(planDrop(['a.ckpart', 'b.stl'])).toEqual({ action: 'multiple' });
     expect(planDrop(['a.STP'])).toEqual({ action: 'open', kind: 'step', name: 'a.STP' });
     expect(planDrop(['x.png'])).toMatchObject({ kind: 'unknown' });
     expect(dragHasFiles({ types: ['Files'] })).toBe(true);

@@ -8,6 +8,7 @@ import type { FeatureRow, TreeDrop } from '@kit/ui';
 import type { Controller } from './controller';
 import { t } from './i18n';
 import { isShapeFeature } from './handles/sizeBox';
+import { swapBlend, SWAP_WORDS } from './blendSwap';
 import { blockingFeatures, dependentsOf, faceOwner, nextSelection, renameOps, suppressOps } from './treeActions';
 import { canDetachOnDelete, detachClosure, freezeBeforeSuppressOps } from './frozenPose';
 import { folderToggleOps } from './historyFolder';
@@ -156,6 +157,15 @@ export function useTreeInteraction(d: TreeInteractionDeps) {
       }
     }
   };
+  const swapOf = (id: string) => swapBlend(feats.find((f) => f.id === id) as unknown as Record<string, unknown>);
+  /** Fillet <-> chamfer as one step. An edit the kernel refuses leaves the old one (the controller says why). */
+  const swapBlendOf = async (id: string) => {
+    const s = swapOf(id);
+    if (!s) return;
+    await d.edit([{ op: 'replace', id, feature: s.feature } as unknown as EditOp]);
+    if (d.controller.document()?.features.find((f) => f.id === id)?.type !== s.feature.type) return;
+    if (s.dropped.length) d.store.notify(t('app.tree.swap.dropped', { list: s.dropped.map((k) => (SWAP_WORDS.has(k) ? t('app.tree.swap.' + k) : k)).join(', ') }), 'info');
+  };
   const suppressIds = (list: string[]) => {
     const ops = suppressOps(feats, list);
     const suppressing = ops.filter((o) => o.op === 'set' && o.path === 'suppressed' && o.value === true).map((o) => (o as { id: string }).id);
@@ -239,6 +249,7 @@ export function useTreeInteraction(d: TreeInteractionDeps) {
         { id: 'group', label: t('app.folder.menu.group'), keys: 'Ctrl+G', ...planText(groupPlan(rows, feats, picked, t('app.folder.default'))) },
         ...(inFolder ? [{ id: 'remove-from-folder', label: t('app.folder.menu.remove'), ...planText(removeFromFolderPlan(rows, feats, picked)) }] : []),
         { id: '-', label: '', enabled: false, separator: true },
+        ...(picked.length === 1 && swapOf(picked[0]) ? [{ id: 'swap-blend', label: t(swapOf(picked[0])!.feature.type === 'chamfer' ? 'app.tree.menu.toChamfer' : 'app.tree.menu.toFillet'), enabled: true }] : []),
         { id: 'rename', label: t('app.folder.menu.renameFeature'), keys: 'F2', enabled: picked.length === 1 },
         { id: 'suppress', label: t('app.folder.menu.suppress'), keys: 'Ctrl+Shift+U', enabled: true },
         { id: 'delete', label: t('app.folder.menu.deleteFeature'), keys: 'Delete', enabled: true },
@@ -253,6 +264,7 @@ export function useTreeInteraction(d: TreeInteractionDeps) {
         else if (id === 'select-bodies') d.selectBodies?.(picked[0]);
         else if (id === 'fasten-hole') d.fastenHole?.(picked[0]);
         else if (id === 'redefine-plane') d.redefinePlane?.(picked[0]);
+        else if (id === 'swap-blend') void swapBlendOf(picked[0]);
         else if (id === 'remove-from-folder') removeFromFolder(picked);
         else if (id === 'rename') setRenaming(picked[0]);
         else if (id === 'suppress') void suppressIds(picked);

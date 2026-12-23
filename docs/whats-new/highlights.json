@@ -1,4 +1,41 @@
 {
+ "0.8.58": [
+  {
+   "id": "sweep-body",
+   "title": "Sweep a body",
+   "blurb": "Features > Sweep body makes the solid a body fills while it slides, turns or screws. Many screw motions are still refused.",
+   "guide": "/docs/cad/modelling/transforms.html#sweep-body",
+   "guideText": "Sweep body"
+  },
+  {
+   "id": "fillet-to-chamfer",
+   "title": "Change a fillet into a chamfer",
+   "blurb": "Right-click it in the history. The edges stay, and the change is refused if anything later would break.",
+   "guide": "/docs/cad/modelling/edges.html#change-a-fillet-into-a-chamfer-or-back",
+   "guideText": "Fillet and chamfer"
+  },
+  {
+   "id": "open-several",
+   "title": "Open several files at once",
+   "blurb": "Pick or drop several parts, STEP or SolidCraft files and each opens in its own tab.",
+   "guide": "/docs/cad/files/files.html#several-parts-in-tabs",
+   "guideText": "Tabs"
+  },
+  {
+   "id": "intended-overlaps",
+   "title": "Mark intended overlaps",
+   "blurb": "Mark a press fit in the interference check and only the real clashes are listed.",
+   "guide": "/docs/cad/analysis/measure.html#interference-check",
+   "guideText": "Interference check"
+  },
+  {
+   "id": "unused-parameters",
+   "title": "Delete unused parameters",
+   "blurb": "The Variables panel lists what nothing uses and removes it in one step.",
+   "guide": "/docs/cad/modelling/equations.html#the-variables-panel",
+   "guideText": "Variables"
+  }
+ ],
  "0.8.56": [
   {
    "id": "subd-boss-fillet",

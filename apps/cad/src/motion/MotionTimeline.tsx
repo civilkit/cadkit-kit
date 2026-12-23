@@ -64,6 +64,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
     };
   });
   const study = s.study;
+  const pastEnd = study?.tracks.reduce((n, tr) => n + tr.keys.filter((k) => k.t > study.duration + 1e-9).length, 0) ?? 0;
   const pickedKey = s.picked ? study?.tracks.find((x) => x.driver === s.picked!.mate)?.keys[s.picked.index] ?? null : null;
   const drag = useRef<{ mate: string; index: number; lane: HTMLElement } | null>(null);
   const compact = useCompact();
@@ -116,7 +117,8 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
   const secondary = study ? (
     <>
       <button data-study-delete class={'btn' + (armed === study.id ? ' on' : '')} onBlur={() => setArmed(null)} onClick={() => { if (armed === study.id) { setArmed(null); store.deleteStudy(); } else setArmed(study.id); }}>{t(armed === study.id ? 'motion.study.deleteConfirm' : 'motion.study.delete')}</button>
-      <label class="mtl-f"><span>{t('motion.study.duration')}</span><input {...numberAttrs('positive')} type="number" min="0.1" step="any" value={study.duration} aria-label={t('motion.study.duration')} onChange={(ev) => store.setDuration(parseFloat((ev.target as HTMLInputElement).value))} /></label>
+      <label class="mtl-f"><span>{t('motion.study.duration')}</span><input {...numberAttrs('positive')} type="number" min="0.1" step="any" value={study.duration} aria-label={t('motion.study.duration')} onChange={(ev) => { const el = ev.target as HTMLInputElement, x = parseFloat(el.value); if (x > 0) store.setDuration(x); else el.value = String(study.duration); }} /></label>
+      {pastEnd ? <span class="mtl-time mtl-bad" role="status" data-past-end>{t('motion.study.pastEnd', { n: pastEnd })}</span> : null}
       <label class="mtl-f"><span>{t('motion.study.loop')}</span><select value={study.loop} aria-label={t('motion.study.loop')} onChange={(ev) => store.setLoop((ev.target as HTMLSelectElement).value as LoopMode)}>{(['once', 'loop', 'pingpong'] as const).map((m) => <option key={m} value={m}>{t('motion.study.loop.' + m)}</option>)}</select></label>
       <label class="mtl-f mtl-chk" title={t('motion.study.collideTip')}><input type="checkbox" data-collide checked={s.collide} aria-label={t('motion.study.collide')} onChange={(ev) => store.setCollide((ev.target as HTMLInputElement).checked)} /><span>{t('motion.study.collide')}</span></label>
       <label class="mtl-f"><span>{t('motion.study.ease')}</span><select value={s.ease} aria-label={t('motion.study.ease')} onChange={(ev) => store.setEase((ev.target as HTMLSelectElement).value as Ease)}>{(['inOut', 'linear'] as const).map((m) => <option key={m} value={m}>{t('motion.study.ease.' + m)}</option>)}</select></label>
@@ -136,7 +138,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
       <div class="mtl-pin">
         <div class="mtl-bar">
           {s.studies.length ? <select value={study?.id ?? ''} aria-label={t('motion.study.pick')} onChange={(ev) => store.selectStudy((ev.target as HTMLSelectElement).value)}>{s.studies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : null}
-          <button class="btn" onClick={() => store.newStudy()}>{t('motion.study.new')}</button>
+          <button class="btn" disabled={s.drivers?.length === 0} title={s.drivers?.length === 0 ? t('motion.study.needMates') : undefined} onClick={() => store.newStudy()}>{t('motion.study.new')}</button>
           {study ? (
             <>
               <div class="mtl-group" role="group" aria-label={t('motion.study.transport')}>
@@ -170,7 +172,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
                 <div class="mtl-row" key={d.mate} data-track={d.mate}>
                   <span class="mtl-label">
                     <span class="mtl-name">{store.label(d.mate)}</span>
-                    <button class="btn mtl-key" onClick={() => store.addKey(d.mate)} title={t('motion.study.keyTip')}>{t('motion.study.key', { time: s.time.toFixed(2), value: (s.values[d.mate] ?? 0).toFixed(1) + unit })}</button>
+                    <button class="btn mtl-key" onClick={() => store.addKey(d.mate)} title={t('motion.study.keyTip')}>{t('motion.study.key', { time: s.time.toFixed(2), value: (s.values[d.mate] ?? d.value).toFixed(1) + unit })}</button>
                   </span>
                   <div class="mtl-lane" onDblClick={(ev) => { if ((ev.target as HTMLElement).closest('.mtl-hit')) return; store.addKeyAt(d.mate, timeAt(ev.currentTarget as HTMLElement, ev.clientX)); }}>
                     {track?.keys.map((k, i) => {

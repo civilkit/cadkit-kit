@@ -46,4 +46,5 @@ export const inspectStrings: Record<string, string> = {
   'inspect.intersection.reason.unsupported': 'no proof for this surface kind', 'inspect.intersection.reason.singular': 'tangent contact or pole', 'inspect.intersection.reason.noContraction': 'branches too close', 'inspect.intersection.reason.degenerate': 'not a number',
   'inspect.intersection.tooMany': 'Too many face pairs to check at once (at most 400). Select the faces to check first.', 'inspect.intersection.failed': 'The check could not run: {detail}',
   'inspect.interference.clean': 'No interference between {n} bodies.', 'inspect.interference.pairs': 'Bodies that share volume',
+  'inspect.interference.mark': 'Intended', 'inspect.interference.markTip': 'This overlap is meant (a press fit): list it apart from the clashes', 'inspect.interference.unmark': 'Count again', 'inspect.interference.intended': 'Intended overlaps ({n})',
 };

@@ -21,6 +21,7 @@ export const NEEDS: Record<string, () => string> = {
   'add-split-face': () => t('need.add-split-face'),
   'add-offset-surface': () => t('need.add-offset-surface'),
   'add-scale': () => t('need.add-scale'),
+  'add-sweep-body': () => t('need.add-sweep-body'),
   'add-split': () => t('need.add-split'),
   'add-lip-joint': () => t('need.add-lip-joint'),
   'add-helix': () => t('need.add-helix'),

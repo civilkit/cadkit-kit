@@ -7,26 +7,38 @@ import { detectDesktopSlicers, sendToSlicerWith } from './slicer';
 const MIME: Record<string, string> = { stl: 'model/stl', obj: 'model/obj', '3mf': 'model/3mf', dxf: 'image/vnd.dxf', svg: 'image/svg+xml', step: 'model/step', stp: 'model/step', ckpart: 'application/json', json: 'application/json', gz: 'application/gzip' };
 const mimeFor = (name: string) => MIME[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
 
+type PickedFile = { name: string; text: string; bytes?: Uint8Array };
+
+function pick(accept: string[] | undefined, multiple: boolean): Promise<PickedFile[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = multiple;
+    // both cases of each extension: some pickers match the accept list case-sensitively
+    if (accept?.length) input.accept = [...new Set(accept.flatMap((e) => [e.toLowerCase(), e.toUpperCase().replace(/^\./, '.')]))].join(',');
+    input.onchange = async () => {
+      const out: PickedFile[] = [];
+      for (const f of Array.from(input.files ?? [])) {
+        // bytes always (a binary container read as text is garbage, an STL arrives empty); text only for the text kinds
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        out.push({ name: f.name, text: isBinaryName(f.name) ? '' : await bytesText(bytes), bytes });
+      }
+      resolve(out);
+    };
+    // Cancel has no change event; a later focus with no selection means cancel.
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
+}
+
 export function createWebPlatform(opts: { base?: string } = {}): Platform {
   const base = opts.base ?? '/';
   return {
-    openFile(opts?: { accept?: string[] }): Promise<{ name: string; text: string; bytes?: Uint8Array } | null> {
-      return new Promise((resolve) => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        // both cases of each extension: some pickers match the accept list case-sensitively
-        if (opts?.accept?.length) input.accept = [...new Set(opts.accept.flatMap((e) => [e.toLowerCase(), e.toUpperCase().replace(/^\./, '.')]))].join(',');
-        input.onchange = async () => {
-          const f = input.files?.[0];
-          if (!f) return resolve(null);
-          // bytes always (a binary container read as text is garbage, an STL arrives empty); text only for the text kinds
-          const bytes = new Uint8Array(await f.arrayBuffer());
-          resolve({ name: f.name, text: isBinaryName(f.name) ? '' : await bytesText(bytes), bytes });
-        };
-        // Cancel has no change event; a later focus with no selection means cancel.
-        input.oncancel = () => resolve(null);
-        input.click();
-      });
+    openFile(opts?: { accept?: string[] }): Promise<PickedFile | null> {
+      return pick(opts?.accept, false).then((l) => l[0] ?? null);
+    },
+    openFiles(opts?: { accept?: string[] }): Promise<PickedFile[]> {
+      return pick(opts?.accept, true);
     },
     saveFile(name: string, data: string | Uint8Array, mime?: string): Promise<void> {
       const blob = new Blob([data as BlobPart], { type: mime ?? mimeFor(name) });

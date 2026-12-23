@@ -5,6 +5,7 @@ import { boxRange, facePlane, type FaceMesh, type V3 } from './geometry';
 import { copyText, measure, resolvePick, type EdgeInfo, type KernelMeasure, type Outcome, type Pick } from './measure';
 import { densityOf, massView, type MassRaw, type MassView } from './mass';
 import type { Interference, IntersectionCheck } from './kernel';
+import { isIntended, MARKS_KEY, readMarks, withMark, withoutMark } from './overlaps';
 import type { Box, InspectProps, SectionState } from './InspectPanel';
 import { STD_SECTION_NORMAL, type SectionSpec } from '@kit/viewport';
 import { t } from '../i18n';
@@ -27,6 +28,8 @@ export interface InspectHost {
   massProps(): Promise<MassRaw | null>;
   measure(refs: Array<Record<string, unknown>>): Promise<KernelMeasure | null>;
   interference(): Promise<Interference | null>;
+  /** Writes a document field as one undo step (the intended overlaps). */
+  setUndoableExtra?(key: string, value: unknown | null): void;
   /** The intersection check of the given faces against the part (all faces of the part when none are given); throws the kernel's message when it refuses. */
   intersection(faces: string[]): Promise<IntersectionCheck | null>;
 }
@@ -47,7 +50,7 @@ export function sectionSpec(s: SectionState, normal: V3 | null): SectionSpec | n
 
 /** All the state of the Inspect tab: mass properties, measure, interference and section. It lives at the app level so the
  *  section and the measurement stay when the drawer shows another tab. */
-export function useInspect(host: InspectHost, store: Store, getView: () => InspectView | null, openPanel: () => void, measureActive: MutableRef<boolean>, editing = false) {
+export function useInspect(host: InspectHost, store: Store, getView: () => InspectView | null, openPanel: () => void, measureActive: MutableRef<boolean>, editing = false, bodyKey: (face: string) => string = (f) => f) {
   const rev = host.revision;
   const material = host.document()?.material ?? '';
   const known = densityOf(material);
@@ -106,6 +109,18 @@ export function useInspect(host: InspectHost, store: Store, getView: () => Inspe
     if (ibusy) return;
     setIbusy(true);
     try { const d = await host.interference(); if (d) setInter({ data: d, revision: rev }); } finally { setIbusy(false); }
+  };
+
+  const [, setMarked] = useState(0);
+  /** The result with the pairs that were marked as intended told apart from the clashes. */
+  const marked = (d: Interference): Interference => {
+    const marks = readMarks(host.document());
+    return { ...d, pairs: d.pairs.map((q) => ({ ...q, intended: !q.error && isIntended(marks, bodyKey(q.a), bodyKey(q.b), q.volume ?? 0) })) };
+  };
+  const setIntended = (a: string, b: string, volume: number | null) => {
+    const marks = readMarks(host.document());
+    host.setUndoableExtra?.(MARKS_KEY, volume === null ? withoutMark(marks, bodyKey(a), bodyKey(b)) : withMark(marks, bodyKey(a), bodyKey(b), volume));
+    setMarked((n) => n + 1);
   };
 
   // ---- intersection check
@@ -169,7 +184,7 @@ export function useInspect(host: InspectHost, store: Store, getView: () => Inspe
     measuring, onMeasure: () => toggleMeasure(), picks, meshNames: Object.fromEntries(meshesOf(host.document()).map((m) => [m.id, m.name])), outcome: outcome && outcome.key === selKey ? outcome.out : null,
     onClearPicks: () => store.select([]),
     onCopy: (text) => copy(text),
-    interference: inter ? inter.data : null, interferenceStale: !!inter && inter.revision !== rev, interferenceBusy: ibusy,
+    interference: inter ? marked(inter.data) : null, onIntended: (a, b, volume) => setIntended(a, b, volume), interferenceStale: !!inter && inter.revision !== rev, interferenceBusy: ibusy,
     onInterference: () => void runInterference(),
     intersection: xing ? xing.data : null, intersectionStale: !!xing && xing.revision !== rev, intersectionBusy: xbusy, intersectionError: xerr, intersectionFaces: xing ? xing.faces : selectedFaces().length,
     onIntersection: () => void runIntersection(),

@@ -94,6 +94,10 @@ A chamfer cuts a flat bevel along an edge. Select edges exactly as for Fillet an
 
 For Two distances and Distance and angle, Distance 1 is measured on the first face of each picked edge. If the legs end up on the wrong faces, swap the two values. See [chamfer](/docs/cad/kernel/format/features-edits.html#chamfer).
 
+## Change a fillet into a chamfer, or back
+
+Right-click a fillet in the history and choose **Change to chamfer** (or a chamfer and **Change to fillet**). The edges stay and the radius becomes an equal distance, so later features still find the new faces. Settings the other one has no place for, such as a varying radius or a second distance, are named in a message. If the change would not build, or something later would break, it is refused and the old feature stays. A vertex chamfer and a full round have no counterpart.
+
 ## Shell
 
 Shell hollows the body to a wall thickness and removes the faces you selected, leaving an open box or a cup.

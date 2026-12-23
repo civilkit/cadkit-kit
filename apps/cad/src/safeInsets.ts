@@ -20,6 +20,8 @@ export interface InsetInput {
   editorCard: PanelBox | null;
   /** A floating right-hand panel (not the view cube or Display column, which do not count). */
   rightPanel: PanelBox | null;
+  /** How far a panel along the bottom (the motion timeline) reaches up over the canvas, px. */
+  bottom?: number;
 }
 
 /** The rule: the canvas minus whatever floats over its left and right sides.
@@ -27,7 +29,7 @@ export interface InsetInput {
  *  - left inset = the furthest right edge of the floating left panel and the open editor card (a docked panel is not over the canvas, so it adds nothing: no double offset);
  *  - right inset = the canvas width minus the left edge of a floating right panel;
  *  - if the free width would be under MIN_FREE_WIDTH, everything is ignored (centre in the whole canvas).
- *  Vertical insets are always 0: the view stays vertically centred. */
+ *  Top is always 0; bottom is the motion timeline's height, so the model is centred in what stays visible above it. */
 export function computeSafeInsets(i: InsetInput): Insets {
   if (i.layout === 'phone' || !(i.width > 0)) return ZERO_INSETS;
   const w = i.width;
@@ -36,7 +38,7 @@ export function computeSafeInsets(i: InsetInput): Insets {
   for (const b of [i.leftPanel, i.editorCard]) if (b && b.right > b.left) left = Math.max(left, clip(b.right));
   if (i.rightPanel && i.rightPanel.right > i.rightPanel.left) right = Math.max(0, w - clip(i.rightPanel.left));
   if (w - left - right < MIN_FREE_WIDTH) return ZERO_INSETS;
-  return { left, right, top: 0, bottom: 0 };
+  return { left, right, top: 0, bottom: Math.max(0, i.bottom ?? 0) };
 }
 
 /** The x (px from the canvas left) of the middle of the free area, or null where nothing should be aligned (a phone). */
@@ -53,13 +55,13 @@ export function watchSafeInsets(vp: HTMLElement, o: { layout: () => Layout; fold
   const ro = new ResizeObserver(() => refresh());
   const seen = new Set<Element>();
   function refresh(): void {
-    const lp = vp.querySelector<HTMLElement>('.tree-wrap.floating'), ec = vp.querySelector<HTMLElement>('.editor-card'), rp = vp.querySelector<HTMLElement>('.insp-wrap.floating');
-    for (const el of [lp, ec, rp]) if (el && !seen.has(el)) { seen.add(el); ro.observe(el); }
+    const lp = vp.querySelector<HTMLElement>('.tree-wrap.floating'), ec = vp.querySelector<HTMLElement>('.editor-card'), rp = vp.querySelector<HTMLElement>('.insp-wrap.floating'), tl = vp.querySelector<HTMLElement>('.motion-tl:not(.embedded)');
+    for (const el of [lp, ec, rp, tl]) if (el && !seen.has(el)) { seen.add(el); ro.observe(el); }
     for (const el of seen) if (!el.isConnected) { seen.delete(el); ro.unobserve(el); }
     const layout = o.layout(), width = vp.clientWidth;
-    const insets = computeSafeInsets({ layout, width, leftPanel: o.folded() ? null : box(lp), editorCard: box(ec), rightPanel: box(rp) });
+    const insets = computeSafeInsets({ layout, width, leftPanel: o.folded() ? null : box(lp), editorCard: box(ec), rightPanel: box(rp), bottom: tl && tl.offsetParent ? vp.clientHeight - tl.offsetTop : 0 });
     const cur = safeArea.value, cx = safeCenterX(insets, width, layout);
-    if (cur.width !== width || cur.centerX !== cx || cur.insets.left !== insets.left || cur.insets.right !== insets.right) safeArea.value = { insets, width, centerX: cx };
+    if (cur.width !== width || cur.centerX !== cx || cur.insets.left !== insets.left || cur.insets.right !== insets.right || cur.insets.bottom !== insets.bottom) safeArea.value = { insets, width, centerX: cx };
     o.apply(insets);
   }
   ro.observe(vp);

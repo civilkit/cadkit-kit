@@ -21,6 +21,7 @@ export const needsStrings: Record<string, string> = {
   'need.add-split-face': 'Pick the flat faces to cut first.',
   'need.add-offset-surface': 'Pick the faces to offset first, or select a surface in the tree.',
   'need.add-scale': 'Needs a solid body in the part first.',
+  'need.add-sweep-body': 'Needs a solid body in the part first.',
   'need.add-split': 'Needs a solid body in the part first.',
   'need.add-lip-joint': 'Needs a solid body in the part first, shelled so it can be split into a lid and a base.',
   'need.add-helix': 'Select a sketch with a circle in it first.',

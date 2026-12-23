@@ -5,7 +5,7 @@ import { Icon, ExprInput, switchKeyboard, errorText, resolveVariables, completio
 import { t } from './i18n';
 import type { DocPatch } from './docFields';
 import {
-  applyConfig, configOf, firstProblem, freshName, matchesConfig, readActive, readConfigs, readVars, renamePatch, usesOf, type Config,
+  applyConfig, configOf, firstProblem, freshName, matchesConfig, readActive, readConfigs, readVars, renamePatch, unusedVars, usesOf, type Config,
 } from './variables';
 
 export type ApplyResult = { ok: true } | { ok: false; errors: Array<{ feature: string; code: string }> };
@@ -113,6 +113,13 @@ export function VariablesPanel(p: { doc: PartDoc | null; onApply(patch: DocPatch
     void apply({ variables: rows.filter((_, k) => k !== i), ...(configs.length ? { configurations } : {}) }, 'vars.step.delete');
   };
 
+  const unused = unusedVars(doc);
+  const removeUnused = (): void => {
+    const keep = (name: string): boolean => !unused.includes(name);
+    const configurations = configs.map((c) => ({ name: c.name, values: Object.fromEntries(Object.entries(c.values).filter(([k]) => keep(k))) }));
+    void apply({ variables: docVars.filter((v) => keep(v.name)), ...(configs.length ? { configurations } : {}) }, 'vars.step.delete');
+  };
+
   const useConfig = (c: Config): void => { void apply({ variables: applyConfig(docVars, c), activeConfig: c.name }, 'vars.step.config'); };
   const addConfig = (): void => {
     const name = newCfg.trim();
@@ -162,6 +169,12 @@ export function VariablesPanel(p: { doc: PartDoc | null; onApply(patch: DocPatch
         </div>
       )}
       {msg ? <div class="vars-msg" role="alert">{msg}</div> : null}
+      {unused.length ? (
+        <div class="vars-hint" data-testid="vars-unused">
+          {t('vars.unused', { names: unused.join(', ') })}{' '}
+          <button type="button" class="btn sm" data-testid="vars-delete-unused" onClick={removeUnused}>{t('vars.deleteUnused', { n: unused.length })}</button>
+        </div>
+      ) : null}
       <div class="vars-hint">{t('vars.help')}</div>
 
       <div class="vars-head cfg-head"><span class="vars-title">{t('vars.config.title')}</span></div>

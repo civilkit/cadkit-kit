@@ -64,6 +64,7 @@ import { stepExportColors, stepImportAppearance } from './files/stepAttrs';
 import { findView, keepSnapshot, embedSnapshot, checkEmbedded, takeEmbedded, shouldEmbed, readEmbedMode, capEmbedded, sayTooBigOnce, EmbedMode, ViewData, ViewRejection } from './files/viewCache';
 import { hiddenByDocument } from './sketchAutoHide';
 import { planDrop } from './files/drop';
+import { openMany, type PickedDoc } from './files/openMany';
 import { partNameOf, DropKind } from './files/names';
 import { importFcstd, resolveReferences, fcstdResolvers } from '@kit/fcstd';
 import { importPyCadWithPreview, bodyCount, bodiesMade, looksLikePyCad, reportText, PyError } from '@kit/pycad';
@@ -97,7 +98,7 @@ import { startProgress } from './regenProfile';
 import { planeDefaultName } from './featureLabels';
 import { offsetPlaneFeature } from './sketchOffset';
 import { layout, narrowTablet } from './layoutMode';
-import { agentLink, app, asmState, autosaver, bodyRowsFor, bodyViewNow, busyNote, controller, files, importing, kernelBuild, kernelRouter, lookStore, meshesShown, motionState, newTabRec, platform, read, refreshMeshes, rejections, renderMeshNow, snapshots, store, TabRec, tabSet, timed, viewCache } from './appContext';
+import { agentLink, app, asmState, autosaver, bodyRowsFor, bodyViewNow, busyNote, controller, files, importing, kernelBuild, kernelRouter, lookStore, meshesShown, motionState, newTabRec, overlapKey, platform, read, refreshMeshes, rejections, renderMeshNow, snapshots, store, TabRec, tabSet, timed, viewCache } from './appContext';
 import type { useWizards } from './useWizards';
 import type { useSketchSession } from './useSketchSession';
 import { partialNames, type DocLike } from './assembly/model';
@@ -510,7 +511,7 @@ export function useFileActions(deps: FileDeps) {
   };
   const showWarning = (id: string) => { selectFailed(id); setDrawerTab('diagnostics'); openDrawer(); };
   const openInspect = () => { setDrawerTab('inspect'); openDrawer(); };
-  const inspect = useInspect(controller, store, () => app.viewport, openInspect, measureRef, !!editingId);
+  const inspect = useInspect(controller, store, () => app.viewport, openInspect, measureRef, !!editingId, overlapKey);
   // while measuring, a click on a shown reference mesh picks the point on its triangles (through the mesh's picking tree)
   useEffect(() => {
     app.viewport?.setMeshPicker(inspect.measuring ? (ray) => { const h = pickMeshes(meshesShown(), ray); return h ? { name: meshPointName(h.id, h.pos), t: h.t ?? Infinity } : null; } : null);
@@ -1370,10 +1371,16 @@ export function useFileActions(deps: FileDeps) {
       refreshMeshes(true); redraw((n) => n + 1);
     }
   });
+  const openSeveral = (list: PickedDoc[]) => openMany(list, {
+    noRoom: () => { const full = tabSet.full() && !activeIsBlank(); if (full) store.notify(t('tabs.limit'), 'warn'); return full; },
+    openPart: (text, name) => guarded(async () => { app.loadsRunning++; try { await load(await text(), { file: name }); } finally { app.loadsRunning--; } }),
+    importStep: importStepFeature, importSolidcraft: importSolidcraftBytes,
+  });
   const dropFiles = (list: File[]) => {
     const plan = planDrop(list.map((f) => f.name));
     if (plan.action === 'none') return;
     if (plan.action === 'multiple') { store.notify(t('files.drop.one'), 'warn'); return; }
+    if (plan.action === 'many') { void openSeveral(list.map((f) => ({ name: f.name, text: () => fileText(f), bytes: async () => new Uint8Array(await f.arrayBuffer()) }))); return; }
     const main = list.find((f) => f.name === plan.name) ?? list[0];
     const mtlFile = plan.mtl ? list.find((f) => f.name === plan.mtl) : undefined;
     const bins = plan.bins?.length ? async () => Object.fromEntries(await Promise.all(list.filter((f) => plan.bins?.includes(f.name)).map(async (f) => [f.name, new Uint8Array(await f.arrayBuffer())] as const))) : undefined;
@@ -1454,6 +1461,7 @@ export function useFileActions(deps: FileDeps) {
     moveFolder,
     moveFolderDrag,
     openByKind,
+    openSeveral,
     openDrawer,
     openInspect,
     openPrintPlate,

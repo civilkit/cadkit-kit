@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PartDoc } from '@ck/part-model';
-import { varNameFor, applyConfig, configOf, defineVariable, firstProblem, freshName, matchesConfig, renameIn, renamePatch, usesOf } from './variables';
+import { varNameFor, applyConfig, configOf, defineVariable, firstProblem, freshName, matchesConfig, renameIn, renamePatch, unusedVars, usesOf } from './variables';
 import { patched } from './docFields';
 import { setConstraintValue, annotate, type SketchDraft } from '@kit/sketch';
 
@@ -111,5 +111,18 @@ describe('varNameFor (the x= button)', () => {
     expect(varNameFor([{ name: 'depth', expr: '5' }], 'Depth')).toBe('depth1');
     expect(varNameFor([], '')).toBe('var');
     expect(varNameFor([], '2nd offset')).toBe('nd_offset');
+  });
+});
+
+describe('unused variables', () => {
+  const d = (extra: Record<string, unknown> = {}) => ({
+    ...doc, variables: [{ name: 'w', expr: '40' }, { name: 'base', expr: '5' }, { name: 'h', expr: 'base*2' }, { name: 'spare', expr: '3' }, { name: 'chain', expr: 'spare+1' }, { name: 'stroke', expr: '9' }, { name: 'bolt', expr: '6' }],
+    features: [{ type: 'extrude', id: 'F2', depth: '=w+h' }], ...extra,
+  }) as unknown as PartDoc;
+  it('keeps what features use, directly or through another variable, and lists whole unused chains', () => {
+    expect(unusedVars(d())).toEqual(['spare', 'chain', 'stroke', 'bolt']);
+  });
+  it('counts a motion key and the script as uses', () => {
+    expect(unusedVars(d({ motion: { studies: [{ tracks: [{ keys: [{ t: 0, v: 1, expr: '=stroke/2' }] }] }] }, script: "const b = p.var('bolt', 6);" }))).toEqual(['spare', 'chain']);
   });
 });

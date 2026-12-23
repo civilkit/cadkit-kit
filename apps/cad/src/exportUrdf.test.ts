@@ -198,6 +198,27 @@ describe('buildUrdf', () => {
     expect(built.xml).toContain('<limit lower=');
   });
 
+  // An angle limit between hinged parts is signed about the hinge (kernel, 23 Dec); without a hinge it stays unsigned.
+  const swing = (limits: { min?: number; max?: number }, kind = 'hinge') => {
+    const faceGeo = new Map<string, UrdfFaceGeo>([
+      ['C@F2.1', { kind: 'cylinder', o: [0, 0, 50], d: [0, 0, 1] }], ['C@F3.1', { kind: 'cylinder', o: [0, 0, 50], d: [0, 0, 1] }],
+      ['P@F2.1', { kind: 'plane', o: [0, 0, 50], n: [1, 0, 0] }], ['P@F3.1', { kind: 'plane', o: [0, 0, 50], n: [1, 0, 0] }],   // closed: 0 deg
+    ]);
+    const built = buildUrdf({
+      name: 'Door',
+      links: [{ id: 'F2', name: 'Base', positions: boxMesh(0, 0, 0, 50, 50, 50), fixed: true }, { id: 'F3', name: 'Door', positions: boxMesh(0, 0, 50, 100, 10, 100) }],
+      mates: [{ id: 'F4', kind, a: 'C@F3.1', b: 'C@F2.1' }, { id: 'F5', kind: 'limits', of: 'angle', a: 'P@F3.1', b: 'P@F2.1', ...limits }],
+      faceGeo,
+    });
+    const { lower, upper } = built.joints[0].limit!;
+    return [Math.round((lower * 180) / Math.PI) + 0, Math.round((upper * 180) / Math.PI) + 0];
+  };
+  it('keeps a hinged door limited to 0..110 on one side', () => { expect(swing({ min: 0, max: 110 })).toEqual([0, 110]); });
+  it('keeps a negative minimum', () => { expect(swing({ min: -20, max: 45 })).toEqual([-20, 45]); });
+  it('takes a missing minimum as 0', () => { expect(swing({ max: 90 })).toEqual([0, 90]); });
+  it('lets a range pass 180', () => { expect(swing({ min: 0, max: 270 })).toEqual([0, 270]); });
+  it('reads the angle unsigned without a hinge', () => { expect(swing({ min: 0, max: 110 }, 'concentric')).toEqual([-110, 110]); });
+
   it('maps concentric + parallel + distance limits to prismatic joint with metre limits', () => {
     const faceGeo = new Map<string, UrdfFaceGeo>([
       ['C@F2.1', { kind: 'cylinder', o: [0, 0, 0], d: [1, 0, 0] }],

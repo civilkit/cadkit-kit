@@ -580,7 +580,7 @@ function inferJointFromMates(
     const originMm = line ? nearestOnLine(line.o, line.d, childComMm) : childComMm;
     const label = line ? (line.mate.name ?? line.mate.id) : firstLabel;
     if (angleLimit) {
-      const range = computeAngleRangeRad(angleLimit, axis, childId, parentId, parentFixed, geo, warnings);
+      const range = computeAngleRangeRad(angleLimit, mates, axis, childId, parentId, parentFixed, geo, warnings);
       if (range) return { type: 'revolute', originMm, axis, range, mateLabel: label };
     }
     return { type: 'continuous', originMm, axis, mateLabel: label };
@@ -622,8 +622,25 @@ function inferJointFromMates(
   return makeSlideJoint(tf[0]);
 }
 
+/** The axis an angle limit is signed about (kernel `swing_axis`): the target axis of the first hinge or revolute joining the two
+ *  components, oriented for the limit's mover. Null (unsigned angle) without one, or when a face direction is not across it. */
+function swingAxis(mates: readonly UrdfMateInput[], mover: string, target: string, childId: string, parentId: string, parentFixed: boolean, da: V3, dt: V3, geo: ReadonlyMap<string, UrdfFaceGeo>): V3 | null {
+  for (const h of mates) {
+    if (h.kind !== 'hinge' && h.kind !== 'revolute') continue;
+    const swap = parentFixed && h.compA === parentId;
+    const hm = swap ? h.compB : h.compA, ht = swap ? h.compA : h.compB;
+    if (!((hm === mover && ht === target) || (hm === target && ht === mover))) continue;
+    const d = dirOfGeo(geo.get(String(swap ? h.a : h.b)));
+    if (!d) return null;
+    const u = scale(unit(d), hm === mover ? 1 : -1);
+    return Math.abs(dot(unit(da), u)) > 1e-4 || Math.abs(dot(unit(dt), u)) > 1e-4 ? null : u;
+  }
+  return null;
+}
+
 function computeAngleRangeRad(
   m: UrdfMateInput,
+  mates: readonly UrdfMateInput[],
   axis: V3,
   childId: string,
   parentId: string,
@@ -647,23 +664,43 @@ function computeAngleRangeRad(
     const swap = m.compA === parentId && parentFixed;
     const [dm, dt] = swap ? [db, da] : [da, db];
     const childIsMover = (swap ? m.compB : m.compA) === childId;
+    // Signed about a hinge, as the kernel's limits mate: a missing min is 0, a missing max the half turn, a pose within `dead` of
+    // parallel or opposed chooses no side, and a value is turned by whole turns only when that puts it inside the range.
+    let u = swingAxis(mates, childIsMover ? childId : parentId, childIsMover ? parentId : childId, childId, parentId, parentFixed, dm, dt, geo);
+    const dead = 1e-5;
+    const lw = lo0 !== null ? loRad : hi0 !== null && hi0 < 0 ? -Math.PI : 0;
+    const hw = hi0 !== null ? hiRad : Math.max(lw, Math.PI);
+    const fits = (v: number) => v >= lw - 1e-6 && v <= hw + 1e-6;
+    const turn = (v: number) => {
+      const turned = v + 2 * Math.PI * Math.ceil((lw - 1e-6 - v) / (2 * Math.PI));
+      return !fits(v) && fits(turned) ? turned : v;
+    };
+    const unsigned = (v: number) => (lo0 === null || v >= loRad - 1e-9) && (hi0 === null || v <= hiRad + 1e-9);
+    if (u) {
+      const side = dot(u, cross(unit(dt), unit(dm))), at = Math.atan2(side, dot(unit(dm), unit(dt)));
+      // where the unsigned reading put the assembled pose: mirrored only when that is what keeps it in range
+      const size = lo0 !== null && Math.abs(at) < loRad ? loRad : hi0 !== null && Math.abs(at) > hiRad ? Math.abs(hiRad) : Math.abs(at);
+      const old = at < 0 ? -size : size;
+      const within = (v: number) => turn(v) >= lw - 1e-9 && turn(v) <= hw + 1e-9;
+      if (Math.abs(side) >= dead && (hi0 === null || hiRad >= 0) && !within(old) && within(-old)) u = scale(u, -1);
+    }
     const theta = (q: number) => {
       const a = childIsMover ? rotAxisAngle(axis, q, dm) : dm;
       const t = childIsMover ? dt : rotAxisAngle(axis, q, dt);
-      return Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(t)))));
+      const v = Math.acos(Math.max(-1, Math.min(1, dot(unit(a), unit(t)))));
+      if (!u) return v;
+      const s = dot(u, cross(unit(t), unit(a)));
+      return turn(Math.abs(s) < dead && v > Math.PI / 2 ? Math.PI : s < 0 ? -v : v);
     };
-    const inside = (q: number) => {
-      const v = theta(q);
-      return (lo0 === null || v >= loRad - 1e-9) && (hi0 === null || v <= hiRad + 1e-9);
-    };
-    if (!inside(0)) {
+    const inside = (q: number, tol = 1e-9) => { const v = theta(q); return u ? v >= lw - tol && v <= hw + tol : unsigned(v); };
+    if (!inside(0, u ? dead : 1e-9)) {
       warnings.push(`limits ${m.name ?? m.id}: assembled pose is outside ${lo0 ?? '-inf'}..${hi0 ?? 'inf'} deg`);
       return [Math.min(loRad, hiRad), Math.max(loRad, hiRad)];
     }
     const edge = (sg: number): number | null => {
       const step = Math.PI / 360;
       let prev = 0;
-      for (let q = step; q <= Math.PI + 1e-12; q += step) {
+      for (let q = step; q <= 2 * Math.PI + 1e-12; q += step) {
         if (!inside(sg * q)) {
           let a = prev, b = q;
           for (let i = 0; i < 40; i++) {

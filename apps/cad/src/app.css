@@ -650,6 +650,9 @@ canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: no
 .insp-pair { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line-soft); padding: 5px 4px; cursor: pointer; }
 .insp-pair:hover:not(:disabled), .insp-pair:focus-visible { background: var(--accent-soft); outline: none; }
 .insp-pair .val { font: 500 var(--fs-3) ui-monospace, monospace; color: var(--text-2); }
+.insp-pairs .insp-bar { flex-wrap: nowrap; }
+.insp-pairs .insp-bar .insp-pair { flex: 1; min-width: 0; }
+.asm-bar .asm-pair { flex: 1; min-width: 0; }
 /* tree interaction: rename field, rollback marker, dependency marker, multi-select */
 .inline-name { flex: 1 1 auto; min-width: 0; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r-1); padding: 1px 5px; height: 24px; outline: none; }
 .tree .row.rolled .row-name, .tree .row.rolled .row-icon, .tree .row.rolled .row-id { opacity: .35; }

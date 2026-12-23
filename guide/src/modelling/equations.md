@@ -55,6 +55,7 @@ Each row has:
 Click **Add variable** to add a row; a new one starts as `10` with the unit `mm`. Edit any cell in place. A cell commits when you press Enter or leave it.
 
 - **Rename** rewrites every use in one step: other variables, configurations, feature fields (`=w*2` becomes `=width*2`) and sketch dimensions. Only whole names are replaced, so `w` does not touch `w2`.
+- **Delete unused** appears below the table when some variables are named by no feature, motion key or script, directly or through another variable. It removes them all in one step.
 - **Delete** works only for a variable nothing uses. A used one is refused with "&lt;name&gt; is used by &lt;places&gt;. Change those fields first."
 - Nothing is applied until the whole list evaluates. If it does not, the row shows the error and the part is unchanged.
 - If every row is valid but the part cannot rebuild with the new values (for example a depth that becomes zero), the whole change is refused with "The part would not rebuild with that change, so nothing was changed", and the failing features are shown.

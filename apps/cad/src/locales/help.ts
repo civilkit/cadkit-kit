@@ -233,7 +233,7 @@ export const helpStrings: Record<string, string | Record<string, string>> = {
   'help.feature.compositeCurve.name': 'Composite curve',
   'help.feature.compositeCurve.sum': 'Pick curves that meet end to end to join them into one curve.',
   'help.feature.sweepBody.name': 'Sweep body',
-  'help.feature.sweepBody.sum': 'Sweep a profile along a path into a solid, following the path through lines, arcs and splines.',
+  'help.feature.sweepBody.sum': 'Replace a body by the solid it fills while it slides, turns or screws.',
   'help.feature.offsetBody.name': 'Offset body',
   'help.feature.offsetBody.sum': 'Grow or shrink a whole solid by a distance, with rounded or sharp corners where the faces meet.',
   'help.feature.surfacePatch.name': 'Surface patch',

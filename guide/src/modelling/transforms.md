@@ -144,6 +144,18 @@ part('Block').sketch('front', (s) => s.rect(40, 20)).extrude(10)
 ```
 
 
+## Sweep body
+
+**Features > Sweep body** replaces a body by the solid it fills while it moves: a tool path, a groove or a clearance that you can then cut away with **Combine**. It starts as a slide of 20 mm along X. **Motion** chooses:
+
+| Motion | You give |
+|---|---|
+| Slide | how far in X, Y and Z |
+| Turn | the axis, a point on it and the angle |
+| Screw | the same, and the travel along the axis |
+
+Sliding works for bodies with flat faces, balls, and cylinders moved along or square to their axis. Turns and screws are more limited; a motion that cannot be built is refused with the reason, and many screws still are.
+
 ## Limits
 
 - **Link Here** is disabled. Linked copies need instances, which the kernel does not have.

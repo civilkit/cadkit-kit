@@ -52,7 +52,9 @@ Press **Limits** (Find limits) to sweep each slider through its range and report
 - stopped because the mechanism would flip to another position, or because the mates cannot all hold beyond that point,
 - or "Reaches ... without stopping".
 
-**Use as range** keeps the limits found as the slider's range. **Copy range to a limit** adds a Limits mate with that range, so the model itself stops there (one undo step). A limit needs two flat faces, or two axes for an angle, to measure between; if there are none the app says so and points you to **Mates > Limits**.
+**Use as range** keeps the limits found as the slider's range. **Copy range to a limit** makes the model itself stop there (one undo step). A hinge, slot or slide mate takes the range itself; a distance or angle mate gets a Limits mate beside it. For any other mate the app points you to **Mates > Limits**.
+
+An angle limit between hinged parts has a side, so a door limited to 0 to 110 degrees opens one way only, and a negative minimum lets it go that far the other way.
 
 ## Make a study
 

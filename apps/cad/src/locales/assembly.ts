@@ -100,7 +100,7 @@ export const assemblyStrings: Record<string, string> = {
   'asm.rb.fixed': 'both parts are fixed.', 'asm.rb.sameBody': 'both faces belong to one part.', 'asm.rb.missing': 'a face it refers to no longer exists.',
   // interference
   'asm.int.title': 'Interference check', 'asm.int.run': 'Check', 'asm.int.running': 'Checking...', 'asm.int.clean': 'No interference between the {n} bodies.',
-  'asm.int.single': 'Only one body: nothing to compare.', 'asm.int.none': 'Not checked yet.', 'asm.int.stale': 'Out of date: the assembly changed.', 'asm.int.volume': '{v} mm³',
+  'asm.int.single': 'Only one body: nothing to compare.', 'asm.int.none': 'Not checked yet.', 'asm.int.stale': 'Out of date: the assembly changed.', 'asm.int.volume': '{v} mm³', 'asm.int.intended': '{v} mm³, intended',
   'asm.int.count': '{n} pair(s) interfere', 'asm.int.pair': '{a} ∩ {b}', 'asm.int.failed': 'could not be checked ({code})',
   // bom
   'asm.bom.title': 'Bill of materials', 'asm.bom.empty': 'No components to list.', 'asm.bom.no': 'No.', 'asm.bom.part': 'Part', 'asm.bom.qty': 'Qty', 'asm.bom.material': 'Material',

@@ -33,7 +33,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
   };
   const s = useSig(() => ({
     drivers: store.drivers.value, values: store.values.value, motion: store.motion.value, found: store.found.value, finding: store.finding.value, clearance: store.clearance.value,
-    problem: store.problem.value, contact: store.contact.value, posed: store.pose.value !== null, stretched: [...(store.pose.value?.values() ?? [])].some((m) => !!m.n),
+    problem: store.problem.value, stuck: store.stuck.value, contact: store.contact.value, posed: store.pose.value !== null, stretched: [...(store.pose.value?.values() ?? [])].some((m) => !!m.n),
     poses: store.namedPoses(), contactSets: store.contactSets(), parts: store.parts(), stopOnContact: store.stopOnContact.value, activeContact: store.activeContact.value,
     trailPicking: store.trailPicking.value, trail: store.trailTarget.value !== null, trailShown: store.trailShown.value,
   }));
@@ -51,7 +51,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
                 <input {...numberAttrs('positive')} type="number" min="0" step="any" value={s.clearance} aria-label={t('motion.clearance')} onChange={(ev) => store.setClearance(parseFloat((ev.target as HTMLInputElement).value))} /></label>
               {s.drivers.map((d) => {
                 const r = rangeOf(d, s.motion.drivers);
-                const v = s.values[d.mate] ?? 0;
+                const v = s.values[d.mate] ?? d.value;
                 const u = d.unit === 'deg' ? '°' : ' mm';
                 const f = s.found[d.mate];
                 const fo = store.followerOf(d.mate);
@@ -71,12 +71,12 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
                     <span class="mtl-num">{store.label(d.mate)} ({v.toFixed(d.kind === 'angle' ? 1 : 2)}{u})</span>
                     <input type="range" min={r.min} max={r.max} step={d.kind === 'angle' ? 1 : 0.5} value={v} aria-label={store.label(d.mate)} onPointerDown={() => store.beginEdit()} onPointerUp={() => store.endEdit()} onPointerCancel={() => store.endEdit()} onInput={(ev) => store.setValue(d.mate, parseFloat((ev.target as HTMLInputElement).value))} />
                     <NumberBox store={store} value={v} label={t('motion.value')} onValue={(x) => store.setValue(d.mate, x)} />
-                    <label class="asm-f"><span>{t('motion.min')}</span><input {...numberAttrs('signed')} type="number" step="any" value={r.min} aria-label={t('motion.min')} onChange={(ev) => setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'min')} onKeyDown={(ev) => { if (ev.key === 'Enter') setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'min'); }} /></label>
-                    <label class="asm-f"><span>{t('motion.max')}</span><input {...numberAttrs('signed')} type="number" step="any" value={r.max} aria-label={t('motion.max')} onChange={(ev) => setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'max')} onKeyDown={(ev) => { if (ev.key === 'Enter') setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'max'); }} /></label>
+                    <label class="asm-f"><span>{t('motion.min')}</span><input {...numberAttrs('signed')} type="number" step="any" value={+r.min.toFixed(3)} aria-label={t('motion.min')} onChange={(ev) => setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'min')} onKeyDown={(ev) => { if (ev.key === 'Enter') setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'min'); }} /></label>
+                    <label class="asm-f"><span>{t('motion.max')}</span><input {...numberAttrs('signed')} type="number" step="any" value={+r.max.toFixed(3)} aria-label={t('motion.max')} onChange={(ev) => setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'max')} onKeyDown={(ev) => { if (ev.key === 'Enter') setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'max'); }} /></label>
                     {rangeNote ? <div class="thread-hint warn" role="alert" data-testid="range-note">{rangeNote}</div> : null}
                     <div class="asm-bar">
                       <button class="btn" disabled={s.finding !== null} onClick={() => void store.findLimits(d.mate)}>{s.finding === d.mate ? t('motion.finding') : t('motion.find')}</button>
-                      <button class="btn" disabled={!f?.min || !f.max} onClick={() => store.useAsRange(d.mate)} title={t('motion.useRangeTip')}>{t('motion.useRange')}</button>
+                      <button class="btn" disabled={!f?.min || !f.max || !(f.min.reached < f.max.reached)} onClick={() => store.useAsRange(d.mate)} title={t(f?.min && f.max && !(f.min.reached < f.max.reached) ? 'motion.noRange' : 'motion.useRangeTip')}>{t('motion.useRange')}</button>
                       <button class="btn" onClick={() => void store.copyToLimits(d.mate).then((why) => { store.problem.value = why ? 'limitsFailed' : null; })} title={t('motion.toLimitsTip')}>{t('motion.toLimits')}</button>
                     </div>
                     {f ? (
@@ -92,7 +92,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
             </>
           )}
         {s.stretched ? <div class="asm-note" data-stretched>{t('motion.stretched')}</div> : null}
-        {s.problem ? <div class="asm-note" role="alert">{s.problem === 'limitsFailed' ? t('motion.limitsFailed') : problemText(s.problem)}</div> : null}
+        {s.problem ? <div class="asm-note" role="alert">{s.problem === 'limitsFailed' ? t('motion.limitsFailed') : problemText(s.problem)}{s.stuck && s.problem !== 'limitsFailed' ? ' ' + t(s.stuck.by ? 'motion.stuckBy' : 'motion.stuck', { mate: s.stuck.by ? store.nameOf(s.stuck.by) : '', value: +s.stuck.value.toFixed(2), name: store.label(s.stuck.mate) }) : ''}</div> : null}
         {s.contact ? (
           <div class="asm-note" role="alert" data-contact>
             {t(s.contact.kind === 'near' ? 'motion.touch.near' : 'motion.touch.contact', { a: store.nameOf(s.contact.a), b: store.nameOf(s.contact.b), gap: +s.contact.distance.toFixed(3) })}{' '}

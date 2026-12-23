@@ -67,7 +67,7 @@ import { createAssemblyState } from './assembly/state';
 import { resetPageZoom, watchPageZoom } from './pageZoom';
 import { asLayoutPref, effectiveWorkspace, LAYOUT_KEY, migrateEditorCard, layout, layoutPref, narrowTablet, phoneViewport, watchViewport } from './layoutMode';
 import { displayBody, poseKeyOfName } from './assembly/display';
-import { componentOfName, insertIds, isExploded } from './assembly/model';
+import { instanceOfName, componentOfName, insertIds, isExploded } from './assembly/model';
 import { faceOwner, viewOwner, componentNames } from './treeActions';
 
 /**
@@ -260,6 +260,9 @@ export function bodyViewNow(): ReturnType<typeof viewSpec> {
 }
 
 /** The Bodies of what is on screen with their names, looks and visibility from the document (`volumes`: also the volume of each, for the list). */
+/** What an intended overlap is kept under for the body holding `face`: the component instance in an assembly, else the body's key. */
+export const overlapKey = (face: string): string =>
+  instanceOfName(face, insertIds(controller.document() as never))?.key ?? bodyRowsFor(false, { committed: true }).find((r) => r.faces.includes(face))?.key ?? face;
 export function bodyRowsFor(volumes: boolean, opts: { committed?: boolean } = {}): BodyRow[] {
   // while a plugin's preview is on screen the bodies are the preview's, so its colours have something to attach to; the Bodies list is the model's own bodies (opts.committed): a preview's extra bodies are not listed or named
   const previewing = app.pluginLook && !opts.committed ? controller.previewModel() : null;

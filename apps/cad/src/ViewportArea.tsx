@@ -51,6 +51,7 @@ import { importLine, progress, progressFraction, progressText } from './regenPro
 import { offsetDistance } from './sketchOffset';
 import { library as onlineLibrary, online, setOnlineEnabled } from './onlineRuntime';
 import { MotionTimeline } from './motion/MotionTimeline';
+import { PosedBadge } from './motion/PosedBadge';
 import { layout } from './layoutMode';
 import { SafeStartCard } from './appChrome';
 import { analysisStore, app, bodyRowsFor, busyNote, continuityStore, controller, faceHistoryStore, netStore, fontsApi, importing, lookStore, motionState, shaderStore, store, tabSet } from './appContext';
@@ -367,6 +368,7 @@ export function ViewportArea(props: ViewportAreaProps) {
         <OverlayHost
           top={<>
           {/* notices first: a long sketch bar scrolls inside the region, a busy pill is never the one pushed out of sight */}
+          {tab !== 'Motion' && doc && !sketching ? <PosedBadge store={motionState} /> : null}
           {planePick ? (
             <div class="busy-overlay plane-pick-bar" role="status" data-testid="plane-pick-bar">
               <span>{t(holeSketchRef.current ? 'app.hole.pickFace' : redefinePlaneRef.current !== null ? 'app.sketch.pickNewPlane' : 'app.sketch.pickPlane')}</span>

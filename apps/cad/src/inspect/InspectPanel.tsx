@@ -20,7 +20,7 @@ export interface InspectProps {
   partial?: string[];
   onMass(): void;
   measuring: boolean; onMeasure(): void; picks: Pick[]; /** reference mesh names by id, for the picks on a mesh */ meshNames?: Record<string, string>; outcome: Outcome | null; onClearPicks(): void; onCopy(text: string): void;
-  interference: Interference | null; interferenceStale: boolean; interferenceBusy: boolean; onInterference(): void; onPair(a: string, b: string): void;
+  interference: Interference | null; interferenceStale: boolean; interferenceBusy: boolean; onInterference(): void; /** mark an overlap as meant (its volume), or count it again (null) */ onIntended?(a: string, b: string, volume: number | null): void; onPair(a: string, b: string): void;
   intersection: IntersectionCheck | null; intersectionStale: boolean; intersectionBusy: boolean; intersectionError: string | null;
   /** how many faces are selected now (the check covers these against the part), or were when the shown result was made */
   intersectionFaces: number; onIntersection(): void;
@@ -150,6 +150,7 @@ function SectionCard(p: InspectProps): JSX.Element {
 
 function InterferenceCard(p: InspectProps): JSX.Element {
   const r = p.interference;
+  const clashes = r ? r.pairs.filter((q) => !q.intended) : [], meant = r ? r.pairs.filter((q) => q.intended) : [];
   return (
     <section class="insp-card" aria-label={t('inspect.interference')}>
       <h4>{t('inspect.interference')}</h4>
@@ -157,16 +158,30 @@ function InterferenceCard(p: InspectProps): JSX.Element {
       {p.interferenceStale && r ? <div class="insp-note warn">{t('inspect.stale')}</div> : null}
       {!r ? <div class="insp-note">{t('inspect.interference.none')}</div> : null}
       {r && r.bodies < 2 ? <div class="insp-note">{t('inspect.interference.single')}</div> : null}
-      {r && r.bodies >= 2 && r.pairs.length === 0 ? <div class="insp-ok">{t('inspect.interference.clean', { n: r.bodies })}</div> : null}
-      {r && r.pairs.length ? (
+      {r && r.bodies >= 2 && clashes.length === 0 ? <div class="insp-ok">{t('inspect.interference.clean', { n: r.bodies })}</div> : null}
+      {clashes.length ? (
         <div class="insp-pairs" aria-label={t('inspect.interference.pairs')}>
-          {r.pairs.map((q, i) => (
-            <button key={i} class="insp-pair" disabled={!!q.error} onClick={() => p.onPair(q.a, q.b)}>
-              <span>{feature(q.a)} ∩ {feature(q.b)}</span>
-              <span class="val">{q.error ? q.error : `${fmt(Math.abs(q.volume ?? 0), 3)} mm³`}</span>
-            </button>
+          {clashes.map((q, i) => (
+            <div key={i} class="insp-bar">
+              <button class="insp-pair" disabled={!!q.error} onClick={() => p.onPair(q.a, q.b)}>
+                <span>{feature(q.a)} ∩ {feature(q.b)}</span>
+                <span class="val">{q.error ? q.error : `${fmt(Math.abs(q.volume ?? 0), 3)} mm³`}</span>
+              </button>
+              {!q.error && p.onIntended ? <button class="btn sm" data-testid="overlap-mark" title={t('inspect.interference.markTip')} onClick={() => p.onIntended!(q.a, q.b, q.volume ?? 0)}>{t('inspect.interference.mark')}</button> : null}
+            </div>
           ))}
         </div>
+      ) : null}
+      {meant.length ? (
+        <details class="insp-pairs" data-testid="overlaps-intended">
+          <summary>{t('inspect.interference.intended', { n: meant.length })}</summary>
+          {meant.map((q, i) => (
+            <div key={i} class="insp-bar">
+              <button class="insp-pair" onClick={() => p.onPair(q.a, q.b)}><span>{feature(q.a)} ∩ {feature(q.b)}</span><span class="val">{fmt(Math.abs(q.volume ?? 0), 3)} mm³</span></button>
+              <button class="btn sm" onClick={() => p.onIntended!(q.a, q.b, null)}>{t('inspect.interference.unmark')}</button>
+            </div>
+          ))}
+        </details>
       ) : null}
     </section>
   );

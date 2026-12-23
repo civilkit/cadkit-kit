@@ -112,3 +112,19 @@ export function defineVariable(vars: Variable[], name: string, expr: string, uni
   const bad = firstProblem(variables);
   return bad ? { ok: false, code: bad.code as ExprCode, name: bad.name } : { ok: true, variables };
 }
+
+/** The variables nothing needs: not named by an expression anywhere in the document (features, motion keys, ...) or by its script, directly or through a variable that is. */
+export function unusedVars(d: PartDoc): string[] {
+  const vars = readVars(d);
+  const { variables: _v, configurations: _c, activeConfig: _a, script, ...rest } = d as VarDoc & { script?: unknown };
+  const texts: string[] = [];
+  eachExpr(rest, '', (_o, _k, v) => { texts.push(v); });
+  if (typeof script === 'string') texts.push(script);
+  const used = new Set(vars.filter((v) => texts.some((x) => wordRe(v.name).test(x))).map((v) => v.name));
+  const configs = readConfigs(d);
+  for (const name of used) {   // a Set takes in what is added while it is walked
+    const v = vars.find((x) => x.name === name)!;
+    for (const expr of [v.expr, ...configs.map((c) => c.values[name] ?? '')]) for (const id of identifiers(expr)) if (vars.some((x) => x.name === id)) used.add(id);
+  }
+  return vars.filter((v) => !used.has(v.name)).map((v) => v.name);
+}

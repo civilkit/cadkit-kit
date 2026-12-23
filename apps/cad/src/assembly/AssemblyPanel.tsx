@@ -26,7 +26,7 @@ import type { PluginJointEntry } from '../pluginMotion';
 export type Section = 'parts' | 'mates' | 'interference' | 'bom' | 'explode' | 'motion';
 export const SECTIONS: Section[] = ['parts', 'mates', 'interference', 'bom', 'explode', 'motion'];
 
-export interface AsmInterference { data: { bodies: number; pairs: Array<{ a: string; b: string; volume?: number; error?: string }> } | null; stale: boolean; busy: boolean; run(): void }
+export interface AsmInterference { data: { bodies: number; pairs: Array<{ a: string; b: string; volume?: number; error?: string; intended?: boolean }> } | null; stale: boolean; busy: boolean; run(): void; setIntended?(a: string, b: string, volume: number | null): void }
 
 export interface AsmHost {
   doc: (DocLike & { name?: string }) | null;
@@ -590,6 +590,7 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
 
 function InterferenceSection({ host }: { host: AsmHost }): JSX.Element {
   const i = host.interference, r = i.data;
+  const clashes = r ? r.pairs.filter((q) => !q.intended) : [], meant = r ? r.pairs.filter((q) => q.intended) : [];
   const show = (a: string, b: string) => { const names = [...new Set([...host.bodyFaces(a), ...host.bodyFaces(b)])]; host.select(names); host.frame(names); };
   return (
     <div class="asm-sec">
@@ -599,13 +600,16 @@ function InterferenceSection({ host }: { host: AsmHost }): JSX.Element {
         {i.stale && r ? <div class="asm-note warn">{t('asm.int.stale')}</div> : null}
         {!r ? <div class="asm-note">{t('asm.int.none')}</div> : null}
         {r && r.bodies < 2 ? <div class="asm-note">{t('asm.int.single')}</div> : null}
-        {r && r.bodies >= 2 && r.pairs.length === 0 ? <div class="asm-ok">{t('asm.int.clean', { n: r.bodies })}</div> : null}
-        {r && r.pairs.length ? <div class="asm-note">{t('asm.int.count', { n: r.pairs.length })}</div> : null}
-        {r?.pairs.map((q, k) => (
-          <button key={k} class="asm-pair" onClick={() => show(q.a, q.b)}>
-            <span>{t('asm.int.pair', { a: nameOfFace(host, q.a), b: nameOfFace(host, q.b) })}</span>
-            <span class="val">{q.error ? t('asm.int.failed', { code: q.error }) : t('asm.int.volume', { v: fmt(Math.abs(q.volume ?? 0), 4) })}</span>
-          </button>
+        {r && r.bodies >= 2 && clashes.length === 0 ? <div class="asm-ok">{t('asm.int.clean', { n: r.bodies })}</div> : null}
+        {clashes.length ? <div class="asm-note">{t('asm.int.count', { n: clashes.length })}</div> : null}
+        {[...clashes, ...meant].map((q, k) => (
+          <div key={k} class="asm-bar" data-intended={q.intended ? '' : undefined}>
+            <button class="asm-pair" onClick={() => show(q.a, q.b)}>
+              <span>{t('asm.int.pair', { a: nameOfFace(host, q.a), b: nameOfFace(host, q.b) })}</span>
+              <span class="val">{q.error ? t('asm.int.failed', { code: q.error }) : t(q.intended ? 'asm.int.intended' : 'asm.int.volume', { v: fmt(Math.abs(q.volume ?? 0), 4) })}</span>
+            </button>
+            {!q.error && i.setIntended ? <button class="btn sm" onClick={() => i.setIntended!(q.a, q.b, q.intended ? null : q.volume ?? 0)}>{t(q.intended ? 'inspect.interference.unmark' : 'inspect.interference.mark')}</button> : null}
+          </div>
         ))}
       </section>
     </div>

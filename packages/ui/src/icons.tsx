@@ -320,6 +320,7 @@ const ICONS: Record<string, string> = {
   'add-split': P('M4 11h16v-4H4z') + P('M4 17h16v-4H4z') + C('M2 12h20') + A('M12 3v3M12 18v3'),
   'add-lip-joint': P('M4 10h5v-3h6v3h5') + P('M4 14h5v3h6v-3h5') + C('M3 12h18') + A('M9 7v3M15 7v3'),
   'add-mirror': P('M4 7l6 3v7l-6-3z') + P('M20 7l-6 3v7l6-3z') + C('M12 4v16') + A('M10.5 12h3M12 10.5 13.5 12 12 13.5'),
+  'add-sweep-body': P('M3 14h6v6H3z') + P('M15 4h6v6h-6z') + P('M3 14l12-10M9 20l12-10'),
   'add-scale': P('M4 13h7v7H4z') + C('M4 4h16v16H4z') + A('M12 12l7-7M14.5 5H19v4.5'),
   'add-helix': P('M7 19c8 0 10-2 10-3.5S9 13 7 12.5') + P('M7 12.5c8 0 10-2 10-3.5S9 6.5 7 6') + A('M17 15.5v-6.5') + T('M7 19V6'),
   'add-block': P(HEX) + T(Y),

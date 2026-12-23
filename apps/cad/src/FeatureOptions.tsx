@@ -23,8 +23,7 @@ import {
   CONNECTOR_ROTATE_PRESETS, connectorAnchorChoices, connectorAnchorPatch, connectorAnchorValue, connectorOffsetOf, connectorRotateZOf, patchConnectorOffset, patchConnectorRotateZ,
   bothWaysOf, cutMissOffers, endHasBothWays, patchBothWays, dir1Of, dir2Of, dir2Offered, patchDirs,
   type ChamferType, type CutBodySide, type EndCondition, type FilletProfile, type FullRoundFace, type StartCondition,
-  CORNER_STYLES, chamferRefusal, cornerStyleOf, cornerStyleRefusal, cornerStylePatch, filletRefusal, profileRefusal, type BlendOptionsReply,
-} from './optionRules';
+  CORNER_STYLES, chamferRefusal, cornerStyleOf, cornerStyleRefusal, cornerStylePatch, filletRefusal, profileRefusal, type BlendOptionsReply } from './optionRules';
 import {
   THIN_CORNERS, THIN_ENDS, THIN_SIDES, gapSummary, openProfile, patchThin, patchThinOn, thinOf, type OpenProfile, type ThinCorner, type ThinEnds, type ThinSide,
 } from './thinRules';
@@ -36,7 +35,7 @@ import { sheetOptionsFor } from './sheet/SheetOptions';
 import { ExtendOptions } from './ExtendOptions';
 import { VariableRadii } from './RadiusPoints';
 import { loftAutoOrder, loftPointIssue } from './featureCreators'; import { RefOptions } from './RefOptions'; import { BlendExtras } from './BlendExtras'; import { SolidOptions, SolidPlacement } from './SolidPlacement';
-import { newNames, targetChoices } from './splitRules';
+import { newNames, targetChoices } from './splitRules'; import { SweepBodyOptions } from './SweepBodyOptions';
 import { carriesThreads, carryPatch, seedInfos, seedLabel } from './patternThreads';
 import {
   clearSkipPatch, lastCopyOf, parseSkip, skipOf, skipText, toggleSkipPatch,
@@ -165,7 +164,7 @@ export function bodyRefText(ref: unknown): string {
 
 /** A reference field that is only shown (the bodies a feature acts on). `items` are the references behind `text`: with several, each is a chip that lights its body
  *  or face in the view on hover, focus or a tap; one is lit while the pointer or focus is on the field; a broken one is marked and lights nothing. */
-function RefText(p: { name: string; label: string; text: string; items?: unknown[] }): JSX.Element {
+export function RefText(p: { name: string; label: string; text: string; items?: unknown[] }): JSX.Element {
   const ctx = useContext(RefHoverContext);
   const items = p.items ?? [];
   const broken = (x: unknown): boolean => !!ctx?.broken?.(p.name, x);
@@ -346,7 +345,7 @@ function PlaneFields(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX
     </>
   );
 }
-const targetName = (t: unknown): string => (typeof t === 'string' ? t : typeof (t as { body?: unknown } | null)?.body === 'string' ? String((t as { body: string }).body) : '');
+export const targetName = (t: unknown): string => (typeof t === 'string' ? t : typeof (t as { body?: unknown } | null)?.body === 'string' ? String((t as { body: string }).body) : '');
 
 /** Split a body by a plane: the plane, the names of the halves and which half to keep. */
 function SplitOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element {
@@ -1893,6 +1892,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'sphere': return { hide, node: <SphereOptions {...common} doc={doc} /> }; case 'torus': case 'coil': return { hide, node: <SolidOptions {...common} doc={doc} /> };
     case 'cellGrid': return { hide, node: <CellGridOptions {...common} actions={actions} /> };
     case 'scale': return { hide, node: <ScaleOptions {...common} /> };
+    case 'sweepBody': return { hide, node: <SweepBodyOptions {...common} doc={doc} /> };
     case 'split': return { hide, node: <SplitOptions {...common} doc={doc} /> };
     case 'lipJoint': return { hide, node: <LipJointOptions {...common} doc={doc} /> };
     case 'moveFace': case 'pressPull': return !pressHasContinue(a.eff) ? null :  { hide, node: <PressPullOptions {...common} actions={actions} /> };

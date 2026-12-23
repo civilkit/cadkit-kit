@@ -4,6 +4,23 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.58 - 2026-12-23
+
+- **Change a fillet into a chamfer, or back.** Right-click it in the history: the edges stay, the radius becomes an equal distance, and the change is refused if anything later would break.
+- **Intended overlaps.** Mark a press fit in the interference check and it is listed apart, so only real clashes show. It counts again if the overlap grows.
+- Motion: an angle limit between hinged parts has a side, so a door limited to 0..110 no longer swings to -110, and URDF export writes the same range. A negative minimum can now keep a part where the old plus-or-minus reading pulled it back.
+- **Delete unused parameters.** The Variables panel lists the ones nothing uses and removes them in one step.
+- **Sweep body.** A new command makes the solid a body fills while it slides, turns or screws, for tool paths, grooves and clearances.
+- **Open several files at once.** Pick or drop several parts, STEP or SolidCraft files and each opens in its own tab.
+- Motion: a distance or angle driver starts at the mate's own value instead of 0.
+- Motion: "Copy range to a limit" works on hinge, slot and slide mates: the range is set on the mate itself.
+- Motion: a value the mates cannot reach puts the slider back to the last one that solved and names what stops it.
+- Motion: the model is centred above the timeline instead of behind it.
+- Motion: a "Showing a motion pose" notice with Reset appears over the view on other tabs.
+- Motion: New study says why it is off, a key added on a track keeps the motion as it was, keys past the end of a study are reported, and Min, Max and mate names read cleanly.
+- **A solid knitted along closed rings now comes out right.** Knit closes such seams correctly.
+- **Extend surface works on joined faces, and empty parts in a STEP file are named.** Some refusals also say more clearly what to change.
+
 ## 0.8.57 - 2026-12-23
 
 - **Boundary surface: pick the four edges in any order.** They only have to close a loop.

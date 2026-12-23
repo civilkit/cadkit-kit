@@ -12,6 +12,7 @@ import { treeKey } from './treeCommands';
 import { scrollMassIntoView } from './inspect/InspectPanel';
 import { toggledEmbedMode } from './files/viewCache';
 import { dropKind, OPEN_ACCEPT, IMPORT_ACCEPT } from './files/names';
+import { planDrop } from './files/drop';
 import { displayPanel, toggleDisplayPanel } from './displayPanelState';
 import { anyHidden } from './look';
 import { type CodeMode } from './ScriptPanel';
@@ -109,6 +110,7 @@ export interface CommandsDeps {
   navPrefs: NavPrefs;
   openByKind: (name: string, read: () => Promise<string>, kind: DropKind, bytes?: () => Promise<Uint8Array>, mtl?: () => Promise<string>, buffers?: () => Promise<Record<string, Uint8Array>>) => void;
   openInspect: () => void;
+  openSeveral: (list: Array<{ name: string; text(): Promise<string>; bytes(): Promise<Uint8Array> }>) => Promise<void>;
   openPrintPlate: () => Promise<void>;
   openRender: () => Promise<void>;
   partName: string;
@@ -161,7 +163,7 @@ export interface CommandsDeps {
 }
 
 export function useCommands(deps: CommandsDeps) {
-  const { addTab, addThread, applySelection, beginPlanePick, blankPart, bodyDoubleRef, boxOn, canExport, changeNav, chooseEmbed, closeTab, doSave, draft, drawingOpen, dropFiles, edit, editFolderRun, editingId, editingIdRef, embedFor, embedNow, exportAs, exportFolder, extractFolder, folderRun, guarded, hid, hideSelected, hideTarget, holeSketchRef, importDxf, importSvg, inspect, lastPressOnCanvas, lastStep, load, measureRef, meshSolid, moveFolder, moveFolderDrag, navPrefs, openByKind, openInspect, openPrintPlate, openRender, partName, piePrefs, pluginRegistry, redraw, refSel, revealLeft, rotateSkp, scriptTabRef, seedBufRef, selectedFace, selectedId, setAsmSection, setCodeMode, setExportOpen, setHubOpen, setKindDlg, setLeftTab, setMode, setPalette, setRecogOpen, setRecoverOpen, setRefSel, setSamples, setSelectedId, setSettings, setShortcutSheet, setTab, sketchCancelRef, sketchConfirmRef, sketchFromDxf, sketchFromSvg, sketchHere, sketchHereTip, sketchKeyRef, sketchRedoRef, sketchUndoRef, sketchingRef, skpShown, switchTab, toggleBox, toggleDrawer, toggleHideFeature, toggleLeftPanel, toggleProjection, treeKeyRef, triRef, late } = deps;
+  const { addTab, addThread, applySelection, beginPlanePick, blankPart, bodyDoubleRef, boxOn, canExport, changeNav, chooseEmbed, closeTab, doSave, draft, drawingOpen, dropFiles, edit, editFolderRun, editingId, editingIdRef, embedFor, embedNow, exportAs, exportFolder, extractFolder, folderRun, guarded, hid, hideSelected, hideTarget, holeSketchRef, importDxf, importSvg, inspect, lastPressOnCanvas, lastStep, load, measureRef, meshSolid, moveFolder, moveFolderDrag, navPrefs, openByKind, openInspect, openSeveral, openPrintPlate, openRender, partName, piePrefs, pluginRegistry, redraw, refSel, revealLeft, rotateSkp, scriptTabRef, seedBufRef, selectedFace, selectedId, setAsmSection, setCodeMode, setExportOpen, setHubOpen, setKindDlg, setLeftTab, setMode, setPalette, setRecogOpen, setRecoverOpen, setRefSel, setSamples, setSelectedId, setSettings, setShortcutSheet, setTab, sketchCancelRef, sketchConfirmRef, sketchFromDxf, sketchFromSvg, sketchHere, sketchHereTip, sketchKeyRef, sketchRedoRef, sketchUndoRef, sketchingRef, skpShown, switchTab, toggleBox, toggleDrawer, toggleHideFeature, toggleLeftPanel, toggleProjection, treeKeyRef, triRef, late } = deps;
   // The owning hooks run after this one; each wrapper reads `late` at call time (from a handler, never during render).
   const startEditing = (...args: Parameters<CommandsLate['startEditing']>): ReturnType<CommandsLate['startEditing']> => late.startEditing!(...args);
   const startRedefinePlane = (...args: Parameters<CommandsLate['startRedefinePlane']>): ReturnType<CommandsLate['startRedefinePlane']> => late.startRedefinePlane!(...args);
@@ -254,7 +256,12 @@ export function useCommands(deps: CommandsDeps) {
     frame: () => openFrame(null),
     sketch3d: () => openSketch3d(null),
     cutList: () => void openCutList(),
-    open: async () => { const f = await platform.openFile({ accept: OPEN_ACCEPT }); if (f) openByKind(f.name, async () => f.text, dropKind(f.name), async () => f.bytes ?? new Uint8Array()); },
+    open: async () => {
+      const picked = await platform.openFiles({ accept: OPEN_ACCEPT });
+      if (picked.length === 1) { const f = picked[0]; openByKind(f.name, async () => f.text, dropKind(f.name), async () => f.bytes ?? new Uint8Array()); }
+      else if (planDrop(picked.map((f) => f.name)).action === 'many') await openSeveral(picked.map((f) => ({ name: f.name, text: async () => f.text, bytes: async () => f.bytes ?? new Uint8Array() })));
+      else if (picked.length) store.notify(t('files.drop.one'), 'warn');
+    },
     save: () => doSave(false),
     files: {
       saveAs: () => void doSave(true),

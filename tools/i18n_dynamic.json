@@ -209,6 +209,27 @@
   "marine.preset.outboard3",
   "marine.preset.quiet5"
  ],
+ "opt.sweepBody.motion.+": [
+  "opt.sweepBody.motion.slide",
+  "opt.sweepBody.motion.turn",
+  "opt.sweepBody.motion.screw"
+ ],
+ "app.tree.swap.+": [
+  "app.tree.swap.variableRadius",
+  "app.tree.swap.radii",
+  "app.tree.swap.points",
+  "app.tree.swap.radiusLaw",
+  "app.tree.swap.setback",
+  "app.tree.swap.chamferShape",
+  "app.tree.swap.distance2",
+  "app.tree.swap.angle",
+  "app.tree.swap.flip",
+  "app.tree.swap.perEdge",
+  "app.tree.swap.profile",
+  "app.tree.swap.rho",
+  "app.tree.swap.shape",
+  "app.tree.swap.cornerStyle"
+ ],
  "opt.op.+": [
   "opt.op.add",
   "opt.op.cut",

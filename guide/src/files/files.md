@@ -86,6 +86,8 @@ Clicking a sample opens it as a new part. Clicking a recent file reopens it if t
 
 ## Several parts in tabs
 
+Pick or drop several parts, STEP files or SolidCraft files together and each opens in a tab of its own. A STEP file opened this way comes in as a part, without the question about how to import it. Meshes and drawings go into the open part, so add those one at a time.
+
 Parts open in tabs under the top bar. Each tab keeps its own history, selection, file, camera and unsaved-changes mark. The other tabs keep running quietly.
 
 | Do | How |

@@ -298,6 +298,10 @@ export function offsetSurfaceOps(c: Ctx): EditOp[] | null {
 export function scaleOps(c: Ctx): EditOp[] | null {
   return c.doc ? [{ op: 'add', feature: { type: 'scale', factor: 2 } }] : null;
 }
+/** The solid the body fills as it slides 20 mm along X: the options panel sets the motion (slide, turn or screw) and which body. */
+export function sweepBodyOps(c: Ctx): EditOp[] | null {
+  return c.doc ? [{ op: 'add', feature: { type: 'sweepBody', translate: [20, 0, 0] } }] : null;
+}
 /** The plane a split starts from: a picked planar face, else the middle of the body across its smallest side. */
 function splitPlane(c: Ctx): Record<string, unknown> {
   const faces = faceMode(c);
@@ -761,6 +765,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-split-face', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => splitFaceOps(c) !== null, ops: splitFaceOps },
   { id: 'add-offset-surface', tab: 'Surfaces', group: 'Edit', tip: true, enabled: (c) => doc(c) && offsetSurfaceOps(c) !== null, ops: offsetSurfaceOps },
   { id: 'add-scale', tab: 'Features', group: 'Modify', enabled: (c) => hasSolid(c), ops: scaleOps },
+  { id: 'add-sweep-body', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => hasSolid(c), ops: sweepBodyOps },
   { id: 'add-split', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => hasSolid(c), ops: splitOps },
   { id: 'add-lip-joint', tab: 'Features', group: 'Modify', tip: true, enabled: (c) => hasSolid(c), ops: lipJointOps },
   { id: 'add-gear', tab: 'Features', group: 'Create', keys: 'Shift+Y', enabled: doc, ops: (c) => gearCreateOps(c) },

@@ -115,6 +115,7 @@ export function managedPaths(type: string): Set<string> {
     case 'pressPull': return new Set(['continue', 'distance', 'taper', 'mode', 'translate', 'flip']);
     case 'moveBody': return new Set(['copy', 'body']);
     case 'scale': return new Set(['factor', 'factors', 'about', 'at', 'origin']);
+    case 'sweepBody': return new Set(['translate', 'rotate', 'bodies']);
     case 'split': return new Set(['offset', 'flip', 'names', 'keep', 'target']);
     case 'lipJoint': return new Set(['offset', 'flip', 'names', 'target', 'tongue', 'height', 'width', 'widthRatio', 'inset', 'clearance']);
     case 'deleteBody': return new Set(['bodies']);
@@ -587,3 +588,12 @@ export function patchFilletDistances(eff: Wire, on: boolean): Wire {
   return { filletType: null, radius: distancesOf(eff)[0], distance: null, distance2: null };
 }
 export const patchDistance = (eff: Wire, index: 0 | 1, value: number): Wire => { const d = distancesOf(eff); d[index] = value; return { distance: d[0], distance2: d[1] }; };
+
+export type SweepMotion = 'slide' | 'turn' | 'screw';
+export const sweepMotion = (eff: Wire): SweepMotion => (!eff.rotate || typeof eff.rotate !== 'object' ? 'slide' : 'rise' in eff.rotate ? 'screw' : 'turn');
+/** A sweep body takes one motion: choosing one drops the other's fields (turn and screw keep the axis, origin and angle). */
+export function sweepMotionPatch(to: SweepMotion, eff: Wire): Wire {
+  if (to === 'slide') return { rotate: null, translate: [20, 0, 0] };
+  const { rise, ...turn } = (eff.rotate && typeof eff.rotate === 'object' ? eff.rotate : { axis: 'z', angle: 90 }) as Record<string, unknown>;
+  return { translate: null, rotate: to === 'screw' ? { ...turn, rise: rise ?? 10 } : turn };
+}

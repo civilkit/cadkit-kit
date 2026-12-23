@@ -4,7 +4,7 @@ import type { Session } from '@ck/session';
 import type { KernelMeasure } from './measure';
 import type { MassRaw } from './mass';
 
-export interface Interference { bodies: number; pairs: Array<{ a: string; b: string; volume?: number; com?: number[]; box?: { min: number[]; max: number[] }; error?: string }> }
+export interface Interference { bodies: number; pairs: Array<{ a: string; b: string; volume?: number; com?: number[]; box?: { min: number[]; max: number[] }; error?: string; /** added by the app: an overlap the part records as meant */ intended?: boolean }> }
 
 /** One span of a marched intersection curve that was not proved as traced (`repaired`: proved after points of the arc were inserted). */
 export interface IntersectionIssue { a: string; b: string; curve: number; span: number; reason: 'unsupported' | 'singular' | 'noContraction' | 'degenerate' | string; repaired?: boolean; from?: number[]; to?: number[] }

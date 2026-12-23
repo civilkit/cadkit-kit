@@ -6,6 +6,7 @@ import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { WarningEntry } from './featureWarnings';
 import type { Appearance } from '@kit/viewport';
 import type { EditOp } from '@ck/session';
+import { limitOps } from './motion/limits';
 import type { FieldSpec, FreeItem, Suggestion, SketchDraft } from '@kit/sketch';
 import type { Hidden } from './look';
 import type { InspectProps, SectionState } from './inspect/InspectPanel';
@@ -288,7 +289,7 @@ export function useTreePanel(deps: TreePanelDeps) {
         onReset: () => { pluginJointValues.value = {}; },
       } : undefined;
     })(),
-    interference: { data: inspect.props.interference, stale: inspect.props.interferenceStale, busy: inspect.props.interferenceBusy, run: inspect.props.onInterference },
+    interference: { data: inspect.props.interference, stale: inspect.props.interferenceStale, busy: inspect.props.interferenceBusy, run: inspect.props.onInterference, setIntended: inspect.props.onIntended },
   };
   motionState.attach({
     doc: (doc as { name?: string } | null)?.name, docKey: motionDocKey((doc?.features ?? []) as never), kernel: askMotionKernel(), features: (doc?.features ?? []) as never, motion: (doc as { motion?: unknown } | null)?.motion,
@@ -313,9 +314,9 @@ export function useTreePanel(deps: TreePanelDeps) {
     },
     resolve: (expr) => valueOf(expr, scopeOf(doc as PartDoc | null)),
     copyToLimits: async (mate, min, max) => {
-      const f = doc?.features.find((x) => x.id === mate) as { kind?: string; a?: string; b?: string } | undefined;
-      if (!f?.a || !f.b || !(f.kind === 'distance' || f.kind === 'angle')) return t('motion.limitsFailed');
-      const ok = await asmHost.edit([{ op: 'add', feature: { type: 'mate', kind: 'limits', of: f.kind === 'angle' ? 'angle' : 'distance', min, max, a: f.a, b: f.b } }]);
+      const ops = limitOps(doc?.features.find((x) => x.id === mate) as never, min, max);
+      if (!ops) return t('motion.limitsFailed');
+      const ok = await asmHost.edit(ops);
       if (ok) store.notify(t('motion.limitsAdded'), 'info');
       return ok ? null : t('motion.limitsFailed');
     },

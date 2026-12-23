@@ -30,7 +30,7 @@ export const filesEn = {
   'files.restored': 'Restored "{name}"',
   'files.drop.title': 'Drop a file to open it', 'files.drop.hint': '.ckpart  .json  .step  .stp  .stl  .obj  .glb  .gltf  .3mf  .sldprt  .f3d  .f3z  .skp  .dxf  .svg  .fcstd  .solidcraft  .sc  .py',
   'files.drop.unknown': 'Cannot open "{name}": only .ckpart, .json, .step, .stp, .stl, .obj, .glb, .gltf, .3mf, .sldprt, .f3d, .f3z, .skp, .dxf, .svg, .FCStd, .solidcraft, .sc and .py (Sand3D programs) files are supported.',
-  'files.drop.one': 'Drop one file at a time.',
+  'files.drop.one': 'Only parts, STEP and SolidCraft files can be opened several at a time. Add the others one by one.',
   'files.dxf.target': 'DXF opens in a sketch: a new sketch on the front plane was started.',
   'files.sldprt.partNoHistory': 'Opened {name} (SolidWorks): {faces} faces, as an editable body. The file has no feature history to rebuild (it is imported solids, as exported from another system), so the solid is kept in the part as it is.',
   'files.sldprt.partNoHistoryN': 'Opened {name} (SolidWorks): {faces} faces, as an editable body. The file has no feature history to rebuild ({bodies} imported solids, as exported from another system), so the solid is kept in the part as it is.',

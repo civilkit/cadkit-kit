@@ -191,7 +191,12 @@ export function createMotionStore() {
     }
     movable.value = out;
   };
-  const reset = () => { pose.value = null; values.value = {}; problem.value = null; contact.value = null; activeContact.value = null; };
+  /** Where a driver stands when nobody has set it: the mate's own value (0 for a hinge or a slot, the mated distance for a distance mate). */
+  const home = (mate: string): number => drivers.value?.find((d) => d.mate === mate)?.value ?? 0;
+  /** The last slider values that solved, and why a later one was refused. */
+  let solvedValues: Record<string, number> = {};
+  const stuck = signal<{ by: string | null; mate: string; value: number } | null>(null);
+  const reset = () => { solvedValues = {}; stuck.value = null; pose.value = null; values.value = {}; problem.value = null; contact.value = null; activeContact.value = null; };
 
   /** While a gesture (a key drag, a slider drag, typing in a box) is under way its edits are kept without a step; `endEdit` makes them one. */
   let gesture: { before: MotionDoc } | null = null;
@@ -210,7 +215,7 @@ export function createMotionStore() {
       save(after);
     },
     // state
-    autoKey, dragging, movable, probeStuck, pose, values, problem, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, cache, solvedChecked, computing, studyProblem, exporting, exported, selectedKey,
+    autoKey, dragging, movable, probeStuck, pose, values, problem, stuck, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, cache, solvedChecked, computing, studyProblem, exporting, exported, selectedKey,
     /** The saved motion record is the app's copy plus what was saved here since. */
     studies, study, contactSets, namedPoses, parts,
     trailTarget, trailPicking, trailShown, trailPath,
@@ -331,8 +336,14 @@ export function createMotionStore() {
       if (!r || !('poses' in r)) { problem.value = 'noKernel'; return; }
       const p = r.poses[0];
       if (!p) return;
-      if (!p.ok) { problem.value = p.error ?? 'error'; contact.value = null; activeContact.value = null; return; }
-      problem.value = null;
+      if (!p.ok) {
+        problem.value = p.error ?? 'error'; contact.value = null; activeContact.value = null;
+        // the view still shows the last pose that solved, so the sliders go back to it too (unless they have moved on already)
+        const moved = Object.keys(v).find((k) => v[k] !== (solvedValues[k] ?? home(k)));
+        if (values.value === v && moved) { values.value = { ...solvedValues }; stuck.value = { by: p.mate ?? null, mate: moved, value: solvedValues[moved] ?? home(moved) }; }
+        return;
+      }
+      problem.value = null; stuck.value = null; solvedValues = v;
 
       let nextDeltas = poseDeltas(d.components(), p);
       const meshes = bodyMeshes.value ?? d.bodyMeshes?.() ?? null;
@@ -386,7 +397,7 @@ export function createMotionStore() {
             const mates = Object.keys(v);
             if (mates.length === 1) {
               const mate = mates[0];
-              const sw = await d.sweep({ driver: mate, from: 0, to: v[mate], clearance: clearance.value });
+              const sw = await d.sweep({ driver: mate, from: home(mate), to: v[mate], clearance: clearance.value });
               if (isSweep(sw) && sw.stop.reason === 'contact') {
                 values.value = { ...values.value, [mate]: sw.reached };
                 const clampedSolve = await d.solve([{ [mate]: sw.reached }], { clearance: clearance.value });
@@ -412,7 +423,7 @@ export function createMotionStore() {
       const dr = drivers.value?.find((d) => d.mate === mate);
       const rg = dr ? rangeOf(dr, motion.value.drivers) : null;
       const x = rg ? Math.min(rg.max, Math.max(rg.min, x0)) : x0;
-      const before = values.value[mate] ?? 0;
+      const before = values.value[mate] ?? home(mate);
       const next = { ...values.value, [mate]: x };
       values.value = next;
       void store.drive(next);
@@ -513,7 +524,7 @@ export function createMotionStore() {
       const d = drivers.value?.find((x) => x.mate === mate);
       if (!d) return false;
       const cur = rangeOf(d, motion.value.drivers);
-      const next: DriverSetting = { mate, min: cur.min, max: cur.max, value: values.value[mate] ?? 0, ...patch };
+      const next: DriverSetting = { mate, min: cur.min, max: cur.max, value: values.value[mate] ?? home(mate), ...patch };
       if (!(next.min < next.max)) return false;
       save({ ...motion.value, drivers: [...motion.value.drivers.filter((x) => x.mate !== mate), next] });
       // narrowing the range takes the slider's current value in with it, so the box never shows a value the range no longer allows
@@ -527,7 +538,7 @@ export function createMotionStore() {
       finding.value = mate;
       try {
         const r = rangeOf(d, motion.value.drivers);
-        const ask = (to: number) => need().sweep({ driver: mate, from: 0, to, clearance: clearance.value });
+        const ask = (to: number) => need().sweep({ driver: mate, from: d.value, to, clearance: clearance.value });
         // past the range as saved: "Use as range" ends it just short of the stop, which a sweep to there never meets
         const all = rangeOf(d, []);
         const lo = await ask(Math.min(r.min, all.min, -1));
@@ -540,7 +551,7 @@ export function createMotionStore() {
       if (!f?.min || !f.max || !(f.min.reached < f.max.reached)) return;
       save({
         ...motion.value,
-        drivers: [...motion.value.drivers.filter((x) => x.mate !== mate), { mate, min: f.min.reached, max: f.max.reached, value: values.value[mate] ?? 0 }],
+        drivers: [...motion.value.drivers.filter((x) => x.mate !== mate), { mate, min: f.min.reached, max: f.max.reached, value: values.value[mate] ?? home(mate) }],
         limitsFound: [...((motion.value.limitsFound as unknown[] | undefined) ?? []).filter((x) => (x as { driver?: string }).driver !== mate), { driver: mate, min: f.min.stop, max: f.max.stop }],
       } as MotionDoc);
     },
@@ -554,7 +565,8 @@ export function createMotionStore() {
     label(mate: string): string {
       const d = need();
       const f = d.features.find((x) => x.id === mate);
-      return `${f?.kind ? t('asm.mate.kind.' + f.kind) : t('motion.mate')} ${d.nameOf(mate)}`;
+      const kind = f?.kind ? t('asm.mate.kind.' + f.kind) : t('motion.mate'), name = d.nameOf(mate);
+      return name.toLowerCase().startsWith(kind.toLowerCase() + ' ') ? name : `${kind} ${name}`;
     },
     nameOf(id: string): string { return need().nameOf(id); },
     /** The mate with this name (a coupling names its leader by the joint's name), or undefined. */
@@ -606,12 +618,15 @@ export function createMotionStore() {
     /** A key for `mate` at the scrub time, at the value its slider holds now. */
     addKey(mate: string) {
       const s = study();
-      if (s) store.editStudy(withKey(s, mate, time.value, values.value[mate] ?? 0, ease.value));
+      if (s) store.editStudy(withKey(s, mate, time.value, values.value[mate] ?? home(mate), ease.value));
     },
     /** A key at time `t` (a click on the timeline), at the slider's value. */
     addKeyAt(mate: string, t: number) {
       const s = study();
-      if (s) store.editStudy(withKey(s, mate, Math.max(0, Math.min(s.duration, t)), values.value[mate] ?? 0, ease.value));
+      if (!s) return;
+      const at = Math.max(0, Math.min(s.duration, t));
+      // on a track with keys the new one takes the motion's value there, so adding it does not change the motion
+      store.editStudy(withKey(s, mate, at, poseRequestAt(resolveKeys(s, deps?.resolve), at)[mate] ?? values.value[mate] ?? home(mate), ease.value));
     },
     removeKey(mate: string, index: number) {
       const s = study();
