@@ -9,7 +9,7 @@
     "apps/cad/src/controller.ts": 2693,
     "packages/solidcraft/src/import.ts": 2254,
     "packages/script/src/recorder.ts": 2018,
-    "apps/cad/src/FeatureOptions.tsx": 1982,
+    "apps/cad/src/FeatureOptions.tsx": 1921,
     "packages/aec/src/ifc.ts": 1516
   }
 }

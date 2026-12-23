@@ -8,11 +8,20 @@ const sheet = (n, origin, xDir, h, depth) => [
   { type: 'sketch', id: 'S' + n, plane: { kind: 'feature', id: 'P' + n }, constraints: [], points: [{ id: 'c', x: 0, y: (h * h - 400) / (2 * h) }, { id: 'a', x: 20, y: 0 }, { id: 'b', x: -20, y: 0 }], entities: [{ id: 'e1', type: 'arc', c: 'c', p1: 'a', p2: 'b' }] },
   { type: 'surfaceExtrude', id: 'F' + n, sketch: 'S' + n, end: 'blind', depth },
 ];
+// An arc of a 30 mm ball at longitude `lon`, from latitude a to b, revolved `angle` degrees round the upright axis.
+const D = Math.PI / 180;
+const ball = (n, lon, a, b, angle) => [
+  { type: 'plane', id: 'P' + n, mode: 'frame', origin: [0, 0, 0], xDir: [Math.cos(lon * D), Math.sin(lon * D), 0], yDir: [0, 0, 1] },
+  { type: 'sketch', id: 'S' + n, plane: { kind: 'feature', id: 'P' + n }, constraints: [], points: [{ id: 'c', x: 0, y: 0 }, { id: 'a', x: 30 * Math.cos(a * D), y: 30 * Math.sin(a * D) }, { id: 'b', x: 30 * Math.cos(b * D), y: 30 * Math.sin(b * D) }, { id: 't', x: 0, y: 0.5 }], entities: [{ id: 'e1', type: 'arc', c: 'c', p1: 'a', p2: 'b' }, { id: 'ax', type: 'line', p1: 'c', p2: 't', construction: true }] },
+  { type: 'surfaceRevolve', id: 'F' + n, sketch: 'S' + n, axis: 'ax', end: 'blind', angle },
+];
 const part = (name, feats) => ({ ...newDoc(name, feats), upAxis: 'z', seq: 40 });
 export const boundaryDoc = {
   two: () => part('Two sheets', [...sheet(1, [0, -20, 0], [1, 0, 0], 12, 15), ...sheet(2, [0, 20, 12], [-1, 0, 0], 8, 15)]),
   // four arcs meeting at (+-20, +-20, 0), each extruded outwards
   four: () => part('Four sheets', [...sheet(1, [0, -20, 0], [1, 0, 0], 12, 10), ...sheet(2, [20, 0, 0], [0, 1, 0], 7, 10), ...sheet(3, [0, 20, 0], [-1, 0, 0], 8, 10), ...sheet(4, [-20, 0, 0], [0, -1, 0], 7, 10)]),
+  // a patch of a ball: the four sheets round it carry straight on, so all four sides can be tangent
+  cap: () => part('Ball patch', [...ball(1, -38, -15, 15, 18), ...ball(2, -20, -33, -15, 40), ...ball(3, 20, -15, 15, 18), ...ball(4, -20, 15, 33, 40)]),
   fourEdges: [[0, -20, 12], [20, 0, 7], [0, 20, 8], [-20, 0, 7]],
   faceAt: [[0, -27, 12], [0, 27, 20]],
 };

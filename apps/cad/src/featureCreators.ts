@@ -17,6 +17,7 @@ import { combineBodyOps, refOf as bodyRefOf, type BodyTarget } from './bodyOps';
 import { cylinderOfFace } from './threadData';
 import { boundaryFromEdges, boundaryFromSketch, BOUNDARY_DEFAULTS } from './boundaryRules';
 import { curveEntities } from './surfaceRules';
+import { setSlot, toSlots, toWire } from './boundarySlots';
 import { thickenStart } from './thickenRules';
 import { newCellGrid } from './cellGrid';
 import { NEEDS, needsDoc } from './commandNeeds';
@@ -536,15 +537,19 @@ export function sweepSurfaceOps(c: Ctx): EditOp[] | null {
   const profile = sketches.find((f) => f.id === sel && isClosedSketch(f)) ?? sketches.filter(isClosedSketch).at(-1) ?? sketches.at(-1) ?? null;
   return profile ? [{ op: 'add', feature: { type: 'sweepSurface', profile: profile.id, path: path.id, frame: 'tangent', tolerance: 0.001 } }] : null;
 }
-/** A Coons patch: two picked edges as opposite profiles, or four picked edges (in the order picked), else the first four curves of the sketch that holds them (the selected one, else the last); G0, the continuity and tolerances are set in the form. */
+/** A boundary surface from what is selected (up to four edges, or a selected sketch of four curves), else with its slots empty: the
+ *  panel fills them. While it cannot be built it is a draft. A sheet's edge starts tangent to its sheet. */
 export function boundarySurfaceOps(c: Ctx): EditOp[] | null {
   const edges = c.mode === 'edge' ? boundaryRefs(c.selection, c.edges) : [];   // a sheet's open edge has one face
-  let boundaries = boundaryFromEdges(edges.map((e) => ({ faces: e.faces, at: e.at as [number, number, number] })));
-  if (!boundaries) {
-    const sk = sketchWhere(c, (s) => curveEntities(c.doc, s.id).length >= 4);
-    boundaries = sk ? boundaryFromSketch(sk.id, curveEntities(c.doc, sk.id)) : null;
+  let refs = boundaryFromEdges(edges.map((e) => ({ faces: e.faces, at: e.at as [number, number, number] })));
+  if (!refs) {
+    const sk = feats(c).find((f) => f.id === c.selectedId && (f.type === 'sketch') && curveEntities(c.doc, f.id).length >= 4);
+    refs = sk ? boundaryFromSketch(sk.id, curveEntities(c.doc, sk.id)) : null;
   }
-  return boundaries ? [{ op: 'add', feature: { type: 'boundarySurface', boundaries, tolerance: BOUNDARY_DEFAULTS.tolerance } }] : null;
+  const slots = (refs ?? []).reduce((s, r, k) => setSlot(s, k, r), toSlots({}));
+  const wire = toWire(slots);
+  const fields = wire ? Object.fromEntries(Object.entries(wire).filter(([, v]) => v !== null)) : { boundaries: slots.boundaries, continuity: slots.continuity, suppressed: true, draftNew: true };
+  return [{ op: 'add', feature: { type: 'boundarySurface', ...fields, tolerance: BOUNDARY_DEFAULTS.tolerance } as never }];
 }
 /** The default radius of a new blend: a tenth of the smallest dimension of the model, rounded. */
 const blendRadius = (c: Ctx): number => niceSize(c.box ?? surfaceBox(c), 0.1);
@@ -779,7 +784,7 @@ export const CREATORS: Creator[] = [
   { id: 'add-surface-loft', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && loftOps(c, true) !== null, ops: (c) => loftOps(c, true) },
   { id: 'add-sweep-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && sweepSurfaceOps(c) !== null, ops: sweepSurfaceOps },
   { id: 'add-blend-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && blendSurfaceOps(c) !== null, ops: blendSurfaceOps },
-  { id: 'add-boundary-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: (c) => doc(c) && boundarySurfaceOps(c) !== null, ops: boundarySurfaceOps },
+  { id: 'add-boundary-surface', tab: 'Surfaces', group: 'Create', tip: true, enabled: doc, ops: boundarySurfaceOps },
   { id: 'add-fill', tab: 'Surfaces', group: 'Edit', keys: 'Shift+I', tip: true, enabled: (c) => doc(c) && fillOps(c) !== null, ops: fillOps },
   { id: 'add-match-surface', tab: 'Surfaces', group: 'Edit', tip: true, enabled: (c) => doc(c) && matchSurfaceOps(c) !== null, ops: matchSurfaceOps, refusal: () => t('why.matchSurface') },
   { id: 'add-extend', tab: 'Surfaces', group: 'Edit', keys: 'Shift+X', tip: true, enabled: (c) => doc(c) && extendOps(c) !== null, ops: extendOps },

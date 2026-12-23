@@ -1,4 +1,13 @@
 {
+ "0.8.56": [
+  {
+   "id": "boundary-panel",
+   "title": "Boundary surface: press, then click",
+   "blurb": "Click two U curves and the surface appears; two V curves shape its sides if you want. A sheet edge starts tangent and says when it cannot be.",
+   "guide": "/docs/cad/modelling/surfaces.html#boundary-surface",
+   "guideText": "Boundary surface"
+  }
+ ],
  "0.8.55": [
   {
    "id": "thicken-panel",

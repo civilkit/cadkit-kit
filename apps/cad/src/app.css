@@ -2482,6 +2482,10 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .fh-dots { position: absolute; inset: 0; z-index: var(--z-vp-layer); pointer-events: none; overflow: hidden; }
 .fh-dot { position: absolute; left: 0; top: 0; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--r-4); border: 2px solid #fff; background: var(--accent); color: var(--on-accent); font: 600 var(--fs-2)/16px system-ui, sans-serif; text-align: center; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 5px #0006; }
 .boundary-tag { position: fixed; z-index: var(--z-vp-layer); transform: translate(-50%, -50%); min-width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: var(--accent); color: var(--on-accent); font: 600 var(--fs-2)/18px system-ui, sans-serif; text-align: center; pointer-events: none; box-shadow: 0 1px 5px #0006; }
+.boundary-tag:not(.bad) { min-width: 28px; border-radius: 11px; }
+.boundary-tag.bad { background: var(--danger, #c62828); color: #fff; }
+.fedit-order-row.bad .fedit-order-n, .fedit-order-row.bad .fedit-ref-text { color: var(--danger, #c62828); font-weight: 600; }
+.fedit-ref-text.empty { opacity: .6; }
 .fh-dot:hover, .fh-dot:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .fh-pop { position: fixed; z-index: 1300; width: 290px; max-height: 60vh; overflow: auto; padding: 8px; border-radius: var(--r-4); background: var(--panel); outline: 1px solid var(--line); box-shadow: var(--e-3); font: var(--fs-3) system-ui, sans-serif; color: var(--text); }
 .fh-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }

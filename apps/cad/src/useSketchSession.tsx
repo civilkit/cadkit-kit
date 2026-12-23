@@ -15,6 +15,7 @@ import { markerStyleFor } from '@kit/viewport';
 import { autoCutFlip } from './editorFixes';
 import { defaultExtrudeOp, KERNEL_SUPPORTS_NEW_BODY, nextBodyName } from './extrudeOp';
 import { featureLabel, pipeCutNotice } from './featureCreators';
+import { boundaryState, prepareBoundary } from './boundarySlots';
 import { findThickness, thickenGroup, thickenMade, thickenTryOps } from './thickenRules';
 import { hasPointEntities, holeOps, revolveOps } from './featureCommands';
 import { annotate, gridCapture, expandFocus, rectangleAxisLocks, layoutDimensions, placementsOf, placementFromPointer, setDimPlacement, resetDimPlacement, applySnapConstraints, boxSelect, conflictingGeometry, constraintTargets, definitionMap, deleteEntity, fullyDefine, makeDriven, makeDriving, replaceCandidates, withoutConstraint, refAnnotations, refDimsOf, shownValue, removeDimension, removeRefDim, toggleRadiusDiameter, markNewAsConstruction, setConstruction, entityDims, entityShape, pickEntity, withPickedEntity, pointDims, removeConstraintById, setConstraintValue, setEntityDim, setPointDim, snapAt, alignSourceAt, toolById, OFFSET_FACE_KEY, sketchReferenceEdges, buildModelSnaps, attachModelSnap, constrainTypedPoint, newPointAt, opensCoordBox, coordBoxText, EMPTY_MODEL_SNAPS, TypedPoint, ExtrusionSpan, ModelSnaps, SnapHit, ToolEnv, ToolEvent, ToolOutput, describeFree, freeParts, suggestionsFor, applySuggestion, tooltipItems, effectiveMarkMode, freedomHighlight, withoutSuggestion, Suggestion } from '@kit/sketch';
@@ -1180,7 +1181,7 @@ export function useSketchSession(deps: SketchDeps) {
   };
   // Add the feature the ops describe as one edit, clear the selection that fed it, and open the Editor on it.
   // features whose first try is kept as a draft in their editor when the kernel refuses it (the toast alone left nothing to fix)
-  const DRAFTABLE = new Set(['projectCurve', 'loft', 'shell', 'extrude', 'revolve', 'fillet', 'chamfer', 'sweep', 'edgeFlange', 'hem', 'sheetCorner', 'surfaceOffset', 'moveFace', 'extend', 'blendSurface', 'rib', 'pipe', 'dome']);
+  const DRAFTABLE = new Set(['projectCurve', 'loft', 'shell', 'extrude', 'revolve', 'fillet', 'chamfer', 'sweep', 'edgeFlange', 'hem', 'sheetCorner', 'surfaceOffset', 'moveFace', 'extend', 'blendSurface', 'rib', 'pipe', 'dome', 'boundarySurface']);
   const newFeatureRef = useRef<string | null>(null);   // the feature just made and not yet accepted: accepting a new boss offers to round its junction
   /** Offer, as a toast with a button, to fillet the edges where the boss `id` meets the older body (the fillet opens with them picked). */
   const offerJunction = (id: string) => {
@@ -1212,6 +1213,17 @@ export function useSketchSession(deps: SketchDeps) {
     if (!why.ok && why.diagnosis) setPreviewDiag({ d: why.diagnosis, fresh: [] });
   };
   const createFeature = async (ops: EditOp[]) => {
+    if (ops.length === 1 && ops[0].op === 'add' && (ops[0].feature as { type?: string }).type === 'boundarySurface') {
+      store.select([]);
+      const op = await prepareBoundary((o) => controller.tryOps(o), ops[0]);
+      ops = [op.op];
+      if (op.draft) {   // slots still empty: the panel opens on a draft, with nothing to report
+        const r = await controller.edit(ops), added = controller.document()?.features.at(-1);
+        redraw((n) => n + 1);
+        if (r.ok && added) { newFeatureRef.current = boundaryState.id = added.id; startEditing(added.id); }
+        return;
+      }
+    }
     if (ops.length && ops.every((o) => o.op === 'add' && (o.feature as { type?: string }).type === 'thicken')) return createThicken(ops);
     const before = controller.document()?.features.length ?? 0;
     // the picked edges, faces or corners are consumed by the feature: clear them first so the rebuild does not report them as lost
@@ -1251,7 +1263,7 @@ export function useSketchSession(deps: SketchDeps) {
       if (n) store.notify(t(n === 'surface' ? 'app.pipeCut.surface' : 'app.pipeCut.nothing'), 'warn');
     }
     if (added && opensInEditSubd(added)) { setSelectedId(added.id); setLeftTab('Features'); return; }   // a new SubD solid goes straight to its cage and the Edit SubD card, not the property form
-    if (added) { newFeatureRef.current = added.id; startEditing(added.id); }
+    if (added) { newFeatureRef.current = added.id; if (added.type === 'boundarySurface') boundaryState.id = added.id; startEditing(added.id); }
   };
   const fieldEvent = (id: string, value: number | null, commit: boolean, expr?: string) => {
     if (commit) {

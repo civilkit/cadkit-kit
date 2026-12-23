@@ -384,7 +384,8 @@ export function FeatureEditor(p: {
     // A picked value arriving through props lands in the draft, once per pick: the pick prop stays set after it, and re-applying it on
     // every render would undo whatever the user then changes in that field (a Shapes checkbox after a click on a region of the view).
     seenPicked.current = p.picked;
-    if (draft[p.picked.path] !== p.picked.value) applyPicked(p.picked.path, p.picked.value);
+    if (p.picked.path === '*') apply2(p.picked.value as Record<string, unknown>);   // one pick that sets several fields
+    else if (draft[p.picked.path] !== p.picked.value) applyPicked(p.picked.path, p.picked.value);
   }
 
   const confirm = (e?: { shiftKey?: boolean }): void => {

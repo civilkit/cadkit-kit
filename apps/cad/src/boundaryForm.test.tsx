@@ -23,24 +23,25 @@ describe('telling the sides apart', () => {
     const view = { project: (at: number[]) => ({ x: at[0] * 100, y: at[1] * 100 }), onFrame: () => () => {} };
     return render(<FeatureEditor feature={sides} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} onRefHover={hover} options={(a) => optionsFor(a, doc, { view } as never)} />);
   };
-  it('names each side by the feature its edge belongs to, not by a face name', () => {
+  it('the two curves of a two-curve surface are U1 and U2, named by their sheet', () => {
     const c = draw().container;
     expect(c.querySelector('[data-path="boundaries.0"]')!.textContent).toBe('Edge of Arch');
-    expect(c.querySelector('[data-path="boundaries.1"]')!.textContent).toBe('Edge of Lower sheet');
+    expect(c.querySelector('[data-path="boundaries.2"]')!.textContent).toBe('Edge of Lower sheet');
+    expect(c.querySelector('[data-slot="V1"]')!.textContent).toContain('Made for you');
   });
   it('lights the edge of the row under the pointer', () => {
     const lit: unknown[] = [];
     const c = draw((_p, r) => lit.push(r)).container;
-    const row = c.querySelector('[data-path="boundaries.1"]')!;
+    const row = c.querySelector('[data-path="boundaries.2"]')!;
     fireEvent.mouseEnter(row);
     fireEvent.mouseLeave(row);
     expect(lit).toEqual([{ kind: 'edge', faces: ['W2.S.e1'], at: [4, 5, 6] }, null]);
   });
-  it('puts the row number on each edge in the view, and takes them away with the panel', async () => {
+  it('puts the row name on each edge in the view, and takes them away with the panel', async () => {
     const m = draw();
     await new Promise((r) => setTimeout(r, 50));
     const tags = [...document.querySelectorAll<HTMLElement>('.boundary-tag')];
-    expect(tags.map((t) => [t.textContent, t.style.left, t.style.top])).toEqual([['1', '100px', '200px'], ['2', '400px', '500px']]);
+    expect(tags.map((t) => [t.textContent, t.style.left, t.style.top])).toEqual([['U1', '100px', '200px'], ['U2', '400px', '500px']]);
     m.unmount();
     expect(document.querySelectorAll('.boundary-tag')).toHaveLength(0);
   });
@@ -50,13 +51,25 @@ describe('boundary surface panel', () => {
   it('shows a Magnitude for the tangent side only, and no face box for a sheet edge', () => {
     const c = mount().container;
     expect(c.querySelector('[data-path="magnitude.0"]')).not.toBeNull();
-    expect(c.querySelector('[data-path="magnitude.1"]')).toBeNull();
+    expect(c.querySelector('[data-path="magnitude.2"]')).toBeNull();
     expect(c.querySelector('[data-path="neighbours.0"]')).toBeNull();
-    expect(c.querySelector('[data-note="count"]')).toBeNull();
   });
-  it('Pick beside a side asks the view for that side', () => {
+  it('Pick beside a row asks the view for that row', () => {
     const m = mount();
-    fireEvent.click(m.container.querySelector('[data-act="replace-1"]')!);
+    fireEvent.click(m.container.querySelector('[data-act="pick-1"]')!);
     expect(m.asked).toEqual(['boundaries.1']);
+  });
+  it('Clear empties a row', () => {
+    const drafts: Array<Record<string, unknown>> = [];
+    const r = render(<FeatureEditor feature={feature} onDraft={(d) => drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, doc)} />);
+    fireEvent.click(r.container.querySelector('[data-act="clear-0"]')!);
+    expect((drafts.at(-1)!.boundaries as unknown[])[0]).toBeNull();
+  });
+  it('a new panel with nothing picked asks for U1 at once', async () => {
+    const asked: string[] = [];
+    const draft = { type: 'boundarySurface', id: 'B2', boundaries: [null, null, null, null], draftNew: true };
+    render(<FeatureEditor feature={draft} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} onPickRequest={(p: string) => asked.push(p)} options={(a) => optionsFor(a, doc)} />);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(asked).toEqual(['boundaries.0']);
   });
 });

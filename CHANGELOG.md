@@ -4,6 +4,13 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.56 - 2026-12-23
+
+- **Boundary surface: press it, then click the edges.** Two U curves and two optional V curves, each with Pick and Clear, and the surface shows as soon as the U curves are in.
+- **Fillets at the base of bosses on SubD surfaces now build.** Round, slot and rounded-rectangle bosses work; sharp-cornered bosses and rounded-rectangle cuts are still refused.
+- **Some bad solids are now refused with a reason.** Shells whose walls cross or that leave a pocket solid, chamfers or fillets that would swallow a small boss, moved or offset faces that cross, self-crossing lofts and profiles, and flattening scales.
+- **Deleting in an assembly no longer takes inserted parts with it** when a wizard is run again or an agent deletes.
+
 ## 0.8.55 - 2026-12-22
 
 - **Propeller wizard: the preview builds when a section or the bore is taken away.**

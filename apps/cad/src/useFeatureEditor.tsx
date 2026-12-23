@@ -1,6 +1,7 @@
 // The feature editor session: the feature being edited and its draft, the live preview and its diagnostics,
 // the draft operations (opsFromDraft, onDraft, onConfirm, onCancel), the edge-flange sketch editing, threads,
 // the move/rotate ball and the contextual handles. Extracted from main.tsx.
+import { boundaryOps, boundaryStateFor, faultOf, keepTangent, tangencyRefused, toSlots, toWire } from './boundarySlots';
 import { findMax, findThickness, thickenGroup, thickenGroupOps, thickenMade, thickenSurfaces, thickenTryOps } from './thickenRules';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
@@ -272,6 +273,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
   const opsFromDraft = (next: Record<string, unknown>, thread?: HoleThread | null): EditOp[] => {
     if (!editingFeature) return [];
     const feats = (doc?.features ?? []) as unknown as Array<Record<string, unknown>>;
+    if (editingFeature.type === 'boundarySurface' && editingId) return boundaryOps(editingFeature as unknown as Record<string, unknown>, editingId, next);
     if (editingFeature.type === 'thicken' && editingId) return thickenGroupOps(feats, thickenIds(editingId), next);
     const ops = editingFeature.type === 'thread' && groupIds.length > 1
       ? groupIds.flatMap((id) => { const f = feats.find((x) => x.id === id); return f ? opsOne(f, id, next) : []; })
@@ -326,7 +328,21 @@ export function useFeatureEditor(deps: FeatureDeps) {
     const ops = wire && 'ops' in wire ? [...helixOps, ...wire.ops] : helixOps;
     // the draft is back to what the model already has (a radius typed 6, then 10 again): nothing to preview, and the view must go back to the model, not stay on the earlier preview
     if (!ops.length) { void controller.cancelPreview().then(() => redraw((n) => n + 1)); setPreviewHint(null); setPreviewDiag(null); return; }
-    void controller.preview(ops).then((r) => {
+    void controller.preview(ops).then(async (r) => {
+      if (editingFeature?.type === 'boundarySurface' && editingId && !r.stale) {
+        const st = boundaryStateFor(editingId), slots = toSlots({ ...editingFeature, ...next }), root = r.ok ? null : r.diagnosis?.roots[0];
+        st.fault = root ? faultOf(slots, root.params) : null;
+        const auto = root && tangencyRefused(root.code) ? [...st.auto].filter((k) => slots.continuity[k] === 'G1') : [];
+        const touching = (flat: number[]) => slots.continuity.map((c, k) => (flat.includes(k) ? 'G0' : c));
+        const flat = auto.length ? await keepTangent(async (rows) => (await controller.tryOps(boundaryOps(editingFeature, editingId, { ...next, continuity: touching(rows) }))).ok, auto) : null;
+        if (draftRef.current !== next) return;   // changed while the sides were being tried: that preview answers
+        if (flat?.length) {   // tangent sides the panel chose itself that cannot be made: touching, and their rows say so
+          for (const k of flat) { st.auto.delete(k); st.fell.add(k); }
+          st.fault = null;   // the retry is what the panel shows
+          setHandleInject((x) => ({ seq: (x?.seq ?? 0) + 1, patch: { ...slots, continuity: touching(flat) } }));
+          return;
+        }
+      }
       onPreviewResult(r);
       // a height typed past the tip: the field takes the number the model has, and the panel says why
       if (r.tip) { setPicked({ path: 'depth', value: r.tip.maxHeight, once: true }); setDraft({ ...next, depth: r.tip.maxHeight }); setPreviewHint(t('tip.limited', { h: String(Math.round(r.tip.maxHeight * 100) / 100) })); }
@@ -336,6 +352,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
     app.viewport?.highlightSketchEntities(null, []);
     if (noRoundEdges(editingFeature?.type, next)) { setPreviewHint(t('ui.editor.pickEdgesNote')); setPreviewDiag(null); return; }   // nothing to round yet: stay in the editor and say what to pick
     const ops = opsFromDraft(next, thread);
+    if (editingFeature?.type === 'boundarySurface' && !toWire(toSlots({ ...editingFeature, ...next }))) { setPreviewHint(t('opt.boundary.incomplete')); return; }
     if (editingFeature?.type === 'thicken' && Array.isArray(next.surfaces) && !next.surfaces.length) { setPreviewHint(t('opt.thicken.noSurface')); return; }
     const moved = ops.find((o) => o.op === 'move' && o.id === editingId) as { to: number } | undefined;
     const movedAfter = moved ? (controller.document()?.features ?? [])[moved.to] : undefined;

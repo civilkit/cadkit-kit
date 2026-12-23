@@ -5,6 +5,7 @@ import type { PartDoc } from '@ck/part-model';
 import { RefHoverContext } from '@kit/ui';
 import { curveRefLabel } from './curveRules';
 import { t } from './i18n';
+import { slotName } from './boundarySlots';
 
 type Wire = Record<string, unknown>;
 /** The view as the card needs it: a world point in client pixels (null when off screen) and a call after every frame. */
@@ -24,8 +25,9 @@ export function SideName(p: { doc: PartDoc | null; r: Wire; i: number }): JSX.El
   return <span class="fedit-ref-text" data-path={path} tabIndex={0} onMouseEnter={() => rh?.hover?.(path, p.r)} onMouseLeave={() => rh?.hover?.(path, null)} onFocus={() => rh?.hover?.(path, p.r)} onBlur={() => rh?.hover?.(path, null)}>{sideName(p.doc, p.r) || t('opt.boundary.curve', { n: String(p.i + 1) })}</span>;
 }
 
-/** Drawn on the page body, not in the card: the card's glass would otherwise move `position: fixed` with it. */
-export function SideTags(p: { refs: Wire[]; view?: TagView }): null {
+/** Drawn on the page body, not in the card: the card's glass would otherwise move `position: fixed` with it. Each filled row's name sits
+ *  on its curve; `bad` marks the corner a refusal is about. */
+export function SideTags(p: { refs: Array<Wire | null>; view?: TagView; bad?: number[] | null }): null {
   const host = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = document.body.appendChild(document.createElement('div'));
@@ -35,12 +37,13 @@ export function SideTags(p: { refs: Wire[]; view?: TagView }): null {
   useEffect(() => {
     const view = p.view, el = host.current;
     if (!view || !el) return;
-    const draw = (): void => render(<>{p.refs.map((r, i) => {
-      const at = Array.isArray(r.at) ? view.project(r.at as number[]) : null;
-      return at ? <span key={i} class="boundary-tag" style={{ left: Math.round(at.x) + 'px', top: Math.round(at.y) + 'px' }}>{i + 1}</span> : null;
-    })}</>, el);
+    const tag = (at: readonly number[], text: string, cls: string, key: string) => { const q = view.project(at); return q ? <span key={key} class={cls} style={{ left: Math.round(q.x) + 'px', top: Math.round(q.y) + 'px' }}>{text}</span> : null; };
+    const draw = (): void => render(<>
+      {p.refs.map((r, i) => (r && Array.isArray(r.at) ? tag(r.at as number[], slotName(i), 'boundary-tag', String(i)) : null))}
+      {p.bad ? tag(p.bad, '!', 'boundary-tag bad', 'bad') : null}
+    </>, el);
     draw();
     return view.onFrame(draw);
-  }, [p.refs, p.view]);
+  }, [p.refs, p.view, p.bad]);
   return null;
 }

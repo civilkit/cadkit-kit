@@ -3,6 +3,7 @@
 // order and the effect order are unchanged from the inline code). The state block refers to a few
 // values owned by hooks that run after it; those are read through a late-bound object from the
 // callbacks and effects that run after the owning hook has filled it.
+import { nextSlot, notePick, pickedSide, setSlot, toSlots } from './boundarySlots';
 import { thickenGroup, thickenMade, thickenSurfaceOf, thickenSurfaces, toggleSurface } from './thickenRules';
 import { setPlaneUp, type PlaneId } from './planeNames';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -13,7 +14,6 @@ import { MODE_FILTER, type DisplayLayer } from '@kit/store';
 import { Viewport } from '@kit/viewport';
 import { tangentChainOn, chainSelection } from './roundChain';
 import { edgePolylines, refLight, type RefWorld } from './refHover';
-import { replaceBoundary } from './boundaryRules';
 import { faceNames, pickValue, LIST_PATHS } from './featureCommands';
 import { selectionInField } from './listPick';
 import { type TypedPoint, type FieldSpec, type PanelSpec, type ToolOutput, type FreeItem, type Suggestion } from '@kit/sketch';
@@ -539,14 +539,23 @@ export function useAppState(deps: AppStateDeps) {
       if (added.length) listPickRef.current?.(added, true);
       return;
     }
+    const side = /^boundaries\.(\d)$/.exec(pickingPath);
+    if (side && editingId) {   // one curve of a boundary surface: it goes in its row, and the next empty row asks for its curve
+      const ref = pickedSide(sel[0], controller.bodyEdges(), editingId);
+      if (!ref) return;
+      const k = Number(side[1]), cur = toSlots({ boundaries: fieldNow(editingId, 'boundaries'), continuity: fieldNow(editingId, 'continuity'), neighbours: fieldNow(editingId, 'neighbours'), magnitude: fieldNow(editingId, 'magnitude') });
+      const slots = setSlot(cur, k, ref);
+      notePick(editingId, k, ref);
+      draftRef.current = { ...draftRef.current, ...slots };
+      setPicked({ path: '*', value: slots });
+      const next = nextSlot(slots.boundaries);
+      setPickingPath(next === null ? null : `boundaries.${next}`);
+      store.select([]);
+      return;
+    }
     const value = pickValue(pickingPath, sel, controller.bodyEdges(), tangentChainOn());
     if (value !== null) {
-      const side = /^boundaries\.(\d)$/.exec(pickingPath);
-      if (side) {
-        const patch = replaceBoundary({ boundaries: fieldNow(editingId, 'boundaries'), neighbours: fieldNow(editingId, 'neighbours') }, Number(side[1]), value as Record<string, unknown>);
-        draftRef.current = { ...draftRef.current, ...patch };
-        setPicked({ path: 'boundaries', value: patch.boundaries });
-      } else setPicked({ path: pickingPath, value });
+      setPicked({ path: pickingPath, value });
       setPickingPath(null);
     }
   }, [store.selection.value, pickingPath]);
