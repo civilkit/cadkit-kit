@@ -1,6 +1,13 @@
 {
  "0.8.56": [
   {
+   "id": "subd-boss-fillet",
+   "title": "Fillet a boss on a SubD surface",
+   "blurb": "Fillets at the base of round, slot and rounded-rectangle bosses on SubD surfaces now build. Sharp-cornered ones and rounded-rectangle cuts are still refused.",
+   "guide": "/docs/cad/modelling/edges.html#fillet",
+   "guideText": "Fillet"
+  },
+  {
    "id": "boundary-panel",
    "title": "Boundary surface: press, then click",
    "blurb": "Click two U curves and the surface appears; two V curves shape its sides if you want. A sheet edge starts tangent and says when it cannot be.",

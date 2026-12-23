@@ -3,7 +3,7 @@
 // order and the effect order are unchanged from the inline code). The state block refers to a few
 // values owned by hooks that run after it; those are read through a late-bound object from the
 // callbacks and effects that run after the owning hook has filled it.
-import { nextSlot, notePick, pickedSide, setSlot, toSlots } from './boundarySlots';
+import { nextSlot, pickedSide, placeSide, toSlots } from './boundarySlots';
 import { thickenGroup, thickenMade, thickenSurfaceOf, thickenSurfaces, toggleSurface } from './thickenRules';
 import { setPlaneUp, type PlaneId } from './planeNames';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -544,8 +544,7 @@ export function useAppState(deps: AppStateDeps) {
       const ref = pickedSide(sel[0], controller.bodyEdges(), editingId);
       if (!ref) return;
       const k = Number(side[1]), cur = toSlots({ boundaries: fieldNow(editingId, 'boundaries'), continuity: fieldNow(editingId, 'continuity'), neighbours: fieldNow(editingId, 'neighbours'), magnitude: fieldNow(editingId, 'magnitude') });
-      const slots = setSlot(cur, k, ref);
-      notePick(editingId, k, ref);
+      const slots = placeSide(editingId, cur, k, ref, controller.bodyEdges());
       draftRef.current = { ...draftRef.current, ...slots };
       setPicked({ path: '*', value: slots });
       const next = nextSlot(slots.boundaries);

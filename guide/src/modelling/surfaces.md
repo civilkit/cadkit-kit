@@ -108,7 +108,7 @@ Boundary surface makes one sheet (a Coons patch, a smooth blend of its sides) be
 4. Each row is **Touching (G0)** or **Tangent (G1)**. The edge of a sheet starts tangent to its sheet; if the surface cannot be made that way, the row falls back to touching and says so, and the other rows stay tangent where they can (U1 and U2 are tried first). **Magnitude** (1 by default, up to 10) sets how far a tangent side holds its direction. A tangent side that is not a sheet edge needs a face named.
 5. Confirm.
 
-Edges or a sketch of four curves selected beforehand fill the rows. With four curves, U1, V1, U2, V2 go round the loop: each must start where the one before ends. If two curves do not meet or cross, the message names the two rows and the corner is marked in the view.
+Edges or a sketch of four curves selected beforehand fill the rows. With four curves you can pick the edges in any order: they only have to close a loop, and the rows are arranged so that U1 and U2 face each other. If two curves do not meet or cross, the message names the two rows and the corner is marked in the view.
 
 The tolerances are the largest distance of the sides from your curves (0.001 mm), the largest gap at a corner (0.00001 mm) and the largest tangent angle error (0.1 degrees). Curvature continuity (G2, G3) is not offered. If the curves do not meet, cross, fold the patch or are too detailed, the command says which boundary and where.
 

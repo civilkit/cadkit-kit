@@ -243,7 +243,7 @@ export const helpStrings: Record<string, string | Record<string, string>> = {
   'help.feature.blendSurface.name': 'Blend surface',
   'help.feature.blendSurface.sum': 'Pick two faces and a radius to roll a ball between them and keep the blend as a surface.',
   'help.feature.boundarySurface.name': 'Boundary surface',
-  'help.feature.boundarySurface.sum': 'Two edges, or four curves round a loop, become one surface; each picked side can touch its neighbour or be tangent to it.',
+  'help.feature.boundarySurface.sum': 'Two edges, or four curves that close a loop, picked in any order, become one surface; each picked side can touch its neighbour or be tangent to it.',
   'help.feature.matchSurface.name': 'Match surface',
   'help.feature.matchSurface.sum': 'Move the edge of one surface so it meets another along a shared edge, touching (G0), tangent (G1) or with matching curvature (G2, G3).',
   'help.feature.freeform.name': 'Freeform',

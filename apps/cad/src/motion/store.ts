@@ -14,6 +14,8 @@ import { exportClip, ClipError, browserBytes, browserDecode, browserSleep, type 
 type Fail = { error: string; mate?: string } | null;
 export interface ActiveContactBadge { setId?: string; bodyA: string; bodyB: string; penetrationMm?: number }
 export interface MotionDeps {
+  /** Which document this is (its name): the panel's own settings start again in another one. */
+  doc?: string;
   /** A string that changes when the document changes in a way that can change the drivers (mates, parts). */
   docKey: string;
   /** The kernel build the poses are solved by (a hash of its wasm); '' when it is not known: a stored solve then never matches another build. */
@@ -36,8 +38,8 @@ export interface MotionDeps {
   resolve?(expr: string): number | null;
   /** How long a probe of the movable-parts search may take before it is given up (ms, default 15000). */
   probeMs?: number;
-  /** Keep the motion settings in the document (not an undo step). */
-  save(m: MotionDoc): void;
+  /** Keep the motion settings in the document; `step` makes it one undo step (a solve's stored poses are not one). */
+  save(m: MotionDoc, step?: boolean): void;
   clip?: {
     show(pose: ReadonlyMap<string, Rigid> | null): void;
     capture(): Promise<Blob | null>;
@@ -150,7 +152,7 @@ export function createMotionStore() {
     const sx = st === 'fresh' && otherKernel(cachedOf(motion.value, sd.id)) ? 'stale' : st;
     cache.value = sx === 'stale' && solvedHere.has(sd.id) ? 'none' : sx;   // an edit made in this session solves again when played: nothing to warn about
   };
-  const dropSolved = () => { trailTarget.value = null; trailPicking.value = false; player?.pause(); player = null; token++; solved.value = null; playing.value = false; studyProblem.value = null; computing.value = false; refreshCache(); };
+  const dropSolved = (keepTrail = false) => { if (!keepTrail) trailTarget.value = null; trailPicking.value = false; player?.pause(); player = null; token++; solved.value = null; playing.value = false; studyProblem.value = null; computing.value = false; refreshCache(); };
   /** The nudge (degrees or mm) each driver is tried with to see which parts it moves: small, since a big one asks more of a mechanism that cannot move. */
   const PROBE_STEP = 0.5, PROBE_MS = 15000;
   const TIMED_OUT = Symbol('timed out');
@@ -191,10 +193,22 @@ export function createMotionStore() {
   };
   const reset = () => { pose.value = null; values.value = {}; problem.value = null; contact.value = null; activeContact.value = null; };
 
-  const save = (m: MotionDoc) => { motion.value = m; need().save(m); };
+  /** While a gesture (a key drag, a slider drag, typing in a box) is under way its edits are kept without a step; `endEdit` makes them one. */
+  let gesture: { before: MotionDoc } | null = null;
+  // (the document now differs from what `attach` last read, so it is read again: an undo that brings that very value back must be seen)
+  const save = (m: MotionDoc, step = true) => { motion.value = m; motionKey = ''; motionObj = undefined; need().save(m, step && !gesture); };
   const saveStudy = (s: Study) => { save({ ...motion.value, studies: withStudy(motion.value, s) } as MotionDoc); };
 
   const store = {
+    beginEdit() { gesture ??= { before: motion.value }; },
+    endEdit() {
+      const g = gesture;
+      gesture = null;
+      const after = motion.value;
+      if (!g || after === g.before) return;
+      save(g.before, false);   // the step's "before" is what the document held before the gesture
+      save(after);
+    },
     // state
     autoKey, dragging, movable, probeStuck, pose, values, problem, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, cache, solvedChecked, computing, studyProblem, exporting, exported, selectedKey,
     /** The saved motion record is the app's copy plus what was saved here since. */
@@ -208,13 +222,22 @@ export function createMotionStore() {
 
     /** Called on every redraw of the app: hands over the document and the services. Refreshes what depends on the document when it changed. */
     attach(d: MotionDeps) {
+      if (deps && d.doc !== deps.doc) clearance.value = 0;
       deps = d;
       const mk = d.motion === motionObj ? motionKey : JSON.stringify(d.motion ?? null);   // (the stored solves are large: a motion object that is the same one is not looked at again)
       motionObj = d.motion;
       if (mk !== motionKey) {
         motionKey = mk;
+        const before = studyKey();
         motion.value = readMotion(d.motion);
         stopOnContact.value = readStopOnContact(d.motion);
+        // changed from outside the panel (undo, redo): what was solved for the study as it was is dropped, and the view follows it
+        if (before && studyKey() !== before && d.docKey === docKey) {
+          clearance.value = study()?.clearance ?? 0;
+          selectedKey.value = null;
+          dropSolved();
+          if (pose.value && study()?.tracks.length) void store.seek(time.value);
+        }
       }
       if (d.docKey !== docKey) {
         const first = docKey === '';
@@ -483,7 +506,8 @@ export function createMotionStore() {
       if (!hasTrack && t > 0.5 / FPS) next = withKey(next, mate, 0, before, ease.value);
       store.editStudy(withKey(next, mate, t, x, ease.value));
     },
-    setClearance(c: number) { clearance.value = Number.isFinite(c) && c >= 0 ? c : 0; },
+    /** The clearance of the panel is the open study's too: what Find limits stops at, a study reports. */
+    setClearance(c: number) { clearance.value = Number.isFinite(c) && c >= 0 ? c : 0; if (study()) store.editStudy({ clearance: clearance.value }); },
     /** Set the range; false when it is refused (Min must be below Max), so the box can say so and show the range as it is. */
     setRange(mate: string, patch: Partial<DriverSetting>): boolean {
       const d = drivers.value?.find((x) => x.mate === mate);
@@ -504,8 +528,10 @@ export function createMotionStore() {
       try {
         const r = rangeOf(d, motion.value.drivers);
         const ask = (to: number) => need().sweep({ driver: mate, from: 0, to, clearance: clearance.value });
-        const lo = await ask(Math.min(r.min, -1));
-        const hi = await ask(Math.max(r.max, 1));
+        // past the range as saved: "Use as range" ends it just short of the stop, which a sweep to there never meets
+        const all = rangeOf(d, []);
+        const lo = await ask(Math.min(r.min, all.min, -1));
+        const hi = await ask(Math.max(r.max, all.max, 1));
         found.value = { ...found.value, [mate]: { min: isSweep(lo) ? lo : null, max: isSweep(hi) ? hi : null } };
       } finally { finding.value = null; }
     },
@@ -544,12 +570,12 @@ export function createMotionStore() {
     newStudy() {
       const all = studies();
       const id = newStudyId(all);
-      saveStudy({ id, name: t('motion.study.name', { n: id.slice(1) }), duration: 4, loop: 'once', clearance: 0, tracks: [] });
+      saveStudy({ id, name: t('motion.study.name', { n: id.slice(1) }), duration: 4, loop: 'once', clearance: clearance.value, tracks: [] });
       studyId.value = id;
       time.value = 0;
       dropSolved();
     },
-    selectStudy(id: string) { studyId.value = id; time.value = 0; selectedKey.value = null; dropSolved(); },
+    selectStudy(id: string) { studyId.value = id; time.value = 0; selectedKey.value = null; clearance.value = study()?.clearance ?? 0; dropSolved(); },
     /** Solve the study again and keep the result: the button of a stale (or any) stored solve. */
     async resolve(): Promise<Solved | null> { dropSolved(); return store.build(true); },
     deleteStudy() {
@@ -565,7 +591,11 @@ export function createMotionStore() {
       if (!s) return;
       const before = studyKey();
       saveStudy({ ...s, ...patch });
-      if (JSON.stringify([patch.duration ?? s.duration, patch.loop ?? s.loop, patch.clearance ?? s.clearance, patch.tracks ?? s.tracks]) !== before) dropSolved();
+      if (JSON.stringify([patch.duration ?? s.duration, patch.loop ?? s.loop, patch.clearance ?? s.clearance, patch.tracks ?? s.tracks]) === before) return;
+      // keys set (a slider moved with Auto key on) keep the trail, drawn again over the study as it is now; anything else drops it
+      const keys = Object.keys(patch).every((k) => k === 'tracks' || k === 'id' || (patch as Record<string, unknown>)[k] === (s as unknown as Record<string, unknown>)[k]);
+      dropSolved(keys);
+      if (trailTarget.value) void store.build();
     },
     /** Whether solving this study checks for collisions (see `collideOf`); the solved poses are dropped, as they were made with the other setting. */
     collides(): boolean { const s = study(); return s ? collideOf(s) : false; },
@@ -587,6 +617,8 @@ export function createMotionStore() {
       const s = study();
       if (s) store.editStudy(withoutKey(s, mate, index));
       selectedKey.value = null;
+      // the view shows what is left of the study, not the pose the deleted key held
+      if (pose.value && study()?.tracks.some((tr) => tr.keys.length)) void store.seek(time.value);
     },
     /** Pick a key (and go to its time). */
     selectKey(mate: string, index: number) {
@@ -651,7 +683,7 @@ export function createMotionStore() {
       // keep it with the document (not an undo step) so the next session plays it without the kernel
       const entry = { ...encodeSolved(out, currentKey(), deps?.kernel ?? ''), ms: Date.now() - began, collide };
       const rest = withCached(motion.value, s.id, entry);
-      save({ ...motion.value, solved: rest } as MotionDoc);
+      save({ ...motion.value, solved: rest } as MotionDoc, false);
       refreshCache();
       return out;
     },

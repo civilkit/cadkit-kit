@@ -53,6 +53,7 @@ function useCompact(): boolean {
 }
 
 export function MotionTimeline({ store, hasClip, embedded = false }: { store: MotionStore; hasClip: boolean; embedded?: boolean }): JSX.Element {
+  const [armed, setArmed] = useState<string | null>(null);   // Delete study asks: the first press arms it
   useEffect(() => store.use(), [store]);
   const s = useSig(() => {
     const study = store.study();
@@ -114,7 +115,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
 
   const secondary = study ? (
     <>
-      <button class="btn" onClick={() => store.deleteStudy()}>{t('motion.study.delete')}</button>
+      <button data-study-delete class={'btn' + (armed === study.id ? ' on' : '')} onBlur={() => setArmed(null)} onClick={() => { if (armed === study.id) { setArmed(null); store.deleteStudy(); } else setArmed(study.id); }}>{t(armed === study.id ? 'motion.study.deleteConfirm' : 'motion.study.delete')}</button>
       <label class="mtl-f"><span>{t('motion.study.duration')}</span><input {...numberAttrs('positive')} type="number" min="0.1" step="any" value={study.duration} aria-label={t('motion.study.duration')} onChange={(ev) => store.setDuration(parseFloat((ev.target as HTMLInputElement).value))} /></label>
       <label class="mtl-f"><span>{t('motion.study.loop')}</span><select value={study.loop} aria-label={t('motion.study.loop')} onChange={(ev) => store.setLoop((ev.target as HTMLSelectElement).value as LoopMode)}>{(['once', 'loop', 'pingpong'] as const).map((m) => <option key={m} value={m}>{t('motion.study.loop.' + m)}</option>)}</select></label>
       <label class="mtl-f mtl-chk" title={t('motion.study.collideTip')}><input type="checkbox" data-collide checked={s.collide} aria-label={t('motion.study.collide')} onChange={(ev) => store.setCollide((ev.target as HTMLInputElement).checked)} /><span>{t('motion.study.collide')}</span></label>
@@ -131,7 +132,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
   ) : null;
 
   return (
-    <div ref={box} class={'motion-tl' + (embedded ? ' embedded' : '') + (compact ? ' compact' : '') + (s.folded ? ' folded' : '')} {...(embedded ? {} : { 'data-ovr-reserve': 'bottom' })} role="region" aria-label={t('motion.study.title')} data-testid="motion-timeline" onKeyDown={onKey}>
+    <div ref={box} class={'motion-tl' + (embedded ? ' embedded' : '') + (compact ? ' compact' : '') + (s.folded && study ? ' folded' : '')} {...(embedded ? {} : { 'data-ovr-reserve': 'bottom' })} role="region" aria-label={t('motion.study.title')} data-testid="motion-timeline" onKeyDown={onKey}>
       <div class="mtl-pin">
         <div class="mtl-bar">
           {s.studies.length ? <select value={study?.id ?? ''} aria-label={t('motion.study.pick')} onChange={(ev) => store.selectStudy((ev.target as HTMLSelectElement).value)}>{s.studies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : null}
@@ -180,9 +181,10 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
                             const lane = (ev.currentTarget as HTMLElement).parentElement!;
                             (ev.currentTarget as HTMLElement).setPointerCapture?.(ev.pointerId);
                             drag.current = { mate: d.mate, index: i, lane };
+                            store.beginEdit();
                           }}
                           onPointerMove={(ev) => { const g = drag.current; if (g && g.mate === d.mate && ev.buttons) { g.index = store.moveKey(d.mate, g.index, timeAt(g.lane, ev.clientX)); } }}
-                          onPointerUp={() => { drag.current = null; }}
+                          onPointerUp={() => { drag.current = null; store.endEdit(); }}
                           onClick={() => store.selectKey(d.mate, i)}><span class="mtl-dot" /></button>
                       );
                     })}

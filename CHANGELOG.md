@@ -4,6 +4,14 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.57 - 2026-12-23
+
+- **Boundary surface: pick the four edges in any order.** They only have to close a loop.
+- **Unsuppressing a feature that was kept after a refused first try no longer leaves a warning.** The warning named an unknown field, draftNew.
+- **Motion: a decimal can be typed into a driver value.** Undo now works for studies and keys, including with a slider focused, and Delete study asks first.
+- **Motion: Find limits still finds the stop after "Use as range", and a study uses the clearance set in the panel.**
+- **Motion: deleting a key updates the view, the trail stays while keys are set,** and the clearance no longer carries over to another part.
+
 ## 0.8.56 - 2026-12-23
 
 - **Boundary surface: press it, then click the edges.** Two U curves and two optional V curves, each with Pick and Clear, and the surface shows as soon as the U curves are in.

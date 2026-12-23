@@ -97,4 +97,26 @@ describe('boundary surface on the real kernel', () => {
     expect(await builds([])).toBe(false);
     expect(await keepTangent(builds, [0, 1, 2, 3])).toEqual([1, 3]);
   }, 300_000);
+  it('four sheet edges picked out of order make the surface, and tangent rows are still the ones picked', async () => {
+    const sheet = (n: string, origin: number[], xDir: number[], h: number): Wire[] => [
+      { type: 'plane', id: 'P' + n, mode: 'frame', origin, xDir, yDir: [0, 0, 1] },
+      { type: 'sketch', id: 'S' + n, plane: { kind: 'feature', id: 'P' + n }, constraints: [], points: [{ id: 'c', x: 0, y: (h * h - 400) / (2 * h) }, { id: 'a', x: 20, y: 0 }, { id: 'b', x: -20, y: 0 }], entities: [{ id: 'e1', type: 'arc', c: 'c', p1: 'a', p2: 'b' }] },
+      { type: 'surfaceExtrude', id: n, sketch: 'S' + n, end: 'blind', depth: 10 },
+    ];
+    // round the loop they are W1, W2, W3, W4; picked here as two facing ones first
+    const sheets = [...sheet('W1', [0, -20, 0], [1, 0, 0], 12), ...sheet('W2', [20, 0, 0], [0, 1, 0], 7), ...sheet('W3', [0, 20, 0], [-1, 0, 0], 8), ...sheet('W4', [-20, 0, 0], [0, -1, 0], 7)];
+    const at: Record<string, number[]> = { W1: [0, -20, 12], W2: [20, 0, 7], W3: [0, 20, 8], W4: [-20, 0, 7] };
+    const boundaries = ['W1', 'W3', 'W2', 'W4'].map((id) => ({ kind: 'edge', faces: [id + '.S.e1'], at: at[id] }));
+    const s = await open(sheets);
+    const r = await s.edit([{ op: 'add', feature: { type: 'boundarySurface', boundaries } as never }]);
+    expect(r.ok).toBe(true);
+    expect((await s.regenReport()).errors).toEqual([]);
+    // selected in that order before the command, the form's U1 and U2 are the facing sheets
+    const edges = ((await (await open(sheets)).regenReport()).surfaces as Array<[string, { edges: Array<{ key: string; faces: string[]; mid: number[]; pts: number[][] }> }]>).flatMap((x) => x[1].edges);
+    const key = (id: string) => edges.find((e) => e.faces[0] === id + '.S.e1' && Math.hypot(...e.mid.map((v, i) => v - at[id][i])) < 1e-6)!.key;
+    const made = (boundarySurfaceOps({ doc: { features: sheets }, selection: ['W1', 'W2', 'W3', 'W4'].map(key), selectedId: null, mode: 'edge', edges, box: null } as never)![0] as unknown as { feature: { boundaries: Array<{ faces: string[] }> } }).feature;
+    expect(made.boundaries.map((b) => b.faces[0].slice(0, 2))).toEqual(['W1', 'W2', 'W3', 'W4']);
+    const scrambled = (boundarySurfaceOps({ doc: { features: sheets }, selection: ['W1', 'W3', 'W2', 'W4'].map(key), selectedId: null, mode: 'edge', edges, box: null } as never)![0] as unknown as { feature: { boundaries: Array<{ faces: string[] }> } }).feature;
+    expect(['W1W3', 'W3W1']).toContain(scrambled.boundaries[0].faces[0].slice(0, 2) + scrambled.boundaries[2].faces[0].slice(0, 2));
+  }, 120_000);
 });

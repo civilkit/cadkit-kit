@@ -7,6 +7,12 @@ export function isTextEntry(t: EventTarget | null): boolean {
   return !!el.closest?.('[contenteditable=""],[contenteditable="true"],.cm-editor,[role="textbox"],.script-panel textarea');
 }
 
+/** Undo or redo pressed with a slider or tick box focused: such a control holds no text, so the key is the app's, not the field's. */
+export function isUndoOnControl(e: { key: string; metaKey: boolean; ctrlKey: boolean; target: EventTarget | null }): boolean {
+  const el = e.target as HTMLInputElement | null;
+  return (e.metaKey || e.ctrlKey) && /^[zy]$/i.test(e.key) && el?.tagName === 'INPUT' && /^(range|checkbox|radio)$/.test(el.type);
+}
+
 /**
  * Whether a plain (no Ctrl/Cmd/Alt) key should skip the viewport's single-key shortcuts and go to the Script editor instead: the Script tab is
  * showing and the key did not come from the 3D canvas itself (focus was left on the page body, a toolbar or viewport button or a panel after a tab switch,

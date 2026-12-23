@@ -15,7 +15,7 @@ import { dropKind, OPEN_ACCEPT, IMPORT_ACCEPT } from './files/names';
 import { displayPanel, toggleDisplayPanel } from './displayPanelState';
 import { anyHidden } from './look';
 import { type CodeMode } from './ScriptPanel';
-import { isTextEntry, scriptOwnsKey, viewKeysActive } from './keyGuard';
+import { isTextEntry, isUndoOnControl, scriptOwnsKey, viewKeysActive } from './keyGuard';
 import { matchCombo } from './keymap';
 import { keyOf } from './keymapStore';
 import { meshesOf } from './meshes/meshDoc';
@@ -403,7 +403,7 @@ export function useCommands(deps: CommandsDeps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (isTextEntry(t)) { if (t?.closest?.('.sketch-fields')) seedBufRef.current = ''; return; }   // a field or editor has the keys: nothing is waiting to be put into it
+      if (isTextEntry(t) && !isUndoOnControl(e)) { if (t?.closest?.('.sketch-fields')) seedBufRef.current = ''; return; }   // a field or editor has the keys: nothing is waiting to be put into it
       // Script tab showing and focus not in the viewport (lost after a tab switch, Fit or a cancelled prompt): typed characters belong to the script box, never to the single-key shortcuts
       if (!sketchingRef.current && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1 && scriptOwnsKey(scriptTabRef.current && !!document.querySelector('.script-panel')?.getClientRects().length, t, lastPressOnCanvas.current)) { document.querySelector<HTMLTextAreaElement>('.script-panel textarea')?.focus({ preventScroll: true }); return; }
       const sheetKey = keyOf('sheet'); if (sheetKey && matchCombo(sheetKey, e)) { e.preventDefault(); setShortcutSheet(true); return; }   // the cheat sheet (not typed into a field: that returned above)

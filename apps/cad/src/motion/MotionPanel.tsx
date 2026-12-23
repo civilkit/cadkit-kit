@@ -5,6 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { numberAttrs } from '@kit/ui';
 import { poseProblem, rangeOf } from '@kit/motion';
 import { t } from '../i18n';
+import { NumberBox } from './NumberBox';
 import type { PluginJointEntry } from '../pluginMotion';
 import type { MotionStore } from './store';
 import { useSig } from './useStore';
@@ -68,8 +69,8 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
                 return (
                   <div class="asm-f wide" key={d.mate} data-driver={d.mate}>
                     <span class="mtl-num">{store.label(d.mate)} ({v.toFixed(d.kind === 'angle' ? 1 : 2)}{u})</span>
-                    <input type="range" min={r.min} max={r.max} step={d.kind === 'angle' ? 1 : 0.5} value={v} aria-label={store.label(d.mate)} onInput={(ev) => store.setValue(d.mate, parseFloat((ev.target as HTMLInputElement).value))} />
-                    <input {...numberAttrs('signed')} type="number" step="any" value={v} aria-label={t('motion.value')} onInput={(ev) => store.setValue(d.mate, parseFloat((ev.target as HTMLInputElement).value))} />
+                    <input type="range" min={r.min} max={r.max} step={d.kind === 'angle' ? 1 : 0.5} value={v} aria-label={store.label(d.mate)} onPointerDown={() => store.beginEdit()} onPointerUp={() => store.endEdit()} onPointerCancel={() => store.endEdit()} onInput={(ev) => store.setValue(d.mate, parseFloat((ev.target as HTMLInputElement).value))} />
+                    <NumberBox store={store} value={v} label={t('motion.value')} onValue={(x) => store.setValue(d.mate, x)} />
                     <label class="asm-f"><span>{t('motion.min')}</span><input {...numberAttrs('signed')} type="number" step="any" value={r.min} aria-label={t('motion.min')} onChange={(ev) => setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'min')} onKeyDown={(ev) => { if (ev.key === 'Enter') setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'min'); }} /></label>
                     <label class="asm-f"><span>{t('motion.max')}</span><input {...numberAttrs('signed')} type="number" step="any" value={r.max} aria-label={t('motion.max')} onChange={(ev) => setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'max')} onKeyDown={(ev) => { if (ev.key === 'Enter') setRangeIn(ev.currentTarget as HTMLInputElement, d.mate, 'max'); }} /></label>
                     {rangeNote ? <div class="thread-hint warn" role="alert" data-testid="range-note">{rangeNote}</div> : null}
@@ -178,7 +179,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
               <div class="asm-f wide" key={entry.id} data-plugin-joint={entry.id}>
                 <span>{entry.group} · {joint.name} ({fmt(v)}{u})</span>
                 <input type="range" min={joint.min} max={joint.max} step={joint.kind === 'revolute' ? 1 : 0.5} value={v} aria-label={`${entry.group} ${joint.name}`} onInput={(ev) => onPluginJointChange?.(entry.id, parseFloat((ev.target as HTMLInputElement).value))} />
-                <input {...numberAttrs('signed')} type="number" step="any" value={v} aria-label={t('motion.value')} onInput={(ev) => onPluginJointChange?.(entry.id, parseFloat((ev.target as HTMLInputElement).value))} />
+                <NumberBox value={v} label={t('motion.value')} onValue={(x) => onPluginJointChange?.(entry.id, x)} />
               </div>
             );
           })}

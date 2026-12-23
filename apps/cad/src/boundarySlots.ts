@@ -1,5 +1,5 @@
 // Boundary surface's four slots. The panel lists two "U curves" (required) and two "V curves" (optional: blank = the sides are made
-// for you). Round the loop, and so on the wire, they are U1, V1, U2, V2; with no V curves the kernel is sent U1 and U2 alone.
+// for you). On the wire they are listed U1, V1, U2, V2 (the kernel takes four in any order and reports by that list); with no V curves the kernel is sent U1 and U2 alone.
 // The panel's draft always holds four entries per list (null = empty slot); `toWire` turns that into what the kernel takes.
 import type { EditOp } from '@ck/session';
 import { opsFromDraftFor } from './pressPullDraft';
@@ -36,6 +36,39 @@ export const isSheetEdge = (r: Wire | null): boolean => !!r && r.kind === 'edge'
 export function setSlot(s: Slots, k: number, ref: Wire | null): Slots {
   const put = <T,>(list: T[], v: T): T[] => list.map((x, i) => (i === k ? v : x));
   return { boundaries: put(s.boundaries, ref), continuity: put(s.continuity, isSheetEdge(ref) ? 'G1' : 'G0'), neighbours: put(s.neighbours, null), magnitude: put(s.magnitude, 1) };
+}
+
+type SideEdge = { faces?: string[]; mid?: number[]; pts?: number[][] };
+const near = (p: number[], q: number[], tol: number): boolean => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < tol;
+
+/** The rows after moving curves so that U1 and U2 face each other (share no corner), as the labels say: the kernel takes four in any
+ *  order, so a pick order can leave a U and a V facing. At most one pair of rows changes places (`swap`); nothing when unknown. */
+export function faceEachOther(s: Slots, edges: SideEdge[]): { slots: Slots; swap: [number, number] | null } {
+  const ends = s.boundaries.map((r) => {
+    const e = r && r.kind === 'edge' ? edges.find((x) => String(x.faces) === String(r.faces) && x.mid && near(x.mid, r.at as number[], 1e-3)) : undefined;
+    return e?.pts?.length ? [e.pts[0], e.pts[e.pts.length - 1]] : null;
+  });
+  const touch = (i: number, j: number): boolean => ends[i]!.some((p) => ends[j]!.some((q) => near(p, q, 0.01)));
+  const same = { slots: s, swap: null };
+  if (!ends[0] || !ends[2] || !touch(0, 2)) return same;
+  for (const [v, u] of [[1, 2], [3, 2], [1, 0], [3, 0]]) {
+    if (!ends[v] || touch(v, 2 - u)) continue;
+    const swapped = <T,>(list: T[]): T[] => list.map((x, k) => (k === v ? list[u] : k === u ? list[v] : x));
+    return { slots: { boundaries: swapped(s.boundaries), continuity: swapped(s.continuity), neighbours: swapped(s.neighbours), magnitude: swapped(s.magnitude) }, swap: [v, u] };
+  }
+  return same;
+}
+
+/** A side picked into slot `k`, with the rows put right for it: what is remembered about the two rows that changed places goes with them. */
+export function placeSide(id: string, cur: Slots, k: number, ref: Wire | null, edges: SideEdge[]): Slots {
+  notePick(id, k, ref);
+  const { slots, swap } = faceEachOther(setSlot(cur, k, ref), edges);
+  if (swap) {
+    const st = boundaryStateFor(id), [a, b] = swap;
+    const move = (set: Set<number>) => new Set([...set].map((x) => (x === a ? b : x === b ? a : x)));
+    st.auto = move(st.auto); st.fell = move(st.fell);
+  }
+  return slots;
 }
 
 /** The slots the kernel is sent, in order: all four, or the two U curves. */

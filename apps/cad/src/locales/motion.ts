@@ -21,7 +21,7 @@ export const motionStrings: Record<string, string> = {
   'motion.stop.limit.max': 'stopped by the limit {mate} (at most {bound}{unit}).', 'motion.stop.limit.min': 'stopped by the limit {mate} (at least {bound}{unit}).',
   'motion.stop.contact': 'stopped, {a} would hit {b}.', 'motion.stop.near': 'stopped, {a} would come within the clearance of {b} ({gap} mm).',
   'motion.stop.jump': 'stopped, the mechanism would flip to another position ({part} jumps).', 'motion.stop.capped': 'stopped at about {value}{unit}: the mates stop holding past this, and finding the exact point took too long, so this is the last value that solved.', 'motion.stop.solver': 'stopped, the mates cannot all hold beyond this.',
-  'motion.study.title': 'Studies', 'motion.study.new': 'New study', 'motion.study.delete': 'Delete', 'motion.study.pick': 'Study', 'motion.study.name': 'Study {n}',
+  'motion.study.title': 'Studies', 'motion.study.new': 'New study', 'motion.study.delete': 'Delete', 'motion.study.deleteConfirm': 'Delete this study?', 'motion.study.pick': 'Study', 'motion.study.name': 'Study {n}',
   'motion.study.none': 'A study is a motion over time. Make one, move the scrubber to a time, then move the mechanism there (drag a part in the view, or use a slider) and Auto key sets the key. With Auto key off, set the sliders and press Key.',
   'motion.study.duration': 'Duration (s)', 'motion.study.loop': 'When it ends', 'motion.study.loop.once': 'Stop', 'motion.study.loop.loop': 'Start over', 'motion.study.loop.pingpong': 'Go back and forth',
   'motion.study.ease': 'New keys move', 'motion.study.ease.inOut': 'Smoothly', 'motion.study.ease.linear': 'At a steady rate',

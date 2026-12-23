@@ -10,7 +10,7 @@ export const BOUNDARY_DEFAULTS = { tolerance: 0.001, gapTolerance: 1e-5, angleTo
 export const boundaryManaged = (): Set<string> => new Set(['boundaries', 'continuity', 'neighbours', 'magnitude', 'tolerance', 'gapTolerance', 'angleTolerance']);
 
 /** What a new Boundary surface starts from, as the four slots U1, V1, U2, V2: one or two picked edges are the U curves, three or four
- *  go round the loop in the order picked; else the first four curves of the selected sketch. */
+ *  fill the slots in the order picked (faceEachOther then puts facing ones in U1 and U2); else the first four curves of the selected sketch. */
 export function boundaryFromEdges(edges: Array<{ faces: string[]; at: [number, number, number] }>): Array<Wire | null> | null {
   if (!edges.length || edges.length > 4) return null;
   const refs = edges.map((e): Wire => ({ kind: 'edge', faces: e.faces, at: e.at }));

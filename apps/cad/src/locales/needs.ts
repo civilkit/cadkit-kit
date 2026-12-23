@@ -42,7 +42,7 @@ export const needsStrings: Record<string, string> = {
   'need.add-surface-loft': 'Select two or more profile sketches in the tree first.',
   'need.add-sweep-surface': 'Select a profile sketch and a path (a sketch or curve) in the tree first.',
   'need.add-blend-surface': 'Pick two faces first.',
-  'need.add-boundary-surface': 'Pick two edges, or four in order round a loop (hold Shift to add each one), or select a sketch with four curves.',
+  'need.add-boundary-surface': 'Pick two edges, or four that close a loop (hold Shift to add each one), or select a sketch with four curves.',
   'need.add-fill': 'Pick a loop of boundary edges first, or select a surface in the tree.',
   'need.add-extend': 'Pick an open edge of a surface body first.',
   'need.add-freeform': 'Pick one face first.',

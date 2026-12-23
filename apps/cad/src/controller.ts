@@ -2,7 +2,7 @@ import type { BlendOptionsReply } from './optionRules';
 import { isNewerPart, normalizePartFormat } from './partVersion';
 import type { SolveReply, SweepReply } from '@kit/motion';
 import { originalCandidates, originalsToHide, type LumpVolume } from './referenceBody';
-import { type Session, type EditRecord, type EditOp, type EditResult, type PreviewResult, type ViewFrame, type ExportMeshReport } from '@ck/session';; import { quietPreview, type PreviewSlot } from './quietPreview';
+import { type Session, type EditRecord, type EditOp, type EditResult, type PreviewResult, type ViewFrame, type ExportMeshReport } from '@ck/session';; import { quietPreview, type PreviewSlot } from './quietPreview'; import { undraft } from './undraft';
 import { BODY_RULES, type PartDoc, type SketchFeature, type SketchSolverStatus } from '@ck/part-model';
 import { vertexName, BODY, type Store } from '@kit/store';
 import { bumpViewportContent } from './startContent';
@@ -758,7 +758,7 @@ export class Controller {
   /** The errors of the last build, as [feature id, error] (empty when every feature built). */
   buildErrors(): ReadonlyArray<[string, { code?: string; params?: Record<string, unknown> }]> { return this.lastErrors; }
 
-  edit(ops: EditOp[], reason?: string): Promise<EditResult> { return this.serial(() => this.editNow(ops, reason)); }
+  edit(ops: EditOp[], reason?: string): Promise<EditResult> { return this.serial(() => this.editNow(undraft(this.document(), ops), reason)); }
   /** `edit`, but only if the document is still at `expected` (the revision the caller read): checked inside the same queue, so nothing can slip between the check and the edit. */
   editIfRevision(expected: number, ops: EditOp[], reason?: string): Promise<EditResult | { stale: true; revision: number }> {
     return this.serial(async () => (this.revision !== expected ? { stale: true as const, revision: this.revision } : this.editNow(ops, reason)));

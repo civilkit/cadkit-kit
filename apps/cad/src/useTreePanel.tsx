@@ -291,7 +291,7 @@ export function useTreePanel(deps: TreePanelDeps) {
     interference: { data: inspect.props.interference, stale: inspect.props.interferenceStale, busy: inspect.props.interferenceBusy, run: inspect.props.onInterference },
   };
   motionState.attach({
-    docKey: motionDocKey((doc?.features ?? []) as never), kernel: askMotionKernel(), features: (doc?.features ?? []) as never, motion: (doc as { motion?: unknown } | null)?.motion,
+    doc: (doc as { name?: string } | null)?.name, docKey: motionDocKey((doc?.features ?? []) as never), kernel: askMotionKernel(), features: (doc?.features ?? []) as never, motion: (doc as { motion?: unknown } | null)?.motion,
     solve: (poses, o) => controller.solvePoses(poses, o), sweep: (req) => controller.sweepDriver(req), components: () => controller.components(),
     nameOf: (id) => String((doc?.features.find((f) => f.id === id) as { name?: string } | undefined)?.name ?? id),
     show: (ids) => { const ins = insertIds(doc as never); const names = (controller.bodyFaces()?.faceIds ?? []).filter((n) => ids.includes(componentOfName(n, ins) ?? '')); store.mode.value = 'face'; app.viewport?.setPickMode('face'); store.select(names); app.viewport?.frameNames(names); },
@@ -319,7 +319,7 @@ export function useTreePanel(deps: TreePanelDeps) {
       if (ok) store.notify(t('motion.limitsAdded'), 'info');
       return ok ? null : t('motion.limitsFailed');
     },
-    save: (m) => controller.setDocExtra('motion', m),
+    save: (m, step) => (step ? controller.setUndoableExtra('motion', m) : controller.setDocExtra('motion', m)),
   });
   const outliner = (
     <div class="outliner">

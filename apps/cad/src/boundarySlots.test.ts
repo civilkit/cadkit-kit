@@ -1,6 +1,6 @@
 // Boundary surface's four slots (U1, V1, U2, V2), what the kernel is sent for them, and which rows an error names.
 import { describe, expect, it } from 'vitest';
-import { prepareBoundary, boundaryOps, keepTangent, tangencyRefused, faultNames, faultOf, boundaryState, pickedSide, nextSlot, setSlot, slotName, slotRows, toSlots, toWire } from './boundarySlots';
+import { prepareBoundary, boundaryOps, keepTangent, tangencyRefused, faultNames, faultOf, boundaryState, pickedSide, nextSlot, setSlot, faceEachOther, slotName, slotRows, toSlots, toWire } from './boundarySlots';
 
 const e = (f: string) => ({ kind: 'edge', faces: [f], at: [0, 0, 0] });
 const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(e);
@@ -121,3 +121,36 @@ describe('making one', () => {
     expect([...boundaryState.auto]).toEqual([0]);
   });
 });
+
+describe('U1 and U2 face each other however the four were picked', () => {
+  // a square loop A (bottom), B (right), C (top), D (left): each side shares a corner with the next
+  const side = (f: string, p: number[], q: number[]) => ({ ref: { kind: 'edge', faces: [f], at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0] }, edge: { faces: [f], mid: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 0], pts: [[p[0], p[1], 0], [q[0], q[1], 0]] } });
+  const A = side('A', [0, 0], [1, 0]), B = side('B', [1, 0], [1, 1]), C = side('C', [1, 1], [0, 1]), D = side('D', [0, 1], [0, 0]);
+  const edges = [A, B, C, D].map((x) => x.edge);
+  const slotsOf = (...picked: Array<typeof A | null>) => picked.reduce((s, x, k) => (x ? setSlot(s, k, x.ref) : s), toSlots({}));
+  const names = (r: ReturnType<typeof faceEachOther>) => r.slots.boundaries.map((b) => (b ? (b.faces as string[])[0] : '-'));
+  const order = [A, B, C, D];
+  it('for every order of the four', () => {
+    for (const a of order) for (const b of order) for (const c of order) for (const d of order) {
+      if (new Set([a, b, c, d]).size < 4) continue;
+      const n = names(faceEachOther(slotsOf(a, b, c, d), edges));
+      expect(['AC', 'CA', 'BD', 'DB']).toContain(n[0] + n[2]);
+      expect(n[0]).toBe((a.ref.faces)[0]);   // the first picked stays U1
+    }
+  });
+  it('for three picked, when two of them face each other', () => {
+    expect(names(faceEachOther(slotsOf(A, C, B, null), edges)).slice(0, 3)).toEqual(['A', 'B', 'C']);
+  });
+  it('moves a row\'s settings with its curve and says which rows changed places', () => {
+    const s = slotsOf(A, C, B, D);
+    s.continuity = ['G0', 'G1', 'G0', 'G0'];
+    const r = faceEachOther(s, edges);
+    expect(r.swap).toEqual([1, 2]);
+    expect(r.slots.continuity).toEqual(['G0', 'G0', 'G1', 'G0']);
+  });
+  it('leaves facing picks, two adjacent ones and unknown edges alone', () => {
+    for (const s of [slotsOf(A, B, C, D), slotsOf(A, null, B, null)]) expect(faceEachOther(s, edges).swap).toBeNull();
+    expect(faceEachOther(slotsOf(A, C, B, D), []).swap).toBeNull();
+  });
+});
+

@@ -17,7 +17,7 @@ import { combineBodyOps, refOf as bodyRefOf, type BodyTarget } from './bodyOps';
 import { cylinderOfFace } from './threadData';
 import { boundaryFromEdges, boundaryFromSketch, BOUNDARY_DEFAULTS } from './boundaryRules';
 import { curveEntities } from './surfaceRules';
-import { setSlot, toSlots, toWire } from './boundarySlots';
+import { faceEachOther, setSlot, toSlots, toWire } from './boundarySlots';
 import { thickenStart } from './thickenRules';
 import { newCellGrid } from './cellGrid';
 import { NEEDS, needsDoc } from './commandNeeds';
@@ -546,7 +546,7 @@ export function boundarySurfaceOps(c: Ctx): EditOp[] | null {
     const sk = feats(c).find((f) => f.id === c.selectedId && (f.type === 'sketch') && curveEntities(c.doc, f.id).length >= 4);
     refs = sk ? boundaryFromSketch(sk.id, curveEntities(c.doc, sk.id)) : null;
   }
-  const slots = (refs ?? []).reduce((s, r, k) => setSlot(s, k, r), toSlots({}));
+  const slots = faceEachOther((refs ?? []).reduce((s, r, k) => setSlot(s, k, r), toSlots({})), c.edges).slots;
   const wire = toWire(slots);
   const fields = wire ? Object.fromEntries(Object.entries(wire).filter(([, v]) => v !== null)) : { boundaries: slots.boundaries, continuity: slots.continuity, suppressed: true, draftNew: true };
   return [{ op: 'add', feature: { type: 'boundarySurface', ...fields, tolerance: BOUNDARY_DEFAULTS.tolerance } as never }];

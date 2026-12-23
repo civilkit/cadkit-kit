@@ -43,7 +43,7 @@ export const diagStrings: Catalog = {
   'diag.reason.boundarySurfaceSides': 'a boundary surface needs exactly four sides', 'diag.advice.boundarySurfaceSides': 'Pick four boundaries, joining the curves that make up one side.',
   'diag.reason.boundarySurfaceGap': 'two boundaries do not quite meet at a corner', 'diag.advice.boundarySurfaceGap': 'Join their ends, or allow a larger gap.',
   'diag.reason.boundarySurfaceNotChain': 'the curves of one boundary do not join end to end', 'diag.advice.boundarySurfaceNotChain': 'Connect their ends, or list only the curves of that side.',
-  'diag.reason.boundarySurfaceNotClosed': 'the four boundaries do not form a closed loop', 'diag.advice.boundarySurfaceNotClosed': 'Pick the boundaries in order round the loop.',
+  'diag.reason.boundarySurfaceNotClosed': 'the four boundaries do not form a closed loop', 'diag.advice.boundarySurfaceNotClosed': 'Pick four curves whose ends meet, so they close a loop.',
   'diag.reason.boundarySurfaceCrossing': 'two boundaries cross or touch away from their corners', 'diag.advice.boundarySurfaceCrossing': 'Move the curves so they meet only at the four corners.',
   'diag.reason.boundarySurfaceCorner': 'a corner of the boundary has no usable angle', 'diag.advice.boundarySurfaceCorner': 'Make the boundaries meet at an angle, or fill a smooth outline instead.',
   'diag.reason.boundarySurfaceContinuity': 'the surface cannot be tangent to the neighbouring face as asked', 'diag.advice.boundarySurfaceContinuity': 'Name the neighbouring face for each tangent boundary, or choose no continuity.',
