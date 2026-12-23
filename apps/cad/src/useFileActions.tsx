@@ -319,12 +319,14 @@ export function useFileActions(deps: FileDeps) {
   /** Bring back a stored session: each changed part in a tab of its own (the first may take the blank tab the app starts with), the one that was active shown. */
   const restoreSession = async (a: Autosave) => {
     const parts = sessionParts(a);
+    let all = true;
     for (const [i, part] of parts.entries()) {
-      if ((i > 0 || !activeIsBlank()) && !(await addTab())) break;
-      await load(JSON.stringify(part.doc), { restored: true });
+      if ((i > 0 || !activeIsBlank()) && !(await addTab())) { all = false; break; }
+      all = (await load(JSON.stringify(part.doc), { restored: true })) && all;
     }
     const act = parts.findIndex((x) => x.active), target = act >= 0 ? tabSet.tabs[Math.min(act, tabSet.tabs.length - 1)] : null;
     if (target && target.id !== tabSet.activeId) await switchTab(target.id);
+    return all;
   };
   /** Run `go` (leaving the page) now, or after the user decides what to do with unsaved changes. */
   const guardedAll = (go: () => void | Promise<void>) => { if (!anyDirty()) { void go(); return; } const d = tabSet.tabs.find(tabDirty); if (d && d.id !== tabSet.activeId) void switchTab(d.id); setGuard(() => go); };

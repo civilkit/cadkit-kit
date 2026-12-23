@@ -9,7 +9,7 @@ export const filesEn = {
   'app.install.text': 'Install CadKit as an app: its own window, and it opens without the browser.', 'app.install.action': 'Install',
   'files.restore.title': 'Restore your last session?',
   'files.restore.text': 'Part "{name}" was open {when} and was not saved to a file.',
-  'files.restore.restore': 'Restore', 'files.restore.new': 'Start new',
+  'files.restore.restore': 'Restore', 'files.restore.kept': 'Set aside. It stays under Recover versions for a day.', 'files.restore.new': 'Start new',
   'cmd.recover-versions': 'Recover earlier versions…', 'cmd.recover-versions.tip': 'Restore the part as it was a few minutes ago',
   'files.restore.versions': 'Earlier versions…',
   'files.recover.title': 'Recover earlier versions', 'files.recover.empty': 'No earlier versions are kept yet.',

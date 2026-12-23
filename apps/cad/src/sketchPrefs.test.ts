@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsFit, reopenNeedsOrient, DEFAULT_SKETCH_PREFS, loadSketchPrefs, sanitizeSketchPrefs, saveSketchPrefs, toToolSettings } from './sketchPrefs';
+import { constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsFit, reopenNeedsOrient, DEFAULT_SKETCH_PREFS, loadSketchPrefs, sanitizeSketchPrefs, saveSketchPrefs, toToolSettings, keepsViewUp } from './sketchPrefs';
 
 describe('keep view when entering a sketch', () => {
   it('is on by default, can be turned off, ignores junk', () => {
@@ -145,5 +145,14 @@ describe('Include axes for Trim', () => {
     expect(loadSketchPrefs(stored).trimAxes).toBe(true);
     expect(toToolSettings(loadSketchPrefs(stored)).trimAxes).toBe(true);
     expect(loadSketchPrefs({ getItem: () => JSON.stringify({ trimAxes: 'yes' }) }).trimAxes).toBe(false);
+  });
+});
+
+describe('which new sketches keep the view\'s up direction', () => {
+  it('faces and datum planes do; the three reference planes use their own axes (X across, Y up)', () => {
+    expect(keepsViewUp(true, { kind: 'std' })).toBe(false);
+    expect(keepsViewUp(true, { kind: 'face' })).toBe(true);
+    expect(keepsViewUp(true, { kind: 'feature' })).toBe(true);
+    expect(keepsViewUp(false, { kind: 'face' })).toBe(false);
   });
 });

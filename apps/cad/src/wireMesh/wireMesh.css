@@ -1,0 +1,9 @@
+.wm { font-size: var(--fs-3); }
+.wm-sec { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.wm-row { display: flex; gap: 8px; }
+.wm-row > button { flex: 1; }
+.wm-num { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wm-num input { flex: 1; min-width: 0; }
+.wm-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-variant-numeric: tabular-nums; }
+.wm-facts dt { color: var(--text-2); }
+.wm-facts dd { margin: 0; }

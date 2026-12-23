@@ -2804,5 +2804,21 @@
   "opt.extend.shape.linear.note",
   "opt.extend.shape.reflective.note",
   "opt.extend.shape.soft.note"
+ ],
+ "wireMesh.material.${m}": [
+  "wireMesh.material.aluminium",
+  "wireMesh.material.stainless",
+  "wireMesh.material.steel"
+ ],
+ "wireMesh.error.${'error' in result ? result.error : 'noSurface'}": [
+  "wireMesh.error.badSize",
+  "wireMesh.error.noCell",
+  "wireMesh.error.noSurface",
+  "wireMesh.error.tooFine"
+ ],
+ "wireMesh.bed${i}": [
+  "wireMesh.bed0",
+  "wireMesh.bed1",
+  "wireMesh.bed2"
  ]
 }

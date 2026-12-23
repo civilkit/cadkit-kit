@@ -4,6 +4,15 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.59 - 2026-12-23
+
+- Revolve on a sketch it cannot turn (an open profile with no axis line) now opens its editor with the fixes offered, not just a message.
+- Drawings of a Z-up part are no longer mislabelled: Front shows the front and Top the top. Views already on a sheet stay as they are; press Standard views to redo them.
+- **Start new** on the restore prompt no longer throws the unsaved work away: it stays under Recover versions for a day. A restore that fails now keeps its copy.
+- A new sketch is square on screen: entering one from an angled view no longer leaves the plane rolled by 20 to 45 degrees.
+- **Wire mesh.** Evaluate > Wire mesh shows how square mesh sits on a body, coloured by how far the cells skew, with wire count, length and weight, and exports a full-size flat blank (SVG, DXF) and a printable former. Geometry only: buckling is not predicted.
+- Fit (Z) frames the part itself, not a sphere around it, so long parts now fill the view.
+
 ## 0.8.58 - 2026-12-23
 
 - **Change a fillet into a chamfer, or back.** Right-click it in the history: the edges stay, the radius becomes an equal distance, and the change is refused if anything later would break.

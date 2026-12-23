@@ -382,6 +382,7 @@ const ICONS: Record<string, string> = {
   'analysis-mean': O(12, 12, 8) + T('M4 12h16') + A('M7 8c3 3 7 3 10 0') + A('M7 16c3-3 7-3 10 0'),
   'analysis-draft': P('M7 20V9l5-5 5 5v11z') + C('M12 4v16') + A('M7 9 4 6M17 9l3-3') + T('M3 20h18'),
   'analysis-continuity': P('M3 15C7 15 8 9 12 9') + P('M12 9C16 9 17 15 21 15') + A('M12 4v3M12 17v3'),
+  'wire-mesh': T('M3 15c3-8 15-8 18 0M3 19c3-8 15-8 18 0M7 10.5 6 19M12 9v10M17 10.5 18 19') + A('M9 4h6M12 4v3'),
   'analysis-net': T('M4 8c5-3 11 3 16 0M4 12c5-3 11 3 16 0M4 16c5-3 11 3 16 0M7 5v14M12 5v14M17 5v14') + D(7, 8.4) + D(12, 10) + D(17, 8.4) + A('M12 10v7M10 15l2 2 2-2'),
   'analysis-comb': P('M3 17C8 17 9 7 12 7s4 10 9 10') + A('M5 17l-.5 3M8 15l-1 4M10.5 11l-1.5 4M12 7V3M14 11l1.5 4M16 15l1 4M19 17l.5 3'),
   // ---- evaluate: measure, mass, interference, section

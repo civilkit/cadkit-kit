@@ -12,13 +12,15 @@ export const SNAP_HOLD = 24 * 3600_000;
 const hasMeshes = (doc: unknown): boolean => Array.isArray((doc as { meshes?: unknown } | null)?.meshes) && ((doc as { meshes: unknown[] }).meshes.length > 0);
 export const featureCount = (doc: unknown): number => { const f = (doc as { features?: unknown } | null)?.features; return Array.isArray(f) ? f.length : 0; };
 
-/** Which snapshots to drop: all but the newest SNAP_KEEP, except that the richest one younger than SNAP_HOLD always stays. */
+/** Which snapshots to drop: all but the newest SNAP_KEEP, except that the richest one younger than SNAP_HOLD always stays, and so do the newest SNAP_KEEP
+ *  given-up ones (reason `drop`) of that age: they are the only copy of work someone did not take back. */
 export function pruneIds(list: Snapshot[], now: number): string[] {
   const sorted = [...list].sort((a, b) => b.time - a.time);
   const keep = new Set(sorted.slice(0, SNAP_KEEP).map((s) => s.id));
   const recent = sorted.filter((s) => now - s.time < SNAP_HOLD);
   const richest = recent.reduce<Snapshot | null>((m, s) => (!m || s.features > m.features ? s : m), null);
   if (richest) keep.add(richest.id);
+  for (const s of recent.filter((x) => x.reason === 'drop').slice(0, SNAP_KEEP)) keep.add(s.id);
   return sorted.filter((s) => !keep.has(s.id)).map((s) => s.id);
 }
 

@@ -261,3 +261,19 @@ describe('pointsInView (is the sketch inside the view)', () => {
   });
 });
 
+
+describe('lookNormalPose never leaves the sketch on a slant', () => {
+  // the home (iso) view looks along (-1, 1, -1) in a Z-up part: the screen's up leans across every standard plane
+  const isoUp = [-1 / Math.sqrt(6), 1 / Math.sqrt(6), 2 / Math.sqrt(6)];
+  const planes = {
+    top: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] },
+    front: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 0, 1], z: [0, -1, 0] },
+    right: { o: [0, 0, 0], x: [0, 1, 0], y: [0, 0, 1], z: [1, 0, 0] },
+  };
+  for (const [name, frame] of Object.entries(planes)) it(`${name} plane entered from the home view has its own X across the screen`, () => {
+    expect(lookNormalPose(frame, [0, 0, 0], 10, isoUp).up).toEqual(frame.y);
+  });
+  it('a view a little off an axis settles on that axis', () => {
+    expect(lookNormalPose(planes.top, [0, 0, 0], 10, [0.9, 0.3, 0.2]).up).toEqual([1, 0, 0]);
+  });
+});

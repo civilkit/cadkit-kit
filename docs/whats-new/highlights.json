@@ -1,4 +1,13 @@
 {
+ "0.8.59": [
+  {
+   "id": "wire-mesh",
+   "title": "Wire mesh",
+   "blurb": "Evaluate > Wire mesh drapes square mesh over a body and exports a flat blank and a printable former. Geometry only: buckling is not predicted.",
+   "guide": "/docs/cad/analysis/wire-mesh.html",
+   "guideText": "Wire mesh"
+  }
+ ],
  "0.8.58": [
   {
    "id": "sweep-body",

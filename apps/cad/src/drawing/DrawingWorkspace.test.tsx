@@ -16,7 +16,7 @@ const box = (w: number, h: number) => ({
   edges: [0, 1, 2, 3].map((i) => ({ faces: [`F2.A${i}`, `F2.B${i}`], at: [i, i, 0], mid: [0, 0], ends: [[0, 0], [1, 1]] })),
 });
 const host = (over: Partial<DrawingHost> = {}): DrawingHost => ({
-  partName: 'Plate', material: 'steel', stored: undefined, features: [], revision: 'r1', hasBody: true,
+  partName: 'Plate', material: 'steel', upAxis: 'y', stored: undefined, features: [], revision: 'r1', hasBody: true,
   query: async (views) => views.map(() => box(60, 40)),
   pitches: async () => ({}), mass: async () => 142.6, bom: async () => [],
   onChange: () => {}, save: async () => {}, notify: () => {}, close: () => {}, ...over,

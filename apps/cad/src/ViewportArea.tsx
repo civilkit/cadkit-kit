@@ -26,6 +26,7 @@ import { appearanceTarget } from './appearanceTarget';
 import { componentKey, anyHidden } from './look';
 import { readBodyFields, withLooks, seeThrough, withoutOpacity, type BodyLookSpec } from './bodies';
 import { CornerHolesPanel } from './CornerHolesPanel';
+import { WireMeshSlot } from './wireMesh/open';
 import { UnderlayPanel } from './UnderlayPanel';
 import { underlaysOf, withoutUnderlay } from './underlay';
 import { holeDiameter, loadHolePrefs, newHole } from './holeData';
@@ -260,6 +261,7 @@ export function ViewportArea(props: ViewportAreaProps) {
         {phone && editingFeature && !editorGone && !sketching ? <CmdHint name={t('feature.' + String(editingFeature.type), undefined, String(editingFeature.type))} picking={!!pickingPath} /> : null}
         {subdEdit.panel ? <div class="editor-card" data-testid="editor-card" style={{ left: editorCardLeft }}>{subdEdit.panel}</div> : null}
         {editorCard && editingNow ? <div class="editor-card" data-testid="editor-card" style={{ left: editorCardLeft }}>{editor}</div> : null}
+        {!sketching ? <WireMeshSlot left={editorCardLeft} /> : null}
         {!sketching ? <SelectionList selection={store.selection.value} model={controller.selModel()} onClear={() => store.select([])}
           onRemove={(n) => store.select(store.selection.value.filter((x) => x !== n))} onHover={(n) => app.viewport?.setHover(n, true)}
           onBodyName={bodyNameOf} onReveal={(n) => rev.show(n)} canReveal={(n) => rev.canShow(n)} hidden={!!pickingPath} /> : null}

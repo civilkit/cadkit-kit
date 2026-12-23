@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { t } from '../i18n';
 import {
-  SCALES, SHEET_NAMES, STD_FRAMES, STD_NAMES, emptyDrawing, fmtLength, newId, removeView, sanitizeDrawing, sheetSize, viewScale, fromSheet,
+  SCALES, SHEET_NAMES, STD_FRAMES, stdFrames, STD_NAMES, emptyDrawing, fmtLength, newId, removeView, sanitizeDrawing, sheetSize, viewScale, fromSheet,
   type DDim, type DrawingDoc, type DView, type V2, type ViewData,
 } from './model';
 import { autoBalloons, autoDims, centerFeatures, dimFromPicks, pickPolys, pickShape, pickTarget, samePick, type DimPick, type HoleInfo } from './geom';
@@ -25,6 +25,8 @@ import { numberAttrs, textAttrs } from '@kit/ui';
 
 export interface DrawingHost {
   partName: string; material: string;
+  /** which way the part is up on screen: the standard views follow it */
+  upAxis: 'y' | 'z';
   /** the `drawing` field of the part document */
   stored: unknown;
   features: Array<Record<string, unknown>>;
@@ -217,7 +219,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     const q = needQuery(); if (!q) return;
     setBusy(true);
     try {
-      const r = await standardViews(docRef.current, q, undefined, bom.length ? bom.length * 6 + 12 : 0);
+      const r = await standardViews(docRef.current, q, undefined, bom.length ? bom.length * 6 + 12 : 0, undefined, p.host.upAxis);
       setData(r.data); dataRef.current = r.data;
       let next = r.doc;
       const dims: DDim[] = next.views.filter((v) => v.kind !== 'std' || v.label === 'Front').flatMap((v) => (r.data[v.id] ? autoDims(r.data[v.id]!, v, holesNow()) : []));
@@ -228,7 +230,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
   };
   const addStdView = async (name: string) => {
     const q = needQuery(); if (!q) return;
-    const fr = STD_FRAMES[name];
+    const fr = stdFrames(p.host.upAxis)[name]!;
     const d = docRef.current;
     const v: DView = { id: newId('V', d.views.map((x) => x.id)), kind: 'std', label: fr.label, x: fr.x, y: fr.y, pos: [size[0] / 2, size[1] / 2 - 20], scale: null, hidden: true, tangent: false, centerlines: true, showLabel: true };
     const d2 = { ...d, views: [...d.views, v] };

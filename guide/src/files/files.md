@@ -65,7 +65,7 @@ The app asks before it throws changes away.
 While a part is untitled or has unsaved changes, the app copies it into your browser's storage a moment after your last edit, and when you switch away from the page. If the page crashes or is closed, the next start offers **Restore your last session?** with three buttons:
 
 - **Restore** brings back each changed part in a tab of its own, marked as changed. The tab that was active is shown again.
-- **Start new** forgets the stored session.
+- **Start new** opens an empty part. The stored work is set aside, not deleted: it stays under **Recover earlier versions** for a day.
 - **Earlier versions...** opens the list described below.
 
 The dialog does not close on Escape, so a stray key cannot discard it. Save, Open, Library and New clear the stored session.
@@ -74,7 +74,7 @@ Imported meshes and STEP data are stored compressed (see [Imported meshes and ST
 
 ### Recover earlier versions
 
-The app also keeps a rolling set of snapshots of the open part in the browser (the last ten, taken about every 30 seconds while you work, before each undo, before a large drop and before another part replaces this one). Choose **Recover earlier versions...** in More file actions, find the snapshot by time and feature count, and press **Restore**. The richest snapshot from the last day is always kept. Snapshots live only in this browser.
+The app also keeps a rolling set of snapshots of the open part in the browser (the last ten, taken about every 30 seconds while you work, before each undo, before a large drop and before another part replaces this one). Choose **Recover earlier versions...** in More file actions, find the snapshot by time and feature count, and press **Restore**. The richest snapshot from the last day is always kept, and so is what you set aside with **Start new**. Snapshots live only in this browser.
 
 ## Recent files and samples
 

@@ -18,6 +18,7 @@ import { featureLabel, pipeCutNotice } from './featureCreators';
 import { boundaryState, prepareBoundary } from './boundarySlots';
 import { findThickness, thickenGroup, thickenMade, thickenTryOps } from './thickenRules';
 import { hasPointEntities, holeOps, revolveOps } from './featureCommands';
+import { draftOps } from './refusedDraft';
 import { annotate, gridCapture, expandFocus, rectangleAxisLocks, layoutDimensions, placementsOf, placementFromPointer, setDimPlacement, resetDimPlacement, applySnapConstraints, boxSelect, conflictingGeometry, constraintTargets, definitionMap, deleteEntity, fullyDefine, makeDriven, makeDriving, replaceCandidates, withoutConstraint, refAnnotations, refDimsOf, shownValue, removeDimension, removeRefDim, toggleRadiusDiameter, markNewAsConstruction, setConstruction, entityDims, entityShape, pickEntity, withPickedEntity, pointDims, removeConstraintById, setConstraintValue, setEntityDim, setPointDim, snapAt, alignSourceAt, toolById, OFFSET_FACE_KEY, sketchReferenceEdges, buildModelSnaps, attachModelSnap, constrainTypedPoint, newPointAt, opensCoordBox, coordBoxText, EMPTY_MODEL_SNAPS, TypedPoint, ExtrusionSpan, ModelSnaps, SnapHit, ToolEnv, ToolEvent, ToolOutput, describeFree, freeParts, suggestionsFor, applySuggestion, tooltipItems, effectiveMarkMode, freedomHighlight, withoutSuggestion, Suggestion } from '@kit/sketch';
 import type { SketchPreviewShape } from '@kit/viewport';
 import { errorText } from '@kit/ui';
@@ -49,7 +50,7 @@ import { markOffsetsOf, setMarkOffset, resetMarkOffset, withMarkOffsets, takesOf
 import { parseHandlePoint, isPathCurve, isText, patchText, textNotes, textOutlineOf, TextPatch } from '@kit/sketch';
 import { equationSpec, isEquation, patchEquation, EquationFields } from '@kit/sketch';
 import { readout, clearReadout } from './sketchReadout';
-import { constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsFit, reopenNeedsOrient, toToolSettings } from './sketchPrefs';
+import { constrainsFromGuides, escapeCancelsSketch, lookChipNeeded, reopenNeedsFit, reopenNeedsOrient, keepsViewUp, toToolSettings } from './sketchPrefs';
 import { AnnotationItem } from './SketchAnnotations';
 import { separateMarks, visibleChips } from './annotChips';
 import { useSketchSessionGone } from './sessionGone';
@@ -203,7 +204,7 @@ export function useSketchSession(deps: SketchDeps) {
   /** The camera on entering a sketch: squared up when the view is not kept, or for a NEW sketch with 'Auto look normal'; otherwise left alone, with a Look normal chip when it is angled to the plane (more than 5 degrees). Re-opening an existing sketch also frames it: squared up and fitted, or, with the view kept, fitted when part of the sketch is out of view. */
   const enteredSketch = (isNew: boolean) => {
     const p = prefsRef.current;
-    if (!p.keepView || (isNew && p.autoLookNormal) || (!isNew && reopenNeedsOrient(true, app.viewport?.sketchLookAngle() ?? null))) { app.viewport?.orientToSketch(!isNew, isNew); setLookChip(false); return; }
+    if (!p.keepView || (isNew && p.autoLookNormal) || (!isNew && reopenNeedsOrient(true, app.viewport?.sketchLookAngle() ?? null))) { app.viewport?.orientToSketch(!isNew, keepsViewUp(isNew, controller.sketchDraft()?.plane as { kind: string } | undefined)); setLookChip(false); return; }
     if (!isNew && reopenNeedsFit(app.viewport?.sketchFullyVisible() ?? null)) app.viewport?.fit();
     setLookChip(lookChipNeeded(app.viewport?.sketchLookAngle() ?? null));
   };
@@ -1230,19 +1231,17 @@ export function useSketchSession(deps: SketchDeps) {
     const picked = [...store.selection.value];
     store.select([]);
     // a refusal of a draftable feature's first try opens its editor with the problem icon: no toast on top of that
-    const op00 = ops[0], willDraft = ops.length === 1 && op00.op === 'add' && DRAFTABLE.has(String((op00.feature as Record<string, unknown>).type));
+    const draft = draftOps(ops, DRAFTABLE), willDraft = !!draft;
     if (willDraft) controller.refusalToastQuiet = true;
     let r: Awaited<ReturnType<typeof controller.edit>>;
     try { app.quietRejection = willDraft; r = await controller.edit(ops); } finally { app.quietRejection = false; if (willDraft) controller.refusalToastQuiet = false; }
     redraw((n) => n + 1);
     if (!r.ok) {
       // a Loft refused on its first try still opens its editor, on the draft, with the problem shown inline (the editor's Cancel removes the draft)
-      const op0 = ops[0];
-      const f0 = ops.length === 1 && op0.op === 'add' ? (op0.feature as Record<string, unknown>) : null;
-      if (f0 && DRAFTABLE.has(String(f0.type))) {
+      if (draft) {
         const rej = controller.rejection();
         const text = rej?.summary ?? (r.hints?.map((h) => h.hint).join('; ') || (r as { schemaError?: string }).schemaError || '');
-        const made = await controller.edit([{ op: 'add', feature: { ...f0, suppressed: true, draftNew: true } as never }]);
+        const made = await controller.edit(draft);
         redraw((n) => n + 1);
         const added = (controller.document()?.features ?? []).find((x) => (x as { draftNew?: boolean }).draftNew) as unknown as Record<string, unknown> | undefined;
         if (made.ok && added) {

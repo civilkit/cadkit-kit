@@ -20,12 +20,13 @@ export function makeDrawingHost(c: Controller, io: {
   notify(text: string, level?: 'info' | 'warn' | 'error'): void;
   changed(): void;
   close(): void;
+  upAxis: 'y' | 'z';
 }): DrawingHost | null {
   const doc = c.document();
   if (!doc) return null;
   const features = (doc.features ?? []) as unknown as Array<Record<string, unknown>>;
   return {
-    partName: doc.name ?? '', material: String((doc as { material?: string }).material ?? ''),
+    upAxis: io.upAxis, partName: doc.name ?? '', material: String((doc as { material?: string }).material ?? ''),
     stored: (doc as unknown as { drawing?: unknown }).drawing,
     features, revision: partRevision(doc as never), query: c.drawingQuery(), hasBody: c.hasSolid(),
     async pitches() {

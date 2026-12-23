@@ -61,6 +61,7 @@
 # Checking your work
 
 - [Measure and inspect](analysis/measure.md)
+- [Wire mesh](analysis/wire-mesh.md)
 - [Checks and diagnostics](analysis/checks.md)
 - [Design checks](analysis/design-checks.md)
 

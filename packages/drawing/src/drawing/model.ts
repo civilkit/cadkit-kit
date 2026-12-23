@@ -108,6 +108,17 @@ export const STD_FRAMES: Record<string, { x: V3; y: V3; label: string }> = {
   bottom: { x: [1, 0, 0], y: [0, 0, 1], label: 'Bottom' },
   iso: { x: [0.7071067811865476, 0, -0.7071067811865476], y: [-0.40824829046386296, 0.816496580927726, -0.40824829046386296], label: 'Isometric' },
 };
+/** The same views of a Z-up part (Front is seen from -Y, Top from +Z). A sheet keeps each view's own frame, so a saved drawing stays as it was. */
+const Z_UP: Record<string, { x: V3; y: V3; label: string }> = {
+  front: { x: [1, 0, 0], y: [0, 0, 1], label: 'Front' },
+  back: { x: [-1, 0, 0], y: [0, 0, 1], label: 'Back' },
+  right: { x: [0, 1, 0], y: [0, 0, 1], label: 'Right' },
+  left: { x: [0, -1, 0], y: [0, 0, 1], label: 'Left' },
+  top: { x: [1, 0, 0], y: [0, 1, 0], label: 'Top' },
+  bottom: { x: [1, 0, 0], y: [0, -1, 0], label: 'Bottom' },
+  iso: { x: [0.7071067811865476, 0.7071067811865476, 0], y: [-0.40824829046386296, 0.40824829046386296, 0.816496580927726], label: 'Isometric' },
+};
+export const stdFrames = (up: 'y' | 'z'): Record<string, { x: V3; y: V3; label: string }> => (up === 'z' ? Z_UP : STD_FRAMES);
 export const STD_NAMES = Object.keys(STD_FRAMES);
 
 /** Frame of a view projected from `parent` towards `side` (third angle: the view of the side you look from sits on that side). */

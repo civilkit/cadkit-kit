@@ -77,7 +77,7 @@ export async function drawHeadless(session: Session, o: HeadlessDrawingOptions =
       if (raw && dens !== null) doc = { ...doc, title: { ...doc.title, mass: massText(massView(raw as never, dens).mass) } };
     } catch { /* the title block leaves the mass empty */ }
   }
-  const r = await standardViews(doc, q, names, 0, o.scale);
+  const r = await standardViews(doc, q, names, 0, o.scale, (part as { upAxis?: unknown }).upAxis === 'z' ? 'z' : 'y');
   doc = r.doc;
   const data: Record<string, ViewData | undefined> = r.data;
   if (!doc.views.length || !data[doc.views[0].id]) throw new Error('drawing: the kernel returned no view geometry (does the document have a solid?)');

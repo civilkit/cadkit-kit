@@ -104,7 +104,7 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
   Evaluate: [
     // plain buttons: Mass properties, Overlap and Section are one click each, not hidden in a dropdown (the palette keeps the one slot)
     { id: 'Measure', entries: [...SLOTS.measure] },
-    { id: 'Surface analysis', entries: [slot('surface-check')] },
+    { id: 'Surface analysis', entries: [slot('surface-check'), 'wire-mesh'] },
   ],
   Assembly: [
     { id: 'Components', entries: [slot('asm-parts')] },
@@ -130,7 +130,7 @@ export const RAIL_SECTIONS: { id: string; entries: RibbonEntry[] }[] = [
   { id: 'sheet', entries: ['sheet-rules', 'add-base-flange', 'add-edge-flange', 'add-contour-flange', 'add-sheet-convert', 'add-hem', 'add-fold', 'add-sheet-cut', 'add-sheet-corner', 'add-hinge-line', 'add-fold-check', 'sheet-unfold', 'sheet-refold', 'sheet-flat'] },
   { id: 'surfaces', entries: [slot('surface-new'), slot('surface-reshape'), slot('surface-edit')] },
   { id: 'pattern', entries: [slot('pattern')] },
-  { id: 'inspect', entries: [slot('measure'), slot('surface-check')] },
+  { id: 'inspect', entries: [slot('measure'), slot('surface-check'), 'wire-mesh'] },
   { id: 'assembly', entries: [slot('asm-parts'), slot('asm-review')] },
   { id: 'select', entries: [slot('pick-mode'), slot('pick-grow'), slot('pick-set')] },
 ];

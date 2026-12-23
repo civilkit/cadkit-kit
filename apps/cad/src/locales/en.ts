@@ -12,6 +12,7 @@ import { libraryFilterStrings } from './libraryFilter';
 import { propStrings } from './prop';
 import { marineStrings } from './marine';
 import { cornerHolesStrings } from './cornerHoles';
+import { wireMeshStrings } from './wireMesh';
 import { sketchFreedomStrings } from './sketchFreedom';
 import { knurlStrings } from './knurl';
 import { frameStrings } from './frame';
@@ -1439,7 +1440,7 @@ export const en: Catalog = {
   ...libraryFilterStrings,
   ...propStrings,
   ...marineStrings,
-  ...cornerHolesStrings,
+  ...cornerHolesStrings, ...wireMeshStrings,
   ...sketchFreedomStrings,
   ...knurlStrings,
   ...frameStrings,

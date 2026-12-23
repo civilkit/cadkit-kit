@@ -107,6 +107,9 @@ export const lookChipNeeded = (angleDeg: number | null): boolean => angleDeg !==
 
 /** Re-opening an existing sketch squares the view up when it is not kept, or when the camera is further than this many degrees from looking at the plane (an edge-on view shows the sketch as a line). */
 export const REOPEN_ORIENT_DEG = 60;
+/** A new sketch on a face or datum plane keeps what was up on screen (so a side face stays upright); a reference plane has its own right and up. */
+export const keepsViewUp = (isNew: boolean, plane: { kind: string } | null | undefined): boolean => isNew && !!plane && plane.kind !== 'std';
+
 export const reopenNeedsOrient = (keepView: boolean, angleDeg: number | null): boolean => !keepView || (angleDeg !== null && angleDeg > REOPEN_ORIENT_DEG);
 /** Re-opening an existing sketch always frames it: when the view is squared up it is also fitted to the sketch, and when the view is kept but part of the sketch is out of view, the view is fitted (the direction stays). */
 export const reopenNeedsFit = (visible: boolean | null): boolean => visible === false;

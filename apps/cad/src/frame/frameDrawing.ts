@@ -3,7 +3,7 @@
 // ordinary, editable drawing content: the Drawings workspace opens it and its own export (PDF, SVG, DXF, print, tables as CSV) applies.
 import { t } from '../i18n';
 import { fetchViews, type DrawingQuery } from '../drawing/layout';
-import { SCALES, STD_FRAMES, emptyDrawing, parseScale, sheetSize, viewExtent, type DBalloon, type DrawingDoc, type DTable, type DView, type V2, type ViewData } from '../drawing/model';
+import { SCALES, stdFrames, emptyDrawing, parseScale, sheetSize, viewExtent, type DBalloon, type DrawingDoc, type DTable, type DView, type V2, type ViewData } from '../drawing/model';
 import { toPdf } from '../drawing/output';
 import { placer, renderSheet, toSvg, viewBox, type Prim } from '../drawing/render';
 import { bom, cutList, profileById, profileMaterialLabel, type FrameReport } from './frameLib';
@@ -73,7 +73,9 @@ const COLS_BOM = [7, 32, 13, 17, 19, 11, 13, 30];
 const ROW_H = 5.5;
 const tableHeight = (rows: number): number => 6 + ROW_H * (rows + 1);
 
-export interface FrameDrawingOptions { name?: string; date?: string }
+export interface FrameDrawingOptions {
+  /** which way the model is up: the three views follow it */
+  upAxis?: 'y' | 'z'; name?: string; date?: string }
 export interface FrameDrawing { doc: DrawingDoc; data: Record<string, ViewData>; model: SheetModel }
 
 /** Spread balloons: push apart any two closer than `gap` mm, keep each inside the box. */
@@ -106,7 +108,8 @@ export async function frameDrawing(frames: FrameReport[], query: DrawingQuery | 
   };
   const [sw, sh] = sheetSize(doc.sheet);
   const m = doc.sheet.margin;
-  const mk = (id: string, name: keyof typeof STD_FRAMES): DView => ({ id, kind: 'std', label: STD_FRAMES[name].label, x: STD_FRAMES[name].x, y: STD_FRAMES[name].y, pos: [0, 0], scale: null, hidden: false, tangent: false, centerlines: false, showLabel: true });
+  const std = stdFrames(o.upAxis ?? 'y');
+  const mk = (id: string, name: 'iso' | 'front' | 'top'): DView => ({ id, kind: 'std', label: std[name]!.label, x: std[name]!.x, y: std[name]!.y, pos: [0, 0], scale: null, hidden: false, tangent: false, centerlines: false, showLabel: true });
   const iso = mk('V1', 'iso'), front = mk('V2', 'front'), top = mk('V3', 'top');
   doc = { ...doc, views: [iso, front, top] };
   let data: Record<string, ViewData> = {};

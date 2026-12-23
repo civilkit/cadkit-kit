@@ -20,13 +20,14 @@ import { DEFAULT_STEP, offPolePose, poseAngle, poseOfQuaternion, poseQuaternion,
 import { vertexName, pointOfName, BODY } from '@kit/store';
 import { boxPick, type Project, type ScreenRect } from './boxselect';
 import { buildBoxDimensions, label as textLabel } from './dimensions';
-import { clampInsets, fitLimit, insetShift, NO_INSETS, sameInsets, type SafeInsets } from './safeArea';
+import { clampInsets, insetShift, NO_INSETS, sameInsets, type SafeInsets } from './safeArea';
 import { constructionColour, CONSTRUCTION_PX } from './sketchLook';
 import { bodyScreenPx, isRightClick, rightClickSlop, scaledPickTol } from './navTolerance';
 import { navButtons, wheelFactor, zoomAbout, zoomedDistance } from './navButtons';
 import { RefPlanes, PLANE_PICK_TOL, type RefPlaneId } from './refplanes';
 import { HandleLayer } from './handleLayer';
 import { CageLayer, type CageSink } from './cageLayer';
+import { drawnPoints, fitCamera } from './fitFrame';
 import type { CageMode, CageShape } from './cage';
 import { TriBallLayer, type TriSink, type TriView } from './triballLayer';
 import type { HandleDragSink, HandleSpec } from './handles';
@@ -41,7 +42,7 @@ const TECHNICAL_FACE = '#f2f4f7';
 import { makeHullMaterial } from './hull';
 import { mergeBodies, mergedBox, SURFACE_TINT, type ViewSurface } from './surfaces';
 import { AnalysisLayer } from './analysisLayer';
-import { ContinuityLayer, type ContinuityPolyline } from './continuityLines';
+import { ContinuityLayer, type ContinuityPolyline, type ContinuityStyle } from './continuityLines';
 import { KnurlLayer } from './knurlview';
 import { MeshLayer, type MeshView } from './meshlayer';
 import { DEFAULT_ANALYSIS, sanitizeAnalysis, type AnalysisOptions, type ExactCurvatureBody, type Legend } from './analysis';
@@ -2813,15 +2814,10 @@ export class Viewport {
     const sk = this.sketchEdit ? sketchEditFit({ frame: this.sketchEdit.frame as never, sketch: this.sketchEdit.sketch }) : null;
     const c = sk ? new THREE.Vector3(...sk.center) : this.center();
     const r = sk ? sk.radius : this.radius();
-    // the limiting half angle is the narrower of the vertical and the horizontal one (a tall, narrow canvas)
-    // (with panels floating over the canvas, only the free part counts: see setSafeInsets)
-    const half = fitLimit(this.insets, Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight)) * Math.sin((this.camera.fov * Math.PI) / 360);
-    const dist = (r * 1.2) / half;
-    const dir = this.camera.position.clone().sub(this.controls.target);
-    if (dir.lengthSq() < 1e-9) dir.set(1, 0.8, 1);
-    dir.normalize().multiplyScalar(dist);
-    this.controls.target.copy(c);
-    this.camera.position.copy(c).add(dir);
+    const points = sk ? [] : drawnPoints(this.poseDraw ? null : this.mesh, this.box, this.meshFrame);
+    const at = fitCamera(this.camera, c, r, this.camera.position.clone().sub(this.controls.target), this.insets, this.host, points);
+    this.controls.target.copy(at.target);
+    this.camera.position.copy(at.position);
     this.updateClip();
     this.controls.update();
     this.requestRender();
@@ -2914,9 +2910,9 @@ export class Viewport {
   }
 
   /** Colour edges by how well the faces on either side of them meet (green to red; see continuityLines.ts); null or none removes them. */
-  setContinuity(lines: ContinuityPolyline[] | null): void {
+  setContinuity(lines: ContinuityPolyline[] | null, style?: ContinuityStyle): void {
     this.continuity.setResolution(Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight));
-    this.continuity.set(lines);
+    this.continuity.set(lines, style);
     this.requestRender();
   }
 

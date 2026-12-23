@@ -16,7 +16,7 @@ import { DiscardDialog } from './DiscardDialog';
 import { KnurlExportAsk, KnurlExportFailed } from './KnurlExportDialog';
 import { browserKV } from './files/storage';
 import { chipOf } from './kernelService';
-import { clearAutosave } from './files/autosave';
+import { retireSlot } from './files/retire';
 import { RestoreDialog, RecoverDialog, SaveAsDialog, DropOverlay } from './files/FileDialogs';
 import { ImportReportDialog } from './files/ImportReportDialog';
 import { PyImportNotesDialog } from './files/PyImportNotesDialog';
@@ -203,7 +203,7 @@ export interface WorkspaceDialogsProps {
   reportOpen: boolean;
   reportSnap: SheetSnap;
   restore: Autosave | null;
-  restoreSession: (a: Autosave) => Promise<void>;
+  restoreSession: (a: Autosave) => Promise<boolean>;
   ribbonCommands: Command[];
   ribbonLayout: Record<string, { id: string; entries: RibbonEntry[]; }[]> | { Sketch: RibbonGroup[]; };
   right: JSX.Element | null;
@@ -288,7 +288,7 @@ export function WorkspaceDialogs(props: WorkspaceDialogsProps) {
       {rightMode === 'docked' ? right : null}
       {ws.drawerOpen ? drawerEl() : null}
       {drawingOpen && doc ? (() => {
-        const h = makeDrawingHost(controller, { save: (n, d, m) => platform.saveFile(n, d, m), notify: (x, l) => store.notify(x, l ?? 'info'), changed: () => redraw((n) => n + 1), close: () => setDrawingOpen(false) });
+        const h = makeDrawingHost(controller, { save: (n, d, m) => platform.saveFile(n, d, m), notify: (x, l) => store.notify(x, l ?? 'info'), changed: () => redraw((n) => n + 1), close: () => setDrawingOpen(false), upAxis: app.viewport?.getUpAxis() ?? 'y' });
         return h ? <DrawingWorkspace host={h} /> : null;
       })() : null}
       <Toast notices={store.notices.value} onDismiss={store.alerts.dismiss} />
@@ -402,8 +402,8 @@ export function WorkspaceDialogs(props: WorkspaceDialogsProps) {
       {recoverOpen ? <RecoverDialog load={() => snapshots.list()} onClose={() => setRecoverOpen(false)} onRestore={(sn) => { setRecoverOpen(false); void load(JSON.stringify(sn.doc), { restored: true }); }} /> : null}
       {restore ? <RestoreDialog name={restore.name} savedAt={restore.savedAt}
         onVersions={() => { setRestore(null); setRecoverOpen(true); }}
-        onNew={() => { clearAutosave(browserKV(), restore.key); setRestore(null); }}
-        onRestore={() => { const a = restore; setRestore(null); void restoreSession(a).then(() => clearAutosave(browserKV(), a.key)); }} /> : null}
+        onNew={() => { const a = restore; setRestore(null); void retireSlot(browserKV(), snapshots, a).then((kept) => { if (kept) store.notify(t('files.restore.kept'), 'info'); }); }}
+        onRestore={() => { const a = restore; setRestore(null); void restoreSession(a).then((all) => (all ? retireSlot(browserKV(), snapshots, a) : false)); }} /> : null}
       {saveAsOpen ? <SaveAsDialog initial={files.partName ?? doc?.name ?? 'Part1'} geometry={embedNow()} onCancel={() => setSaveAsOpen(false)}
         onSave={async (fileName, o) => { setSaveAsOpen(false); chooseEmbed(embedModeAfterSaveAs(embedMode, embedNow(), o.geometry)); const d = controller.document(), v = controller.viewData(); if (d) { const out = withViewUp(d); finishSave(await files.save(out, { saveAs: true, fileName, thumbnail: await saveThumbs.forSave(d), ...embedOpt(o.geometry, v) }), d, out); } }} /> : null}
       {dragging ? <DropOverlay /> : null}

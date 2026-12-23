@@ -1,7 +1,7 @@
 // Making and placing views: the kernel's `drawing` request for each view, the standard layout, projected / section / detail /
 // auxiliary views, and alignment. Pure but for the async `query` that talks to the kernel.
 import {
-  STD_FRAMES, auxFrame, bestScale, cross, newId, nextLetter, parseScale, projectedFrame, scaleText, sectionFrame, sheetSize, sideFor, viewExtent, viewScale,
+  stdFrames, auxFrame, bestScale, cross, newId, nextLetter, parseScale, projectedFrame, scaleText, sectionFrame, sheetSize, sideFor, viewExtent, viewScale,
   type DView, type DrawingDoc, type V2, type V3, type ViewData, type ViewFailure, type ViewReply,
 } from './model';
 import { viewBox } from './render';
@@ -88,10 +88,11 @@ function mkView(doc: DrawingDoc, kind: DView['kind'], label: string, fr: { x: V3
 }
 
 /** Front, top, right (and isometric) filling the sheet at the largest standard scale that fits (or at `forceScale`, e.g. '2:1'); replaces the views already on it. */
-export async function standardViews(doc: DrawingDoc, query: DrawingQuery, names = ['front', 'top', 'right', 'iso'], reserve = 0, forceScale?: string): Promise<{ doc: DrawingDoc; data: Record<string, ViewData> }> {
+export async function standardViews(doc: DrawingDoc, query: DrawingQuery, names = ['front', 'top', 'right', 'iso'], reserve = 0, forceScale?: string, upAxis: 'y' | 'z' = 'y'): Promise<{ doc: DrawingDoc; data: Record<string, ViewData> }> {
+  const frames = stdFrames(upAxis);
   let d: DrawingDoc = { ...doc, views: [], dims: [], balloons: [] };
   const proj = d.sheet.projection;
-  const front = mkView(d, 'std', 'Front', STD_FRAMES.front, [0, 0]);
+  const front = mkView(d, 'std', 'Front', frames.front, [0, 0]);
   d.views.push(front);
   const wants: Array<{ dir?: 'up' | 'right' | 'left' | 'down'; name: string }> = [];
   for (const n of names) {
@@ -103,9 +104,9 @@ export async function standardViews(doc: DrawingDoc, query: DrawingQuery, names 
     if (w.dir) {
       const side = sideOf(w.dir);
       const fr = projectedFrame(front.x, front.y, side);
-      d.views.push(mkView(d, 'proj', STD_FRAMES[w.name]?.label ?? w.name, fr, [0, 0], { parent: front.id, side }));
-    } else if (STD_FRAMES[w.name]) {
-      d.views.push(mkView(d, 'std', STD_FRAMES[w.name].label, STD_FRAMES[w.name], [0, 0]));
+      d.views.push(mkView(d, 'proj', frames[w.name]?.label ?? w.name, fr, [0, 0], { parent: front.id, side }));
+    } else if (frames[w.name]) {
+      d.views.push(mkView(d, 'std', frames[w.name].label, frames[w.name], [0, 0]));
     }
   }
   const data = await fetchViews(d, query);

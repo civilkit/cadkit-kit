@@ -1195,7 +1195,7 @@ export function useWizards(deps: WizardsDeps) {
     const frames = readFrames(await controller.frameReports());
     if (!frames.length) { store.notify(t('frame.cutlist.empty'), 'warn'); return; }
     await ensureProfiles(frames.flatMap((fr) => fr.members.map((m) => m.profile))).catch(() => {});   // masses and grades come from the regional stock
-    const fresh = await frameDrawing(frames, controller.drawingQuery(), { name: doc.name });
+    const fresh = await frameDrawing(frames, controller.drawingQuery(), { name: doc.name, upAxis: app.viewport?.getUpAxis() ?? 'y' });
     const cur = sanitizeDrawing((doc as unknown as { drawing?: unknown }).drawing, doc.name, '');
     controller.setDocExtra('drawing', cur.views.length ? refreshTables(cur, fresh.doc) : fresh.doc);
     setDrawingOpen(true);

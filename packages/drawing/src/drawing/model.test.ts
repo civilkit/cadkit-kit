@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  STD_FRAMES, auxFrame, bestScale, cross, dimText, emptyDrawing, fmtLength, parseScale, projectedFrame, removeView, sanitizeDrawing, scaleText, sectionFrame, sheetSize, sideFor, dot3,
+  STD_FRAMES, stdFrames, auxFrame, bestScale, cross, dimText, emptyDrawing, fmtLength, parseScale, projectedFrame, removeView, sanitizeDrawing, scaleText, sectionFrame, sheetSize, sideFor, dot3,
   type DrawingDoc, type DView,
 } from './model';
 import { dimMeasure, renderSheet, toSvg, viewLabel } from './render';
@@ -217,5 +217,31 @@ describe('sheet output', () => {
     expect(hitAnnotation(prims, [31, 39], 2)).toMatchObject({ kind: 'note', id: 'N1' });
     expect(hitAnnotation(prims, [400, 280], 2)?.kind).toBe('title');
     expect(hitAnnotation(prims, [5, 5], 1)).toBeNull();
+  });
+});
+
+describe('standard views of a Z-up part', () => {
+  const z = stdFrames('z');
+  // where each view looks from: the normal of its frame
+  const from = (n: string) => cross(z[n]!.x, z[n]!.y).map((v) => Math.round(v * 1000) / 1000 + 0);
+  it('front is seen from -Y with Z up, top from above, right from +X', () => {
+    expect(from('front')).toEqual([0, -1, 0]); expect(z.front!.y).toEqual([0, 0, 1]);
+    expect(from('back')).toEqual([0, 1, 0]);
+    expect(from('top')).toEqual([0, 0, 1]); expect(z.top!.y).toEqual([0, 1, 0]);
+    expect(from('bottom')).toEqual([0, 0, -1]);
+    expect(from('right')).toEqual([1, 0, 0]); expect(z.right!.y).toEqual([0, 0, 1]);
+    expect(from('left')).toEqual([-1, 0, 0]);
+    expect(from('iso')).toEqual([0.577, -0.577, 0.577]);
+    expect(z.iso!.y[2]).toBeGreaterThan(0.8);
+  });
+  it('projecting from the front gives the other views', () => {
+    const near = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!));
+    for (const [side, name] of [['up', 'top'], ['down', 'bottom'], ['right', 'right'], ['left', 'left']] as const) {
+      const p = projectedFrame(z.front!.x, z.front!.y, side);
+      near(p.x, z[name]!.x); near(p.y, z[name]!.y);
+    }
+  });
+  it('a Y-up part keeps the frames it always had', () => {
+    expect(stdFrames('y')).toEqual(STD_FRAMES);
   });
 });

@@ -37,6 +37,9 @@ export function continuitySegments(lines: ContinuityPolyline[]): { positions: Fl
   return { positions, colors };
 }
 
+/** Thinner lines hidden behind the part, for a drawing laid on it (the wire mesh). */
+export interface ContinuityStyle { width: number; depthTest: boolean }
+
 export class ContinuityLayer {
   private line: LineSegments2 | null = null;
   private readonly mat = new LineMaterial({ color: 0xffffff, linewidth: 5, vertexColors: true, depthTest: false, transparent: true });
@@ -44,7 +47,8 @@ export class ContinuityLayer {
   constructor(private readonly scene: THREE.Scene) {}
 
   /** Draw the polylines (null or none removes them). Returns how many segments are drawn. */
-  set(lines: ContinuityPolyline[] | null): number {
+  set(lines: ContinuityPolyline[] | null, style: ContinuityStyle = { width: 5, depthTest: false }): number {
+    this.mat.linewidth = style.width; this.mat.depthTest = style.depthTest;
     if (this.line) { this.scene.remove(this.line); this.line.geometry.dispose(); this.line = null; }
     if (!lines || !lines.length) return 0;
     const { positions, colors } = continuitySegments(lines);

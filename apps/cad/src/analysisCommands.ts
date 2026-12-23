@@ -1,4 +1,5 @@
 // Ribbon and palette commands for surface analysis (Evaluate tab). Pure: the store comes in as `AnalysisActions`.
+import { wireMeshOpen } from './wireMesh/state';
 import type { Command } from '@kit/ui';
 import type { AnalysisMode } from '@kit/viewport';
 import { t } from './i18n';
@@ -31,5 +32,6 @@ export function analysisCommands(a: AnalysisActions): Command[] {
   cmds.push({ id: 'analysis-comb', label: t('cmd.analysis-comb'), tab: 'Evaluate', group: 'Surface analysis', keys: 'Alt+C', tip: t('tip.analysis-comb'), enabled: a.hasBody, pressed: a.comb, run: a.toggleComb });
   if (a.continuity) { const c = a.continuity; cmds.push({ id: 'analysis-continuity', label: t('cmd.analysis-continuity'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.analysis-continuity'), enabled: a.hasBody, pressed: c.on, run: c.toggle }); }
   if (a.net) { const n = a.net; cmds.push({ id: 'analysis-net', label: t('cmd.analysis-net'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.analysis-net'), enabled: a.hasBody, pressed: n.on, run: n.toggle }); }
+  cmds.push({ id: 'wire-mesh', label: t('cmd.wire-mesh'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.wire-mesh'), keywords: 'mesh former drape fabric wireframe weldmesh blank', enabled: a.hasBody, pressed: () => wireMeshOpen.value, run: () => { wireMeshOpen.value = !wireMeshOpen.value; } });
   return cmds;
 }

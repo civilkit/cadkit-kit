@@ -250,12 +250,12 @@ export class Controller {
       if (this.realLoad) await this.whenReal();   // an earlier part is still being built in the background: it finishes first
       // the fonts travel in the file, not in the session's document (they would be copied with every edit and sent with every regen)
       // the reference meshes (an imported STL) are viewer-side data like the fonts: the kernel never needs them, and they can be megabytes
-      const { fonts: docFonts, meshes: _meshes, allowedOverlaps: _overlaps, ...forKernel } = doc as PartDoc & { fonts?: unknown; meshes?: unknown; allowedOverlaps?: unknown };
+      const { fonts: docFonts, meshes: _meshes, allowedOverlaps: _overlaps, wireMesh: _wireMesh, ...forKernel } = doc as PartDoc & { fonts?: unknown; meshes?: unknown; allowedOverlaps?: unknown; wireMesh?: unknown };
       const reset = () => {
         // viewer-state fields kept in the file: the exploded view and the drawing sheet
         this.documentId = `d${++docIdSeq}-${Math.random().toString(36).slice(2, 8)}`;
         this.docExtra = {}; this.extraRev++;
-        for (const k of ['explode', 'drawing', 'script', 'scriptLang', 'scriptSig', 'appearance', 'faceAppearance', 'bodyNames', 'view', 'sources', 'cosmeticKnurls', 'meshes', 'underlays', 'pluginRuns', 'allowedOverlaps']) { const v = (doc as unknown as Record<string, unknown>)[k]; if (v) this.docExtra[k] = structuredClone(v); }
+        for (const k of ['explode', 'drawing', 'script', 'scriptLang', 'scriptSig', 'appearance', 'faceAppearance', 'bodyNames', 'view', 'sources', 'cosmeticKnurls', 'meshes', 'underlays', 'pluginRuns', 'allowedOverlaps', 'wireMesh']) { const v = (doc as unknown as Record<string, unknown>)[k]; if (v) this.docExtra[k] = structuredClone(v); }
         this.rollbackAnchor = fromFile.anchor; this.rejected = null; this.lastIds = []; this.docName = null; this.material = null; this.materialSteps = []; this.redoStack = []; this.docSteps.clear();
         this.tipNoteV = null; this.limits = new Map();
         this.dropSketchSession();   // a sketch open on the old part has nothing to stand on in the new one

@@ -73,8 +73,7 @@ export function sketchPointWorld(
 /**
  * The camera for Look normal: `dist` along the plane's own +normal from `target`. The side never depends on the body (an extruded sketch
  * and a bare one read the same way, and the sketch is never seen mirrored from behind). Up is the sketch's Y, unless `keepUp` (the
- * screen's up direction before the sketch was entered) lies well enough in the plane: then the view keeps that up (projected into the
- * plane), so a vertical face looks upright as it did, whatever way the face's own axes were chosen.
+ * screen's up direction before the sketch was entered) lies well enough in the plane: then up is the sketch axis nearest it, so a vertical face looks upright as it did, whatever way the face's own axes were chosen.
  */
 export function lookNormalPose(frame: Frame, target: number[], dist: number, keepUp?: number[]): { position: [number, number, number]; up: [number, number, number]; dir: [number, number, number] } {
   const unit = (v: number[]): [number, number, number] => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
@@ -83,7 +82,13 @@ export function lookNormalPose(frame: Frame, target: number[], dist: number, kee
   if (keepUp) {
     const k = unit(keepUp), d = k[0] * z[0] + k[1] * z[1] + k[2] * z[2];
     const inPlane = [k[0] - z[0] * d, k[1] - z[1] * d, k[2] - z[2] * d];
-    if (Math.hypot(inPlane[0], inPlane[1], inPlane[2]) >= KEEP_UP_MIN) up = unit(inPlane);   // a face seen edge-on from above (up along its normal) has no such direction: its own Y
+    // a face seen edge-on from above (up along its normal) has no such direction: its own Y. Otherwise the sketch's axis nearest that up, so it
+    // is never drawn on a slant; halfway between two (the home view over a plane), its own Y wins
+    if (Math.hypot(inPlane[0], inPlane[1], inPlane[2]) >= KEEP_UP_MIN) {
+      const y = up, x = unit(frame.x as number[]), neg = (v: number[]): [number, number, number] => [0 - v[0], 0 - v[1], 0 - v[2]];
+      const lean = (a: number[]) => (a[0] * inPlane[0] + a[1] * inPlane[1] + a[2] * inPlane[2]) / Math.hypot(inPlane[0], inPlane[1], inPlane[2]);
+      for (const a of [x, neg(x), neg(y)]) if (lean(a) > lean(up) + 0.02) up = a;
+    }
   }
   return { position: [target[0] + z[0] * dist, target[1] + z[1] * dist, target[2] + z[2] * dist], up, dir: [-z[0], -z[1], -z[2]] };
 }
