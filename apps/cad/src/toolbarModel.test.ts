@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { resolveLayout } from '@kit/ui';
 import { buildCommands } from './commands';
 import { fullActions } from './testActions';
-import { PLANNED, RIBBON_LAYOUT, RAIL_SECTIONS, SLOTS, notOnRail, isFileCommand, SKETCH_TAB, docKindOf, activeRibbonTab, tabForKindChange, MODEL_COMMANDS, idleDuringEdit, sketchChrome } from './toolbarModel';
+import { PLANNED, RIBBON_LAYOUT, RAIL_SECTIONS, SLOTS, notOnRail, isFileCommand, SKETCH_TAB, docKindOf, activeRibbonTab, tabForKindChange, MODEL_COMMANDS, idleDuringEdit, busyDuringEdit, sketchChrome } from './toolbarModel';
 import { contextIds } from './ToolRail';
 import { MENU_COMMANDS } from './menuModel';
 
@@ -21,7 +21,8 @@ describe('toolbar model', () => {
     const placed = Object.values(RIBBON_LAYOUT).flatMap((gs) => gs.flatMap((g) => idsOf(g.entries)));
     expect(placed.filter((id) => !ids.has(id) && !PLANNED.includes(id))).toEqual([]);
     expect([...ids].filter((id) => !placed.includes(id) && !isFileCommand(id))).toEqual([]);
-    expect(placed.filter((id, i) => placed.indexOf(id) !== i)).toEqual([]);
+    // the SubD creators are the one exception: on Home with the other ways to make a body, and first on the SubD tab
+    expect(placed.filter((id, i) => placed.indexOf(id) !== i && !SLOTS.subd.includes(id))).toEqual([]);
     // resolving adds nothing: no group is made up from leftovers
     const resolved = resolveLayout(cmds, RIBBON_LAYOUT, new Set([...ids].filter(isFileCommand)));
     expect(Object.keys(resolved)).toEqual(Object.keys(RIBBON_LAYOUT));
@@ -130,5 +131,21 @@ describe('extrude button', () => {
     const rail = find(RAIL_SECTIONS.flatMap((g) => g.entries));
     expect(ribbon?.fixed).toBe(true);
     expect(rail?.fixed).toBe(true);
+  });
+});
+
+describe('the SubD tab', () => {
+  it('starts with a way to make a SubD: the edit buttons are grey on a part that has none', () => {
+    expect(RIBBON_LAYOUT.SubD[0]).toEqual({ id: 'Create', entries: ['add-subd-box', 'add-subd-ball', 'add-subd-cylinder', 'add-subd-plane', 'add-subd-panel'] });
+  });
+});
+
+describe('while a feature editor is open', () => {
+  it('a model command is greyed out and says which editor to close; view commands are left alone', () => {
+    const cmd = (id: string) => ({ id, label: id, tab: 'Home', group: 'g', run: () => {}, enabled: () => true, why: () => undefined });
+    const [extrude, fit] = busyDuringEdit([cmd('add-extrude'), cmd('fit')], 'Fillet');
+    expect(extrude!.enabled!()).toBe(false);
+    expect(extrude!.why!()).toBe('Finish (tick) or cancel (X) the open Fillet first');
+    expect(fit!.enabled!()).toBe(true);
   });
 });

@@ -24,7 +24,7 @@ Each command opens the **Outliner** tab of the left panel on the matching sectio
 1. Open or start the part that will hold the components. Choose **Insert part** on the Assembly tab.
 2. Under **Sample part**, pick one of the sample parts, or press **Open a .ckpart file...** to read a part from disk. A file that is not a part is refused with "That file is not a part file."
 3. Set the **Placement**: X, Y and Z offsets in millimetres, and optionally **Turn about** X, Y or Z with an **Angle** in degrees. The default is no offset and no turn.
-4. Tick **Fixed (does not move when mated)** if this component should stay where it is. The first component of an assembly is usually fixed.
+4. Tick **Fixed (does not move when mated)** if this component should stay where it is. It is ticked for you on the first component, so the others have something to be mated against.
 5. Press **Insert**. The notice "Inserted &lt;name&gt;." confirms it, and the component appears in the list.
 
 Mates move components relative to each other. A component you leave unfixed can be moved by any mate that involves it; a fixed component never is.
@@ -118,7 +118,7 @@ In an assembly, connector joints place two components with a single mate instead
 | Gear | Driver and follower round faces | Ratio, Drive | Same direction (default is opposite) |
 | Rack and pinion | Pinion (round face) and rack (round or flat face) | Pitch radius, Drive, Rack direction | Reverse |
 
-Five more kinds are listed but cannot be used yet: Profile centre, Path, Linear coupler, Cam and Universal joint. They show "kernel pending" in the menu and are disabled.
+Profile centre, Path, Linear coupler, Cam and Universal joint are not built yet and are not in the menu.
 
 ### Center between
 

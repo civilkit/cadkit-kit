@@ -231,3 +231,12 @@ describe('InspectPanel', () => {
     });
   });
 });
+
+describe('the order of the cards', () => {
+  const first = (o: Parameters<typeof setup>[0]) => setup(o).container.querySelector('.insp-card')!.getAttribute('aria-label');
+  it('is mass first, and measure first while measuring', () => {
+    expect(first({})).toBe('Mass properties');
+    cleanup();
+    expect(first({ measuring: true })).toBe('Measure');
+  });
+});

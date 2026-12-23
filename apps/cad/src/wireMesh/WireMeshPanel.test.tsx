@@ -13,6 +13,7 @@ function mount(saved: Record<string, unknown> | null = null, bodies = [{ name: '
     bodies: () => bodies, key: () => bodies[0]?.positions, load: () => saved, store: (s) => log.saved.push(s as unknown as Record<string, unknown>),
     view: () => ({ toViewer: [0, -1, 0], up: [0, 0, 1] }), overlay: (l) => log.lines.push(l), pick: (f) => { log.pick = f; },
     save: (name, data) => log.files.push({ name, data }), close: () => undefined,
+    openSvg: async () => ({ name: 'weave.svg', text: '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20"><rect x="0" y="0" width="40" height="20"/></svg>' }),
   };
   const r = render(<WireMeshPanel host={host} />);
   const el = (id: string) => r.container.querySelector(`[data-wm="${id}"]`) as HTMLInputElement | null;
@@ -86,5 +87,22 @@ describe('Wire mesh panel', () => {
     const m = mount();
     m.unmount();
     expect(m.lines()).toBeNull();
+  });
+});
+
+describe('a pattern on the mesh', () => {
+  it('is drawn on the part, kept in the document and put on the blank', async () => {
+    const m = mount({ cell: 6, wire: 1 });
+    const wires = m.lines()!.length;
+    fireEvent.click(m.el('load')!);
+    await waitFor(() => expect(m.lines()!.length).toBeGreaterThan(wires));
+    expect(m.lines()!.at(-1)!.color).toBeTruthy();
+    expect(m.log.saved.at(-1)).toMatchObject({ pattern: { name: 'weave.svg', scale: 1 } });
+    fireEvent.click(m.el('svg')!);
+    expect(m.log.files[0]!.data).toContain('id="pattern"');
+    m.set('scale', '500');
+    expect(m.text('outside')).toMatch(/\d+%/);
+    fireEvent.click(m.el('unload')!);
+    expect(m.lines()!.length).toBe(wires);
   });
 });

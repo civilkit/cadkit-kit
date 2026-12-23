@@ -35,7 +35,7 @@ export const assemblyStrings: Record<string, string> = {
   // mates
   'asm.mate.title': 'Mates', 'asm.mate.new': 'New mate', 'asm.mate.edit': 'Edit', 'asm.mate.delete': 'Delete', 'asm.mate.empty': 'No mates. Add one to place a component against another.',
   'asm.mate.kind': 'Kind', 'asm.mate.apply': 'Apply', 'asm.mate.update': 'Update', 'asm.mate.cancel': 'Cancel', 'asm.mate.preview': 'Preview', 'asm.mate.flip': 'Flip',
-  'asm.mate.name': 'Name', 'asm.mate.pick': 'Pick', 'asm.mate.picking': 'Picking... click in the model', 'asm.mate.unpicked': 'not picked',
+  'asm.mate.name': 'Name', 'asm.mate.pick': 'Pick', 'asm.mate.picking': 'Picking... click in the model', 'asm.mate.unpicked': 'not picked', 'asm.mate.pickWrong.round': 'Pick a round face, or the rim of one.', 'asm.mate.pickWrong.face': 'Pick a face.',
   'asm.mate.ref.face': 'Face', 'asm.mate.ref.axis': 'Round face (axis)', 'asm.mate.ref.plane': 'Plane', 'asm.mate.ref.a': 'First', 'asm.mate.ref.b': 'Second', 'asm.mate.ref.c': 'Third',
   'asm.mate.param.distance': 'Distance', 'asm.mate.param.angle': 'Angle', 'asm.mate.param.min': 'Minimum', 'asm.mate.param.max': 'Maximum', 'asm.mate.param.pitch': 'Pitch', 'asm.mate.param.ratio': 'Ratio',
   'asm.mate.group.connector': 'Connector joints',

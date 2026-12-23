@@ -409,6 +409,15 @@ export function FeatureEditor(p: {
     return () => window.removeEventListener('keydown', esc, true);
   }, []);
 
+  // a draft opened with nothing picked (Fillet pressed with no selection): the picker is armed, so the next click in the view adds to it
+  const armed = useRef<unknown>(null);
+  useEffect(() => {
+    const f = p.feature as Record<string, unknown> | null;
+    const path = f?.type === 'fillet' || f?.type === 'chamfer' ? 'edges' : f?.type === 'shell' || f?.type === 'moveFace' ? 'faces' : null;
+    if (!f?.draftNew || !path || armed.current === f.id || p.pickingPath || !Array.isArray(f[path]) || (f[path] as unknown[]).length) return;
+    armed.current = f.id; p.onPickRequest?.(path);
+  }, [p.feature?.id]);
+
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Enter' && enterConfirms(e)) { e.preventDefault(); confirm(e); }
     if (e.key === 'Escape') { e.preventDefault(); cancel(); }
@@ -425,6 +434,8 @@ export function FeatureEditor(p: {
         <button type="button" data-testid="feature-ok" class={'fedit-confirm' + (p.okBlocked ? ' blocked' : '')} aria-disabled={p.okBlocked ? true : undefined} onClick={confirm} title={p.okBlocked ?? t('ui.editor.confirm', undefined, 'Confirm')} aria-label={t('ui.editor.confirm', undefined, 'Confirm')}><Icon name="check" size={20} /></button>
         <button type="button" data-testid="feature-cancel" class="fedit-cancel" onClick={cancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
+      {/* the badge beside the title has every cause; the first is said here too, so a preview that did not take is not mistaken for one that did */}
+      {!p.diag && !p.hint && p.problems?.length ? <div class="fedit-hint fedit-hint-top" data-testid="fedit-inline-problem">{[p.problems[0]!.cause, p.problems[0]!.action].filter(Boolean).join(' ')}</div> : null}
       {ordered.map((sec) => (
         <div class={'fedit-sec' + (isClosed(sec) ? ' closed' : '')} key={sec.id}>
           <div

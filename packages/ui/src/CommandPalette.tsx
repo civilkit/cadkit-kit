@@ -61,6 +61,7 @@ export function CommandPalette(p: { commands: Command[]; pinned?: string[]; onCl
               <span>{c.label}</span>
               {c.keys ? <kbd>{c.keys}</kbd> : null}
               <span class="grp-tag">{t('group.' + c.group, undefined, c.group)}</span>
+              {c.enabled && !c.enabled() && c.why?.() ? <small class="it-why">{c.why()}</small> : null}
             </div>
           ))}
           {rows.length === 0 ? <div class="empty">{t('ui.palette.none', { query: q })}</div> : null}

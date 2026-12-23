@@ -4,6 +4,22 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.60 - 2026-12-23
+
+- Wire mesh: load an SVG drawing onto the mesh like fabric; it shows on the part and goes onto the flat blank (SVG, DXF) in its own layer.
+- The SubD tab starts with SubD box, ball, cylinder, plane and panel, so there is a way to begin on a new part.
+- Buttons greyed out while a feature panel is open now say to finish or cancel it, not "Not available right now".
+- A feature preview that fails says why, and what to change, at the top of the panel instead of behind a small icon.
+- Command search says why a greyed result cannot run.
+- Assemblies: the first part you insert is fixed, and mate kinds that are not built yet are no longer listed.
+- An empty drawing sheet has an Add standard views button on it.
+- While measuring, the distance and angle show at the top of the Inspect panel, not below the mass figures.
+- Fillet, Chamfer, Shell and Press Pull work with nothing selected: the editor opens and you pick the edges or faces in it.
+- Mates: a new mate starts picking at once, takes a face you had selected, moves to the second pick by itself and previews. Clicking a hole's rim picks the hole; a click that cannot be used says why.
+- **Thickening a full turn of a curved sheet gives the right volume.** It could come out wrong without an error.
+- **A boolean that would lose one of the solids is now refused.** Before, it could return a result with a body missing.
+- **Sweep body refuses fewer screwed blocks.** More screw sweeps of a plain block now build.
+
 ## 0.8.59 - 2026-12-23
 
 - Revolve on a sketch it cannot turn (an open profile with no axis line) now opens its editor with the fixes offered, not just a message.

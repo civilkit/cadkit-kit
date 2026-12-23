@@ -17,6 +17,7 @@ import {
   type AvailableSourcesInput,
 } from './linkedComponents';
 import { isConnectorMateKind, KIND_GROUPS, MATE_KINDS, draftOf, draftProblem, limitsAreAngles, mateChanges, mateDropsField, mateFeature, mateKind, newDraft, type MateDraft, type MateParam, type RefKey } from './mateKinds';
+import { isComplete, mateRefOf, nextEmptySlot } from './mateRef';
 import type { AsmComponent, AsmFeatureError, AsmReport } from './kernel';
 import { massText } from '../inspect/mass';
 import { MotionPanel } from '../motion/MotionPanel';
@@ -45,6 +46,8 @@ export interface AsmHost {
   selection: readonly string[];
   /** every face name on screen */
   faceNames(): string[];
+  /** the edges on screen, so that a clicked rim can stand for its round face */
+  edges?(): ReadonlyArray<{ key?: string; faces?: string[]; pts?: number[][] }>;
   /** the faces of the body that holds this face (for the interference highlight) */
   bodyFaces(name: string): string[];
   select(names: string[]): void;
@@ -136,13 +139,14 @@ function PartsSection({ host }: { host: AsmHost }): JSX.Element {
   const [samples, setSamples] = useState<Array<{ id: string; title: string; url: string }> | null>(null);
   const [chosen, setChosen] = useState<{ title: string; part: Record<string, unknown>; source: string } | null>(null);
   const [place, setPlace] = useState<Placement>(NO_PLACEMENT);
-  const [fixed, setFixed] = useState(false);
+  const [fixedChoice, setFixed] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [editPlace, setEditPlace] = useState<Placement | null>(null);
   useEffect(() => { let live = true; void host.samples().then((s) => { if (live) setSamples(s); }).catch(() => { if (live) setSamples([]); }); return () => { live = false; }; }, []);
   const rows = componentRows(host.doc, host.dof);
+  const fixed = fixedChoice ?? rows.length === 0;   // the first part is what the others are placed against, unless the user says otherwise
 
   const accept = (name: string, text: string, source: string): boolean => {
     try {
@@ -163,7 +167,7 @@ function PartsSection({ host }: { host: AsmHost }): JSX.Element {
     setBusy(true);
     try {
       const f = insertFeature(chosen.part, place, { source: chosen.source, fixed, doc: host.doc });
-      if (await host.edit([{ op: 'add', feature: f }])) host.notify(t('asm.insert.inserted', { name: String(f.name) }));
+      if (await host.edit([{ op: 'add', feature: f }])) { setFixed(null); host.notify(t('asm.insert.inserted', { name: String(f.name) })); }
     } finally { setBusy(false); }
   };
   /** Parse a stored part, or null (with the notice) when it is not one. */
@@ -421,17 +425,36 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
   const selKey = host.selection.join('\u0001');
   const rows = componentRows(doc, host.dof);
 
-  // a face picked in the model fills the slot being picked
+  // a face picked in the model (or a rim, where an axis is wanted) fills the slot being picked; the next one is then armed
   useEffect(() => {
     if (!picking) return;
     const k = mateKind(draft.kind);
     const slot = k?.refs.find((r) => r.key === picking);
-    const name = [...host.selection].reverse().find((n) => faces.has(n) && slot?.accept.includes('face'));
-    if (name) { setDraft((d) => ({ ...d, refs: { ...d.refs, [picking]: name } })); setPicking(null); setMsg(null); }
+    if (!k || !slot?.accept.includes('face')) return;
+    const got = mateRefOf(host.selection, faces, host.edges?.() ?? [], slot);
+    if (!got) return;
+    if ('why' in got) { setMsg(t('asm.mate.pickWrong.' + got.why)); return; }
+    if (Object.entries(draft.refs).some(([key, v]) => key !== picking && v === got.ref)) return;   // the click that filled the slot before is still selected
+    const refs = { ...draft.refs, [picking]: got.ref };
+    setDraft((d) => ({ ...d, refs: { ...d.refs, [picking]: got.ref } })); setMsg(null);
+    const next = nextEmptySlot(k, refs);
+    setPicking(next);
+    if (next) host.select([]); else if (isComplete(k, refs)) setShow(true);
   }, [selKey, picking]);
+  // both faces chosen by clicking: show the result at once
+  const [show, setShow] = useState(false);
 
-  const open = (id: string | 'new', d: MateDraft) => { setEditing(id); setDraft(d); setPicking(null); setMsg(null); setPreviewed(false); setDriving(false); host.select([]); };
-  const close = () => { if (previewed) void host.cancelPreview(); setEditing(null); setPicking(null); setMsg(null); setPreviewed(false); setDriving(false); };
+  const open = (id: string | 'new', d: MateDraft) => {
+    const k = mateKind(d.kind);
+    let refs = d.refs;
+    // a new mate starts picking; a face already selected fills its first slot
+    const first = id === 'new' && k ? nextEmptySlot(k, refs) : null;
+    const slot = k?.refs.find((r) => r.key === first);
+    const got = first && slot ? mateRefOf(host.selection, faces, host.edges?.() ?? [], slot) : null;
+    if (first && got && 'ref' in got) refs = { ...refs, [first]: got.ref };
+    setEditing(id); setDraft({ ...d, refs }); setPicking(id === 'new' && k ? nextEmptySlot(k, refs) : null); setMsg(null); setPreviewed(false); setDriving(false); setShow(false); host.select([]);
+  };
+  const close = () => { if (previewed) void host.cancelPreview(); setEditing(null); setPicking(null); setMsg(null); setPreviewed(false); setDriving(false); setShow(false); };
   const problem = draftProblem(draft);
   const old = editing && editing !== 'new' ? (doc.features.find((f) => f.id === editing) as Record<string, unknown> | undefined) : undefined;
   const opsOf = (): EditOp[] => {
@@ -452,7 +475,12 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
     setPreviewed(r.ok);
     setMsg(r.ok ? t('asm.mate.previewOk') : (r.hint ?? t('asm.mate.failed', { code: '?' })));
   };
-  const setKind = (id: string) => setDraft((d) => ({ ...newDraft(id), refs: isConnectorMateKind(d.kind) === isConnectorMateKind(id) ? d.refs : {}, name: d.name, flip: d.flip }));
+  useEffect(() => { if (show && !problem) { setShow(false); void preview(); } }, [show, draft]);
+  const setKind = (id: string) => {
+    const refs = isConnectorMateKind(draft.kind) === isConnectorMateKind(id) ? draft.refs : {}, k = mateKind(id);
+    setDraft((d) => ({ ...newDraft(id), refs, name: d.name, flip: d.flip }));
+    if (editing === 'new' && k) { const next = nextEmptySlot(k, refs); setPicking(next); if (next) host.select([]); }
+  };
   const connOptions = useMemo(() => availableConnectors(doc, host.components), [doc, host.components]);
   // the test slider of a Drive field: every change previews the motion (the preview is dropped on Cancel; Apply keeps the value)
   const driveKey = mateKind(draft.kind)?.params.find((q) => q.drive)?.key;
@@ -483,7 +511,7 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
             <select value={draft.kind} aria-label={t('asm.mate.kind')} onChange={(e) => setKind((e.target as HTMLSelectElement).value)}>
               {KIND_GROUPS.map((g) => (
                 <optgroup key={g} label={t('asm.mate.group.' + g)}>
-                  {MATE_KINDS.filter((k) => k.group === g).map((k) => <option key={k.id} value={k.id} disabled={k.pending && k.id !== draft.kind} title={k.pending ? t('asm.mate.pending.' + k.id) : t('asm.mate.tip.' + k.id)}>{k.icon} {kindLabel(k.id)}{k.pending ? ` (${t('asm.mate.pendingTag')})` : ''}</option>)}
+                  {MATE_KINDS.filter((k) => k.group === g && (!k.pending || k.id === draft.kind)).map((k) => <option key={k.id} value={k.id} disabled={k.pending && k.id !== draft.kind} title={k.pending ? t('asm.mate.pending.' + k.id) : t('asm.mate.tip.' + k.id)}>{k.icon} {kindLabel(k.id)}{k.pending ? ` (${t('asm.mate.pendingTag')})` : ''}</option>)}
                 </optgroup>
               ))}
               {!kdef ? <option value={draft.kind}>{kindLabel(draft.kind)}</option> : null}

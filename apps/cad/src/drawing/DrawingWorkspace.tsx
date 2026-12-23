@@ -690,7 +690,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
           {guides.map((gd, i) => (gd.axis === 'x' ? <line key={'g' + i} x1={gd.at} x2={gd.at} y1={0} y2={size[1]} stroke="#e0338a" stroke-width="0.25" stroke-dasharray="3 1.5" /> : <line key={'g' + i} y1={gd.at} y2={gd.at} x1={0} x2={size[0]} stroke="#e0338a" stroke-width="0.25" stroke-dasharray="3 1.5" />))}
           {tool === 'select' && hoverCenter ? prims.filter((q) => q.tag?.id === hoverCenter && q.t === 'poly').map((q, i) => <polyline key={'hc' + i} points={(q as Extract<Prim, { t: 'poly' }>).pts.join(' ')} fill="none" stroke="#0b74dc" stroke-width="0.6" />) : null}
         </svg>
-        {!doc.views.length && !busy ? <div class="dwg-empty">{host.hasBody ? t('drawing.empty') : t('drawing.noPart')}</div> : null}
+        {!doc.views.length && !busy ? <div class="dwg-empty">{host.hasBody ? <><span>{t('drawing.empty')}</span> <button type="button" class="dwg-btn" style={{ pointerEvents: 'auto' }} onClick={() => void doStandard()}>{t('drawing.addStandard')}</button></> : t('drawing.noPart')}</div> : null}
         <div class="dwg-status">{busy ? t('drawing.status.loading') : lost ? t('drawing.status.lost', { count: lost }) : hint}</div>
         {askStd || tool !== 'select' || pend ? (
           <div class="dwg-chips" role="toolbar" aria-label={t('drawing.chip.label')} onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()}>

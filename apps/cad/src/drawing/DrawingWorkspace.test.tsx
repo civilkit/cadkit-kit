@@ -242,3 +242,18 @@ describe('drawing strings', () => {
     });
   });
 });
+
+describe('an empty sheet', () => {
+  it('has the button that fills it', async () => {
+    const onChange = vi.fn();
+    render(<DrawingWorkspace host={host({ onChange })} />);
+    const b = document.querySelector('.dwg-empty button') as HTMLButtonElement;
+    expect(b.textContent).toBe('Add standard views');
+    fireEvent.click(b);
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+  });
+  it('has none when there is no solid to draw', () => {
+    render(<DrawingWorkspace host={host({ hasBody: false })} />);
+    expect(document.querySelector('.dwg-empty button')).toBeNull();
+  });
+});

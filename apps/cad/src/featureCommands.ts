@@ -150,14 +150,12 @@ const feats = (doc: PartDoc | null): Feat[] => (doc?.features ?? []) as unknown 
 
 /** Fillet and chamfer take selected edges, one selected face (all its edges), or two or more selected faces (then the edges they share; if there are none the command says so). */
 export const canFillet = (c: Ctx): boolean => !!c.doc && (roundTargets(c).edges.length > 0 || faceNames(c.selection).length >= 2);
-/** Why Fillet / Chamfer is disabled (a sentence for the tooltip), or undefined when it is enabled. */
-export function filletWhy(c: Ctx): string | undefined {
-  if (canFillet(c)) return undefined;
-  if (!c.doc) return t('why.noDocument');
-  if (faceNames(c.selection).length === 1) return t('why.round.oneFace');
-  if (c.selection.some((n) => n.includes('|')) && c.mode !== 'edge' && c.mode !== 'vertex') return t('why.round.edgeMode');
-  return t('why.round.none');
-}
+/** Fillet, chamfer and shell only need a body: with nothing suitable selected their editor opens and the edges or faces are picked in it. */
+export const canModify = (c: Ctx): boolean => !!c.doc && !!c.box;
+export const modifyWhy = (c: Ctx): string | undefined => (canModify(c) ? undefined : t(c.doc ? 'why.needBody' : 'why.noDocument'));
+
+/** A feature with nothing picked yet: kept suppressed, its editor open with the picker armed, until the first edges or faces are chosen. */
+export const emptyDraft = (feature: Record<string, unknown>): EditOp[] => [{ op: 'add', feature: { ...feature, suppressed: true, draftNew: true } as never }];
 export const canShell = (c: Ctx): boolean => !!c.doc && c.mode === 'face' && faceNames(c.selection).length > 0;
 
 export const hasPointEntities = (f: { type: string; entities?: unknown }): boolean => f.type === 'sketch' && ((f.entities as Array<{ type: string }> | undefined) ?? []).some((e) => e.type === 'point');
@@ -259,11 +257,11 @@ export function featureCommands(a: FeatureActions): Command[] {
   const run = (f: (c: Ctx) => EditOp[] | null) => () => { const ops = f(c()); if (ops) a.create(ops); };
   const cmd = (id: string, enabled: (c: Ctx) => boolean, go: () => void, why?: (c: Ctx) => string | undefined): Command => ({ id, label: t('cmd.' + id), tab: 'Home', group: 'Features', enabled: () => enabled(c()), why: () => (enabled(c()) ? undefined : why?.(c())), run: go });
   // two or more faces whose shared edges are none: the button stays enabled and says so
-  const round = (f: (c: Ctx) => EditOp[] | null) => () => { const ops = f(c()); if (ops) a.create(ops); else if (roundTargets(c()).viaFaces) a.notify(t('app.round.noSharedEdge'), 'warn'); };
+  const round = (f: (c: Ctx) => EditOp[] | null, blank: (c: Ctx) => Record<string, unknown>) => () => { const ops = f(c()); if (ops) a.create(ops); else if (roundTargets(c()).viaFaces) a.notify(t('app.round.noSharedEdge'), 'warn'); else a.create(emptyDraft(blank(c()))); };
   return [
-    cmd('add-fillet', canFillet, round(filletOps), filletWhy),
-    cmd('add-chamfer', canFillet, round(chamferOps), filletWhy),
-    cmd('add-shell', canShell, run(shellOps), (x) => (x.doc ? t('why.shell') : t('why.noDocument'))),
+    cmd('add-fillet', canModify, round(filletOps, (x) => ({ type: 'fillet', radius: rememberedRadius(niceSize(x.box)), edges: [] })), modifyWhy),
+    cmd('add-chamfer', canModify, round(chamferOps, (x) => ({ type: 'chamfer', ...rememberedChamfer(niceSize(x.box)), edges: [] })), modifyWhy),
+    cmd('add-shell', canModify, () => { const x = c(); a.create((canShell(x) ? shellOps(x) : null) ?? emptyDraft({ type: 'shell', faces: [], thickness: rememberedThickness(defaultShellThickness(x.box)) })); }, modifyWhy),
     cmd('add-hole', canHole, () => {
       const ctx = c();
       const face = ctx.mode === 'face' ? faceNames(ctx.selection) : [];

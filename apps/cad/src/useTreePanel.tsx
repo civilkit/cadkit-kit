@@ -264,6 +264,7 @@ export function useTreePanel(deps: TreePanelDeps) {
     doc: doc as never, dof: asmDof, components: controller.components(), errors: asmErrors, report: controller.assemblyExtra().report, featureErrors: controller.assemblyExtra().errors, hidden: asmState.hidden.value, explode: asmState.explode.value, selection: store.selection.value,
     hover: setTreeHover,
     faceNames: () => controller.bodyFaces()?.faceIds ?? [],
+    edges: () => controller.bodyEdges(),
     bodyFaces: (n) => controller.selModel()?.bodyOfFace(n)?.faces ?? [n],
     select: (names) => { store.mode.value = 'face'; app.viewport?.setPickMode('face'); store.select(names); },
     frame: (names) => app.viewport?.frameNames(names),

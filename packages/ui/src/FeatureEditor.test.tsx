@@ -550,3 +550,18 @@ describe('Helix editor follows the draft', () => {
     expect(labels()).not.toContain('Pitch');
   });
 });
+
+describe('a preview that fails', () => {
+  const fillet = { id: 'F3', type: 'fillet', radius: 100, edges: [] };
+  const problems = [{ id: 'F3:blendTooBig', cause: 'The radius is too big for this edge.', action: 'Set the radius to 22.26 mm or less.' }];
+  it('says so in the panel, without opening the badge', () => {
+    const r = render(<FeatureEditor feature={fillet} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} problems={problems} />);
+    expect(r.getByTestId('fedit-inline-problem').textContent).toBe('The radius is too big for this edge. Set the radius to 22.26 mm or less.');
+  });
+  it('leaves it to a richer card or hint when the app gives one, and shows nothing when all is well', () => {
+    const a = render(<FeatureEditor feature={fillet} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} problems={problems} hint="Preview failed" />);
+    expect(a.queryByTestId('fedit-inline-problem')).toBeNull();
+    const b = render(<FeatureEditor feature={fillet} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} />);
+    expect(b.queryByTestId('fedit-inline-problem')).toBeNull();
+  });
+});

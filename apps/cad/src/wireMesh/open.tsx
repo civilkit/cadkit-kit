@@ -27,6 +27,7 @@ const appHost = (): MeshHost => ({
   overlay: (lines) => app.viewport?.setContinuity(lines, { width: 2, depthTest: true }),
   pick: (found) => app.viewport?.setPickIntercept(found ? (_name, point) => found(point) : null),
   save: (name, data, mime) => void platform.saveFile(name, data, mime),
+  openSvg: () => platform.openFile({ accept: ['.svg'] }),
   close: () => { wireMeshOpen.value = false; },
 });
 

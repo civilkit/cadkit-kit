@@ -48,8 +48,8 @@ export function InspectPanel(p: InspectProps): JSX.Element {
   useEffect(() => { p.onVisible(); }, []);
   return (
     <div class="inspect">
-      <MassCard {...p} />
-      <MeasureCard {...p} />
+      {/* what you are measuring comes first: under the mass figures it was below the fold */}
+      {p.measuring || p.picks.length ? [<MeasureCard key="measure" {...p} />, <MassCard key="mass" {...p} />] : [<MassCard key="mass" {...p} />, <MeasureCard key="measure" {...p} />]}
       <SectionCard {...p} />
       <InterferenceCard {...p} />
       <IntersectionCard {...p} />
@@ -108,7 +108,6 @@ function MeasureCard(p: InspectProps): JSX.Element {
       </div>
       {!p.measuring ? <div class="insp-note">{t('measure.off')}</div> : null}
       {p.measuring && !p.picks.length ? <div class="insp-note">{t('measure.hint')}</div> : null}
-      {p.picks.length ? <ul class="insp-picks" aria-label={t('measure.items')}>{p.picks.map((k) => <li key={k.name}>{pickLabel(k, (id) => p.meshNames?.[id] ?? id)}</li>)}</ul> : null}
       {p.outcome?.surface ? <div class="insp-note">{t('measure.surf.' + p.outcome.surface, undefined, p.outcome.surface)}</div> : null}
       {p.outcome?.onMesh ? <div class="insp-note">{t('measure.meshNote')}</div> : null}
       {p.outcome?.error ? <div class="insp-note warn">{t('measure.unavailable')}</div> : null}
@@ -117,6 +116,7 @@ function MeasureCard(p: InspectProps): JSX.Element {
           {rows.map((r) => <><dt>{t('measure.' + r.id, undefined, r.id)}</dt><dd>{rowText(r)}</dd></>)}
         </dl>
       ) : null}
+      {p.picks.length ? <ul class="insp-picks" aria-label={t('measure.items')}>{p.picks.map((k) => <li key={k.name}>{pickLabel(k, (id) => p.meshNames?.[id] ?? id)}</li>)}</ul> : null}
     </section>
   );
 }

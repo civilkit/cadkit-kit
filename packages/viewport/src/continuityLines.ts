@@ -6,7 +6,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 
 /** One edge to draw: points along it and, for each, how far over its tolerance it is (0 = exact, 1 = at the tolerance, 2 and more = far past it). */
-export interface ContinuityPolyline { points: number[][]; ratios: number[] }
+export interface ContinuityPolyline { points: number[][]; ratios: number[]; /** one colour for the whole line, in place of the green-to-red one */ color?: [number, number, number] }
 
 /** Green (0) through yellow (1, the tolerance) to red (2 and above), as 0..1 rgb. NaN reads as grey. */
 export function continuityColor(ratio: number): [number, number, number] {
@@ -28,7 +28,7 @@ export function continuitySegments(lines: ContinuityPolyline[]): { positions: Fl
     const m = Math.min(l.points.length, l.ratios.length);
     for (let i = 0; i + 1 < m; i++) {
       const a = l.points[i], b = l.points[i + 1];
-      const col = continuityColor(Math.max(l.ratios[i], l.ratios[i + 1]));
+      const col = l.color ?? continuityColor(Math.max(l.ratios[i], l.ratios[i + 1]));
       positions.set([a[0], a[1], a[2], b[0], b[1], b[2]], k * 6);
       colors.set([...col, ...col], k * 6);
       k++;

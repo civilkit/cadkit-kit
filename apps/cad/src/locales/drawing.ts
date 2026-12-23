@@ -9,6 +9,7 @@ export const drawingStrings: Catalog = {
   'drawing.noPart': 'Open a part to make a drawing of it.',
   'drawing.empty': 'The sheet has no views yet.',
   'drawing.standard': 'Standard views',
+  'drawing.addStandard': 'Add standard views',
   'drawing.standard.tip': 'Front, top, right and isometric at the largest standard scale that fits; replaces the views on the sheet',
   'drawing.addView': 'Add view',
   'drawing.projected': 'Projected view',

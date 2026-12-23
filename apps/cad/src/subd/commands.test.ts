@@ -11,7 +11,7 @@ describe('the Edit SubD commands', () => {
   it('are all off, each with the reason, until a SubD feature is open for editing', () => {
     for (const c of subdCommands()) {
       expect(c.enabled?.(), c.id).toBe(false);
-      expect(c.why?.(), c.id).toMatch(/Select a SubD feature/);
+      expect(c.why?.(), c.id).toMatch(/Make a SubD first/);
     }
   });
   it('ask the open feature: off with its reason, or on and run', () => {

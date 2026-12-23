@@ -76,3 +76,15 @@ describe('CommandPalette', () => {
     expect(sketch).toHaveBeenCalled();
   });
 });
+
+describe('a command that cannot run now', () => {
+  it('says why on its row, and Enter leaves the search open', () => {
+    const run = vi.fn(), close = vi.fn();
+    render(<CommandPalette commands={[mk({ id: 'a', label: 'Fillet', enabled: () => false, why: () => 'Make a solid first', run })]} onClose={close} />);
+    fireEvent.input(screen.getByLabelText('Search commands'), { target: { value: 'fil' } });
+    expect(screen.getByText('Make a solid first')).toBeTruthy();
+    fireEvent.keyDown(screen.getByLabelText('Search commands'), { key: 'Enter' });
+    expect(run).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+});

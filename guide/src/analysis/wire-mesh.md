@@ -40,6 +40,18 @@ One blank covers one side. To go all round, cover each side in turn and join the
 up arrow. The DXF has the layers `MESH`, `CUT` and `START`, in mm. Print the SVG at 100 % and check the
 50 mm bar.
 
+## A pattern on the mesh
+
+**Load SVG** lays a flat drawing on the mesh the way fabric would take it: a printed or cut pattern, lettering
+converted to paths, a perforation. It is drawn in blue on the part and added to the flat blank in its own layer
+(`PATTERN` in the DXF), so a pattern cut or printed on the flat sheet lands where you saw it.
+
+**Size** scales it; **Move across** and **Move up** slide its middle away from the start point. Whatever falls
+outside the covered area is left off, and the panel says how much. Lines, arcs and curves are read; fills,
+images and live text are not. The drawing is saved with the part unless the file is very large.
+
+The flat-to-shape mapping is the mesh drape, so it is as good as that: check heavily skewed areas.
+
 ## The former
 
 **Export former** downloads a zip of STL pieces: the shape shrunk by one wire gauge, hollowed to the

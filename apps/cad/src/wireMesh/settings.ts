@@ -12,7 +12,11 @@ export interface MeshSettings {
   side: Side; /** the direction toward the reader when the side is "as I looked at it" */ view: V3;
   angle: number; start: V3 | null;
   wall: number; hole: number; bed: V3;
+  /** the drawing laid on the mesh: its SVG text, size (1 = as drawn) and how far its middle is from the start point */
+  pattern: { name: string; text: string; scale: number; x: number; y: number } | null;
 }
+/** A drawing longer than this is used but not kept in the document. */
+export const PATTERN_KEPT = 200_000;
 
 const DIRS: Record<Exclude<Side, 'view'>, V3> = { '-x': [-1, 0, 0], '+x': [1, 0, 0], '-y': [0, -1, 0], '+y': [0, 1, 0], '-z': [0, 0, -1], '+z': [0, 0, 1] };
 export const frontOf = (s: MeshSettings): V3 => (s.side === 'view' ? s.view : DIRS[s.side]);
@@ -24,6 +28,13 @@ const nice = (x: number): number => { const p = 10 ** Math.floor(Math.log10(x));
 /** A starting cell for a part of this size: about fifty across. */
 export const defaultCell = (diag: number): number => Math.max(1, nice(diag / 60));
 
+const readDrawing = (raw: unknown): MeshSettings['pattern'] => {
+  const p = raw as Record<string, unknown> | null | undefined;
+  if (!p || typeof p.text !== 'string') return null;
+  const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  return { name: typeof p.name === 'string' ? p.name : '', text: p.text, scale: Math.max(0.01, n(p.scale, 1)), x: n(p.x, 0), y: n(p.y, 0) };
+};
+
 export function readSettings(raw: unknown, fresh: { body: string; view: V3; diag: number }): MeshSettings {
   const r = (raw ?? {}) as Record<string, unknown>;
   const cell = num(r.cell, defaultCell(fresh.diag), 0.1), bed = v3(r.bed);
@@ -33,5 +44,6 @@ export function readSettings(raw: unknown, fresh: { body: string; view: V3; diag
     side: SIDES.includes(r.side as Side) ? (r.side as Side) : 'view', view: v3(r.view) ?? fresh.view,
     angle: typeof r.angle === 'number' && Number.isFinite(r.angle) ? r.angle : 0, start: v3(r.start),
     wall: num(r.wall, 3, 0.4), hole: num(r.hole, 1.6), bed: bed && bed.every((x) => x > 10) ? bed : [220, 220, 250],
+    pattern: readDrawing(r.pattern),
   };
 }

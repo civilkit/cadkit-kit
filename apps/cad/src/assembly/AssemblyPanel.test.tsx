@@ -36,6 +36,51 @@ function host(over: Partial<AsmHost> = {}) {
 const mount = (h: AsmHost, section: Section = 'parts') => render(<AssemblyPanel host={h} section={section} onSection={() => {}} />);
 const btn = (c: HTMLElement, label: string) => c.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
 
+describe('mate picking', () => {
+  const armed = (r: ReturnType<typeof mount>) => [...r.container.querySelectorAll('.asm-ref button.btn')].map((b) => b.getAttribute('aria-pressed') === 'true');
+  it('a face selected beforehand fills the first slot and the second is armed', () => {
+    const { h } = host({ selection: ['F2.C0@F2.1'] });
+    const r = mount(h, 'mates');
+    fireEvent.click(r.getByText('New mate'));
+    expect(r.container.textContent).toContain('Bolt: F2.C0@F2.1');
+    expect(armed(r)).toEqual([false, true]);
+  });
+  it('picking moves on by itself, previews when both are in, and says why a click was ignored', async () => {
+    let previews = 0;
+    const { h } = host({ preview: async () => { previews++; return { ok: true }; } });
+    const r = mount(h, 'mates');
+    fireEvent.click(r.getByText('New mate'));
+    expect(armed(r)).toEqual([true, false]);
+    const click = (name: string) => r.rerender(<AssemblyPanel host={{ ...h, selection: [name] }} section="mates" onSection={() => {}} />);
+    click('F2.C1@F1.1|F2.S.e1@F1.1#1');
+    await waitFor(() => expect(r.container.textContent).toContain('Pick a face.'));
+    click('F2.C0@F2.1');
+    await waitFor(() => expect(armed(r)).toEqual([false, true]));
+    click('F2.C1@F1.1');
+    await waitFor(() => expect(previews).toBe(1));
+    expect(armed(r)).toEqual([false, false]);
+  });
+});
+
+describe('the first part inserted', () => {
+  const insertSample = async (over: Partial<AsmHost>) => {
+    const { h, calls } = host(over);
+    const r = mount(h);
+    await waitFor(() => expect(r.container.querySelectorAll('option').length).toBeGreaterThan(1));
+    fireEvent.change(r.getByLabelText('Sample part'), { target: { value: '/s1.ckpart' } });
+    await waitFor(() => expect(r.container.querySelector('.asm-chosen')).toBeTruthy());
+    fireEvent.click(r.getByText('Insert'));
+    await waitFor(() => expect(calls.edits.length).toBe(1));
+    return (calls.edits[0]![0] as unknown as { feature: { fixed?: boolean } }).feature;
+  };
+  it('is fixed, so the parts mated to it have something to move against', async () => {
+    expect((await insertSample({ doc: { name: 'Asm', features: [] } as never })).fixed).toBe(true);
+  });
+  it('later parts are not', async () => {
+    expect((await insertSample({})).fixed).toBeUndefined();
+  });
+});
+
 describe('AssemblyPanel parts', () => {
   it('lists components with their DOF and fixed state', () => {
     const { h } = host();
@@ -132,14 +177,12 @@ describe('AssemblyPanel mates', () => {
     const { h, calls } = host();
     const r = mount(h, 'mates');
     fireEvent.click(r.getByText('New mate'));
-    expect((r.container.querySelector('option[value="cam"]') as HTMLOptionElement).disabled).toBe(true);
+    expect(r.container.querySelector('option[value="cam"]')).toBeNull();   // not built: not offered
     expect((r.getByText('Apply') as HTMLButtonElement).disabled).toBe(true);
-    const picks = r.getAllByText('Pick');
-    fireEvent.click(picks[0]);
+    // a new mate is already picking its first face
     r.rerender(<AssemblyPanel host={{ ...h, selection: ['F2.C0@F2.1'] }} section="mates" onSection={() => {}} />);
     await waitFor(() => expect(r.container.textContent).toContain('Bolt: F2.C0@F2.1'));
     r.rerender(<AssemblyPanel host={{ ...h, selection: [] }} section="mates" onSection={() => {}} />);   // arming a pick clears the selection
-    fireEvent.click(r.getAllByText('Pick')[1]);
     r.rerender(<AssemblyPanel host={{ ...h, selection: ['F2.C1@F1.1'] }} section="mates" onSection={() => {}} />);
     await waitFor(() => expect(r.container.textContent).toContain('Block: F2.C1@F1.1'));
     fireEvent.click(r.getByLabelText('Flip'));
@@ -202,20 +245,18 @@ describe('AssemblyPanel degrees-of-freedom report', () => {
 
 describe('AssemblyPanel mate kinds', () => {
   const pick = async (r: ReturnType<typeof mount>, h: AsmHost, i: number, face: string) => {
-    fireEvent.click(r.getAllByText('Pick')[i]);
+    const b = r.container.querySelectorAll('.asm-ref button.btn')[i] as HTMLButtonElement;
+    if (b.getAttribute('aria-pressed') !== 'true') fireEvent.click(b);
     r.rerender(<AssemblyPanel host={{ ...h, selection: [face] }} section="mates" onSection={() => {}} />);
     await waitFor(() => expect(r.container.textContent).toContain(face));
     r.rerender(<AssemblyPanel host={{ ...h, selection: [] }} section="mates" onSection={() => {}} />);
   };
-  it('offers every kernel kind, disables the announced ones with their reason', () => {
+  it('offers every kind the kernel solves, and none it does not yet', () => {
     const { h } = host();
     const r = mount(h, 'mates');
     fireEvent.click(r.getByText('New mate'));
     for (const k of ['angle', 'perpendicular', 'tangent', 'lock', 'symmetric', 'width', 'limits', 'hinge', 'slot', 'screw', 'gear', 'rackPinion']) expect((r.container.querySelector(`option[value="${k}"]`) as HTMLOptionElement).disabled).toBe(false);
-    for (const k of ['profileCenter', 'path', 'linearCoupler', 'cam', 'universalJoint']) {
-      const o = r.container.querySelector(`option[value="${k}"]`) as HTMLOptionElement;
-      expect(o.disabled).toBe(true); expect(o.title).toContain('Not in the kernel yet');
-    }
+    for (const k of ['profileCenter', 'path', 'linearCoupler', 'cam', 'universalJoint']) expect(r.container.querySelector(`option[value="${k}"]`)).toBeNull();
   });
   it('a gear mate: ratio and Drive fields, the test slider previews the motion, Apply writes ratio and angle', async () => {
     const previews: EditOp[][] = [];
@@ -226,8 +267,7 @@ describe('AssemblyPanel mate kinds', () => {
     await pick(r, h, 0, 'F2.C0@F2.1'); await pick(r, h, 1, 'F2.C1@F1.1');
     fireEvent.input(r.getByLabelText('Ratio'), { target: { value: '2' } });
     fireEvent.input(r.getByLabelText('Test drive'), { target: { value: '40' } });
-    await waitFor(() => expect(previews.length).toBeGreaterThan(0));
-    expect(previews.at(-1)![0]).toMatchObject({ op: 'add', feature: { kind: 'gear', ratio: 2, angle: 40, flip: false } });
+    await waitFor(() => expect(previews.at(-1)?.[0]).toMatchObject({ op: 'add', feature: { kind: 'gear', ratio: 2, angle: 40, flip: false } }));
     expect((r.getByLabelText('Drive') as HTMLInputElement).value).toBe('40');
     fireEvent.click(r.getByText('Apply'));
     await waitFor(() => expect(calls.edits.length).toBe(1));

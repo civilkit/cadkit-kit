@@ -298,7 +298,7 @@ describe('creator commands against the real kernel', { skip: !process.env.CK_WAS
 
   it('press pull: the picked face is pushed out by the default distance and the solid grows', async () => {
     const w = await world(box());
-    expect(w.cmd('add-press-pull').enabled!()).toBe(false);   // nothing picked
+    expect(w.cmd('add-press-pull').enabled!()).toBe(true);   // nothing picked: it opens a draft to pick in
     w.select(['F2.C1'], 'face');                                // the top face of the 40 x 25 x 10 box
     expect(w.cmd('add-press-pull').enabled!()).toBe(true);
     await w.run('add-press-pull');

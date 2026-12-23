@@ -1,6 +1,6 @@
 # Fillets, chamfers, shells and drafts
 
-These features change a body that already exists. Fillet rounds edges, Chamfer bevels them, Shell hollows the body, and Draft tilts faces so a part can leave a mould. You select edges or faces on the model first, then run the command.
+These features change a body that already exists. Fillet rounds edges, Chamfer bevels them, Shell hollows the body, and Draft tilts faces so a part can leave a mould. Select edges or faces on the model and run the command, or run Fillet, Chamfer or Shell with nothing selected and pick them in the panel that opens.
 
 ## Selecting what to change
 

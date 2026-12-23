@@ -101,9 +101,7 @@ describe('feature commands against the real kernel', { skip: !process.env.CK_WAS
     const w = await world(box());
     const base = await w.stats();
     expect(base.faces).toBe(6);
-    expect(w.cmd('add-fillet').enabled!()).toBe(false);
-    w.select([edgeKey(w, 'F2.C1', 'F2.S.e1')], 'face');
-    expect(w.cmd('add-fillet').enabled!()).toBe(false);   // face mode
+    expect(w.cmd('add-fillet').enabled!()).toBe(true);   // with nothing selected it opens a draft to pick in
     w.select([edgeKey(w, 'F2.C1', 'F2.S.e1')], 'edge');
     expect(w.cmd('add-fillet').enabled!()).toBe(true);
     const n = w.doc().features.length;
@@ -131,6 +129,18 @@ describe('feature commands against the real kernel', { skip: !process.env.CK_WAS
     expect(after.errors).toEqual([]);
     expect(after.volume).toBeLessThan(base.volume);
     expect(after.faces).toBeGreaterThan(base.faces);
+  });
+
+  it('fillet, shell and press pull with nothing selected add an empty draft the kernel accepts, and leave the body alone', async () => {
+    for (const id of ['add-fillet', 'add-chamfer', 'add-shell']) {
+      const w = await world(box());
+      const base = await w.stats();
+      await w.run(id);
+      expect(lastFeature(w)).toMatchObject({ suppressed: true, draftNew: true });
+      const after = await w.stats();
+      expect(after.errors).toEqual([]);
+      expect(after.volume).toBeCloseTo(base.volume);
+    }
   });
 
   it('fillet from two selected faces rounds the edge they share', async () => {
@@ -251,7 +261,7 @@ describe('feature commands against the real kernel', { skip: !process.env.CK_WAS
   it('shell: needs a selected face, removes it and hollows the body', async () => {
     const w = await world(box());
     const base = await w.stats();
-    expect(w.cmd('add-shell').enabled!()).toBe(false);
+    expect(w.cmd('add-shell').enabled!()).toBe(true);   // with nothing selected it opens a draft to pick in
     w.select(['F2.C1'], 'face');
     expect(w.cmd('add-shell').enabled!()).toBe(true);
     await w.run('add-shell');

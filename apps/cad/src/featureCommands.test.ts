@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PSEUDO, setLocale } from '@kit/i18n';
 import { buildCommands, type Actions } from './commands';
-import { chainedEdgeRefs, canFillet, faceEdgeRefs, filletOps, filletWhy, chamferOps, featureCommands, roundTargets, canHole, canPattern, canRevolve, canShell, edgeRefs, niceSize, pickValue, type Ctx } from './featureCommands';
+import { chainedEdgeRefs, canFillet, faceEdgeRefs, filletOps, modifyWhy, chamferOps, featureCommands, roundTargets, canHole, canPattern, canRevolve, canShell, edgeRefs, niceSize, pickValue, type Ctx } from './featureCommands';
 import { en } from './locales/en';
 import './i18n';
 
@@ -149,7 +149,7 @@ describe('fillet and chamfer from faces', () => {
     const want = [{ faces: ['F10.W0', 'F11'], at: [0, 1, 0] }, { faces: ['F9.S.e1~1', 'F11'], at: [0, 0, 1] }];
     expect(filletOps(c)).toEqual([{ op: 'add', feature: { type: 'fillet', radius: 0.5, edges: want } }]);
     expect(chamferOps(c)![0]).toMatchObject({ feature: { type: 'chamfer', edges: want } });
-    expect(filletWhy(c)).toBeUndefined();
+    expect(modifyWhy(fctx(['F11'], { box: { min: [0, 0, 0], max: [1, 1, 1] } }))).toBeUndefined();
   });
   it('one face honours the tangent chain', () => {
     const e = (key: string, faces: string[], a: number[], b: number[]) => ({ key, faces, mid: a.map((x, i) => (x + b[i]) / 2), pts: [a, b] });
@@ -158,13 +158,18 @@ describe('fillet and chamfer from faces', () => {
     const on = filletOps(fctx(['T'], { edges: el, tangentChain: true }))![0] as unknown as { feature: { edges: unknown[] } };
     expect(on.feature.edges).toHaveLength(2);
   });
-  it('one face with no edges stays disabled with a reason; no selection says what to select', () => {
-    expect(canFillet(fctx(['Z']))).toBe(false);
-    expect(filletWhy(fctx(['Z']))).toMatch(/no edges/);
-    expect(filletWhy(fctx([]))).toMatch(/a face/);
-    expect(filletWhy(fctx(['F10.W0', 'F11']))).toBeUndefined();
-    expect(filletWhy(ctx({ doc: null }))).toMatch(/part/);
-    expect(filletWhy(fctx(['F10.W0|F11#51']))).toMatch(/edge selection/);
+  it('with nothing that can be rounded selected, the command still runs on a body: it adds an empty draft to pick in', () => {
+    const box = { min: [0, 0, 0], max: [10, 10, 10] };
+    for (const sel of [[], ['Z'], ['F10.W0|F11#51']]) {
+      const c = fctx(sel, { box }), created: Array<Array<{ feature: Record<string, unknown> }>> = [];
+      const cmds = featureCommands({ context: () => c, create: (o) => created.push(o as never), holeOnFace() {}, holeFlip: () => false, addThread() {}, notify() {} });
+      const fillet = cmds.find((x) => x.id === 'add-fillet')!;
+      expect(fillet.enabled!()).toBe(true);
+      fillet.run();
+      expect(created[0]![0]!.feature).toMatchObject({ type: 'fillet', edges: [], suppressed: true, draftNew: true });
+    }
+    expect(modifyWhy(ctx({ doc: null }))).toMatch(/part/);
+    expect(modifyWhy(ctx({ box: null }))).toMatch(/solid/);
   });
   it('faces that share no edge: the button is enabled and running it shows a notice instead of a feature', () => {
     const lone = [{ key: 'A|B#0', faces: ['A', 'B'], mid: [0, 0, 0] }];

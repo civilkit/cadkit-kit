@@ -73,7 +73,7 @@ import { applyKeymap } from './keymapStore';
 import { meshesOf } from './meshes/meshDoc';
 import { sketchRibbonGroups } from './SketchToolStrip';
 import { tabForSheetChange } from './sheet/model';
-import { RIBBON_LAYOUT, pluginCommandId, withGearIds, withPluginSlots, SKETCH_TAB, docKindOf, tabForKindChange, idleDuringEdit, isFileCommand, DocKind } from './toolbarModel';
+import { RIBBON_LAYOUT, pluginCommandId, withGearIds, withPluginSlots, SKETCH_TAB, docKindOf, tabForKindChange, busyDuringEdit, isFileCommand, DocKind } from './toolbarModel';
 import { installOpenHook } from './openHook';
 import { installHandoff } from './handoff';
 import { saveSketchPrefs } from './sketchPrefs';
@@ -414,7 +414,8 @@ export function useShellLayout(deps: ShellLayoutDeps) {
   }, []);
   // the contextual ribbon: a sketch replaces the tabs by the Sketch tab; an open feature editor greys the model commands; an assembly opens on its tab
   const fileIds = new Set(commands.filter((c) => isFileCommand(c.id)).map((c) => c.id));
-  const ribbonCommands = editingId ? commands.map((c) => (idleDuringEdit(c.id) ? { ...c, enabled: () => false } : c)) : commands;
+  const openType = editingId ? String(doc?.features.find((f) => f.id === editingId)?.type ?? '') : '';
+  const ribbonCommands = editingId ? busyDuringEdit(commands, t('feature.' + openType, undefined, openType)) : commands;
   const installedGens = pluginRegistry.generators().filter((g) => !g.plugin.builtin);
   const baseLayout = withPluginSlots(withGearIds(RIBBON_LAYOUT, installedGens.map((g) => pluginCommandId(g.plugin.manifest.id, g.decl.id))), installedGens.filter((g) => g.decl.slots?.length).map((g) => ({ plugin: g.plugin.manifest.name, id: pluginCommandId(g.plugin.manifest.id, g.decl.id), slots: g.decl.slots! })));
   const ribbonLayout = sketching

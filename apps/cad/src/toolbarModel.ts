@@ -1,3 +1,4 @@
+import { t } from './i18n';
 // Where every command sits on the three toolbars. Pure data: the ribbon (top), the tool palette (left edge) and the
 // right-click flyouts all read the same SLOTS, so a slot shows the tool you used last wherever it appears, and
 // adding a command to a slot adds it everywhere. Command ids and keys are defined in commands.ts and are not touched here.
@@ -85,6 +86,7 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
   ],
   // SubD: the Edit SubD actions as commands (subd/commands.ts); they run while a SubD feature is open for editing and say what they need otherwise.
   SubD: [
+    { id: 'Create', entries: ['add-subd-box', 'add-subd-ball', 'add-subd-cylinder', 'add-subd-plane', 'add-subd-panel'] },
     { id: 'Select', entries: ['subd-select-loop', 'subd-select-ring', 'subd-select-creased'] },
     { id: 'Edit', entries: ['subd-insert-loop', 'subd-extrude', 'subd-crease', 'subd-uncrease', 'subd-delete-faces', 'subd-mirror-half'] },
   ],
@@ -174,6 +176,10 @@ export const MODEL_COMMANDS: ReadonlySet<string> = new Set(
 
 /** While a feature editor is open the model commands are greyed out (Undo, Redo, view, selection and inspection stay). */
 export const idleDuringEdit = (id: string): boolean => MODEL_COMMANDS.has(id);
+
+/** The commands as the ribbon shows them while the editor of `open` is up: the model ones off, each saying how to get them back. */
+export const busyDuringEdit = <C extends { id: string; enabled?: () => boolean; why?: () => string | undefined }>(commands: readonly C[], open: string): C[] =>
+  commands.map((c) => (idleDuringEdit(c.id) ? { ...c, enabled: () => false, why: () => t('why.editorOpen', { name: open }) } : c));
 
 // ---- the sketch-mode UI: who owns what ------------------------------------------------------------------------------------
 

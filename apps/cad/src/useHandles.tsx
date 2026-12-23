@@ -21,6 +21,7 @@ import { t } from './i18n';
 import { whyNot } from './select/selectCommands';
 import { gestureHint, menuItems, selectionKind, stripItems, type MenuItem } from './menuModel';
 import { SelectionStrip, stripPlace } from './SelectionStrip';
+import { mateEditorOpen } from './assembly/state';
 import { safeStorage } from '@kit/platform';
 
 export interface HandlesDeps {
@@ -223,7 +224,8 @@ export function useHandles(p: HandlesDeps) {
   const at = stripOn && host ? stripPlace(pickAt!.x, pickAt!.y, 8 + strip.reduce((n, i) => n + i.label.length * 6.5 + 20, 0), 34, host) : null;
   const rs = p.restStrip && !menu ? p.restStrip : null;
   const rsAt = rs ? stripPlace(rs.at.x, rs.at.y, 8 + rs.items.reduce((n, i) => n + i.label.length * 6.5 + 20, 0), 34, rs.at.box) : null;
-  const stripEl = rs && rsAt ? <SelectionStrip items={rs.items} left={rsAt.left} top={rsAt.top} onRun={rs.run} /> : at && strip.length ? (
+  // no part-editing chips while a mate is being made: the clicks are picks for it
+  const stripEl = mateEditorOpen.value ? null : rs && rsAt ? <SelectionStrip items={rs.items} left={rsAt.left} top={rsAt.top} onRun={rs.run} /> : at && strip.length ? (
     <SelectionStrip items={strip} left={at.left} top={at.top}
       onRun={(id) => { const c = ref.current.commands.find((x) => x.id === (id === 'move-body' ? 'triball' : id)); setPickAt(null); if (c && (c.enabled?.() ?? true)) c.run(); }} />
   ) : null;

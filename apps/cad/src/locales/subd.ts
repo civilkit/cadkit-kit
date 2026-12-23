@@ -33,7 +33,7 @@ export const subdStrings: Record<string, string | Record<string, string>> = {
   'subd.delete.go': 'Delete faces', 'subd.delete.tip': 'Delete the picked faces. A face another feature points at is kept and the card says which. Deleting from a solid opens the cage: it becomes a sheet, and a Thickness makes it solid again.',
   'subd.delete.need': 'Pick one or more faces of the cage first.',
   'subd.delete.all': 'That would delete every face of the cage.',
-  'subd.cmd.noEdit': 'Select a SubD feature in the tree to edit its cage first.',
+  'subd.cmd.noEdit': 'Make a SubD first (SubD box, at the start of this tab), or select one in the tree to edit its cage.',
   'subd.cmd.needEdges': 'Pick one or more edges of the cage first (Edges mode).',
   'subd.cmd.needOneEdge': 'Pick exactly one edge of the cage first (Edges mode).',
   'subd.cmd.needFaces': 'Pick one or more faces of the cage first (Faces mode).',

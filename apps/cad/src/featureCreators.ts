@@ -191,7 +191,10 @@ export function pathPatternOps(c: Ctx): EditOp[] | null {
 /** Press Pull / Offset Face: the picked faces pushed out by a small distance along their normals (planes slide, cylinders change radius); the options panel or the positioning ball sets the distance. */
 export function pressPullOps(c: Ctx): EditOp[] | null {
   const faces = faceMode(c);
-  return faces.length && c.box ? [{ op: 'add', feature: { type: 'moveFace', faces, mode: 'offset', distance: niceSize(c.box, 0.1) } }] : null;
+  if (!c.box) return null;
+  const feature = { type: 'moveFace' as const, faces, mode: 'offset', distance: niceSize(c.box, 0.1) };
+  // nothing picked yet: the editor opens on a draft and the faces are picked in it
+  return faces.length ? [{ op: 'add', feature }] : [{ op: 'add', feature: { ...feature, suppressed: true, draftNew: true } as never }];
 }
 /** Wrap: the closed profiles or lettering of a sketch laid onto the one picked cylinder face and cut into it (the editor switches to raise). Needs a body, a face and a sketch of closed shapes or text.
  *  Depth is a fiftieth of the smallest side, rounded, so the first result is a visible engraving rather than a through cut. */

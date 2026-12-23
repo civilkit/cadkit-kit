@@ -7,12 +7,13 @@ import { t } from '../i18n';
 import { blankDxf, blankSvg } from './blank';
 import { coverFrame, drape, edgeSkew, netEdges, type Net } from './drape';
 import { formerPieces, type Piece } from './former';
+import { readPattern, wrapPattern } from './pattern';
 import { wireReport } from './report';
-import { frontOf, MATERIALS, readSettings, SIDES, type Material, type MeshSettings, type Side } from './settings';
+import { frontOf, MATERIALS, PATTERN_KEPT, readSettings, SIDES, type Material, type MeshSettings, type Side } from './settings';
 import { add, bounds, len, mul, sub, surfaceOf, Tree, type Surface, type V3 } from './surface';
 import './wireMesh.css';
 
-export interface MeshLine { points: number[][]; ratios: number[] }
+export interface MeshLine { points: number[][]; ratios: number[]; color?: [number, number, number] }
 /** What the panel needs from the app. */
 export interface MeshHost {
   bodies(): Array<{ name: string; positions: ArrayLike<number> }>;
@@ -25,6 +26,7 @@ export interface MeshHost {
   /** call back with the next point clicked on the part; null stops asking */
   pick(found: ((point: V3 | null) => void) | null): void;
   save(name: string, data: string | Uint8Array, mime: string): void;
+  openSvg(): Promise<{ name: string; text: string } | null>;
   close(): void;
 }
 
@@ -54,7 +56,11 @@ export function WireMeshPanel({ host }: { host: MeshHost }): JSX.Element {
   const [picking, setPicking] = useState(false);
   const [pieces, setPieces] = useState<Piece[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const change = (patch: Partial<MeshSettings>) => { const next = { ...s, ...patch }; setS(next); setPieces(null); host.store(next); };
+  const change = (patch: Partial<MeshSettings>) => {
+    const next = { ...s, ...patch };
+    setS(next); setPieces(null);
+    host.store(next.pattern && next.pattern.text.length > PATTERN_KEPT ? { ...next, pattern: null } : next);
+  };
 
   const body = bodies.find((b) => b.name === s.body) ?? bodies[0];
   const surface = useMemo<Surface | null>(() => { try { return body ? surfaceOf(body.positions) : null; } catch { return null; } }, [body?.positions]);
@@ -66,6 +72,11 @@ export function WireMeshPanel({ host }: { host: MeshHost }): JSX.Element {
   }, [surface, s.cell, s.wire, s.side, s.view, s.angle, s.start]);
   const net = 'net' in result ? result.net : null;
   const report = net ? wireReport(net, MATERIALS[s.material]) : null;
+  const drawing = useMemo(() => (s.pattern ? readPattern(s.pattern.text) : null), [s.pattern?.text]);
+  const wrapped = useMemo(() => (net && s.pattern && drawing && !drawing.error ? wrapPattern(net, drawing.lines, s.pattern) : null), [net, drawing, s.pattern?.scale, s.pattern?.x, s.pattern?.y]);
+  const flat = wrapped?.runs.map((r) => r.flat);
+  const loadPattern = () => void host.openSvg().then((file) => { if (file) change({ pattern: { name: file.name, text: file.text, scale: s.pattern?.scale ?? 1, x: s.pattern?.x ?? 0, y: s.pattern?.y ?? 0 } }); });
+  const moved = (patch: Partial<NonNullable<MeshSettings['pattern']>>) => change({ pattern: { ...s.pattern!, ...patch } });
 
   useEffect(() => {
     if (!net || !surface) { host.overlay(null); return; }
@@ -73,11 +84,13 @@ export function WireMeshPanel({ host }: { host: MeshHost }): JSX.Element {
     const tree = new Tree(surface.verts, surface.tris);
     // a wire bends with the surface between its crossings: a straight stroke would dip inside the part
     const on = (p: V3) => { const hit = tree.nearest(p); return add(hit.point, mul(hit.normal, lift - net.wire / 2)); };
-    host.overlay(netEdges(net).map(([a, b]) => {
+    const wires: MeshLine[] = netEdges(net).map(([a, b]) => {
       const p = net.nodes.get(a)!, d = sub(net.nodes.get(b)!, p), r = ratio(edgeSkew(net, a, b));
       return { points: [0, 1, 2, 3, 4].map((k) => on(add(p, mul(d, k / 4)))), ratios: [r, r, r, r, r] };
-    }));
-  }, [net]);
+    });
+    const drawn: MeshLine[] = (wrapped?.runs ?? []).map((r) => ({ points: r.on.map(on), ratios: r.on.map(() => 0), color: [0.05, 0.3, 0.85] }));
+    host.overlay([...wires, ...drawn]);
+  }, [net, wrapped]);
   useEffect(() => () => { host.overlay(null); host.pick(null); }, []);
 
   const pick = () => {
@@ -134,10 +147,28 @@ export function WireMeshPanel({ host }: { host: MeshHost }): JSX.Element {
         </div>
       ) : <div class="wm-sec fedit-warn" role="alert" data-wm="error">{t(`wireMesh.error.${'error' in result ? result.error : 'noSurface'}`)}</div>}
       <div class="wm-sec fedit-sec-fields">
+        <strong>{t('wireMesh.pattern')}</strong>
+        <div class="wm-row">
+          <button type="button" data-wm="load" onClick={loadPattern}>{t('wireMesh.patternLoad')}</button>
+          {s.pattern ? <button type="button" data-wm="unload" onClick={() => change({ pattern: null })}>{t('wireMesh.patternClear')}</button> : null}
+        </div>
+        {s.pattern ? (
+          <>
+            <small class="fedit-note">{s.pattern.name}</small>
+            <Num id="scale" label={t('wireMesh.patternScale')} unit="%" step={10} value={+(s.pattern.scale * 100).toFixed(1)} set={(v) => moved({ scale: Math.max(1, v) / 100 })} />
+            <Num id="across" label={t('wireMesh.patternX')} unit="mm" value={s.pattern.x} set={(x) => moved({ x })} />
+            <Num id="up" label={t('wireMesh.patternY')} unit="mm" value={s.pattern.y} set={(y) => moved({ y })} />
+            {drawing?.error ? <div class="fedit-warn" role="alert" data-wm="patternError">{t(`wireMesh.patternError.${drawing.error}`)}</div> : null}
+            {wrapped && wrapped.outside > 0 ? <div class="fedit-note" data-wm="outside">{t('wireMesh.outside', { n: String(Math.max(1, Math.round(wrapped.outside * 100))) })}</div> : null}
+            {s.pattern.text.length > PATTERN_KEPT ? <small class="fedit-note">{t('wireMesh.patternNotKept')}</small> : null}
+          </>
+        ) : <small class="fedit-note">{t('wireMesh.patternHint')}</small>}
+      </div>
+      <div class="wm-sec fedit-sec-fields">
         <strong>{t('wireMesh.blank')}</strong>
         <div class="wm-row">
-          <button type="button" data-wm="svg" disabled={!net} onClick={() => net && host.save(`${stem}-mesh-blank.svg`, blankSvg(net, { caption: caption() }), 'image/svg+xml')}>SVG</button>
-          <button type="button" data-wm="dxf" disabled={!net} onClick={() => net && host.save(`${stem}-mesh-blank.dxf`, blankDxf(net), 'application/dxf')}>DXF</button>
+          <button type="button" data-wm="svg" disabled={!net} onClick={() => net && host.save(`${stem}-mesh-blank.svg`, blankSvg(net, { caption: caption(), pattern: flat }), 'image/svg+xml')}>SVG</button>
+          <button type="button" data-wm="dxf" disabled={!net} onClick={() => net && host.save(`${stem}-mesh-blank.dxf`, blankDxf(net, flat), 'application/dxf')}>DXF</button>
         </div>
         <strong>{t('wireMesh.formerTitle')}</strong>
         <Num id="wall" label={t('wireMesh.wall')} unit="mm" value={s.wall} set={(wall) => change({ wall: Math.max(0.4, wall) })} />
