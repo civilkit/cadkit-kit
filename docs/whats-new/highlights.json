@@ -1,4 +1,34 @@
 {
+ "0.8.64": [
+  {
+   "id": "twist-warning",
+   "title": "A twist that cannot be built now says so",
+   "blurb": "Ask a loft for a twist the corners cannot pair at and you get a warning with the angles that do pair, instead of an untwisted shape with no message.",
+   "guide": "/docs/cad/modelling/solids.html",
+   "guideText": "Solids"
+  },
+  {
+   "id": "lean-fillet",
+   "title": "Two-distance fillets on leaning ends",
+   "blurb": "A fillet with two distances that ends on a steeply leaning face now runs out through it, where it could leave a notch.",
+   "guide": "/docs/cad/modelling/edges.html",
+   "guideText": "Fillets and chamfers"
+  },
+  {
+   "id": "thin-fillet",
+   "title": "No fillets off their radius on thin shapes",
+   "blurb": "A round that would come out the wrong shape where the picked edges stop on a thin lofted or SubD part is now refused, with what to try.",
+   "guide": "/docs/cad/modelling/edges.html",
+   "guideText": "Fillets and chamfers"
+  },
+  {
+   "id": "phone-chips",
+   "title": "Clearer picking on a phone",
+   "blurb": "While Fillet or another command is open, the Sketch on this face buttons no longer sit over its instructions.",
+   "guide": "/docs/cad/",
+   "guideText": "Guide"
+  }
+ ],
  "0.8.63": [
   {
    "id": "drawing-ribbon",

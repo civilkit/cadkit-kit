@@ -4,6 +4,16 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.64 - 2026-12-24
+
+- Faster rebuilds for body offsets, fillets, and sketches with very many holes.
+- An assembly document that marks components hidden (as imported ones do) now opens with them hidden.
+- A loft twist that the corners cannot pair at now warns and names the angles that do.
+- Two-distance fillets run out cleanly through steeply leaning end faces.
+- A fillet that would come out off its radius on a thin lofted or SubD part is refused instead of built.
+- A variable chamfer or fillet on a round rim is refused with a message that says why.
+- The "Sketch on this face" buttons stay away while a command is picking; on a phone they covered the Fillet banner.
+
 ## 0.8.63 - 2026-12-24
 
 - A fillet now rolls round the end of a sharp inside edge instead of mitring it. A later feature that used the old crease may need that edge picked again.

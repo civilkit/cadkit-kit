@@ -3045,6 +3045,7 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 #app[data-layout="phone"] .rail-fly .rail-btn .rail-lab { font-size: var(--fs-4); }
 /* phone: the command hint ends before the view cube and its arrows (they sit top right and drew over the card's text) */
 #app[data-layout="phone"] .cmd-hint { right: 184px; }
+#app[data-layout="phone"]:has(.cmd-hint, .face-sketch-chips) .selmodes { display: none; }   /* no room beside the banner or the face buttons: it was a sliver */
 
 /* tree rows, desktop: the action buttons of a hovered, selected or focused row take their own room at the right end (flex item, not laid over the row),
    so the name ends in an ellipsis before them instead of running underneath. They stand in for the id and the type label while shown. Phone and tablet already do this. */

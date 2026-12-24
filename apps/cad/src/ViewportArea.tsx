@@ -1,6 +1,7 @@
 // The viewport area (#vp): the canvas host and everything layered over it (selection list, sketch chrome,
 // tool rail, HUD overlays, undo card, motion timeline, notices), moved out of main.tsx's JSX return.
 import { MODE_FILTER } from '@kit/store';
+import { faceChipsShown } from './faceChips';
 import { SelectionList } from './select/SelectionList';
 import { FilterMenu } from './select/FilterMenu';
 import { toolbarArrows } from './toolbarArrows';
@@ -251,6 +252,7 @@ export interface ViewportAreaProps {
 
 export function ViewportArea(props: ViewportAreaProps) {
   const { addUnderlay, an, annotItems, appearance, applyDraft, autoPick, bodyNameOf, boxOn, boxRect, calib, calibrateApply, changeGroundSpacing, changeUnderlay, checkEquation, chooseAutoPick, chrome, commands, compAppearances, conTip, conTipOver, coordBox, defineParam, dimEdit, dimEditEvent, dimMenu, dimTabKey, doc, dragDim, dropDim, editingFeature, editingId, editingNow, editor, editorCard, editorCardLeft, editorGone, emptyPart1, entityFieldEvent, entityOut, eqResultRef, fhData, fhOn, fhOpen, fieldEvent, fieldSeed, finishEditingPart, flipDim, groundSpacing, handles, hid, holeCorner, holeSketchRef, host, hotConstraint, hoverConstraint, hoverFocusTimer, hoverRef, hoverTip, inspect, lastPosRef, lay, left, lk, mateMenu, offsetFace, offsetVal, ortho, partName, phone, phoneOrTablet, pickingPath, placeConTip, placeCornerHolesInSketch, placeTyped, planePick, quickText, railKind, redefinePlaneRef, redraw, refPlane, refSel, reportOpen, rev, right, rightMode, runDimMenu, runMateMenu, runTool, selComp, selConstraint, selIcons, selectConstraintTargets, selectEntity, selectTool, selectedEquation, selectedFace, selectedPlaneFeature, selectedText, setBodyField, setCalib, setConTip, setCoordBox, setDimMenu, setFilter, setHotConstraint, setMateMenu, setMode, setOffsetFace, setOffsetVal, setPlanePick, setRefHover, setReportOpen, setSelConstraint, setUnderlayOpen, sketchAtOffset, sketchBar, sketchDraftNow, sketchHint, sketchPrefs, sketchToolId, sketchToolRef, sketching, stNow, startDimEdit, startEditing, startNewSketch, subdEdit, tab, textEdit, textPickKindRef, textPickRef, ti, toggleBox, toggleDriven, toggleProjection, toolOut, toolStateRef, tri, ulNow, underlayOpen, updatePrefs, useMatColour, viewRail, viewTick, writeUnderlays, ws } = props;
+  const chips = faceChipsShown({ sketching: !!sketching, editing: !!editingNow, picking: !!pickingPath, planePick, measuring: inspect.measuring });
   return (
     <>
       <div id="vp" ref={host}>
@@ -416,8 +418,8 @@ export function ViewportArea(props: ViewportAreaProps) {
             <FilterMenu filters={store.filters.value} onChange={setFilter} />
           </div>
         ) : null}
-        {!sketching && !selectedFace() && selectedPlaneFeature() ? <button class="face-sketch-chip" data-act="sketch-on-plane" onClick={() => { const p = selectedPlaneFeature(); if (p) startNewSketch({ kind: 'feature', id: p.id }); }}>{t('app.sketch.onPlane')}</button> : null}
-        {!sketching && selectedFace() ? (
+        {chips && !selectedFace() && selectedPlaneFeature() ? <button class="face-sketch-chip" data-act="sketch-on-plane" onClick={() => { const p = selectedPlaneFeature(); if (p) startNewSketch({ kind: 'feature', id: p.id }); }}>{t('app.sketch.onPlane')}</button> : null}
+        {chips && selectedFace() ? (
           <div class="face-sketch-chips">
             <button class="face-sketch-chip" onClick={() => { const f = selectedFace(); if (f) startNewSketch({ kind: 'face', id: f }); }}>{t('app.sketch.onFace')}</button>
             <button class="face-sketch-chip alt" data-act="sketch-offset" aria-expanded={offsetFace !== null} onClick={() => setOffsetFace(offsetFace ? null : selectedFace())}>{t('app.sketch.atOffset')}</button>

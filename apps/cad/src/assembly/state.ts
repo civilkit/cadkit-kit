@@ -14,8 +14,12 @@ export function createAssemblyState() {
     hidden, explode,
     toggleHidden(id: string) { hidden.value = hidden.value.includes(id) ? hidden.value.filter((x) => x !== id) : [...hidden.value, id]; },
     setExplode(patch: Partial<ExplodeState>) { explode.value = { ...explode.value, ...patch }; },
-    /** A document was opened: nothing hidden, the exploded view it was saved with. */
-    reset(doc: unknown) { hidden.value = []; explode.value = readExplode((doc as { explode?: unknown } | null)?.explode); },
+    /** A document was opened: the components it marks hidden (an imported assembly's) are hidden, the exploded view it was saved with. */
+    reset(doc: unknown) {
+      const d = doc as { features?: Array<{ type?: string; id: string; hidden?: unknown }>; explode?: unknown } | null;
+      hidden.value = (d?.features ?? []).filter((f) => f.type === 'insertPart' && f.hidden === true).map((f) => f.id);
+      explode.value = readExplode(d?.explode);
+    },
   };
 }
 export type AssemblyState = ReturnType<typeof createAssemblyState>;
