@@ -96,3 +96,8 @@
 .py-notes-head { margin: 12px 0 4px; font-size: var(--fs-3); text-transform: uppercase; letter-spacing: .04em; opacity: .75; }
 .py-notes .import-note { display: block; margin-bottom: 6px; }
 .py-notes-where { display: block; opacity: .7; margin-top: 2px; }
+
+/* A short question (Restore, Recover earlier versions, Save as, Import as, Unsaved changes) is as tall as its content: app.css's
+   dvh rule gave every .dlg a fixed 560 px, so these opened with a blank half under their buttons on a desktop (phones had a fix). */
+.dlg.discard-dlg { height: auto; max-height: 86vh; max-height: 86dvh; }
+.dlg.discard-dlg > .discard-body { min-height: 0; overflow: auto; }   /* a long list scrolls inside, the buttons stay in view */

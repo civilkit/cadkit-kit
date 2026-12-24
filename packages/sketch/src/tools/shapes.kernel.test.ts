@@ -110,6 +110,31 @@ describe('shape tools draw sketches the real kernel accepts', { skip: !process.e
     expect(status?.conflicts).toEqual([]);
   });
 
+  it('circumscribed hexagon with a typed apothem keeps it as a driving dimension (centre to side), like the inscribed radius', async () => {
+    const o = run(polygonTool, [key('m'), click(0, 0), move(3, 0), field('r', 10), field('ang', 0)]);
+    const dim = o.draft.constraints.find((c) => c.type === 'pldist');
+    expect(dim?.value).toBeCloseTo(10, 9);
+    const { r, facts, status } = await build(o.draft, 4);
+    expect(r.ok).toBe(true);
+    expect(size(r.body!.box)[0]).toBeCloseTo(20, 5);                 // side to side
+    expect(facts.volume).toBeCloseTo(6 * 100 * Math.tan(Math.PI / 6) * 4, 3);
+    expect(status?.conflicts).toEqual([]);
+    expect(status?.redundant ?? []).toEqual([]);
+    expect(status?.dof).toBe(3);                                     // centre (2) and turn: the size is driven
+  });
+
+  it('the polygon mode is a switch on the radius box, not only the M key', () => {
+    const a = run(polygonTool, [click(0, 0), move(5, 0)]);
+    const r = a.fields.find((f) => f.id === 'r')!;
+    expect(r.toggle?.id).toBe('mode');
+    expect(r.toggle?.on).toBe(false);
+    const b = polygonTool.step(a.state, { type: 'field', id: 'mode', value: 1 }, a.draft, DEFAULT_SETTINGS);
+    expect(b.fields.find((f) => f.id === 'r')!.label).toBe('app.sketch.field.apothem');
+    expect(b.fields.find((f) => f.id === 'r')!.toggle?.on).toBe(true);
+    expect(polygonTool.step(b.state, { type: 'field', id: 'mode', value: 0 }, b.draft, DEFAULT_SETTINGS).fields.find((f) => f.id === 'r')!.label).toBe('app.sketch.field.circumradius');
+    expect(a.hint).toBe('app.sketch.hint.polygon');
+  });
+
   it('circumscribed pentagon and a triangle are valid solids', async () => {
     const pent = run(polygonTool, [key('m'), key('-'), click(0, 0), click(5, 0)]);          // 5 sides, apothem 5
     expect(pent.draft.entities.filter((e) => e.type === 'line')).toHaveLength(5);

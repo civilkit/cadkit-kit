@@ -88,7 +88,7 @@ export const app = {
   curvSeq: 0,
   curvTimer: (null) as ReturnType<typeof setTimeout> | null,
   pluginDocBase: (null) as { rows: BodyRow[]; mesh: ReturnType<typeof controller.bodyFaces> } | null,
-  pluginLook: (null) as { appearance?: Record<string, unknown>; bodyNames?: Record<string, unknown>; ops?: string } | null,
+  pluginLook: (null) as { appearance?: Record<string, unknown>; bodyNames?: Record<string, unknown>; ops?: string; /** preview bodies that land on the document's */ overlap?: string[] } | null,
   knurlDraft: (null) as ReturnType<typeof knurlCosmetic> | null,
   knurlHidden: (null) as number | null,
   isolateKeep: (null) as string[] | null,
@@ -255,6 +255,7 @@ export function bodyViewNow(): ReturnType<typeof viewSpec> {
   if (imp) { spec.bodies.push(...imp.bodies); Object.assign(spec.looks, imp.looks); }
   const knurls = [...readCosmeticKnurls((controller.document() as unknown as Record<string, unknown> | null)?.cosmeticKnurls).filter((_, i) => i !== app.knurlHidden), ...(app.knurlDraft ? [app.knurlDraft] : [])];
   if (knurls.length) spec.knurls = knurls;
+  for (const k of app.pluginLook?.overlap ?? []) spec.looks[k] = { ...spec.looks[k], color: '#e0a030', opacity: 0.55 };
   if (app.isolateKeep) for (const r of rows) if (!app.isolateKeep.includes(r.key) && !r.hidden) spec.looks[r.key] = { ...(spec.looks[r.key] ?? {}), opacity: GHOST_ALPHA };
   return spec;
 }

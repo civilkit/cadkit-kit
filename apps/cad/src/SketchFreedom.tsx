@@ -12,8 +12,10 @@ export function SketchFreedomList(p: { items: FreeItem[] | null; suggestions: Su
   const shown = p.items.slice(0, freeVisibleCount(p.items.length, all));
   return (
     <section class="sketch-free" aria-label={t('app.sketch.free.title')}>
-      <b class="free-head">{t('app.sketch.free.title')}</b>
-      {p.onSelectAll ? <button class="free-more" data-action="free-select-all" title={t('app.sketch.free.select.tip')} onClick={() => p.onSelectAll!([...new Set(p.items!.map((i) => i.entityId).filter(Boolean))])}>{t('app.sketch.free.select')}</button> : null}
+      <div class="free-top">
+        <b class="free-head">{t('app.sketch.free.title')}</b>
+        {p.onSelectAll ? <button class="free-more" data-action="free-select-all" title={t('app.sketch.free.select.tip')} onClick={() => p.onSelectAll!([...new Set(p.items!.map((i) => i.entityId).filter(Boolean))])}>{t('app.sketch.free.select')}</button> : null}
+      </div>
       <ul>
         {shown.map((it) => {
           const w = freeParts(it);

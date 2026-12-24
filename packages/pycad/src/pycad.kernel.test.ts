@@ -446,8 +446,8 @@ s3d.assembly("a", s3d.group("lashing", s3d.at(ring, on=s3d.grid(15, px=7))))
     const one = f.volume! / 15 / (Math.PI * 9);
     expect(one).toBeGreaterThan(poly * 0.98);
     expect(one).toBeLessThan(poly * 1.12);
-    expect(Date.now() - t0).toBeLessThan(240_000);   // about 70 s on a free box; the tier runs several jobs at once, so the guard is for a hang, not for a slow minute
-  }, 300_000);
+    expect(Date.now() - t0).toBeLessThan(600_000);   // about 70 s on a free box; the tier runs several jobs at once, so the guard is for a hang, not for a slow minute
+  }, 660_000);
   it('twenty leaves lofted through eight-sided stations, point to point, are valid solids of a tenth of the triangles of the smooth ones', async () => {
     const leaves = async (facets: number) => {
       const r = importPyCad(PRE + `with s3d.facets(${facets}, smooth=True):
@@ -560,6 +560,56 @@ s3d.at(f, z=50)
   });
   // the Sand3D organic programs this was built for are not in the repository: point PYCAD_ORGANIC_DIR at a folder holding them to run this
   // (PYCAD_ORGANIC_ONLY: a pattern of file names, to run some of them)
+  // the mesh's triangles with a unit normal n (within `tol` radians), and the largest n . p over the body
+  const capsAlong = async (src: string, n: number[]) => {
+    const r = importPyCad(src);
+    const s = await Session.open(r.part as unknown as PartDoc); sessions.push(s);
+    expect((await s.regenReport()).errors).toEqual([]);
+    const f = await s.facts();
+    const m = (await s.bodyForView())!.mesh;
+    let hits = 0, top = -Infinity;
+    for (let t = 0; t < m.positions.length / 9; t++) {
+      const nn = [m.normals[9 * t], m.normals[9 * t + 1], m.normals[9 * t + 2]];
+      if (Math.acos(Math.min(1, nn[0] * n[0] + nn[1] * n[1] + nn[2] * n[2])) < 1e-3) hits++;
+    }
+    for (let i = 0; i < m.positions.length; i += 3) top = Math.max(top, m.positions[i] * n[0] + m.positions[i + 1] * n[1] + m.positions[i + 2] * n[2]);
+    return { f, hits, top };
+  };
+  it('a pipe along an arc starts and ends square to the arc: planar caps along its true tangents, the volume of a swept circle', async () => {
+    const R = 100, rp = 5, a0 = -90, a1 = -60;
+    const src = PRE + `s3d.wire("pipe", s3d.arc(r=${R}, start=${a0}, end=${a1}), ${2 * rp})\n`;
+    const arcLen = (R * Math.PI * (a1 - a0)) / 180;
+    // the start cap faces -x (the pipe leaves along +x), the end cap faces along the end tangent
+    const start = await capsAlong(src, [-1, 0, 0]);
+    expect(start.f.solids).toBe(1);
+    expect(Math.abs(start.f.volume! / (Math.PI * rp * rp * arcLen) - 1)).toBeLessThan(0.005);
+    expect(start.hits).toBeGreaterThan(0);
+    expect(start.top).toBeCloseTo(0, 3);   // the cap lies in x = 0, none of the pipe behind it
+    const t1 = [Math.sin(Math.PI / 3), Math.cos(Math.PI / 3), 0];
+    const end = await capsAlong(src, t1);
+    expect(end.hits).toBeGreaterThan(0);
+    expect(end.top).toBeCloseTo(R * Math.cos(Math.PI / 3) * t1[0] + (R * Math.sin(-Math.PI / 3)) * t1[1], 3);
+  });
+  it('a flange plate with an arc runner standing square on its outer face, and its mirror on the other side, build valid', async () => {
+    const src = PRE + `
+def side(x):
+    fl = s3d.at(s3d.box("Flange", 8, 60, 60), x=-104, z=-30)
+    pipe = s3d.at(s3d.wire("Runner", s3d.arc(r=120, start=-90, end=-60), 20), x=-100, y=120)
+    s3d.join(fl, pipe)
+    return fl
+a = side(0)
+b = s3d.transform(s3d.copy(a), mirror="x")
+`;
+    const r = importPyCad(src);
+    expect(r.report.skipped).toEqual([]);
+    const s = await Session.open(r.part as unknown as PartDoc); sessions.push(s);
+    const rep = await s.regenReport();
+    expect(rep.errors).toEqual([]);
+    const f = await s.facts();
+    const one = 8 * 60 * 60 + Math.PI * 100 * ((120 * Math.PI) / 6);
+    expect(f.solids).toBe(2);
+    expect(Math.abs(f.volume! / (2 * one) - 1)).toBeLessThan(0.01);
+  });
   const organic = process.env.PYCAD_ORGANIC_DIR;
   it('the organic programs import whole: every part builds without an error, and the view is expected to stay under its limit of triangles', { skip: !organic, timeout: 7_200_000 }, async () => {
     const only = process.env.PYCAD_ORGANIC_ONLY ? new RegExp(process.env.PYCAD_ORGANIC_ONLY) : null;

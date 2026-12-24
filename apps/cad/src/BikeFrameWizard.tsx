@@ -1,10 +1,10 @@
 // The Bicycle frame wizard: two steps (Geometry, Tubes) over the rules in bikeFrame.ts. Every change goes to onDraft with the whole record (the app previews it live);
 // Add frame commits the skeleton sketch and the frame on it (one undo step), Escape / the cross cancels. The reach or the wheelbase is the input, the other follows.
 import { useEffect, useState } from 'preact/hooks';
-import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs, ProblemSlot, PanelHint } from '@kit/ui';
+import { Icon, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
+import { WizNum, WizSection } from './wizards/WizardKit';
 import type { MeasureMark } from '@kit/viewport';
 import { bikeFrameIssue, bikeFrameReadout, effectiveReach, type BikeFrameParams } from './bikeFrame';
 import { bikeFrameGuides } from './bikeFrameGuides';
@@ -25,17 +25,9 @@ type TubeKey = keyof BikeFrameParams['tubes'];
 const TUBES: TubeKey[] = ['head', 'top', 'down', 'seat', 'shell', 'chainStay', 'seatStay'];
 const fmt = (v: number, d = 1): string => String(Math.round(v * 10 ** d) / 10 ** d);
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; disabled?: boolean; onChange(v: number): void; hintText?: string; aria?: string }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.aria ?? p.label} title={p.hintText} disabled={p.disabled}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
-        {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
-      </span>
-    </label>
-  );
+/** A number row: the wizards' shared field (unit in the box, expressions, the length limit). */
+function Num(p: { name: string; label: string; aria?: string; value: number; unit?: string; min?: number; max?: number; step?: number; cap?: number; disabled?: boolean; onChange(v: number): void; hintText?: string }): JSX.Element {
+  return <WizNum name={p.name} label={p.label} aria={p.aria} value={p.value} unit={p.unit} min={p.min} max={p.max} cap={p.cap} disabled={p.disabled} tip={p.hintText} onChange={p.onChange} />;
 }
 
 export function BikeFrameWizard(p: BikeFrameWizardProps): JSX.Element {
@@ -77,6 +69,7 @@ export function BikeFrameWizard(p: BikeFrameWizardProps): JSX.Element {
         <div class="fedit-title">{t('bikeframe.title')}</div>
         <ProblemSlot />
         <HelpButton topic="wizard:bikeframe" />
+        <button type="button" class={'fedit-confirm' + (!!issue ? ' blocked' : '')} data-testid="bikeframe-apply" disabled={!!issue} aria-disabled={!!issue} title={issue ? t('bikeframe.blockedTip') : t('bikeframe.applyTip')} aria-label={t('bikeframe.apply')} onClick={apply}><Icon name="check" size={20} /></button>
         <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
       <div class="prop-steps" role="tablist" aria-label={t('prop.steps')}>
@@ -87,7 +80,8 @@ export function BikeFrameWizard(p: BikeFrameWizardProps): JSX.Element {
         ))}
       </div>
       {step === 'geometry' ? (
-        <div class="fedit-sec-fields prop-body" data-section="geometry">
+        <div class="wiz-body" data-section="geometry">
+          <WizSection id="bikeframe.frame" title={t('bikeframe.section.frame')} summary={`${draft.seatAngle}° / ${draft.headAngle}°, stack ${draft.stack}`}>
           <Num name="seatAngle" label={t('bikeframe.seatAngle')} unit="deg" min={40} max={90} step={0.5} value={draft.seatAngle} onChange={(v) => change({ seatAngle: v })} />
           <Num name="headAngle" label={t('bikeframe.headAngle')} unit="deg" min={40} max={90} step={0.5} value={draft.headAngle} onChange={(v) => change({ headAngle: v })} />
           <Num name="seatTube" label={t('bikeframe.seatTube')} unit="mm" min={100} step={5} value={draft.seatTube} hintText={t('bikeframe.seatTubeTip')} onChange={(v) => change({ seatTube: v })} />
@@ -102,13 +96,18 @@ export function BikeFrameWizard(p: BikeFrameWizardProps): JSX.Element {
           </label>
           <Num name="reach" label={t('bikeframe.reach')} unit="mm" step={5} value={draft.drive === 'reach' ? draft.reach : Math.round(effectiveReach(draft))} disabled={draft.drive !== 'reach'} hintText={t('bikeframe.reachTip')} onChange={(v) => change({ reach: v })} />
           <Num name="wheelbase" label={t('bikeframe.wheelbase')} unit="mm" min={500} step={5} value={draft.drive === 'wheelbase' ? draft.wheelbase : ro?.wheelbase ?? draft.wheelbase} disabled={draft.drive !== 'wheelbase'} onChange={(v) => change({ wheelbase: v })} />
+          </WizSection>
+          <WizSection id="bikeframe.rear" title={t('bikeframe.section.rear')} summary={`${draft.chainStay} mm, drop ${draft.bbDrop}`}>
           <Num name="chainStay" label={t('bikeframe.chainStay')} unit="mm" min={200} step={5} value={draft.chainStay} hintText={t('bikeframe.chainStayTip')} onChange={(v) => change({ chainStay: v })} />
           <Num name="bbDrop" label={t('bikeframe.bbDrop')} unit="mm" min={0} step={1} value={draft.bbDrop} hintText={t('bikeframe.bbDropTip')} onChange={(v) => change({ bbDrop: v })} />
           <Num name="dropoutSpacing" label={t('bikeframe.dropoutSpacing')} unit="mm" min={60} step={5} value={draft.dropoutSpacing} hintText={t('bikeframe.dropoutSpacingTip')} onChange={(v) => change({ dropoutSpacing: v })} />
           <Num name="shellWidth" label={t('bikeframe.shellWidth')} unit="mm" min={30} step={1} value={draft.shellWidth} onChange={(v) => change({ shellWidth: v })} />
+          <Num name="seatStayDrop" label={t('bikeframe.seatStayDrop')} unit="mm" min={0} step={5} value={draft.seatStayDrop} hintText={t('bikeframe.seatStayDropTip')} onChange={(v) => change({ seatStayDrop: v })} />
+          </WizSection>
+          <WizSection id="bikeframe.fork" title={t('bikeframe.section.fork')} summary={`${draft.forkLength} / ${draft.forkOffset} mm`}>
           <Num name="forkLength" label={t('bikeframe.forkLength')} unit="mm" min={200} step={5} value={draft.forkLength} hintText={t('bikeframe.forkTip')} onChange={(v) => change({ forkLength: v })} />
           <Num name="forkOffset" label={t('bikeframe.forkOffset')} unit="mm" min={0} step={1} value={draft.forkOffset} onChange={(v) => change({ forkOffset: v })} />
-          <Num name="seatStayDrop" label={t('bikeframe.seatStayDrop')} unit="mm" min={0} step={5} value={draft.seatStayDrop} hintText={t('bikeframe.seatStayDropTip')} onChange={(v) => change({ seatStayDrop: v })} />
+          </WizSection>
         </div>
       ) : null}
       {step === 'tubes' ? (
@@ -138,10 +137,10 @@ export function BikeFrameWizard(p: BikeFrameWizardProps): JSX.Element {
       ) : null}
       {issue ? <div class="thread-fit bad" role="alert" data-issue={issue.code} data-testid="bikeframe-issue">{issueText}</div> : null}
       <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="bikeframe-back" disabled={at === 0} onClick={() => setStep(BIKE_FRAME_STEPS[at - 1])}>{t('prop.back')}</button>
+        <button type="button" class="btn" data-testid="bikeframe-back" disabled={at === 0} onClick={() => setStep(BIKE_FRAME_STEPS[at - 1])}>{t('prop.back')}</button>
         {step !== 'tubes'
-          ? <button type="button" class="fedit-card-btn" data-testid="bikeframe-next" onClick={() => setStep(BIKE_FRAME_STEPS[at + 1])}>{t('prop.next')}</button>
-          : <button type="button" class="fedit-card-btn prop-create" data-testid="bikeframe-apply" disabled={!!issue} aria-disabled={!!issue} title={issue ? t('bikeframe.blockedTip') : t('bikeframe.applyTip')} onClick={apply}>{t('bikeframe.apply')}</button>}
+          ? <button type="button" class="btn" data-testid="bikeframe-next" onClick={() => setStep(BIKE_FRAME_STEPS[at + 1])}>{t('prop.next')}</button>
+          : null}
       </div>
     </div>
   );

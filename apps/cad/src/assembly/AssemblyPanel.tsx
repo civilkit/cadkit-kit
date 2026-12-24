@@ -1,11 +1,11 @@
 // The Assembly panel (left tab "Outliner"): parts, mates, interference, bill of materials and exploded view in one place. All kernel and
 // viewer access comes in through `AsmHost`, so the panel is tested with a fake host.
 import { isPartFormat } from '../partVersion';
-import type { JSX } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { mateEditorOpen } from './state';
 import type { EditOp } from '@ck/session';
-import { InlineName, numberAttrs, textAttrs } from '@kit/ui';
+import { Button, ButtonRow, CheckField, EditorSection, ExprInput, Icon, InlineName, Note, PanelCard, SegField, SelectField, Warn, textAttrs } from '@kit/ui';
 import { t } from '../i18n';
 import { densityOf } from '../inspect/mass';
 import {
@@ -16,7 +16,7 @@ import {
   breakComponentLinkOps, expandFlexibleSubassemblyMates, getComponentLinkStatus, isSubassemblyComponent, isSubassemblyFlexible, linkInsertedPartOps, normalizeAvailableSources, setSubassemblyFlexibleOps, updateLinkedComponentsOps,
   type AvailableSourcesInput,
 } from './linkedComponents';
-import { isConnectorMateKind, KIND_GROUPS, MATE_KINDS, draftOf, draftProblem, limitsAreAngles, mateChanges, mateDropsField, mateFeature, mateKind, newDraft, type MateDraft, type MateParam, type RefKey } from './mateKinds';
+import { isConnectorMateKind, KIND_GROUPS, MATE_KINDS, draftOf, draftProblem, hasValue, limitsAreAngles, mateChanges, mateDropsField, mateFeature, mateKind, newDraft, type MateDraft, type MateParam, type RefKey } from './mateKinds';
 import { isComplete, mateRefOf, nextEmptySlot } from './mateRef';
 import type { AsmComponent, AsmFeatureError, AsmReport } from './kernel';
 import { massText } from '../inspect/mass';
@@ -86,7 +86,7 @@ export function AssemblyPanel(p: AsmProps): JSX.Element {
   return (
     <div class="asm" aria-label={t('asm.title')}>
       <div class="asm-tabs" role="tablist">
-        {SECTIONS.map((s) => <button key={s} role="tab" class="asm-tab" aria-selected={p.section === s} onClick={() => p.onSection(s)}>{t('asm.sec.' + s)}</button>)}
+        {SECTIONS.map((s) => <button key={s} type="button" role="tab" class="asm-tab" aria-selected={p.section === s} onClick={() => p.onSection(s)}>{t('asm.sec.' + s)}</button>)}
       </div>
       {!host.doc ? <div class="empty">{t('asm.noDoc')}</div>
         : p.section === 'parts' ? <PartsSection host={host} />
@@ -118,20 +118,34 @@ function DofBadge(p: { row: ComponentRow }): JSX.Element {
 
 // ---- parts -----------------------------------------------------------------------------------------------------------
 
+/** One labelled row of the panel kit (`Field` of @kit/ui: its name clashes with the Inspector's `Field` type in the package index). */
+function FieldRow(p: { label: string; title?: string; children: ComponentChildren }): JSX.Element {
+  return <label class="fedit-fld" title={p.title}><span class="fedit-fld-label">{p.label}</span><span class="fedit-ctl">{p.children}</span></label>;
+}
+
+/** A number in the panel's field grid (label left, value with its unit inside the box); `allowEmpty` leaves an optional value unset. */
+function Num(p: { label: string; shown?: string; value: number | string; unit?: string; optional?: boolean; expr?: boolean; title?: string; onValue(v: number | string): void }): JSX.Element {
+  return (
+    <label class="fedit-fld" title={p.title}>
+      <span class="fedit-fld-label">{p.shown ?? p.label}</span>
+      <span class="fedit-num">
+        <ExprInput value={hasValue(p.value) ? p.value : ''} unit={p.unit} label={p.label} plain={!p.expr} allowEmpty={p.optional}
+          onValue={(v) => { if (p.expr && typeof v === 'string' && hasValue(v)) { p.onValue(v); return; } const x = typeof v === 'number' ? v : parseFloat(v); p.onValue(Number.isFinite(x) ? x : p.optional ? NaN : 0); }} />
+      </span>
+    </label>
+  );
+}
+
 function PlacementFields(p: { value: Placement; onChange(v: Placement): void }): JSX.Element {
   const v = p.value;
-  const num = (k: 'dx' | 'dy' | 'dz' | 'angle') => (
-    <label class="asm-f"><span>{t('asm.place.' + k)}</span><input {...numberAttrs('signed')} type="number" step="any" value={v[k]} aria-label={t('asm.place.' + k)} onInput={(e) => { const x = parseFloat((e.target as HTMLInputElement).value); p.onChange({ ...v, [k]: Number.isFinite(x) ? x : 0 }); }} /></label>
-  );
+  const num = (k: 'dx' | 'dy' | 'dz' | 'angle') => <Num key={k} label={t('asm.place.' + k)} unit={k === 'angle' ? '\u00B0' : 'mm'} value={v[k]} onValue={(x) => p.onChange({ ...v, [k]: x as number })} />;
   return (
-    <div class="asm-place">
+    <>
       {num('dx')}{num('dy')}{num('dz')}
-      <label class="asm-f"><span>{t('asm.place.axis')}</span>
-        <select value={v.axis ?? ''} aria-label={t('asm.place.axis')} onChange={(e) => { const a = (e.target as HTMLSelectElement).value; p.onChange({ ...v, axis: a === 'x' || a === 'y' || a === 'z' ? a : null }); }}>
-          <option value="">{t('asm.place.none')}</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option>
-        </select></label>
+      <SelectField name="axis" label={t('asm.place.axis')} value={v.axis ?? ''} options={[['', t('asm.place.none')], ['x', 'X'], ['y', 'Y'], ['z', 'Z']]}
+        onChange={(a) => p.onChange({ ...v, axis: a === 'x' || a === 'y' || a === 'z' ? a : null })} />
       {v.axis ? num('angle') : null}
-    </div>
+    </>
   );
 }
 
@@ -281,72 +295,81 @@ function PartsSection({ host }: { host: AsmHost }): JSX.Element {
     if (ops.length) await host.edit(ops);
   };
 
+  const rowActions = (r: ComponentRow): JSX.Element => {
+    const linkStatus = getComponentLinkStatus(host.doc, r.id, availableSources);
+    const isLinked = Boolean(linkStatus?.linked);
+    const isSubasm = isSubassemblyComponent(host.doc, r.id);
+    const flexible = isSubassemblyFlexible(host.doc, r.id);
+    // a button with its label both visible and as the accessible name (the tests and screen readers find it by that name)
+    const act = (label: string, onClick: () => void, o: { action?: string; testid?: string; pressed?: boolean; title?: string; danger?: boolean; icon?: string } = {}) => (
+      <button type="button" class={'btn' + (o.danger ? ' danger' : '') + (o.pressed ? ' on' : '')} aria-label={label} title={o.title ?? label} aria-pressed={o.pressed} data-action={o.action} data-testid={o.testid} onClick={onClick}>
+        {o.icon ? <Icon name={o.icon} size={14} /> : null}{label}
+      </button>
+    );
+    return (
+      <div class="fedit-actions asm-row-acts" onClick={(e) => e.stopPropagation()}>
+        {act(r.fixed ? t('asm.part.float') : t('asm.part.fix'), () => void host.edit([{ op: 'set', id: r.id, path: 'fixed', value: !r.fixed }]), { pressed: r.fixed })}
+        {act(r.suppressed ? t('asm.part.unsuppress') : t('asm.part.suppress'), () => void host.edit([{ op: 'set', id: r.id, path: 'suppressed', value: !r.suppressed }]), { pressed: r.suppressed })}
+        {act(t('asm.part.rename'), () => setRenaming(r.id), { icon: 'edit' })}
+        {host.editPart ? act(t('asm.part.editPartShort'), () => host.editPart!(r.id), { action: 'edit-part', title: t('asm.part.editPart') }) : null}
+        {r.source ? act(t('asm.refresh.oneShort'), () => void (samples?.some((x) => x.id === r.source) ? refresh(r) : refreshFromFile(r)), { action: 'refresh-part', title: t('asm.refresh.one') }) : null}
+        {isSubasm ? act(flexible ? t('asm.subasm.flexible') : t('asm.subasm.rigid'), () => void toggleFlexible(r, !flexible), { action: 'toggle-flexible', testid: `toggle-flexible-${r.id}`, pressed: flexible, title: flexible ? t('asm.subasm.flexibleTip') : t('asm.subasm.rigidTip') }) : null}
+        {isLinked ? (
+          <>
+            {linkStatus?.outOfDate || linkStatus?.sourceAvailable ? act(t('asm.link.update'), () => void updateLink(r), { action: 'update-link', testid: `update-link-${r.id}` }) : null}
+            {act(t('asm.link.break'), () => void breakLink(r), { action: 'break-link', testid: `break-link-${r.id}` })}
+          </>
+        ) : act(t('asm.link.linkTo'), () => void linkComponent(r), { action: 'link-component', testid: `link-component-${r.id}` })}
+        {act(t('asm.part.delete'), () => void del(r), { danger: true, icon: 'trash' })}
+      </div>
+    );
+  };
+
   return (
-    <div class="asm-sec">
-      <section class="asm-card" aria-label={t('asm.insert.title')}>
-        <h4>{t('asm.insert.title')}</h4>
-        <label class="asm-f wide"><span>{t('asm.insert.sample')}</span>
-          <select aria-label={t('asm.insert.sample')} value={chosen ? samples?.find((s) => s.id === chosen.source)?.url ?? '' : ''} onChange={(e) => void pickSample((e.target as HTMLSelectElement).value)}>
-            <option value="">{t('asm.insert.choose')}</option>
-            {(samples ?? []).map((s) => <option key={s.id} value={s.url}>{s.title}</option>)}
-          </select></label>
-        <div class="asm-bar"><button class="btn" onClick={() => void openFile()}>{t('asm.insert.file')}</button></div>
-        {chosen ? <div class="asm-chosen">{String(chosen.part.name ?? chosen.title)}</div> : null}
+    <div class="asm-sec fedit">
+      <EditorSection id="asm.insert" title={t('asm.insert.title')} defaultClosed={rows.length > 0} summary={chosen ? String(chosen.part.name ?? chosen.title) : undefined}>
+        <SelectField name="sample" label={t('asm.insert.sample')} value={chosen ? samples?.find((s) => s.id === chosen.source)?.url ?? '' : ''}
+          options={[['', t('asm.insert.choose')], ...(samples ?? []).map((s): [string, string] => [s.url, s.title])]} onChange={(u) => void pickSample(u)} />
+        <ButtonRow><Button onClick={() => void openFile()}>{t('asm.insert.file')}</Button></ButtonRow>
+        {chosen ? <Note id="chosen"><span class="asm-chosen">{String(chosen.part.name ?? chosen.title)}</span></Note> : null}
         <PlacementFields value={place} onChange={setPlace} />
-        <label class="asm-chk"><input type="checkbox" checked={fixed} onChange={(e) => setFixed((e.target as HTMLInputElement).checked)} /> {t('asm.insert.fixed')}</label>
-        <div class="asm-bar"><button class="btn primary" disabled={!chosen || busy} onClick={() => void insert()}>{busy ? t('asm.insert.loading') : t('asm.insert.go')}</button></div>
-      </section>
-      <div class="grp">{t('asm.parts.list')}</div>
-      {rows.some((r) => r.source) ? <div class="asm-bar"><button class="btn" disabled={busy} title={t('asm.refresh.allTip')} data-action="refresh-all" onClick={() => void refresh()}>{t('asm.refresh.all')}</button></div> : null}
-      {staleLinks.length ? <div class="asm-bar"><button class="btn" data-action="update-all-links" onClick={() => void updateAllLinks()}>{t('asm.link.updateAll', { n: staleLinks.length })}</button></div> : null}
-      {rows.length === 0 ? <div class="empty">{t('asm.parts.empty')}</div> : null}
-      {rows.map((r) => {
-        const hidden = host.hidden.includes(r.id);
-        const linkStatus = getComponentLinkStatus(host.doc, r.id, availableSources);
-        const isLinked = Boolean(linkStatus?.linked);
-        const isSubasm = isSubassemblyComponent(host.doc, r.id);
-        const flexible = isSubassemblyFlexible(host.doc, r.id);
-        return (
-          <div key={r.id}>
-            <div class={'asm-row' + (sel === r.id ? ' sel' : '') + (r.suppressed ? ' suppressed' : '') + (hidden ? ' hid' : '')} onMouseEnter={() => host.hover?.(r.id)} onMouseLeave={() => host.hover?.(null)} onClick={() => selectRow(r)} title={t('asm.part.select', { name: r.name })}>
-              <span class="row-id">{r.id}</span>
-              {renaming === r.id
-                ? <InlineName value={r.name} onCommit={(n) => { setRenaming(null); void host.edit([{ op: 'set', id: r.id, path: 'name', value: n }]); }} onCancel={() => setRenaming(null)} />
-                : <span class="row-name" onDblClick={() => setRenaming(r.id)}>{r.name}<small class="asm-part">{r.partName}</small><DofBadge row={r} />{isLinked ? <span class={'asm-link-badge' + (linkStatus?.outOfDate ? ' stale' : '')} data-testid={`linked-badge-${r.id}`} title={linkStatus?.sourceUri}>{linkStatus?.outOfDate ? t('asm.link.outOfDate') : t('asm.link.linked')}</span> : null}</span>}
-              <span class="asm-acts" onClick={(e) => e.stopPropagation()}>
-                {isSubasm ? (
-                  <button class="row-act on" data-testid={`toggle-flexible-${r.id}`} data-action="toggle-flexible" aria-pressed={flexible} title={flexible ? t('asm.subasm.flexibleTip') : t('asm.subasm.rigidTip')} aria-label={flexible ? t('asm.subasm.flexible') : t('asm.subasm.rigid')} onClick={() => void toggleFlexible(r, !flexible)}>
-                    {flexible ? t('asm.subasm.flexible') : t('asm.subasm.rigid')}
-                  </button>
-                ) : null}
-                {isLinked ? (
-                  <>
-                    {linkStatus?.outOfDate || linkStatus?.sourceAvailable ? (
-                      <button class="row-act on" data-testid={`update-link-${r.id}`} data-action="update-link" title={t('asm.link.update')} aria-label={t('asm.link.update')} onClick={() => void updateLink(r)}>{t('asm.link.update')}</button>
-                    ) : null}
-                    <button class="row-act on" data-testid={`break-link-${r.id}`} data-action="break-link" title={t('asm.link.break')} aria-label={t('asm.link.break')} onClick={() => void breakLink(r)}>{t('asm.link.break')}</button>
-                  </>
-                ) : (
-                  <button class="row-act on" data-testid={`link-component-${r.id}`} data-action="link-component" title={t('asm.link.linkTo')} aria-label={t('asm.link.linkTo')} onClick={() => void linkComponent(r)}>{t('asm.link.linkTo')}</button>
-                )}
-                <button class="row-act on" aria-pressed={!hidden} title={hidden ? t('asm.part.show') : t('asm.part.hide')} aria-label={hidden ? t('asm.part.show') : t('asm.part.hide')} onClick={() => host.toggleHidden(r.id)}>{hidden ? '○' : '●'}</button>
-                <button class="row-act on" aria-pressed={r.suppressed} title={r.suppressed ? t('asm.part.unsuppress') : t('asm.part.suppress')} aria-label={r.suppressed ? t('asm.part.unsuppress') : t('asm.part.suppress')} onClick={() => void host.edit([{ op: 'set', id: r.id, path: 'suppressed', value: !r.suppressed }])}>S</button>
-                <button class="row-act on" aria-pressed={r.fixed} title={r.fixed ? t('asm.part.float') : t('asm.part.fix')} aria-label={r.fixed ? t('asm.part.float') : t('asm.part.fix')} onClick={() => void host.edit([{ op: 'set', id: r.id, path: 'fixed', value: !r.fixed }])}>{r.fixed ? '⚓' : '↔'}</button>
-                {r.source ? <button class="row-act on" title={t('asm.refresh.one')} aria-label={t('asm.refresh.one')} data-action="refresh-part" onClick={() => void (samples?.some((x) => x.id === r.source) ? refresh(r) : refreshFromFile(r))}>⟳</button> : null}
-                {host.editPart ? <button class="row-act on" title={t('asm.part.editPart')} aria-label={t('asm.part.editPart')} data-action="edit-part" onClick={() => host.editPart!(r.id)}>⚙</button> : null}
-                <button class="row-act on" title={t('asm.part.rename')} aria-label={t('asm.part.rename')} onClick={() => setRenaming(r.id)}>✎</button>
-                <button class="row-act on del" title={t('asm.part.delete')} aria-label={t('asm.part.delete')} onClick={() => void del(r)}>×</button>
-              </span>
-            </div>
-            {sel === r.id && editPlace ? (
-              <div class="asm-card inner" aria-label={t('asm.part.edit', { name: r.name })}>
-                <PlacementFields value={editPlace} onChange={setEditPlace} />
-                <div class="asm-bar"><button class="btn" onClick={() => { const ops = placementOps(r.id, r, editPlace); if (ops.length) void host.edit(ops); }}>{t('asm.place.apply')}</button></div>
+        <CheckField name="fixed" label={t('asm.insert.fixedShort')} sub={t('asm.insert.fixedSub')} value={fixed} onChange={setFixed} />
+        <ButtonRow end><Button kind="primary" disabled={!chosen || busy} onClick={() => void insert()}>{busy ? t('asm.insert.loading') : t('asm.insert.go')}</Button></ButtonRow>
+      </EditorSection>
+      <EditorSection id="asm.components" title={t('asm.parts.list')} summary={String(rows.length)}>
+        {rows.some((r) => r.source) || staleLinks.length ? (
+          <ButtonRow>
+            {rows.some((r) => r.source) ? <button type="button" class="btn" disabled={busy} title={t('asm.refresh.allTip')} data-action="refresh-all" onClick={() => void refresh()}>{t('asm.refresh.all')}</button> : null}
+            {staleLinks.length ? <button type="button" class="btn" data-action="update-all-links" onClick={() => void updateAllLinks()}>{t('asm.link.updateAll', { n: staleLinks.length })}</button> : null}
+          </ButtonRow>
+        ) : null}
+        {rows.length === 0 ? <Note>{t('asm.parts.empty')}</Note> : null}
+        {rows.map((r) => {
+          const hidden = host.hidden.includes(r.id);
+          const linkStatus = getComponentLinkStatus(host.doc, r.id, availableSources);
+          return (
+            <div key={r.id}>
+              <div class={'asm-row' + (sel === r.id ? ' sel' : '') + (r.suppressed ? ' suppressed' : '') + (hidden ? ' hid' : '')} onMouseEnter={() => host.hover?.(r.id)} onMouseLeave={() => host.hover?.(null)} onClick={() => (sel === r.id ? setSel(null) : selectRow(r))} title={t('asm.part.select', { name: r.name })}>
+                <span class="row-id">{r.id}</span>
+                {renaming === r.id
+                  ? <InlineName value={r.name} onCommit={(n) => { setRenaming(null); void host.edit([{ op: 'set', id: r.id, path: 'name', value: n }]); }} onCancel={() => setRenaming(null)} />
+                  : <span class="row-name" onDblClick={() => setRenaming(r.id)}><span class="asm-name">{r.name}</span><small class="asm-part">{r.partName}{linkStatus?.linked ? <span class={'asm-link-badge' + (linkStatus.outOfDate ? ' stale' : '')} data-testid={`linked-badge-${r.id}`} title={linkStatus.sourceUri}>{linkStatus.outOfDate ? t('asm.link.outOfDate') : t('asm.link.linked')}</span> : null}</small></span>}
+                <DofBadge row={r} />
+                <span class="asm-acts" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" class="row-act on" aria-pressed={!hidden} title={hidden ? t('asm.part.show') : t('asm.part.hide')} aria-label={hidden ? t('asm.part.show') : t('asm.part.hide')} onClick={() => host.toggleHidden(r.id)}><Icon name={hidden ? 'eye-off' : 'eye'} size={16} /></button>
+                </span>
               </div>
-            ) : null}
-          </div>
-        );
-      })}
+              {sel === r.id && editPlace ? (
+                <div class="asm-detail" aria-label={t('asm.part.edit', { name: r.name })}>
+                  {rowActions(r)}
+                  <PlacementFields value={editPlace} onChange={setEditPlace} />
+                  <ButtonRow end><Button onClick={() => { const ops = placementOps(r.id, r, editPlace); if (ops.length) void host.edit(ops); }}>{t('asm.place.apply')}</Button></ButtonRow>
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </EditorSection>
     </div>
   );
 }
@@ -371,7 +394,8 @@ function DofReport(p: { host: AsmHost; selMate: string | null; onMate(id: string
   if (!r && !rejected.length) return null;
   const nameOf = (id: string) => doc.features.find((f) => f.id === id)?.name ?? id;
   return (
-    <section class="asm-card asm-report" aria-label={t('asm.rep.title')}>
+    <EditorSection id="asm.dof" title={t('asm.rep.title')} summary={r ? t('asm.rep.total', { n: r.dof.total }) : t('asm.rb.tag')}>
+    <div class="asm-report" aria-label={t('asm.rep.title')}>
       {r ? (
         <>
           <div class="asm-rep-total" role="status">
@@ -392,9 +416,9 @@ function DofReport(p: { host: AsmHost; selMate: string | null; onMate(id: string
             <div class="asm-banner warn" role="alert">
               <b>{t('asm.rep.over')}</b>
               {r.redundant.length ? <div>{t('asm.rep.redundant', { mates: r.redundant.map((m) => mateLabel(doc, m)).join(', ') })}</div> : null}
-              {r.redundant.map((m) => <button key={m} class={'asm-pair' + (p.selMate === m ? ' sel' : '')} onClick={() => p.onMate(m)}><span>{mateLabel(doc, m)}</span><span class="val">{t('asm.rep.redundantTag')}</span></button>)}
+              {r.redundant.map((m) => <button type="button" key={m} class={'asm-pair' + (p.selMate === m ? ' sel' : '')} onClick={() => p.onMate(m)}><span>{mateLabel(doc, m)}</span><span class="val">{t('asm.rep.redundantTag')}</span></button>)}
               {r.conflicts.map((c) => (
-                <button key={c.mate} class={'asm-pair conflict' + (p.selMate === c.mate ? ' sel' : '')} onClick={() => p.onMate(c.mate)} title={t('asm.rep.conflictTip')}>
+                <button type="button" key={c.mate} class={'asm-pair conflict' + (p.selMate === c.mate ? ' sel' : '')} onClick={() => p.onMate(c.mate)} title={t('asm.rep.conflictTip')}>
                   <span>{t('asm.rep.conflict', { mate: mateLabel(doc, c.mate), with: c.with.map((m) => mateLabel(doc, m)).join(', ') || '-' })}</span>
                 </button>
               ))}
@@ -402,8 +426,9 @@ function DofReport(p: { host: AsmHost; selMate: string | null; onMate(id: string
           ) : null}
         </>
       ) : null}
-      {rejected.map(([id, e]) => <div key={id} class="asm-note warn" role="status">{rolledBack(doc, id, e)}</div>)}
-    </section>
+      {rejected.map(([id, e]) => <div key={id} class="asm-note warn fedit-warn" role="status">{rolledBack(doc, id, e)}</div>)}
+    </div>
+    </EditorSection>
   );
 }
 
@@ -497,91 +522,119 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
     host.select(names);
   };
   const kdef = mateKind(draft.kind);
-  const unitOf = (q: MateParam): string => (limitsAreAngles(draft) && (q.key === 'min' || q.key === 'max')) || q.type === 'angle' ? ' (\u00B0)' : q.type === 'length' || q.key === 'min' || q.key === 'max' ? ' (mm)' : '';
+  const unitOf = (q: MateParam): string | undefined => (limitsAreAngles(draft) && (q.key === 'min' || q.key === 'max')) || q.type === 'angle' ? '\u00B0' : q.type === 'length' || q.key === 'min' || q.key === 'max' ? 'mm' : undefined;
   const movers = rows.filter((r) => !r.fixed && !r.suppressed && r.dof !== null);
+  const setParam = (key: string, x: number | string) => setDraft((d) => ({ ...d, params: { ...d.params, [key]: x } }));
+  const optional = (label: string, opt?: boolean) => (opt ? `${label} (${t('asm.mate.optional')})` : label);
+  const shownParams = (kdef?.params ?? []).filter((q) => !q.vec);
+  const vecKeys = [...new Set((kdef?.params ?? []).filter((q) => q.vec).map((q) => q.vec!.key))];
+  const hasValues = !!kdef && (shownParams.length > 0 || vecKeys.length > 0 || !!kdef.choice || kdef.flip);
+  const noConn = connOptions.length === 0;
+  // a generic slot reads "First: Face"; a named one ("Stop face", "Slot wall") reads as itself, numbered when the kind has two of it
+  const refLabel = (r: { key: RefKey; label: string }): string => {
+    if (['face', 'axis', 'connector'].includes(r.label)) return `${t('asm.mate.ref.' + r.key)}: ${t('asm.mate.ref.' + r.label)}`;
+    const same = (kdef?.refs ?? []).filter((x) => x.label === r.label);
+    return same.length > 1 ? `${t('asm.mate.ref.' + r.label)} ${same.findIndex((x) => x.key === r.key) + 1}` : t('asm.mate.ref.' + r.label);
+  };
+  const refText = (v: string): string => { const face = v.replace(/@[^@]*$/, ''); return `${nameOfFace(host, v)} \u00B7 ${face}`; };
+  const editorKeys = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key === 'Enter' && el.tagName !== 'BUTTON' && el.tagName !== 'SELECT' && !el.closest('.expr-list') && !problem) { e.preventDefault(); void apply(); }
+  };
 
   return (
-    <div class="asm-sec">
-      {!host.report && movers.length ? <div class="asm-tip" role="status">{movers.map((r) => (r.dof === 0 ? t('asm.dof.tip.zero', { name: r.name }) : t('asm.dof.tip', { name: r.name, n: r.dof ?? 0 }))).join(' · ')}</div> : null}
-      <DofReport host={host} selMate={selMate} onMate={selectMate} />
-      <div class="asm-bar"><button class="btn primary" disabled={editing !== null} onClick={() => open('new', newDraft())}>{t('asm.mate.new')}</button></div>
+    <div class="asm-sec fedit">
+      {!editing && !host.report && movers.length ? <div class="asm-tip" role="status">{movers.map((r) => (r.dof === 0 ? t('asm.dof.tip.zero', { name: r.name }) : t('asm.dof.tip', { name: r.name, n: r.dof ?? 0 }))).join(' \u00B7 ')}</div> : null}
+      {/* while a mate is made or edited the editor is what matters: the report comes back when it closes */}
+      {!editing ? <DofReport host={host} selMate={selMate} onMate={selectMate} /> : null}
       {editing ? (
-        <section class="asm-card" aria-label={t('asm.mate.title')}>
-          <label class="asm-f wide"><span>{t('asm.mate.kind')}</span>
-            <select value={draft.kind} aria-label={t('asm.mate.kind')} onChange={(e) => setKind((e.target as HTMLSelectElement).value)}>
-              {KIND_GROUPS.map((g) => (
-                <optgroup key={g} label={t('asm.mate.group.' + g)}>
-                  {MATE_KINDS.filter((k) => k.group === g && (!k.pending || k.id === draft.kind)).map((k) => <option key={k.id} value={k.id} disabled={k.pending && k.id !== draft.kind} title={k.pending ? t('asm.mate.pending.' + k.id) : t('asm.mate.tip.' + k.id)}>{k.icon} {kindLabel(k.id)}{k.pending ? ` (${t('asm.mate.pendingTag')})` : ''}</option>)}
-                </optgroup>
-              ))}
-              {!kdef ? <option value={draft.kind}>{kindLabel(draft.kind)}</option> : null}
-            </select></label>
-          {kdef ? <div class="asm-note" title={t('asm.mate.tip.' + kdef.id)}>{kdef.pending ? t('asm.mate.pending.' + kdef.id) : t('asm.mate.tip.' + kdef.id)}</div> : null}
-          {(kdef?.refs ?? []).map((r) => (
-            r.accept.includes('connector') ? (
-              <label class="asm-f wide" key={r.key}>
-                <span>{t('asm.mate.ref.' + r.key)} ({t('asm.mate.ref.' + r.label)})</span>
-                <select value={draft.refs[r.key] ?? ''} aria-label={t('asm.mate.ref.' + r.key)} onChange={(e) => {
-                  const v = (e.target as HTMLSelectElement).value;
-                  setDraft((d) => { const refs = { ...d.refs }; if (v) refs[r.key] = v; else delete refs[r.key]; return { ...d, refs }; });
-                  setMsg(null);
-                }}>
-                  <option value="">{t('asm.mate.chooseConnector')}</option>
-                  {connOptions.map((c) => <option key={c.key} value={c.key}>{c.componentName ? `${c.componentName}: ${c.name}` : `${t('asm.mate.root')}: ${c.name}`}</option>)}
-                </select>
-              </label>
-            ) : (
-              <div class="asm-ref" key={r.key}>
-                <span class="asm-ref-l">{t('asm.mate.ref.' + r.key)} ({t('asm.mate.ref.' + r.label)}){r.optional ? ` - ${t('asm.mate.optional')}` : ''}</span>
-                <button class={'btn' + (picking === r.key ? ' on' : '')} aria-pressed={picking === r.key} onClick={() => { setPicking(picking === r.key ? null : r.key); host.select([]); }}>{picking === r.key ? t('asm.mate.picking') : t('asm.mate.pick')}</button>
-                <span class="asm-ref-v" title={draft.refs[r.key]}>{draft.refs[r.key] ? `${nameOfFace(host, draft.refs[r.key])}: ${draft.refs[r.key]}` : t('asm.mate.unpicked')}</span>
-                {r.optional && draft.refs[r.key] ? <button class="row-act on" title={t('asm.mate.clear')} aria-label={t('asm.mate.clear') + ' ' + t('asm.mate.ref.' + r.key)} onClick={() => setDraft((d) => { const refs = { ...d.refs }; delete refs[r.key]; return { ...d, refs }; })}>\u00D7</button> : null}
-              </div>
-            )
-          ))}
-          {isConnectorMateKind(draft.kind) && connOptions.length === 0 ? <div class="asm-note">{t('asm.mate.noConnectors')}</div> : null}
-          {kdef?.choice ? (
-            <label class="asm-f wide"><span>{t('asm.mate.choice.' + kdef.choice.key)}</span>
-              <select value={draft.choice} aria-label={t('asm.mate.choice.' + kdef.choice.key)} onChange={(e) => setDraft((d) => ({ ...d, choice: (e.target as HTMLSelectElement).value }))}>
-                {kdef.choice.values.map((v) => <option key={v} value={v}>{t('asm.mate.choice.' + kdef.choice!.key + '.' + v)}</option>)}
-              </select></label>
-          ) : null}
-          {(kdef?.params ?? []).filter((q) => !q.vec).map((q) => (
-            <div key={q.key}>
-              <label class="asm-f wide" title={t(q.drive ? 'asm.mate.ptip.drive' : 'asm.mate.ptip.' + q.key)}><span>{t(q.drive ? 'asm.mate.param.drive' : 'asm.mate.param.' + q.key)}{unitOf(q)}{q.optional ? ` - ${t('asm.mate.optional')}` : ''}</span>
-                <input {...numberAttrs('signed')} type="number" step="any" placeholder={q.optional ? t('asm.mate.free') : undefined} value={Number.isFinite(draft.params[q.key]) ? draft.params[q.key] : ''} aria-label={t(q.drive ? 'asm.mate.param.drive' : 'asm.mate.param.' + q.key)}
-                  onInput={(e) => { const x = parseFloat((e.target as HTMLInputElement).value); setDraft((d) => ({ ...d, params: { ...d.params, [q.key]: x } })); }} /></label>
-              {q.drive ? (
-                <label class="asm-f wide"><span>{t('asm.mate.testDrive')} ({fmt(Number.isFinite(draft.params[q.key]) ? draft.params[q.key] : 0, 4)}°)</span>
-                  <input type="range" min={draft.kind === 'screw' ? -1080 : -360} max={draft.kind === 'screw' ? 1080 : 360} step="1" value={Number.isFinite(draft.params[q.key]) ? draft.params[q.key] : 0} aria-label={t('asm.mate.testDrive')}
-                    onInput={(e) => { setDriving(true); const x = parseFloat((e.target as HTMLInputElement).value); setDraft((d) => ({ ...d, params: { ...d.params, [q.key]: x } })); }} /></label>
+        <div class="asm-mate-editor" onKeyDown={editorKeys}>
+        <PanelCard id="mate-editor" icon="mate" title={old ? t('asm.mate.titleEdit') : t('asm.mate.titleNew')}
+          onOk={() => void apply()} okDisabled={problem ? t(problem) : null} onClose={close}
+          footer={<ButtonRow end><Button act="preview" disabled={!!problem} onClick={() => void preview()}>{t('asm.mate.preview')}</Button></ButtonRow>}>
+          <div class="fedit-sec"><div class="fedit-sec-fields">
+            <FieldRow label={t('asm.mate.kind')} title={kdef ? t('asm.mate.tip.' + kdef.id) : undefined}>
+              <select value={draft.kind} aria-label={t('asm.mate.kind')} onChange={(e) => setKind((e.target as HTMLSelectElement).value)}>
+                {KIND_GROUPS.map((g) => (
+                  <optgroup key={g} label={t('asm.mate.group.' + g)}>
+                    {MATE_KINDS.filter((k) => k.group === g && (!k.pending || k.id === draft.kind)).map((k) => {
+                      const why = k.pending ? t('asm.mate.pending.' + k.id) : g === 'connector' && noConn ? t('asm.mate.noConnectorsShort') : null;
+                      return <option key={k.id} value={k.id} disabled={!!why && k.id !== draft.kind} title={why ?? t('asm.mate.tip.' + k.id)}>{k.icon} {kindLabel(k.id)}{why ? ` (${k.pending ? t('asm.mate.pendingTag') : t('asm.mate.needsConnectors')})` : ''}</option>;
+                    })}
+                  </optgroup>
+                ))}
+                {!kdef ? <option value={draft.kind}>{kindLabel(draft.kind)}</option> : null}
+              </select>
+            </FieldRow>
+            {kdef ? <Note id="kind-tip">{kdef.pending ? t('asm.mate.pending.' + kdef.id) : t('asm.mate.tip.' + kdef.id)}</Note> : null}
+          </div></div>
+          <EditorSection id="asm.mate.refs" title={t('asm.mate.sec.refs')} help={t(isConnectorMateKind(draft.kind) ? 'asm.mate.connectorHint' : 'asm.mate.hint')}>
+            {(kdef?.refs ?? []).map((r) => (
+              r.accept.includes('connector') ? (
+                <label class="fedit-fld" key={r.key}>
+                  <span class="fedit-fld-label">{t('asm.mate.ref.' + r.key)}</span>
+                  <select value={draft.refs[r.key] ?? ''} aria-label={t('asm.mate.ref.' + r.key)} onChange={(e) => {
+                    const v = (e.target as HTMLSelectElement).value;
+                    setDraft((d) => { const refs = { ...d.refs }; if (v) refs[r.key] = v; else delete refs[r.key]; return { ...d, refs }; });
+                    setMsg(null);
+                  }}>
+                    <option value="">{t('asm.mate.chooseConnector')}</option>
+                    {connOptions.map((c) => <option key={c.key} value={c.key}>{c.componentName ? `${c.componentName}: ${c.name}` : `${t('asm.mate.root')}: ${c.name}`}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <div class={'fedit-fld asm-ref' + (picking === r.key ? ' picking' : '')} key={r.key} data-ref={r.key}>
+                  <span class="fedit-fld-label">{optional(refLabel(r), r.optional)}</span>
+                  <span class="fedit-ref">
+                    <button type="button" class={'fedit-pick' + (picking === r.key ? ' on' : '')} aria-pressed={picking === r.key} onClick={() => { setPicking(picking === r.key ? null : r.key); host.select([]); }}>{picking === r.key ? t('asm.mate.picking') : t('asm.mate.pick')}</button>
+                    <span class={'asm-ref-v' + (draft.refs[r.key] ? '' : ' empty')} title={draft.refs[r.key]}>{draft.refs[r.key] ? refText(draft.refs[r.key]!) : t('asm.mate.unpicked')}</span>
+                    {r.optional && draft.refs[r.key] ? <button type="button" class="row-act on" title={t('asm.mate.clear')} aria-label={t('asm.mate.clear') + ' ' + t('asm.mate.ref.' + r.key)} onClick={() => setDraft((d) => { const refs = { ...d.refs }; delete refs[r.key]; return { ...d, refs }; })}><Icon name="close" size={14} /></button> : null}
+                  </span>
+                </div>
+              )
+            ))}
+            {isConnectorMateKind(draft.kind) && noConn ? <Warn id="no-connectors">{t('asm.mate.noConnectors')}</Warn> : null}
+          </EditorSection>
+          {hasValues ? (
+            <EditorSection id="asm.mate.values" title={t('asm.mate.sec.values')}>
+              {kdef?.choice ? (
+                <SelectField name={kdef.choice.key} label={t('asm.mate.choice.' + kdef.choice.key)} value={draft.choice}
+                  options={kdef.choice.values.map((v): [string, string] => [v, t('asm.mate.choice.' + kdef.choice!.key + '.' + v)])} onChange={(v) => setDraft((d) => ({ ...d, choice: v }))} />
               ) : null}
-            </div>
-          ))}
-          {[...new Set((kdef?.params ?? []).filter((q) => q.vec).map((q) => q.vec!.key))].map((vecKey) => {
-            const label = vecKey === 'offset' ? t('asm.mate.param.offset') : t('asm.mate.param.dir');
-            const tip = vecKey === 'offset' ? t('asm.mate.ptip.offset') : t('asm.mate.ptip.dir');
-            return (
-              <div key={vecKey} class="asm-f wide" title={tip}><span>{label} - {t('asm.mate.optional')}</span>
-                <span class="asm-place">{(kdef?.params ?? []).filter((q) => q.vec?.key === vecKey).map((q) => (
-                  <input {...numberAttrs('signed')} key={q.key} type="number" step="any" placeholder={'XYZ'[q.vec!.i]} aria-label={label + ' ' + 'XYZ'[q.vec!.i]} value={Number.isFinite(draft.params[q.key]) ? draft.params[q.key] : ''}
-                    onInput={(e) => { const x = parseFloat((e.target as HTMLInputElement).value); setDraft((d) => ({ ...d, params: { ...d.params, [q.key]: x } })); }} />
-                ))}</span></div>
-            );
-          })}
-          {kdef?.flip ? <label class="asm-chk" title={kdef.flipLabel ? t('asm.mate.fliptip.' + kdef.id) : undefined}><input type="checkbox" checked={draft.flip} onChange={(e) => setDraft((d) => ({ ...d, flip: (e.target as HTMLInputElement).checked }))} /> {kdef.flipLabel ? t('asm.mate.flip.' + kdef.id) : t('asm.mate.flip')}</label> : null}
-          <label class="asm-f wide"><span>{t('asm.mate.name')}</span><input {...textAttrs} type="text" value={draft.name} onInput={(e) => setDraft((d) => ({ ...d, name: (e.target as HTMLInputElement).value }))} /></label>
-          <div class="asm-note">{t(isConnectorMateKind(draft.kind) ? 'asm.mate.connectorHint' : 'asm.mate.hint')}</div>
-          {problem && !msg ? <div class="asm-note">{t(problem)}</div> : null}
-          {msg ? <div class="asm-note warn" role="status">{msg}</div> : null}
-          <div class="asm-bar">
-            <button class="btn primary" disabled={!!problem} onClick={() => void apply()}>{old ? t('asm.mate.update') : t('asm.mate.apply')}</button>
-            <button class="btn" disabled={!!problem} onClick={() => void preview()}>{t('asm.mate.preview')}</button>
-            <button class="btn" onClick={close}>{t('asm.mate.cancel')}</button>
-          </div>
-        </section>
-      ) : null}
-      {mates.length === 0 && liftedMates.length === 0 && !editing ? <div class="empty">{t('asm.mate.empty')}</div> : null}
+              {shownParams.map((q) => {
+                const label = t(q.drive ? 'asm.mate.param.drive' : 'asm.mate.param.' + q.key);
+                return (
+                  <div key={q.key}>
+                    <Num label={label} shown={optional(label, q.optional)} unit={unitOf(q)} optional={q.optional} expr value={draft.params[q.key]} title={t(q.drive ? 'asm.mate.ptip.drive' : 'asm.mate.ptip.' + q.key)} onValue={(x) => setParam(q.key, x)} />
+                    {q.drive ? (
+                      <div class="asm-slider wide" title={t('asm.mate.testDriveTip')}>
+                        <input type="range" min={draft.kind === 'screw' ? -1080 : -360} max={draft.kind === 'screw' ? 1080 : 360} step="1" value={typeof draft.params[q.key] === 'number' && Number.isFinite(draft.params[q.key]) ? draft.params[q.key] : 0} aria-label={t('asm.mate.testDrive')}
+                          onInput={(e) => { setDriving(true); setParam(q.key, parseFloat((e.target as HTMLInputElement).value)); }} />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+              {vecKeys.map((vecKey) => {
+                const label = vecKey === 'offset' ? t('asm.mate.param.offset') : t('asm.mate.param.dir');
+                return (kdef?.params ?? []).filter((q) => q.vec?.key === vecKey).map((q) => {
+                  const l = `${label} ${'XYZ'[q.vec!.i]}`;
+                  return <Num key={q.key} label={l} shown={optional(l, true)} unit={vecKey === 'offset' ? 'mm' : undefined} optional value={draft.params[q.key]} title={vecKey === 'offset' ? t('asm.mate.ptip.offset') : t('asm.mate.ptip.dir')} onValue={(x) => setParam(q.key, x)} />;
+                });
+              })}
+              {kdef?.flip ? <CheckField name="flip" label={kdef.flipLabel ? t('asm.mate.flip.' + kdef.id) : t('asm.mate.flip')} why={kdef.flipLabel ? t('asm.mate.fliptip.' + kdef.id) : undefined} value={draft.flip} onChange={(v) => setDraft((d) => ({ ...d, flip: v }))} /> : null}
+            </EditorSection>
+          ) : null}
+          <EditorSection id="asm.mate.more" title={t('asm.mate.name')} defaultClosed summary={draft.name || undefined}>
+            <FieldRow label={t('asm.mate.name')}><input {...textAttrs} type="text" aria-label={t('asm.mate.name')} value={draft.name} onInput={(e) => setDraft((d) => ({ ...d, name: (e.target as HTMLInputElement).value }))} /></FieldRow>
+          </EditorSection>
+          {problem && !msg ? <div class="fedit-sec"><Note id="problem">{t(problem)}</Note></div> : null}
+          {msg ? <div class="fedit-sec"><Warn id="msg">{msg}</Warn></div> : null}
+        </PanelCard>
+        </div>
+      ) : <ButtonRow><Button kind="primary" icon="mate" act="new-mate" onClick={() => open('new', newDraft())}>{t('asm.mate.new')}</Button></ButtonRow>}
+      {mates.length === 0 && liftedMates.length === 0 && !editing ? <Note>{t('asm.mate.empty')}</Note> : null}
       {mates.map((m) => {
         const kind = String(m.kind ?? 'coincident');
         const comps = mateComponents(doc, m).map((c) => doc.features.find((f) => f.id === c)?.name ?? c);
@@ -592,10 +645,11 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
         return (
           <div key={m.id} class={'asm-row' + (err ? ' err' : '') + (m.suppressed ? ' suppressed' : '') + (selMate === m.id ? ' sel' : '')} onClick={() => selectMate(m.id)} title={rb ? rolledBack(doc, m.id, fe) : undefined}>
             <span class="row-id">{m.id}</span>
-            <span class="row-name"><span class="asm-kind-icon" aria-hidden="true">{icon}</span> {m.name ?? kindLabel(kind)}<small class="asm-part">{kindLabel(kind)}{comps.length >= 2 ? ` · ${t('asm.mate.between', { a: comps[0], b: comps[1] })}` : ''}{err ? ` · ${t('asm.mate.failed', { code: err })}` : ''}{rb ? ` · ${t('asm.rb.tag')}` : ''}</small></span>
+            <span class="asm-kind-icon" aria-hidden="true">{icon}</span>
+            <span class="row-name"><span class="asm-name">{m.name ?? kindLabel(kind)}</span><small class="asm-part">{kindLabel(kind)}{comps.length >= 2 ? ` \u00B7 ${t('asm.mate.between', { a: comps[0], b: comps[1] })}` : ''}{err ? ` \u00B7 ${t('asm.mate.failed', { code: err })}` : ''}{rb ? ` \u00B7 ${t('asm.rb.tag')}` : ''}</small></span>
             <span class="asm-acts" onClick={(e) => e.stopPropagation()}>
-              <button class="row-act on" title={t('asm.mate.edit')} aria-label={t('asm.mate.edit')} disabled={editing !== null} onClick={() => open(m.id, draftOf(m as Record<string, unknown>))}>✎</button>
-              <button class="row-act on del" title={t('asm.mate.delete')} aria-label={t('asm.mate.delete')} onClick={() => { if (editing === m.id) close(); void host.edit([{ op: 'remove', id: m.id }]); }}>×</button>
+              <button type="button" class="row-act on" title={t('asm.mate.edit')} aria-label={t('asm.mate.edit')} disabled={editing !== null} onClick={() => open(m.id, draftOf(m as Record<string, unknown>))}><Icon name="edit" size={15} /></button>
+              <button type="button" class="row-act on del" title={t('asm.mate.delete')} aria-label={t('asm.mate.delete')} onClick={() => { if (editing === m.id) close(); void host.edit([{ op: 'remove', id: m.id }]); }}><Icon name="trash" size={15} /></button>
             </span>
           </div>
         );
@@ -606,7 +660,8 @@ function MatesSection({ host }: { host: AsmHost }): JSX.Element {
         return (
           <div key={m.id} class="asm-row lifted-mate" data-testid={`lifted-mate-${m.id}`}>
             <span class="row-id">{m.id}</span>
-            <span class="row-name"><span class="asm-kind-icon" aria-hidden="true">{icon}</span> {m.name ?? kindLabel(kind)}<small class="asm-part">{kindLabel(kind)} · {t('asm.subasm.flexible')}</small></span>
+            <span class="asm-kind-icon" aria-hidden="true">{icon}</span>
+            <span class="row-name"><span class="asm-name">{m.name ?? kindLabel(kind)}</span><small class="asm-part">{`${kindLabel(kind)} \u00B7 ${t('asm.subasm.flexible')}`}</small></span>
           </div>
         );
       })}
@@ -621,25 +676,24 @@ function InterferenceSection({ host }: { host: AsmHost }): JSX.Element {
   const clashes = r ? r.pairs.filter((q) => !q.intended) : [], meant = r ? r.pairs.filter((q) => q.intended) : [];
   const show = (a: string, b: string) => { const names = [...new Set([...host.bodyFaces(a), ...host.bodyFaces(b)])]; host.select(names); host.frame(names); };
   return (
-    <div class="asm-sec">
-      <section class="asm-card" aria-label={t('asm.int.title')}>
-        <h4>{t('asm.int.title')}</h4>
-        <div class="asm-bar"><button class="btn primary" disabled={i.busy} onClick={i.run}>{i.busy ? t('asm.int.running') : t('asm.int.run')}</button></div>
-        {i.stale && r ? <div class="asm-note warn">{t('asm.int.stale')}</div> : null}
-        {!r ? <div class="asm-note">{t('asm.int.none')}</div> : null}
-        {r && r.bodies < 2 ? <div class="asm-note">{t('asm.int.single')}</div> : null}
-        {r && r.bodies >= 2 && clashes.length === 0 ? <div class="asm-ok">{t('asm.int.clean', { n: r.bodies })}</div> : null}
-        {clashes.length ? <div class="asm-note">{t('asm.int.count', { n: clashes.length })}</div> : null}
+    <div class="asm-sec fedit">
+      <EditorSection id="asm.int" title={t('asm.int.title')} help={t('asm.int.help')}>
+        <ButtonRow><Button kind="primary" act="check" icon="asm-interference" disabled={i.busy} onClick={i.run}>{i.busy ? t('asm.int.running') : t('asm.int.run')}</Button></ButtonRow>
+        {i.stale && r ? <Warn id="stale">{t('asm.int.stale')}</Warn> : null}
+        {!r ? <Note>{t('asm.int.none')}</Note> : null}
+        {r && r.bodies < 2 ? <Note>{t('asm.int.single')}</Note> : null}
+        {r && r.bodies >= 2 && clashes.length === 0 ? <div class="asm-ok" role="status">{t('asm.int.clean', { n: r.bodies })}</div> : null}
+        {clashes.length ? <Warn id="count">{t('asm.int.count', { n: clashes.length })}</Warn> : null}
         {[...clashes, ...meant].map((q, k) => (
           <div key={k} class="asm-bar" data-intended={q.intended ? '' : undefined}>
-            <button class="asm-pair" onClick={() => show(q.a, q.b)}>
+            <button type="button" class="asm-pair" onClick={() => show(q.a, q.b)}>
               <span>{t('asm.int.pair', { a: nameOfFace(host, q.a), b: nameOfFace(host, q.b) })}</span>
               <span class="val">{q.error ? t('asm.int.failed', { code: q.error }) : t(q.intended ? 'asm.int.intended' : 'asm.int.volume', { v: fmt(Math.abs(q.volume ?? 0), 4) })}</span>
             </button>
-            {!q.error && i.setIntended ? <button class="btn sm" onClick={() => i.setIntended!(q.a, q.b, q.intended ? null : q.volume ?? 0)}>{t(q.intended ? 'inspect.interference.unmark' : 'inspect.interference.mark')}</button> : null}
+            {!q.error && i.setIntended ? <Button kind="ghost" onClick={() => i.setIntended!(q.a, q.b, q.intended ? null : q.volume ?? 0)}>{t(q.intended ? 'inspect.interference.unmark' : 'inspect.interference.mark')}</Button> : null}
           </div>
         ))}
-      </section>
+      </EditorSection>
     </div>
   );
 }
@@ -685,31 +739,32 @@ function BomSection({ host }: { host: AsmHost }): JSX.Element {
   };
   const selectItem = (comps: string[]) => { const ins = insertIds(doc); host.select(host.faceNames().filter((n) => { const c = componentOfName(n, ins); return !!c && comps.includes(c); })); };
   return (
-    <div class="asm-sec">
-      <section class="asm-card" aria-label={t('asm.bom.title')}>
-        <h4>{t('asm.bom.title')}</h4>
-        {items.length === 0 ? <div class="empty">{t('asm.bom.empty')}</div> : (
+    <div class="asm-sec fedit">
+      <EditorSection id="asm.bom" title={t('asm.bom.title')} summary={items.length ? t('asm.bom.summary', { n: items.length }) : undefined}>
+        {items.length === 0 ? <Note>{t('asm.bom.empty')}</Note> : (
           <table class="asm-bom">
             <thead><tr><th class="no">{t('asm.bom.no')}</th><th>{t('asm.bom.part')}</th><th class="num">{t('asm.bom.qty')}</th><th class="num">{t('asm.bom.massEach')}</th><th class="num">{t('asm.bom.massTotal')}</th></tr></thead>
             <tbody>
               {items.map((it) => (
                 <tr key={it.no} class="asm-bom-row" tabIndex={0} onClick={() => selectItem(it.components)} onKeyDown={(e) => { if (e.key === 'Enter') selectItem(it.components); }}>
-                  <td class="no">{it.no}</td><td>{it.part}</td><td class="num">{it.qty}</td><td class="num">{it.massEach === null ? '–' : massText(it.massEach)}</td><td class="num">{it.massTotal === null ? '–' : massText(it.massTotal)}</td>
+                  <td class="no">{it.no}</td><td class="part" title={it.part}>{it.part}</td><td class="num">{it.qty}</td><td class="num">{it.massEach === null ? '–' : massText(it.massEach)}</td><td class="num">{it.massTotal === null ? '–' : massText(it.massTotal)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot><tr><td></td><td>{t('asm.bom.total')}</td><td class="num">{items.reduce((s, i) => s + i.qty, 0)}</td><td></td><td class="num">{total === null ? '–' : massText(total)}</td></tr></tfoot>
           </table>
         )}
-        {busy ? <div class="asm-note">{t('asm.bom.measuring')}</div> : null}
-        {items.some((i) => i.massEach === null && densityOf(i.material) === null) && !busy && items.length ? <div class="asm-note">{t('asm.bom.noMass')}</div> : null}
-        {partial.length ? <div class="asm-note warn" role="status">{t('asm.bom.partial', { names: partial.join(', ') })}</div> : null}
-        <div class="asm-bar asm-bom-actions">
-          <button class="btn" disabled={!items.length} onClick={() => void save()}>{t('asm.bom.csv')}</button>
-          <button class="btn" disabled={!items.length} onClick={() => void copyText()}>{t('asm.bom.copyText')}</button>
-          <button class="btn" disabled={!items.length} onClick={() => void saveText()}>{t('asm.bom.saveText')}</button>
-        </div>
-      </section>
+        {busy ? <Note>{t('asm.bom.measuring')}</Note> : null}
+        {items.some((i) => i.massEach === null && densityOf(i.material) === null) && !busy && items.length ? <Note>{t('asm.bom.noMass')}</Note> : null}
+        {partial.length ? <div class="asm-note warn fedit-warn" role="status">{t('asm.bom.partial', { names: partial.join(', ') })}</div> : null}
+      </EditorSection>
+      <EditorSection id="asm.bom.export" title={t('asm.bom.export')}>
+        <ButtonRow>
+          <Button act="csv" icon="export-dxf-views" disabled={!items.length} onClick={() => void save()}>{t('asm.bom.csv')}</Button>
+          <Button act="copy" disabled={!items.length} onClick={() => void copyText()}>{t('asm.bom.copyText')}</Button>
+          <Button act="text" disabled={!items.length} onClick={() => void saveText()}>{t('asm.bom.saveText')}</Button>
+        </ButtonRow>
+      </EditorSection>
     </div>
   );
 }
@@ -724,30 +779,29 @@ function ExplodeSection({ host }: { host: AsmHost }): JSX.Element {
   const cur = e.manual[comp] ?? [0, 0, 0];
   const setOffset = (v: number) => { const m: V3 = [...cur] as V3; m[axis] = Number.isFinite(v) ? v : 0; host.setExplode({ manual: { ...e.manual, [comp]: m } }); };
   return (
-    <div class="asm-sec">
-      <section class="asm-card" aria-label={t('asm.exp.title')}>
-        <h4>{t('asm.exp.title')}</h4>
-        <label class="asm-f wide"><span>{t('asm.exp.spread')} ({fmt(e.spread, 3)})</span>
-          <input type="range" min="0" max="3" step="0.02" value={e.spread} aria-label={t('asm.exp.spread')} onInput={(ev) => host.setExplode({ spread: parseFloat((ev.target as HTMLInputElement).value) })} /></label>
-        <label class="asm-f wide"><span>{t('asm.exp.dir')}</span>
-          <select value={e.dir} aria-label={t('asm.exp.dir')} onChange={(ev) => host.setExplode({ dir: (ev.target as HTMLSelectElement).value as ExplodeDir })}>
-            {(['auto', 'x', 'y', 'z'] as const).map((d) => <option key={d} value={d}>{t('asm.exp.' + d)}</option>)}
-          </select></label>
-        <div class="asm-bar"><button class="btn" onClick={() => host.setExplode({ spread: 0, dir: 'auto', manual: {} })}>{t('asm.exp.reset')}</button></div>
-        <h4>{t('asm.exp.drag')}</h4>
+    <div class="asm-sec fedit">
+      <EditorSection id="asm.exp" title={t('asm.exp.title')} help={t('asm.exp.note')}>
+        <FieldRow label={t('asm.exp.spread')}>
+          <span class="asm-slider">
+            <input type="range" min="0" max="3" step="0.02" value={e.spread} aria-label={t('asm.exp.spread')} onInput={(ev) => host.setExplode({ spread: parseFloat((ev.target as HTMLInputElement).value) })} />
+            <span class="asm-slider-v">{`${fmt(e.spread, 3)}\u00D7`}</span>
+          </span>
+        </FieldRow>
+        <SelectField name="dir" label={t('asm.exp.dir')} value={e.dir} options={(['auto', 'x', 'y', 'z'] as const).map((d): [string, string] => [d, t('asm.exp.' + d)])} onChange={(v) => host.setExplode({ dir: v as ExplodeDir })} />
+        <ButtonRow end><Button kind="ghost" act="reset" onClick={() => host.setExplode({ spread: 0, dir: 'auto', manual: {} })}>{t('asm.exp.reset')}</Button></ButtonRow>
+      </EditorSection>
+      <EditorSection id="asm.exp.move" title={t('asm.exp.drag')}>
         {rows.length ? (
           <>
-            <label class="asm-f wide"><span>{t('asm.exp.comp')}</span>
-              <select value={comp} aria-label={t('asm.exp.comp')} onChange={(ev) => setComp((ev.target as HTMLSelectElement).value)}>{rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-            <label class="asm-f wide"><span>{t('asm.exp.axis')}</span>
-              <select value={axis} aria-label={t('asm.exp.axis')} onChange={(ev) => setAxis(parseInt((ev.target as HTMLSelectElement).value, 10) as 0 | 1 | 2)}>
-                <option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
-            <label class="asm-f wide"><span>{t('asm.exp.offset')} ({fmt(cur[axis], 4)})</span>
-              <input type="range" min="-150" max="150" step="1" value={cur[axis]} aria-label={t('asm.exp.offset')} onInput={(ev) => setOffset(parseFloat((ev.target as HTMLInputElement).value))} /></label>
+            <SelectField name="comp" label={t('asm.exp.comp')} value={comp} options={rows.map((r): [string, string] => [r.id, r.name])} onChange={setComp} />
+            <SegField name="axis" label={t('asm.exp.axis')} value={String(axis) as '0' | '1' | '2'} choices={['0', '1', '2'] as const} text={(c) => 'XYZ'[+c]} onChange={(c) => setAxis(+c as 0 | 1 | 2)} />
+            <Num label={t('asm.exp.offset')} unit="mm" value={cur[axis]} onValue={(x) => setOffset(x as number)} />
+            <div class="asm-slider wide">
+              <input type="range" min={Math.min(-150, cur[axis])} max={Math.max(150, cur[axis])} step="1" value={cur[axis]} aria-label={t('asm.exp.offsetSlider')} onInput={(ev) => setOffset(parseFloat((ev.target as HTMLInputElement).value))} />
+            </div>
           </>
-        ) : null}
-        <div class="asm-note">{t('asm.exp.note')}</div>
-      </section>
+        ) : <Note>{t('asm.bom.empty')}</Note>}
+      </EditorSection>
     </div>
   );
 }

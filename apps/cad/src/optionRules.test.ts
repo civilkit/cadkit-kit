@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FULL_ROUND_FACES, chamferTypeOf, endAllowsDraft, endAllowsTwist, filletFullRound, patchFilletFullRound, patchEndScale, endAllowsEndScale, endScaleOf, patchTwist, patchTwistCentre, twistCentreOf, endNeedsDepth, endNeedsObject, endsFor, filletProfileOf, hasOptions, managedPaths, objectRefChoices, objectRefLabel, objectRefPatch,
   objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchRadii, patchRadiusLaw, addPoint, patchPoints, pointsOf, removePoint, setPoint, MIN_END_RADIUS, radiusLawOf, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchStart, radiiOf, startAllowed, startOf,
-  bothWaysOf, endHasBothWays, patchBothWays, cutMissOffers,
+  bothWaysOf, endHasBothWays, patchBothWays, cutMissOffers, FILLET_KINDS, filletKindOf, filletKindRefusal, patchFilletKind,
 } from './optionRules';
 import {
   addStop, centreLineOf, centreLinePatch, guidesPatch, loftGuides, connectorPatch, connectorsOf, patchStop, patchThickenAxis, patchThickenVariable, removeStop, stopsOf, thickenAxisOf, thickenVariable,
@@ -87,6 +87,30 @@ describe('fillet two distances', () => {
   it('variable and full round clear the distances', () => {
     expect(patchFilletVariable({ filletType: 'distances', distance: 4, distance2: 7, radius: 2 }, true)).toMatchObject({ filletType: 'variable', distance: null, distance2: null });
     expect(patchFilletFullRound({ filletType: 'distances', distance: 4 }, true)).toMatchObject({ filletType: 'fullRound', distance: null, distance2: null });
+  });
+});
+
+describe('fillet type (one choice for constant, variable, two distances, full round)', () => {
+  it('reads the type from filletType and moves between any two, keeping the size', () => {
+    expect(FILLET_KINDS).toEqual(['constant', 'variable', 'distances', 'fullRound']);
+    expect(filletKindOf({ radius: 2 })).toBe('constant');
+    expect(filletKindOf({ filletType: 'fullRound' })).toBe('fullRound');
+    expect(patchFilletKind({ radius: 2 }, 'constant')).toBeNull();
+    expect(patchFilletKind({ radius: 2 }, 'variable')).toEqual({ filletType: 'variable', radii: [2, 2], distance: null, distance2: null });
+    const v = { filletType: 'variable', radii: [3, 5], points: [{ at: 0.5, radius: 4 }], radius: 1 };
+    const d = patchFilletKind(v, 'distances')!;
+    expect(d).toMatchObject({ filletType: 'distances', distance: 3, distance2: 3, radii: null, points: null });
+    const f = patchFilletKind({ filletType: 'distances', distance: 4, distance2: 6, radius: 1 }, 'fullRound')!;
+    expect(f).toMatchObject({ filletType: 'fullRound', distance: null, distance2: null });
+    expect(patchFilletKind({ filletType: 'fullRound', side1: 'a', center: 'b', side2: 'c', radius: 2 }, 'variable')).toMatchObject({ filletType: 'variable', side1: null, center: null, side2: null, radii: [2, 2] });
+    expect(patchFilletKind({ filletType: 'distances', distance: 4, distance2: 6 }, 'constant')).toEqual({ filletType: null, radius: 4, distance: null, distance2: null });
+  });
+  it('gives the kernel reason a type is refused', () => {
+    const reply = { fillet: { variableRadius: { ok: false, reason: 'no' }, fullRound: { ok: true } } };
+    expect(filletKindRefusal(reply, 'variable')).toBe('no');
+    expect(filletKindRefusal(reply, 'fullRound')).toBe('');
+    expect(filletKindRefusal(reply, 'constant')).toBe('');
+    expect(filletKindRefusal(null, 'variable')).toBe('');
   });
 });
 
@@ -230,7 +254,7 @@ describe('through all, both directions', () => {
   });
 });
 
-import { dir1Of, dir2Of, dir2Offered, patchDirs } from './optionRules';
+import { dir1Of, dir2Of, dir2Offered, patchDirs, negateOffset, splitFlipPatch } from './optionRules';
 describe('Direction 2 of a blind extrude', () => {
   const base = { sketch: 'S1', end: 'blind', depth: 10 };
   it('is the From object start at a point of the sketch itself, moved back', () => {
@@ -286,5 +310,17 @@ describe('radius points of a variable fillet', () => {
   it('never writes a 0 end radius, and turning variable radius off clears the points', () => {
     expect(patchRadii({ radii: [2, 3] }, 1, 0)).toEqual({ radii: [2, MIN_END_RADIUS] });
     expect(patchFilletVariable({ filletType: 'variable', radii: [1, 2], points: [{ at: 0.5, radius: 1 }] }, false)).toMatchObject({ points: null });
+  });
+});
+
+describe('split: Swap the sides keeps the plane', () => {
+  it('negates a number, an expression (and back), leaves an empty or zero offset alone', () => {
+    expect(splitFlipPatch({ offset: 4 }, true)).toEqual({ flip: true, offset: -4 });
+    expect(splitFlipPatch({ offset: -4 }, false)).toEqual({ flip: null, offset: 4 });
+    expect(splitFlipPatch({}, true)).toEqual({ flip: true });
+    expect(splitFlipPatch({ offset: 0 }, true)).toEqual({ flip: true });
+    expect(negateOffset('=H/2')).toBe('=-(H/2)');
+    expect(negateOffset('=-(H/2)')).toBe('=H/2');
+    expect(negateOffset('7')).toBe(-7);
   });
 });

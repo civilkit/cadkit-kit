@@ -211,6 +211,16 @@ export function patchChoice(eff: Wire, p: FillPatch): Wire {
   if (p === 'nSided') return { patch: 'nSided', ...((N_SIDED_CONTINUITIES as readonly string[]).includes(continuityOf(eff)) ? {} : { continuity: 'G0' }), patchTolerance: typeof eff.patchTolerance === 'number' ? eff.patchTolerance : DEFAULT_PATCH_TOLERANCE };
   return { patch: null, patchTolerance: null };
 }
+/** What a fill reached when it is less than it asked for (the regen marker `{fill: {continuity, reached, measured}}`), else null.
+ *  An N-sided G1 patch is returned at G0 when a ring corner cannot be tangent to both of its faces; the form says so. */
+export function fillReached(marker: Record<string, unknown> | null | undefined): { asked: string; reached: string; angle: string } | null {
+  const f = marker?.fill as { continuity?: unknown; reached?: unknown; measured?: { angle?: unknown } } | undefined;
+  if (!f || typeof f.continuity !== 'string' || typeof f.reached !== 'string') return null;
+  const rank = (g: string): number => CONTINUITIES.indexOf(g as Continuity);
+  if (rank(f.reached) < 0 || rank(f.reached) >= rank(f.continuity)) return null;
+  const a = typeof f.measured?.angle === 'number' ? f.measured.angle : null;
+  return { asked: f.continuity, reached: f.reached, angle: a === null ? '?' : String(Math.round(a * 10) / 10) };
+}
 export const fairingOf = (eff: Wire): string => (typeof eff.fairing === 'string' ? eff.fairing : 'meowNURBS');
 
 // ---- knit ----

@@ -1,19 +1,21 @@
 // The "wire frame" mode of the Wire mesh panel: single wires all over the skin, made into tube bodies, with a cut list.
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { Button, ButtonRow, EditorSection, Facts, Note, SelectField, Warn } from '@kit/ui';
 import { zipSync } from 'fflate';
 import { meshToStl } from '@kit/io';
 import { t } from '../i18n';
 import { cutList, cutListCsv, frameWires, PATTERNS, stepCurves, tubes, type Frame, type FramePattern } from './frame';
+import { mass, metres, Num, Placement, WireFields } from './fields';
 import { frontOf, MATERIALS, type MeshSettings } from './settings';
 import { templateDxf, templatePages, templatePdf, templateSvgs } from './templates';
 import { add, bounds, len, mul, sub, Tree, type Surface, type V3 } from './surface';
 import type { MeshHost } from './WireMeshPanel';
 
-const metres = (mm: number) => `${(mm / 1000).toFixed(mm < 10000 ? 2 : 1)} m`;
-const mass = (g: number) => (g < 1000 ? `${g.toFixed(g < 10 ? 1 : 0)} g` : `${(g / 1000).toFixed(2)} kg`);
+/** Bending templates on A4 for more wires than this would be hundreds of pages. */
+const TEMPLATE_MAX = 600;
 
-export function FrameSection({ host, surface, s, change, stem }: { host: MeshHost; surface: Surface | null; s: MeshSettings; change(p: Partial<MeshSettings>): void; stem: string }): JSX.Element {
+export function FrameSection({ host, surface, s, change, stem, bodyField }: { host: MeshHost; surface: Surface | null; s: MeshSettings; change(p: Partial<MeshSettings>): void; stem: string; bodyField: JSX.Element }): JSX.Element {
   const [made, setMade] = useState<{ frame: Frame } | { error: string } | null>(null);
   // the patterns over a whole skin can take a moment: show that first, and only work out the last change
   useEffect(() => {
@@ -21,11 +23,11 @@ export function FrameSection({ host, surface, s, change, stem }: { host: MeshHos
     const timer = setTimeout(() => {
       try {
         if (!surface) throw new Error('noSurface');
-        setMade({ frame: frameWires(surface, { pattern: s.framePattern, spacing: s.spacing, front: frontOf(s), up: host.view().up, edges: s.framePattern === 'edges' ? host.edges() : undefined }) });
+        setMade({ frame: frameWires(surface, { pattern: s.framePattern, spacing: s.spacing, front: frontOf(s), up: host.view().up, angle: s.angle, start: s.start, edges: s.framePattern === 'edges' ? host.edges() : undefined }) });
       } catch (e) { setMade({ error: (e as Error).message }); }
     }, 60);
     return () => clearTimeout(timer);
-  }, [surface, s.framePattern, s.spacing, s.side, s.view]);
+  }, [surface, s.framePattern, s.spacing, s.side, s.view, s.angle, s.start]);
   const frame = made && 'frame' in made ? made.frame : null;
   const list = useMemo(() => (frame ? cutList(frame.wires, s.wire, MATERIALS[s.material], frame.joints) : null), [frame, s.wire, s.material]);
 
@@ -51,45 +53,36 @@ export function FrameSection({ host, surface, s, change, stem }: { host: MeshHos
     else host.save(`${name}.zip`, zipSync(Object.fromEntries(templateSvgs(pages).map((svg, i) => [`page-${i + 1}.svg`, new TextEncoder().encode(svg)]))), 'application/zip');
   };
 
+  const tooMany = !!frame && frame.wires.length > TEMPLATE_MAX;
+  const noFrame = frame ? undefined : t('wireMesh.needFrame');
   return (
     <>
-      <div class="wm-sec fedit-sec-fields">
-        <label class="fedit-fld"><span class="fedit-fld-label">{t('wireMesh.patternKind')}</span>
-          <select data-wm="framePattern" value={s.framePattern} onChange={(e) => change({ framePattern: (e.currentTarget as HTMLSelectElement).value as FramePattern })}>{PATTERNS.map((p) => <option key={p} value={p}>{t(`wireMesh.pattern.${p}`)}</option>)}</select></label>
-        {s.framePattern !== 'edges' ? (
-          <label class="fedit-fld"><span class="fedit-fld-label">{t('wireMesh.spacing')}</span>
-            <span class="wm-num"><input type="number" data-wm="spacing" value={s.spacing} onChange={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (v > 0) change({ spacing: v }); }} /><small>mm</small></span></label>
-        ) : null}
-        <small class="fedit-note">{t(`wireMesh.patternNote.${s.framePattern}`)}</small>
-      </div>
-      {!made ? <div class="wm-sec fedit-note" role="status">{t('wireMesh.working')}</div> : null}
-      {made && 'error' in made ? <div class="wm-sec fedit-warn" role="alert" data-wm="error">{t(`wireMesh.error.${made.error}`)}</div> : null}
-      {list ? (
-        <div class="wm-sec">
-          <dl class="wm-facts">
-            <dt>{t('wireMesh.wires')}</dt><dd data-wm="wires">{list.rows.length}</dd>
-            <dt>{t('wireMesh.length')}</dt><dd data-wm="length">{metres(list.total)}</dd>
-            <dt>{t('wireMesh.weight')}</dt><dd data-wm="weight">{mass(list.weight)}</dd>
-            <dt>{t('wireMesh.joints')}</dt><dd data-wm="joints">{list.joints}</dd>
-          </dl>
-        </div>
-      ) : null}
-      <div class="wm-sec fedit-sec-fields">
-        <strong>{t('wireMesh.templates')}</strong>
-        <small class="fedit-note">{t('wireMesh.templatesNote')}</small>
-        <div class="wm-row">
-          {(['pdf', 'svg', 'dxf'] as const).map((k) => <button type="button" key={k} data-wm={`tpl-${k}`} disabled={!frame || frame.wires.length > 600} onClick={() => templates(k)}>{k.toUpperCase()}</button>)}
-        </div>
-        {frame && frame.wires.length > 600 ? <small class="fedit-note">{t('wireMesh.templatesTooMany')}</small> : null}
-      </div>
-      <div class="wm-sec fedit-sec-fields">
-        <button type="button" data-wm="addBodies" disabled={!frame} onClick={addBodies}>{t('wireMesh.addBodies')}</button>
-        <div class="wm-row">
-          <button type="button" data-wm="stl" disabled={!frame} onClick={stl}>STL</button>
-          <button type="button" data-wm="step" disabled={!frame} onClick={() => frame && host.save(`${stem}-wire-lines.step`, stepCurves(frame.wires, `${stem} wire lines`), 'model/step')}>{t('wireMesh.stepLines')}</button>
-          <button type="button" data-wm="cutlist" disabled={!list} onClick={() => list && host.save(`${stem}-cut-list.csv`, cutListCsv(list), 'text/csv')}>{t('wireMesh.cutList')}</button>
-        </div>
-      </div>
+      <EditorSection id="wm.frame" title={t('wireMesh.sec.setup')} summary={t(`wireMesh.pattern.${s.framePattern}`)} help={t(`wireMesh.patternNote.${s.framePattern}`)}>
+        {bodyField}
+        <SelectField name="framePattern" label={t('wireMesh.patternKind')} value={s.framePattern} options={PATTERNS.map((p) => [p, t(`wireMesh.pattern.${p}`)])} onChange={(v) => change({ framePattern: v as FramePattern })} />
+        {s.framePattern !== 'edges' ? <Num name="spacing" label={t('wireMesh.spacing')} unit="mm" value={s.spacing} set={(v) => { if (v > 0) change({ spacing: v }); }} /> : null}
+        <WireFields s={s} change={change} />
+      </EditorSection>
+      {s.framePattern === 'grid' ? <Placement host={host} s={s} change={change} /> : null}
+      <EditorSection id="wm.frameResults" title={t('wireMesh.sec.results')} summary={list ? t('wireMesh.sum.results', { n: String(list.rows.length), length: metres(list.total) }) : undefined}>
+        {!made ? <Note id="working">{t('wireMesh.working')}</Note> : null}
+        {made && 'error' in made ? <Warn error id="error">{t(`wireMesh.error.${made.error}`)}</Warn> : null}
+        {list ? <Facts rows={[[t('wireMesh.wires'), list.rows.length, 'wires'], [t('wireMesh.length'), metres(list.total), 'length'], [t('wireMesh.weight'), mass(list.weight), 'weight'], [t('wireMesh.joints'), list.joints, 'joints']]} /> : null}
+      </EditorSection>
+      <EditorSection id="wm.frameOut" title={t('wireMesh.sec.output')} help={t('wireMesh.help.output')}>
+        <Button kind="primary" block act="addBodies" disabled={!frame} title={noFrame} onClick={addBodies}>{t('wireMesh.addBodies')}</Button>
+        <ButtonRow>
+          <Button act="stl" disabled={!frame} title={noFrame} onClick={stl}>STL</Button>
+          <Button act="step" disabled={!frame} title={noFrame} onClick={() => frame && host.save(`${stem}-wire-lines.step`, stepCurves(frame.wires, `${stem} wire lines`), 'model/step')}>{t('wireMesh.stepLines')}</Button>
+          <Button act="cutlist" disabled={!list} title={noFrame} onClick={() => list && host.save(`${stem}-cut-list.csv`, cutListCsv(list), 'text/csv')}>{t('wireMesh.cutList')}</Button>
+        </ButtonRow>
+      </EditorSection>
+      <EditorSection id="wm.templates" title={t('wireMesh.templates')} defaultClosed help={t('wireMesh.templatesNote')}>
+        <ButtonRow>
+          {(['pdf', 'svg', 'dxf'] as const).map((k) => <Button key={k} act={`tpl-${k}`} disabled={!frame || tooMany} title={tooMany ? t('wireMesh.templatesTooMany') : noFrame} onClick={() => templates(k)}>{k.toUpperCase()}</Button>)}
+        </ButtonRow>
+        {tooMany ? <Note id="tooMany">{t('wireMesh.templatesTooMany')}</Note> : null}
+      </EditorSection>
     </>
   );
 }

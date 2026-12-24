@@ -153,7 +153,7 @@ export function ThreadEditor(p: ThreadEditorProps): JSX.Element {
         <label class="fedit-fld" data-path="class" title={t('thread.class.note')}>
           <span class="fedit-fld-label">{t('thread.class')}</span>
           <select value={String(eff.class ?? '')} onChange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; change({ class: v === '' ? null : v }); }}>
-            <option value="">-</option>
+            <option value="">{t('thread.class.none')}</option>
             {classOptions(row, eff.class === undefined ? undefined : String(eff.class), p.internal).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
@@ -164,7 +164,7 @@ export function ThreadEditor(p: ThreadEditorProps): JSX.Element {
             : (
               <div class="thread-fit warn" role="status" data-testid="thread-fit" data-warning="threadDiameterMismatch">
                 <span>{t('thread.fit.group.bad', { k: misfits.length, n: grp.length, size, faces: misfits.join(', ') })}</span>
-                {(() => { const w = grp.map((g) => p.warnings?.[g.id]).find((x) => x && (x.all ?? [x]).some((y) => y.code === 'threadDiameterMismatch')); const s2 = w ? suggestedSize((w.all ?? [w]).find((y) => y.code === 'threadDiameterMismatch')?.params) : null; return s2 && s2 !== size ? <button type="button" data-testid="thread-use" onClick={() => pickSize(s2)}>{t('thread.use', { size: s2 })}</button> : null; })()}
+                {(() => { const w = grp.map((g) => p.warnings?.[g.id]).find((x) => x && (x.all ?? [x]).some((y) => y.code === 'threadDiameterMismatch')); const s2 = w ? suggestedSize((w.all ?? [w]).find((y) => y.code === 'threadDiameterMismatch')?.params) : null; return s2 && s2 !== size ? <button type="button" class="btn" data-testid="thread-use" onClick={() => pickSize(s2)}>{t('thread.use', { size: s2 })}</button> : null; })()}
               </div>
             )
         ) : fit ? (
@@ -173,7 +173,7 @@ export function ThreadEditor(p: ThreadEditorProps): JSX.Element {
             : (
               <div class="thread-fit warn" role="status" data-testid="thread-fit" data-warning="threadDiameterMismatch">
                 <span>{fit.hint}</span>
-                {fit.suggest && fit.suggest !== size ? <button type="button" data-testid="thread-use" onClick={() => pickSize(fit.suggest!)}>{t('thread.use', { size: fit.suggest })}</button> : null}
+                {fit.suggest && fit.suggest !== size ? <button type="button" class="btn" data-testid="thread-use" onClick={() => pickSize(fit.suggest!)}>{t('thread.use', { size: fit.suggest })}</button> : null}
               </div>
             )
         ) : null}

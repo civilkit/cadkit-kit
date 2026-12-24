@@ -4,15 +4,14 @@
 // "Washer on this hole": the app reads the picked hole (washerHole.ts) and hands the result in as `picked`; the wizard then takes the standard size whose clearance
 // hole the hole contains and places the washer coaxial on the face the hole opens on. The size, the end of a through hole and the offset stay editable.
 import { useEffect, useState } from 'preact/hooks';
-import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
+import { PanelHint } from '@kit/ui';
 import { t } from './i18n';
 import { SizePicker, type SizeMode } from './SizePicker';
 import { holePlacement, washerIssue, washerOnHole, WASHER_AXES, WASHER_KINDS, type WasherParams } from './washer';
 import { findWasherSize, WASHER_SIZES, washerLabel, washerSizesOf, type HoleSize } from './washerSizes';
 import type { HoleResult } from './washerHole';
-import { HelpButton } from './HelpButton';
+import { WizardCard, WizMode, WizSection, WizNum, WizSeg, WizNote, WizIssue, WizPlacement } from './wizards/WizardKit';
 
 export interface WasherWizardProps {
   params: WasherParams;
@@ -25,19 +24,6 @@ export interface WasherWizardProps {
   picked?: { id: number; result: HoleResult } | null;
   /** Ask the app to wait for a click on a hole (face pick mode). */
   onPickHole?(): void;
-}
-
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
-        {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
-      </span>
-    </label>
-  );
 }
 
 export function WasherWizard(p: WasherWizardProps): JSX.Element {
@@ -75,13 +61,6 @@ export function WasherWizard(p: WasherWizardProps): JSX.Element {
     const next = { ...hole, seat: (hole.seat + 1) % hole.seats.length };
     change({ hole: next, ...holePlacement(next, draft.offset ?? 0) });
   };
-  const onKey = (e: KeyboardEvent): void => {
-    const tag = (e.target as HTMLElement).tagName;
-    if (e.key === 'Enter' && tag !== 'SELECT' && tag !== 'BUTTON' && tag !== 'INPUT') { e.preventDefault(); apply(); }
-    if (e.key === 'Enter' && tag === 'INPUT' && (e.target as HTMLInputElement).type === 'number') { e.preventDefault(); apply(); }
-    if (e.key === 'Escape') { e.preventDefault(); p.onCancel(); }
-  };
-  const at = (i: 0 | 1 | 2, v: number): void => free({ origin: draft.origin.map((o, k) => (k === i ? v : o)) as WasherParams['origin'] });
   const sizes = washerSizesOf(draft.kind);
   const rows = sizes.map((w) => ({ id: w.id, label: washerLabel(w) }));
   const current = findWasherSize(draft.kind, draft.inner, draft.outer, draft.thickness);
@@ -98,68 +77,54 @@ export function WasherWizard(p: WasherWizardProps): JSX.Element {
     else if (mode === 'standard' && w) change({ kind, inner: w.inner, outer: w.outer, thickness: w.thickness, gap: w.thickness });
     else change({ kind });
   };
+  const holeText = hole ? (hole.counterbore ? t('washer.hole.cboreShort') : hole.blind ? t('washer.hole.blindShort') : '') : '';
   return (
-    <div class="fedit thread-editor prop-wizard washer-wizard" tabIndex={0} onKeyDown={onKey} data-testid="washer-wizard">
-      <div class="fedit-head">
-        <Icon name="add-washer" size={22} class="fedit-icon" />
-        <div class="fedit-title">{t('washer.title')}</div>
-        <ProblemSlot />
-        <HelpButton topic="wizard:washer" />
-        <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
-      </div>
-      <div class="fedit-sec-fields prop-body">
-        <label class="fedit-fld" data-path="kind">
-          <span class="fedit-fld-label">{t('washer.kind')}</span>
-          <select value={draft.kind} aria-label={t('washer.kind')} onChange={(e) => setKind((e.currentTarget as HTMLSelectElement).value as WasherParams['kind'])}>
-            {WASHER_KINDS.map((k) => <option key={k} value={k}>{t('washer.kind.' + k)}</option>)}
-          </select>
-        </label>
-        {p.onPickHole ? (
+    <WizardCard name="washer" icon="add-washer" title={t('washer.title')} help="wizard:washer" applyLabel={t('washer.apply')} blocked={issue ? t('washer.blockedTip') : null} onApply={apply} onCancel={p.onCancel}>
+      <WizMode>
+        <WizSeg name="kind" label={t('washer.kind')} value={draft.kind} options={WASHER_KINDS.map((k) => [k, t('washer.kind.' + k)] as const)} onChange={(v) => setKind(v as WasherParams['kind'])} />
+      </WizMode>
+      {p.onPickHole ? (
+        <WizSection id="washer.hole" title={t('washer.hole.section')} summary={hole ? t('washer.hole.read', { d: +hole.diameter.toFixed(3), face: hole.seats[hole.seat]?.face ?? '' }) : t('washer.hole.noneShort')} help={t('washer.hole.pickTip')}>
           <div class="washer-hole" data-testid="washer-hole">
-            <button type="button" class="fedit-card-btn" data-testid="washer-pick-hole" title={t('washer.hole.pickTip')} onClick={p.onPickHole}>{t('washer.hole.pick')}</button>
+            <div class="fedit-fld ref">
+              <span class="fedit-fld-label">{t('washer.hole.label')}</span>
+              <span class="fedit-ref">
+                <span class="wiz-ref-text">{hole ? t('washer.hole.read', { d: +hole.diameter.toFixed(3), face: hole.seats[hole.seat]?.face ?? '' }) : t('washer.hole.noneShort')}</span>
+                <button type="button" class="fedit-pick" data-testid="washer-pick-hole" title={t('washer.hole.pickTip')} onClick={p.onPickHole}>{t('ui.editor.pick', undefined, 'Pick')}</button>
+              </span>
+            </div>
             {refusal ? <div class="thread-fit bad" role="alert" data-testid="washer-hole-refused" data-reason={refusal}>{t('washer.hole.refused.' + refusal)}</div> : null}
             {hole ? (
-              <div class="thread-hint" data-testid="washer-hole-read">
-                <div>{t('washer.hole.read', { d: +hole.diameter.toFixed(3), face: hole.seats[hole.seat]?.face ?? '' })}</div>
+              <div class="thread-hint wiz-note" data-testid="washer-hole-read">
                 {read?.size ? <div data-testid="washer-hole-size" data-fit={read.size.fit}>{read.size.fit === 'contains'
                   ? t('washer.hole.matched', { size: read.size.size.size, standard: read.size.size.standard, clearance: read.size.clearance })
                   : t('washer.hole.nearest', { size: read.size.size.size, standard: read.size.size.standard, clearance: read.size.clearance })}</div> : null}
-                {hole.counterbore ? <div data-testid="washer-hole-cbore">{t('washer.hole.cbore')}</div> : null}
-                {hole.blind ? <div>{t('washer.hole.blind')}</div> : null}
-                {hole.seats.length > 1 ? <button type="button" class="fedit-card-btn" data-testid="washer-hole-other" onClick={otherSeat}>{t('washer.hole.other')}</button> : null}
+                {holeText ? <div data-testid={hole.counterbore ? 'washer-hole-cbore' : undefined}>{holeText}</div> : null}
               </div>
-            ) : <div class="thread-hint">{t('washer.hole.none')}</div>}
+            ) : <WizNote>{t('washer.hole.none')}</WizNote>}
+            {hole && hole.seats.length > 1 ? <button type="button" class="btn" data-testid="washer-hole-other" onClick={otherSeat}>{t('washer.hole.other')}</button> : null}
           </div>
-        ) : null}
+        </WizSection>
+      ) : null}
+      <WizSection id="washer.size" title={t('washer.section.size')} summary={current ? washerLabel(current) : `${draft.inner} / ${draft.outer} x ${draft.thickness} mm`} help={draft.kind === 'spring' ? t('washer.noLift') : undefined}>
         <SizePicker rows={rows} mode={mode} onMode={setMode} selectedId={current?.id ?? null} onPick={pick} testId="washer-size"
           standardLabel={t('washer.standard')} customLabel={t('washer.custom')} filterPlaceholder={t('washer.filter')} emptyText={t('washer.noMatch')} />
-        <Num name="inner" label={t('washer.inner')} unit="mm" min={0.1} step={0.1} value={draft.inner} hintText={t('washer.innerTip')} onChange={(v) => edit({ inner: v })} />
-        <Num name="outer" label={t('washer.outer')} unit="mm" min={0.1} step={0.5} value={draft.outer} onChange={(v) => edit({ outer: v })} />
-        <Num name="thickness" label={t('washer.thickness')} unit="mm" min={0.05} step={0.1} value={draft.thickness} onChange={(v) => edit({ thickness: v })} />
+        <WizNum name="inner" label={t('washer.inner')} unit="mm" min={0.1} value={draft.inner} tip={t('washer.innerTip')} onChange={(v) => edit({ inner: v })} />
+        <WizNum name="outer" label={t('washer.outer')} unit="mm" min={0.1} value={draft.outer} onChange={(v) => edit({ outer: v })} />
+        <WizNum name="thickness" label={t('washer.thickness')} unit="mm" min={0.05} value={draft.thickness} onChange={(v) => edit({ thickness: v })} />
         {draft.kind === 'spring' ? (
           <>
-            <Num name="gap" label={t('washer.gap')} unit="mm" min={0.05} step={0.1} value={draft.gap} hintText={t('washer.gapTip')} onChange={(v) => change({ gap: v })} />
-            <div class="thread-hint" data-testid="washer-flat-note">{t('washer.noLift')}</div>
+            <WizNum name="gap" label={t('washer.gap')} unit="mm" min={0.05} value={draft.gap} tip={t('washer.gapTip')} onChange={(v) => change({ gap: v })} />
+            <WizNote testid="washer-flat-note" tip={t('washer.noLift')}>{t('washer.noLiftShort')}</WizNote>
           </>
         ) : null}
-        <div class="thread-hint" title={t('washer.positionTip')}>{t('washer.position')}</div>
-        {hole ? <Num name="offset" label={t('washer.offset')} unit="mm" step={0.1} value={draft.offset ?? 0} hintText={t('washer.offsetTip')} onChange={withOffset} /> : null}
-        <Num name="x" label={t('washer.x')} unit="mm" step={0.5} value={draft.origin[0]} hintText={t('washer.positionTip')} onChange={(v) => at(0, v)} />
-        <Num name="y" label={t('washer.y')} unit="mm" step={0.5} value={draft.origin[1]} hintText={t('washer.positionTip')} onChange={(v) => at(1, v)} />
-        <Num name="z" label={t('washer.z')} unit="mm" step={0.5} value={draft.origin[2]} hintText={t('washer.positionTip')} onChange={(v) => at(2, v)} />
-        <label class="fedit-fld" data-path="axis">
-          <span class="fedit-fld-label">{t('washer.axis')}</span>
-          <select value={draft.axis} aria-label={t('washer.axis')} onChange={(e) => free({ axis: (e.currentTarget as HTMLSelectElement).value as WasherParams['axis'] })}>
-            {WASHER_AXES.map((v) => <option key={v} value={v}>{t('washer.axis.' + v)}</option>)}
-          </select>
-        </label>
-        {issue ? <div class="thread-fit bad" role="alert" data-issue={issue.code}>{issue.code === 'kernel' ? issue.message : t('washer.issue.' + issue.code, issue.params, issue.message)}</div> : null}
-        <PanelHint hint={p.hint} testid="washer-hint" />
-      </div>
-      <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="washer-cancel" onClick={p.onCancel}>{t('ui.cancel', undefined, 'Cancel')}</button>
-        <button type="button" class="fedit-card-btn prop-create" data-testid="washer-apply" disabled={!!issue} aria-disabled={!!issue} title={issue ? t('washer.blockedTip') : t('washer.applyTip')} onClick={apply}>{t('washer.apply')}</button>
-      </div>
-    </div>
+      </WizSection>
+      <WizPlacement id="washer" title={t('washer.position')} tip={t('washer.positionTip')} origin={draft.origin} onOrigin={(o) => free({ origin: o })}
+        axis={{ label: t('washer.axis'), value: draft.axis, values: WASHER_AXES, text: (v) => t('washer.axis.' + v), onChange: (v) => free({ axis: v }) }}>
+        {hole ? <WizNum name="offset" label={t('washer.offset')} unit="mm" value={draft.offset ?? 0} tip={t('washer.offsetTip')} onChange={withOffset} /> : null}
+      </WizPlacement>
+      {issue ? <WizIssue code={issue.code}>{issue.code === 'kernel' ? issue.message : t('washer.issue.' + issue.code, issue.params, issue.message)}</WizIssue> : null}
+      <PanelHint hint={p.hint} testid="washer-hint" />
+    </WizardCard>
   );
 }

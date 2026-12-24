@@ -13,7 +13,9 @@ function mount(params: CaseParams = DEFAULT_CASE, extra: { hint?: string; hasOth
   const q = (sel: string) => r.container.querySelector(sel) as HTMLElement;
   const input = (path: string) => r.container.querySelector(`[data-path="${path}"] input`) as HTMLInputElement;
   const select = (path: string) => r.container.querySelector(`[data-path="${path}"] select`) as HTMLSelectElement;
-  return { r, drafts, applies, cancelled: () => cancelled, q, input, select };
+  const seg = (path: string, v: string) => r.container.querySelector(`[data-path="${path}"] [data-value="${v}"]`) as HTMLButtonElement;
+  const segValue = (path: string) => r.container.querySelector(`[data-path="${path}"] [aria-checked="true"]`)?.getAttribute('data-value') ?? null;
+  return { r, drafts, applies, cancelled: () => cancelled, q, input, select , seg, segValue };
 }
 
 describe('CaseWizard', () => {
@@ -31,11 +33,11 @@ describe('CaseWizard', () => {
     expect(m.input('tongueHeight').value).toBe('1.5');
     expect(m.input('tongueFraction').value).toBe('0.5');
     expect(m.input('clearance').value).toBe('0.2');
-    expect(m.select('tongueOn').value).toBe('lid');
+    expect(m.segValue('tongueOn')).toBe('lid');
     expect(m.input('baseName').value).toBe('Base');
     expect(m.input('lidName').value).toBe('Lid');
-    expect(m.q('[data-testid="case-summary"]').textContent).toContain('Base 22.5 mm and lid 7.5 mm tall');
-    expect(m.q('[data-testid="case-not-included"]').textContent).toMatch(/screw bosses/);
+    expect(m.q('[data-testid="case-summary"]').textContent).toContain('Base / lid22.5 / 7.5 mm, cut at 22.5 mm');
+    expect(m.q('[data-testid="case-not-included"]').getAttribute('title')).toMatch(/screw bosses/);
     expect(m.q('[data-testid="case-others"]')).toBeNull();
   });
   it('mentions that other bodies are left alone when the document has some', () => {
@@ -49,7 +51,7 @@ describe('CaseWizard', () => {
     fireEvent.change(m.input('lidHeight'), { target: { value: '20' } });
     fireEvent.change(m.input('height'), { target: { value: '70' } });
     expect(m.drafts.at(-1)).toMatchObject({ height: 70, lidHeight: 20 });
-    fireEvent.change(m.select('tongueOn'), { target: { value: 'base' } });
+    fireEvent.click(m.seg('tongueOn', 'base'));
     expect(m.drafts.at(-1)?.tongueOn).toBe('base');
     fireEvent.input(m.input('lidName'), { target: { value: 'Cover' } });
     expect(m.drafts.at(-1)?.lidName).toBe('Cover');

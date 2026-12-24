@@ -1,10 +1,10 @@
 // The turbo-impeller wizard: three steps (Hub, Blade, Review) over the generator in impellerData.ts. A standalone wizard (not a Propeller family): every change goes to onDraft with
 // the whole parameter record (the app previews it live, debounced by the controller); Create / Apply commits it, Escape / the cross cancels. Reopening a built impeller (the record is kept on its hub sketch) works like the marine family's. See docs/impellers.md.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
+import { Icon, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
+import { WizNum } from './wizards/WizardKit';
 import { IMPELLER_PRESETS, impellerReadout, validateImpeller, type ImpellerIssue, type ImpellerParams } from './impellerData';
 import { HelpButton } from './HelpButton';
 
@@ -25,17 +25,9 @@ export interface ImpellerWizardProps {
 
 const fmt = (v: number, d = 3): string => String(Math.round(v * 10 ** d) / 10 ** d);
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
-        {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
-      </span>
-    </label>
-  );
+/** A number row: the wizards' shared field (unit in the box, expressions, the length limit). */
+function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; cap?: number; disabled?: boolean; onChange(v: number): void; hintText?: string }): JSX.Element {
+  return <WizNum name={p.name} label={p.label} value={p.value} unit={p.unit} min={p.min} max={p.max} cap={p.cap} disabled={p.disabled} tip={p.hintText} onChange={p.onChange} />;
 }
 
 /** The text of one validation issue: a catalogue entry by code, the generator's own message when there is none. */
@@ -81,6 +73,7 @@ export function ImpellerWizard(p: ImpellerWizardProps): JSX.Element {
         <div class="fedit-title">{title}</div>
         <ProblemSlot />
         <HelpButton topic="wizard:impeller" />
+        <button type="button" class={'fedit-confirm' + (blocked ? ' blocked' : '')} data-testid="impeller-create" disabled={blocked} aria-disabled={blocked} title={blocked ? t('prop.blockedTip') : p.edit ? t('prop.applyTip') : t('prop.createTip')} aria-label={p.edit ? t('prop.apply') : t('prop.create')} onClick={create}><Icon name="check" size={20} /></button>
         <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
       <div class="prop-steps" role="tablist" aria-label={t('prop.steps')}>
@@ -146,10 +139,10 @@ export function ImpellerWizard(p: ImpellerWizardProps): JSX.Element {
       ) : null}
 
       <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="impeller-back" disabled={at === 0} onClick={() => setStep(IMPELLER_STEPS[at - 1])}>{t('prop.back')}</button>
+        <button type="button" class="btn" data-testid="impeller-back" disabled={at === 0} onClick={() => setStep(IMPELLER_STEPS[at - 1])}>{t('prop.back')}</button>
         {step !== 'review'
-          ? <button type="button" class="fedit-card-btn" data-testid="impeller-next" onClick={() => setStep(IMPELLER_STEPS[at + 1])}>{t('prop.next')}</button>
-          : <button type="button" class="fedit-card-btn prop-create" data-testid="impeller-create" disabled={blocked} aria-disabled={blocked} title={blocked ? t('prop.blockedTip') : p.edit ? t('prop.applyTip') : t('prop.createTip')} onClick={create}>{p.edit ? t('prop.apply') : t('prop.create')}</button>}
+          ? <button type="button" class="btn" data-testid="impeller-next" onClick={() => setStep(IMPELLER_STEPS[at + 1])}>{t('prop.next')}</button>
+          : null}
       </div>
     </div>
   );

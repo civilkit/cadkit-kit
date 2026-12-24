@@ -131,14 +131,15 @@ export function patchAxisChoice(eff: Wire, choice: Axis | 'custom'): Wire {
   return { axis: axisFor(choice, s.choice === 'ref' ? ORIGIN : s.point, dir) };
 }
 /** One component of the axis point ('point') or of a typed direction ('dir'). */
-export function patchAxisPart(eff: Wire, part: 'point' | 'dir', i: number, value: number | string): Wire {
+export function patchAxisPart(eff: Wire, part: 'point' | 'dir', i: number, value: number | string, custom = false): Wire {
   const n = typeof value === 'number' ? value : Number(String(value).trim());
   if (!Number.isFinite(n) || String(value).trim() === '') return {};
   const s = axisStateOf(eff);
   if (s.choice === 'ref') return {};
   const point = [...s.point], dir = [...s.dir];
   (part === 'point' ? point : dir)[i] = n;
-  return { axis: axisFor(s.choice, point, dir) };
+  // a typed direction that is still along X, Y or Z reads back as that axis; while the form shows the typed direction (`custom`) its numbers are kept as typed
+  return { axis: axisFor(custom ? 'custom' : s.choice, point, dir) };
 }
 
 /** The selector value of a To object reference: `std:front`, `feature:F3`, `face:F2.S.e2`, `point` for coordinates, '' for none. */

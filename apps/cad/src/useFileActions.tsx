@@ -1182,7 +1182,7 @@ export function useFileActions(deps: FileDeps) {
     // the kernel names the edges and faces FreeCAD's stored shapes point at (fillets, chamfers, Thickness, Draft, up to face, sketches on faces); a feature it cannot find them for is left out and listed
     const r = await resolveReferences(await importFcstd(bytes, partNameOf(file)), fcstdResolvers((partBefore) => importSession(partBefore)));
     if (!r.part.features.length) { store.notify(t('files.fcstd.failed', { name: file, message: r.warnings[0]?.message ?? 'nothing to import' }), 'error'); return; }
-    await load(JSON.stringify(r.part), { file: null });
+    await load(JSON.stringify(r.part), { file: null, quiet: true });
     app.viewport?.fit();
     const total = r.steps.length + r.skipped.length;
     if (r.warnings.length) store.notify(t('files.fcstd.done', { name: file, features: r.steps.length, total, warnings: r.warnings.length, first: `${r.warnings[0].object}: ${r.warnings[0].message}` }), 'warn');

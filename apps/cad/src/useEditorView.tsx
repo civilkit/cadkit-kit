@@ -214,7 +214,7 @@ export function useEditorView(deps: EditorViewDeps) {
       picked={picked}
       inject={handleInject}
       key={`${editingId}:${String(editingFeature?.type)}`}
-      options={(a) => optionsFor(a, doc, thinActions)}
+      options={(a) => optionsFor(a, doc, thinActions, (r) => app.viewport?.setHoverPlane(r))}
       featureName={(id) => { const f = (doc?.features ?? []).find((x) => x.id === id); return f ? featureLabel(doc as never, f as never) : undefined; }}
       onChipHover={(r, g) => lightRef(r, g)}
       onRefHover={(_path, r) => lightRef(r)}

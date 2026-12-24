@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { loadCollapsed, rememberCollapsed } from './EditorSection';
-import type { ComponentChildren, JSX } from 'preact';
+import { Fragment, type ComponentChildren, type JSX } from 'preact';
 import { t } from './i18n';
 import { fieldsOf, type Field } from './Inspector';
 import { Icon, featureIconName } from './icons';
@@ -31,7 +31,10 @@ const GROUPS: Record<string, Record<string, string[]>> = {
   fillet: { edges: ['edges'], operation: ['radius'] },
   chamfer: { edges: ['edges'], operation: ['distance', 'angle'] },
   shell: { faces: ['faces'], operation: ['thickness', 'outward', 'inside'] },
-  draft: { operation: ['angle', 'neutral', 'flip'] },
+  draft: { faces: ['faces'], reference: ['neutral'], operation: ['angle', 'flip'] },
+  moveFace: { faces: ['faces'] },
+  pressPull: { faces: ['faces'] },
+  deleteFace: { faces: ['faces'] },
   hole: { profile: ['sketch'], operation: ['kind', 'diameter', 'end', 'depth', 'tip', 'flip'] },
   lpattern: { seeds: ['seeds'], operation: ['count', 'spacing', 'reverse'] },
   cpattern: { seeds: ['seeds'], operation: ['count', 'angle', 'equal', 'reverse'] },
@@ -48,7 +51,7 @@ const GROUPS: Record<string, Record<string, string[]>> = {
   boundingSolid: { operation: ['padding'] },
   dome: { faces: ['face'], operation: ['height'] },
   projectCurve: { source: ['sketch', 'curve'], faces: ['faces'], operation: ['method', 'alongAxis', 'around', 'rotation', 'flip', 'entities'] },
-  wrap: { profile: ['sketch'], faces: ['face'], operation: ['op', 'method', 'depth', 'alongAxis', 'around', 'rotation', 'taper', 'flip'] },
+  wrap: { profile: ['sketch'], faces: ['face'], operation: ['op', 'depth'], placement: ['alongAxis', 'around', 'rotation', 'flip'], options: ['method', 'taper', 'tolerance'] },
   splitLine: { faces: ['faces'], operation: ['plane', 'offset', 'flip'] },
   surfaceOffset: { faces: ['faces'], operation: ['distance', 'flip', 'keep'] },
   deleteBody: { operation: ['mode'] },
@@ -57,7 +60,10 @@ const GROUPS: Record<string, Record<string, string[]>> = {
   fill: { edges: ['edges'], operation: ['continuity', 'fairing', 'merge'] },
   extend: { edges: ['edges'], operation: ['distance'] },
   importStep: { body: ['body'] },
-  thicken: { operation: ['surface', 'thickness', 'side', 'op'] },
+  surfacePlanar: { profile: ['sketch'] },
+  surfaceExtrude: { profile: ['sketch'] },
+  surfaceRevolve: { profile: ['sketch'], axis: ['axis'] },
+  thicken: { surfaces: ['surface', 'surfaces'], operation: ['thickness', 'side', 'op'] },
   baseFlange: { profile: ['sketch'] },
   contourFlange: { profile: ['sketch'] },
   edgeFlange: { edges: ['edges'] },
@@ -69,6 +75,8 @@ const GROUPS: Record<string, Record<string, string[]>> = {
 /** The fields a Project curve takes only when its method is Wrap, with their defaults. */
 const WRAP_CURVE_DEFAULTS: Record<string, unknown> = { alongAxis: 0, around: 0, rotation: 0, flip: false };
 const HIDDEN: Record<string, string[]> = { importStep: ['blob', 'step'] };
+/** Never fields of the form, for any type: the tree's Suppress and Rename do these. */
+const HIDDEN_ALWAYS = ['suppressed', 'name', 'group'];
 
 const FIELD_LABELS: Record<string, string> = {
   sketch: 'Profile sketch',
@@ -118,7 +126,7 @@ export const ENUMS: Record<string, string[]> = {
   'projectCurve.method': ['project', 'wrap'],
 };
 const UNITS: Record<string, string> = {
-  depth: 'mm', majorRadius: 'mm', minorRadius: 'mm', wireRadius: 'mm', wall: 'mm', padding: 'mm', height: 'mm', radius: 'mm', distance: 'mm', thickness: 'mm', diameter: 'mm', spacing: 'mm', offset: 'mm', angle: '°', alongAxis: 'mm', around: '°', rotation: '°', taper: '°',
+  depth: 'mm', pitch: 'mm', startAngle: '°', majorRadius: 'mm', minorRadius: 'mm', wireRadius: 'mm', wall: 'mm', padding: 'mm', height: 'mm', radius: 'mm', distance: 'mm', thickness: 'mm', diameter: 'mm', spacing: 'mm', offset: 'mm', angle: '°', alongAxis: 'mm', around: '°', rotation: '°', taper: '°',
 };
 /** Whole-number fields (a count): their phone keypad is the digit pad. */
 const INTEGER_FIELDS = new Set(['count', 'count1', 'count2', 'sides', 'turns', 'segments', 'teeth', 'instances']);
@@ -182,6 +190,13 @@ function edgeChipName(e: unknown, index: number, featureName?: (id: string) => s
   return name ? t('ui.editor.edgeChip.of', { name, n: String(index + 1) }, `${name} edge ${index + 1}`) : t('ui.editor.edgeChip', { n: String(index + 1) }, `Edge ${index + 1}`);
 }
 
+/** What a face chip says: the feature it belongs to and its number ("Plate face 2"); the face id is the tooltip. */
+function faceChipName(id: string, index: number, featureName?: (id: string) => string | undefined): string {
+  const owner = id.split('.')[0] ?? '';
+  const name = owner && featureName ? featureName(owner) : undefined;
+  return name ? t('ui.editor.faceChip.of', { name, n: String(index + 1) }) : t('ui.editor.faceChip', { n: String(index + 1) });
+}
+
 /** The text shown in a list field: edge refs by their two faces, everything else by name. */
 export function listText(path: string, value: unknown): string {
   if (!Array.isArray(value)) return '';
@@ -189,7 +204,9 @@ export function listText(path: string, value: unknown): string {
   return value.join(', ');
 }
 
-function labelOf(field: Field): string {
+function labelOf(field: Field, type?: string): string {
+  // a label for this feature type first ("Faces to remove" for a Shell), then the field's general one
+  if (type) { const own = t(`ui.editor.field.${type}.${field.path}`, undefined, '\u0000'); if (own !== '\u0000') return own; }
   const key = 'ui.editor.field.' + field.path;
   const text = t(key, undefined, FIELD_LABELS[field.path] ?? field.path);
   return text;
@@ -207,7 +224,7 @@ export function sectionsOf(feature: FeatureLike | null): Section[] {
   // Project curve: the wrap-only fields show for the wrap method, and the projection-only ones are left out of it (the kernel does not read them)
   // Helix: of pitch, revolutions and height only the two the "Defined by" choice uses are shown (the third is not read, so editing it would do nothing)
   const helixUnused = feature.type === 'helix' ? ({ pitchRevs: 'height', heightRevs: 'pitch', heightPitch: 'revolutions', pitchHeight: 'revolutions', revsHeight: 'pitch' } as Record<string, string>)[String(feature.definedBy ?? 'pitchRevs')] : undefined;
-  const hidden = [...(HIDDEN[feature.type ?? ''] ?? []), ...(wrapping ? ['direction', 'procedural', 'along', 'curves', 'gapTolerance', 'curve'] : []), ...(helixUnused ? [helixUnused] : [])];
+  const hidden = [...HIDDEN_ALWAYS, ...(HIDDEN[feature.type ?? ''] ?? []), ...(wrapping ? ['direction', 'procedural', 'along', 'curves', 'gapTolerance', 'curve'] : []), ...(helixUnused ? [helixUnused] : [])];
   const all = fieldsOf(feature as Record<string, unknown>).filter((f) => !hidden.includes(f.path));
   if (feature.type === 'projectCurve' && feature.method === undefined) all.push({ path: 'method', label: 'method', kind: 'text', value: 'project' });
   // a Pipe is made solid (no wall key): the Wall field is there to make it hollow, empty meaning solid
@@ -245,7 +262,9 @@ export interface OptionsArgs {
   onPickRequest?(path: string): void;
 }
 /** The form to draw and the generic fields it replaces (hidden from the generic sections). */
-export interface OptionsResult { hide: Set<string>; node: JSX.Element }
+export interface OptionsResult { hide: Set<string>; node: JSX.Element;
+  /** Draw the form before this generic section (e.g. 'operation': a pattern's axis before its count), not after all of them. */
+  before?: string }
 
 /** Whether an Enter key press inside the editor accepts the feature: not on a select (Enter there picks an option) or a button (it clicks itself) or a multi-line box, unless Ctrl / Cmd is held. */
 export function enterConfirms(e: { ctrlKey?: boolean; metaKey?: boolean; target?: EventTarget | null }): boolean {
@@ -346,7 +365,9 @@ export function FeatureEditor(p: {
   const isClosed = (sec: { id: string; fields: Field[] }): boolean => collapsed[sec.id] ?? folded(sec);
   const summary = (sec: { fields: Field[] }): string => sec.fields.map((f) => { const v = draft[f.path] ?? f.value; return Array.isArray(v) ? String(v.length) : String(v); }).filter(Boolean).join(', ');
   const shownType = typeof eff.type === 'string' ? eff.type : feature.type;   // a draft that converts the feature (Press Pull: Offset <-> Straight) is titled by what it will be
-  const title = t('feature.' + shownType, undefined, shownType ?? '') + (feature.name ? ` — ${feature.name}` : '');
+  // "Torus — Torus" says nothing: the name shows only when it is not just the type's own label
+  const typeLabel = t('feature.' + shownType, undefined, shownType ?? '');
+  const title = typeLabel + (feature.name && feature.name.trim() !== typeLabel ? ` — ${feature.name}` : '');
 
   const apply = (path: string, value: unknown): void => {
     let next: Record<string, unknown> = { ...draft, [path]: value };
@@ -437,10 +458,12 @@ export function FeatureEditor(p: {
       {/* the badge beside the title has every cause; the first is said here too, so a preview that did not take is not mistaken for one that did */}
       {!p.diag && !p.hint && p.problems?.length ? <div class="fedit-hint fedit-hint-top" data-testid="fedit-inline-problem">{[p.problems[0]!.cause, p.problems[0]!.action].filter(Boolean).join(' ')}</div> : null}
       {ordered.map((sec) => (
+        <Fragment key={sec.id}>{opts?.before === sec.id ? opts.node : null}
         <div class={'fedit-sec' + (isClosed(sec) ? ' closed' : '')} key={sec.id}>
           <div
-            class="fedit-sec-head"
+            class="fedit-sec-head" role="button" tabIndex={0} aria-expanded={!isClosed(sec)}
             onClick={() => { const next = !isClosed(sec); rememberCollapsed(sec.id, next); setCollapsed((c) => ({ ...c, [sec.id]: next })); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); const next = !isClosed(sec); rememberCollapsed(sec.id, next); setCollapsed((c) => ({ ...c, [sec.id]: next })); } }}
           >
             <span class="fedit-sec-title">{sec.title}</span>
             {isClosed(sec) && p.compact ? <span class="fedit-sec-sum">{summary(sec)}</span> : null}
@@ -462,13 +485,19 @@ export function FeatureEditor(p: {
                   ? (enumList.includes(value) ? enumList : [value, ...enumList]) : null;
                 // the edges of a list field show as chips with the count: each chip's x takes that one edge out (a div, not a label:
                 // a label forwards a tap on its text to its first button, which would remove an edge)
-                const chips = isList && f.path === 'edges';
-                const items = chips && Array.isArray(draft[f.path] ?? feature[f.path]) ? (draft[f.path] ?? feature[f.path]) as unknown[] : [];
-                const runs = chips && p.edgeRuns ? p.edgeRuns(items) : null;
+                // faces (Shell, Draft, Press pull, Delete face ...) show the same way, one chip per face named by its feature
+                const listVal = draft[f.path] ?? feature[f.path];
+                const faceChips = isList && (f.path === 'faces' || f.path === 'seeds') && Array.isArray(listVal) && listVal.every((x) => typeof x === 'string');
+                const seedChips = faceChips && f.path === 'seeds';   // features to repeat: one chip per feature, by its name
+                const chips = isList && (f.path === 'edges' || faceChips);
+                const items = chips && Array.isArray(listVal) ? listVal as unknown[] : [];
+                const runs = chips && !faceChips && p.edgeRuns ? p.edgeRuns(items) : null;
                 const groups: number[][] = runs && runs.flat().length === items.length ? runs : items.map((_, i) => [i]);
                 const Tag = chips ? 'div' : 'label';
                 const listItems = isList && !chips && Array.isArray(draft[f.path] ?? feature[f.path]) ? (draft[f.path] ?? feature[f.path]) as unknown[] : [];
                 // a single reference (a face, a body, a sketch, a path ...): the pointer or the focus on its field lights it in the view
+                const named = isRef && !isGeom && typeof value === 'string' && value !== '' ? p.featureName?.(value) : undefined;
+                const refName = named && named !== value ? named : null;
                 const single = !isList && !isGeom && (isRef || PICK_PATHS.has(f.path)) && typeof value === 'string' && value !== '';
                 const lit = single && p.onRefHover ? { onMouseEnter: () => p.onRefHover!(f.path, p.refBroken?.(f.path, value) ? null : value), onMouseLeave: () => p.onRefHover!(f.path, null), onFocusCapture: () => p.onRefHover!(f.path, p.refBroken?.(f.path, value) ? null : value), onBlurCapture: () => p.onRefHover!(f.path, null) } : {};
                 return (
@@ -476,15 +505,25 @@ export function FeatureEditor(p: {
                     {isBool ? (
                       <input type="checkbox" checked={Boolean(value)} onChange={(e) => apply(f.path, (e.currentTarget as HTMLInputElement).checked)} />
                     ) : null}
-                    <span class="fedit-fld-label">{labelOf(f)}</span>
+                    {/* an edge list's own count line ("2 edges") already names it under the Edges section title: the label is kept for screen readers only */}
+                    <span class={'fedit-fld-label' + (chips ? ' fedit-sr' : '')}>{labelOf(f, feature.type)}</span>
                     {isList ? (
                       <span class="fedit-ref">
                         {chips ? (
                           <span class="fedit-chips">
                             <span class="fedit-chips-head">
-                              <span class="fedit-count">{items.length === 1 ? t('ui.editor.edgeCount.one') : t('ui.editor.edgeCount', { n: String(items.length) })}</span>
-                              {items.length ? <button type="button" class="fedit-clear" onClick={() => { p.onChipHover?.(null); apply(f.path, []); }}>{t('ui.editor.clearEdges')}</button> : null}
+                              <span class="fedit-count">{seedChips ? (items.length === 1 ? t('ui.editor.seedCount.one') : t('ui.editor.seedCount', { n: String(items.length) })) : faceChips ? (items.length === 1 ? t('ui.editor.faceCount.one') : t('ui.editor.faceCount', { n: String(items.length) })) : items.length === 1 ? t('ui.editor.edgeCount.one') : t('ui.editor.edgeCount', { n: String(items.length) })}</span>
+                              {items.length ? <button type="button" class="fedit-clear" onClick={() => { if (faceChips) p.onRefHover?.(f.path, null); else p.onChipHover?.(null); apply(f.path, []); }}>{t('ui.editor.clearEdges')}</button> : null}
                             </span>
+                            {faceChips ? (
+                            <ChipList
+                              class="fedit-chip-list"
+                              items={items.map((x, i): ChipItem => ({ key: String(i), kind: 'ref', ...(p.refBroken?.(f.path, x) ? { broken: true } : {}), title: String(x), label: seedChips ? (p.featureName?.(String(x)) ?? String(x)) : faceChipName(String(x), i, p.featureName) }))}
+                              removeLabel={() => t(seedChips ? 'ui.editor.removeSeed' : 'ui.editor.removeFace')}
+                              onRemove={(c) => apply(f.path, items.filter((_, j) => String(j) !== c.key))}
+                              onHover={(c) => p.onRefHover?.(f.path, c && !c.broken ? items[Number(c.key)] : null)}
+                            />
+                            ) : (
                             <ChipList
                               class="fedit-chip-list"
                               items={groups.map((g, gi): ChipItem => ({ key: String(g[0]), kind: 'edge', count: g.length, ...(p.refBroken?.('edges', items[g[0]]) ? { broken: true } : {}), title: listText('edges', [items[g[0]]]), label: edgeChipName(items[g[0]], gi, p.featureName) + (g.length > 1 ? ' ' + t('ui.editor.runEdges', { n: String(g.length) }) : '') }))}
@@ -492,6 +531,7 @@ export function FeatureEditor(p: {
                               onRemove={(c) => { const g = groups.find((x) => String(x[0]) === c.key)!; apply(f.path, items.filter((_, j) => !g.includes(j))); }}
                               onHover={(c) => p.onChipHover?.(c && !c.broken ? items[Number(c.key)] : null, c && !c.broken ? (groups.find((x) => String(x[0]) === c.key) ?? []).map((i) => items[i]) : undefined)}
                             />
+                            )}
                           </span>
                         ) : (
                           <>
@@ -520,12 +560,17 @@ export function FeatureEditor(p: {
                       </span>
                     ) : isRef ? (
                       <span class="fedit-ref">
-                        <input {...textAttrs}
-                          type="text"
-                          value={refText}
-                          readonly={picking || isGeom}
-                          onChange={(e) => apply(f.path, (e.currentTarget as HTMLInputElement).value)}
-                        />
+                        {/* a feature reference (the profile sketch) shows the feature's name, not its id; the id is the tooltip, and Pick changes it */}
+                        {refName ? (
+                          <input {...textAttrs} type="text" value={refName} title={value as string} readonly data-ref-name="true" />
+                        ) : (
+                          <input {...textAttrs}
+                            type="text"
+                            value={refText}
+                            readonly={picking || isGeom}
+                            onChange={(e) => apply(f.path, (e.currentTarget as HTMLInputElement).value)}
+                          />
+                        )}
                         {p.onPickRequest ? (
                           <button type="button" class="fedit-pick" onClick={() => p.onPickRequest!(f.path)}>
                             {t('ui.editor.pick', undefined, 'Pick')}
@@ -538,7 +583,7 @@ export function FeatureEditor(p: {
                       </select>
                     ) : kindOf(f) === 'number' || isExprValue(value) ? (
                       <span class="fedit-num">
-                        <ExprInput value={value as number | string} label={labelOf(f)} unit={UNITS[f.path]} integer={INTEGER_FIELDS.has(f.path)} onValue={(v) => apply(f.path, v)} />
+                        <ExprInput value={value as number | string} label={labelOf(f, feature.type)} unit={UNITS[f.path]} integer={INTEGER_FIELDS.has(f.path)} onValue={(v) => apply(f.path, v)} />
                       </span>
                     ) : (
                       <input {...textAttrs}
@@ -547,16 +592,16 @@ export function FeatureEditor(p: {
                         onChange={(e) => apply(f.path, (e.currentTarget as HTMLInputElement).value)}
                       />
                     )}
-                    {chips && picking ? <span class="fedit-pick-note">{t('ui.editor.pickEdgesNote')}</span> : null}
+                    {chips && picking ? <span class="fedit-pick-note">{t(seedChips ? 'ui.editor.pickSeedsNote' : faceChips ? 'ui.editor.pickFacesNote' : 'ui.editor.pickEdgesNote')}</span> : null}
                   </Tag>
                 );
               })}
             </div>
           )}
-        </div>
+        </div></Fragment>
       ))}
       {feature.type === 'pipeCut' ? <div class="fedit-shapes-note" style={{ padding: "4px 12px 8px" }} data-note="pipeCut">{t('ui.editor.pipeCutNote')}</div> : null}
-      {opts ? opts.node : null}
+      {opts && !(opts.before && ordered.some((s) => s.id === opts.before)) ? opts.node : null}
       {shapes.length > 1 ? (
         <div class="fedit-sec">
           <div class="fedit-sec-head"><span class="fedit-sec-title">{t('ui.editor.section.shapes', undefined, 'Shapes')}</span></div>

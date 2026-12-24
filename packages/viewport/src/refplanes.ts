@@ -32,6 +32,21 @@ function labelSprite(text: string, color: string): THREE.Sprite {
   return s;
 }
 
+/** A translucent sheet with a bright outline over a quad (four corners in world space): how a Plane feature is shown when it is the active one or is pointed at in a list.
+ *  `onTop` draws it over the model (a preview that must not vanish inside a body). */
+export function planeSheet(quad: number[][], color: number, opacity: number, onTop: boolean): THREE.Group {
+  const v = quad.slice(0, 4).map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  const sheet = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([v[0]!, v[1]!, v[2]!, v[0]!, v[2]!, v[3]!]), new THREE.MeshBasicMaterial({ color, opacity, transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: !onTop }));
+  const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({ color, depthTest: !onTop }));
+  sheet.userData.pickable = false; edge.userData.pickable = false;
+  const g = new THREE.Group();
+  g.add(sheet, edge);
+  g.renderOrder = onTop ? 9 : 5;
+  g.userData.pickable = false;
+  sheet.renderOrder = edge.renderOrder = g.renderOrder;
+  return g;
+}
+
 /** One plane sheet outlined in screen pixels (the four corners, in order). */
 export interface ScreenSheet { id: RefPlaneId; poly: Array<[number, number]> }
 

@@ -103,7 +103,8 @@ export async function standardViews(doc: DrawingDoc, query: DrawingQuery, names 
   for (const w of wants) {
     if (w.dir) {
       const side = sideOf(w.dir);
-      const fr = projectedFrame(front.x, front.y, side);
+      // the view looks from w.dir (Top is seen from above); first angle only puts it on the other side of the front view
+      const fr = projectedFrame(front.x, front.y, w.dir);
       d.views.push(mkView(d, 'proj', frames[w.name]?.label ?? w.name, fr, [0, 0], { parent: front.id, side }));
     } else if (frames[w.name]) {
       d.views.push(mkView(d, 'std', frames[w.name].label, frames[w.name], [0, 0]));
@@ -164,13 +165,35 @@ export function alignedPos(doc: DrawingDoc, data: Record<string, ViewData | unde
 export async function addProjected(doc: DrawingDoc, query: DrawingQuery, parentId: string, side: 'right' | 'left' | 'up' | 'down', at: V2, onError?: ViewErrorSink): Promise<{ doc: DrawingDoc; data: Record<string, ViewData>; view: DView } | null> {
   const p = doc.views.find((v) => v.id === parentId);
   if (!p) return null;
-  const fr = projectedFrame(p.x, p.y, side);
-  const label = ({ right: 'Right', left: 'Left', up: 'Top', down: 'Bottom' } as const)[side];
+  // placed on `side`; it shows the part seen from that side in third angle, from the opposite side in first angle
+  const look = sideFor(doc.sheet.projection, side);
+  const fr = projectedFrame(p.x, p.y, look);
+  const label = ({ right: 'Right', left: 'Left', up: 'Top', down: 'Bottom' } as const)[look];
   const view = mkView(doc, 'proj', p.kind === 'std' && p.label !== 'Front' ? `Projected ${label}` : label, fr, at, { parent: p.id, side, scale: p.scale });
   const d2 = { ...doc, views: [...doc.views, view] };
   const data = await fetchViews(d2, query, [view.id], { onError });
   if (!data[view.id]) return null;
   return { doc: d2, data, view };
+}
+
+/** The sheet changes between first and third angle: every projected view keeps what it shows and moves to the other side of its
+ *  parent, mirrored about it (a view projected from a projected view follows its parent). Sections and details stay: their cut and
+ *  arrows say which way they look. */
+export function withProjection(doc: DrawingDoc, projection: 'third' | 'first'): DrawingDoc {
+  if (doc.sheet.projection === projection) return doc;
+  const flip = { right: 'left', left: 'right', up: 'down', down: 'up' } as const;
+  const moved = new Map<string, V2>();
+  const views = doc.views.map((v) => {
+    const p = v.parent ? doc.views.find((x) => x.id === v.parent) : undefined;
+    if (!p || !v.side || v.kind !== 'proj') return v;
+    const pNew = moved.get(p.id) ?? p.pos;
+    const d: V2 = [v.pos[0] - p.pos[0], v.pos[1] - p.pos[1]];
+    const across = v.side === 'left' || v.side === 'right';
+    const pos: V2 = [pNew[0] + (across ? -d[0] : d[0]), pNew[1] + (across ? d[1] : -d[1])];
+    moved.set(v.id, pos);
+    return { ...v, side: flip[v.side], pos };
+  });
+  return { ...doc, sheet: { ...doc.sheet, projection }, views };
 }
 
 /** Section view from a cut line on `parent` (vertical at parent u = at, or horizontal at v = at); placed beside the parent. */

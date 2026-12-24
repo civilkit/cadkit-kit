@@ -59,7 +59,7 @@ describe('RenderDialog', () => {
   it('renders with the chosen settings, shows the picture and saves it as <part>-render.png', async () => {
     const w = fakeWorker(), onSave = vi.fn();
     render(<RenderDialog input={input} onSave={onSave} onClose={vi.fn()} spawn={() => w} />);
-    expect(screen.getByTestId('render-estimate').textContent).toMatch(/1600 × 1200 px: roughly 3 s to 6 s \(measured on an Apple M1 laptop/);
+    expect(screen.getByTestId('render-estimate').textContent).toMatch(/1600 × 1200 px · roughly 3 s to 6 s$/);
     fireEvent.change(screen.getByTestId('render-quality'), { target: { value: 'draft' } });
     fireEvent.change(screen.getByTestId('render-bg'), { target: { value: 'transparent' } });
     fireEvent.click(screen.getByTestId('render-go'));

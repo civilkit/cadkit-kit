@@ -3,12 +3,13 @@
 // tested without a browser (optionRules.test.ts) and against the kernel (optionRules.kernel.test.ts).
 // A patch value of null means "remove this field" (the same protocol as holeData.ts and main.tsx opsFromDraft).
 
-import { planeName, viewPlaneIds } from './planeNames';
+import { otherStdPlaneName, planeName, viewPlaneIds } from './planeNames';
 import { t } from './i18n';
 import { sheetManagedPaths } from './sheet/options';
 import { featureLabel } from './featureLabels';
 import { curveManaged } from './curveRules';
 import { procSurfaceManaged } from './procSurfaceRules';
+import { surfaceFormManaged } from './surfaceForms';
 import { boundaryManaged } from './boundaryRules';
 import { axisChoices } from './revolveAxis';
 
@@ -103,20 +104,23 @@ export function managedPaths(type: string): Set<string> {
     case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle', 'face', 'flip', 'startOffset', 'endOffset', 'startDistance', 'endDistance']);
     case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'points', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2', 'startOffset', 'endOffset', 'setback']);
     case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
-    case 'rib': return new Set(['side', 'fillet', 'draft', 'target']);
+    case 'rib': return new Set(['thickness', 'side', 'fillet', 'draft', 'target']);
     case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing', 'twist']);
     case 'sweep': return new Set(['sketch', 'path', 'guides', 'guideMode', 'twist', 'op', 'body', 'target']);
     case 'sphere': return new Set(['center', 'radius', 'op', 'body']);
-    case 'torus': return new Set(['center', 'op', 'body']);
-    case 'coil': return new Set(['center', 'op', 'body', 'revolutions', 'height']);
+    case 'torus': return new Set(['center', 'op', 'body', 'axis', 'majorRadius', 'minorRadius']);
+    case 'coil': return new Set(['center', 'op', 'body', 'revolutions', 'height', 'axis', 'radius', 'wireRadius', 'pitch', 'leftHand']);
+    case 'pipe': return new Set(['path', 'radius', 'wall', 'op', 'body']);
+    case 'dome': return new Set(['height']);
+    case 'boundingSolid': return new Set(['bodies', 'padding', 'op']);
     case 'cellGrid': return new Set(['shape', 'size', 'web', 'pitch', 'stagger', 'margin', 'angle', 'rows', 'columns', 'area', 'depth', 'keepPartial']);
     case 'combine': return new Set(['op', 'keepTools', 'pieces']);
-    case 'moveFace': return new Set(['continue', 'taper']);   // the Continue choice (and, once Straight, the taper) sit in the Press Pull form; Offset keeps the generic fields
+    case 'moveFace': return new Set(['continue', 'taper', 'mode', 'distance', 'flip']);   // Offset: the Continue choice, the distance and Flip sit in the Press Pull form (a translate has no form: optionsFor gives the generic fields)
     case 'pressPull': return new Set(['continue', 'distance', 'taper', 'mode', 'translate', 'flip']);
     case 'moveBody': return new Set(['copy', 'body']);
     case 'scale': return new Set(['factor', 'factors', 'about', 'at', 'origin']);
     case 'sweepBody': return new Set(['translate', 'rotate', 'bodies']);
-    case 'split': return new Set(['offset', 'flip', 'names', 'keep', 'target']);
+    case 'split': return new Set(['plane', 'offset', 'flip', 'names', 'keep', 'target']);
     case 'lipJoint': return new Set(['offset', 'flip', 'names', 'target', 'tongue', 'height', 'width', 'widthRatio', 'inset', 'clearance']);
     case 'deleteBody': return new Set(['bodies']);
     case 'boundarySurface': return boundaryManaged();
@@ -127,14 +131,15 @@ export function managedPaths(type: string): Set<string> {
     case 'cpattern': return new Set(['carryThreads', 'skip', 'axis', 'reverse']);
     case 'mirror': return new Set(['carryThreads', 'plane']);
     case 'draft': return new Set(['neutral']);
+    case 'deleteFace': return new Set(['mode', 'edges']);   // edges: the kernel reads none (they were for the unbuilt fill mode); the mode is a Delete / Heal choice
     case 'axis': return new Set(['refs']);
     case 'splitLine': return new Set(['plane', 'offset', 'flip']);
     case 'knit': return new Set(['surfaces', 'solid']);
     case 'trimSurface': return new Set(['surface', 'toolSurface', 'flip', 'mutual', 'deleteTool']);
     case 'plane': return new Set(['base', 'offset', 'flip', 'axis', 'angle', 'base2']);
     case 'connector': return new Set(['anchor', 'offset', 'flip', 'rotateZ', 'frozenFrame']);
-    case 'thicken': return new Set(['thickness', 'thicknessAt', 'surface', 'surfaces']);
-    default: { const sheet = sheetManagedPaths(type); if (sheet.size) return sheet; const curve = curveManaged(type); return curve.size ? curve : procSurfaceManaged(type); }
+    case 'thicken': return new Set(['thickness', 'thicknessAt', 'surface', 'surfaces', 'side']);
+    default: { const sheet = sheetManagedPaths(type); if (sheet.size) return sheet; const curve = curveManaged(type); if (curve.size) return curve; const form = surfaceFormManaged(type); return form.size ? form : procSurfaceManaged(type); }
   }
 }
 export const hasOptions = (type: string): boolean => managedPaths(type).size > 0;
@@ -315,8 +320,11 @@ export function planeBaseChoices(doc: { features?: unknown[] } | null | undefine
   }
   const cur = current as RefLike;
   if (cur?.kind === 'face' && cur.id) out.push([`face:${cur.id}`, t('opt.plane.face', { id: cur.id })]);
+  // a standard plane the view does not offer (Top or Right of a Y-up part, or a default written as such, seen in a Z-up view) stays listed, so the list never shows blank
+  else if (cur?.kind === 'std' && cur.id && !out.some(([v]) => v === `std:${cur.id}`)) out.push([`std:${cur.id}`, otherStdPlaneName(cur.id)]);
   return out;
 }
+
 
 // ---- Reference plane modes: what each needs (the kernel's reading, pinned by refPlane.kernel.test.ts) ----
 
@@ -587,6 +595,25 @@ export function patchFilletDistances(eff: Wire, on: boolean): Wire {
   }
   return { filletType: null, radius: distancesOf(eff)[0], distance: null, distance2: null };
 }
+/** The fillet's type, the first choice of the panel (SolidWorks' Fillet type, Fusion's Type, Onshape's tabs): one constant radius, a variable radius,
+ *  two distances (an asymmetric round) or a full round. The wire keeps them as `filletType` (absent = constant). */
+export type FilletKind = 'constant' | 'variable' | 'distances' | 'fullRound';
+export const FILLET_KINDS: FilletKind[] = ['constant', 'variable', 'distances', 'fullRound'];
+export const filletKindOf = (eff: Wire): FilletKind => (filletFullRound(eff) ? 'fullRound' : filletVariable(eff) ? 'variable' : filletDistances(eff) ? 'distances' : 'constant');
+/** Patch for choosing a fillet type: leaves the current type through its own off-patch (which keeps the size as the constant radius), then
+ *  enters the new one from that. Choosing the current type is no change. */
+export function patchFilletKind(eff: Wire, kind: FilletKind): Wire | null {
+  const from = filletKindOf(eff);
+  if (from === kind) return null;
+  const off = from === 'variable' ? patchFilletVariable(eff, false) : from === 'distances' ? patchFilletDistances(eff, false) : from === 'fullRound' ? patchFilletFullRound(eff, false) : {};
+  const mid = { ...eff, ...off };
+  const on = kind === 'variable' ? patchFilletVariable(mid, true) : kind === 'distances' ? patchFilletDistances(mid, true) : kind === 'fullRound' ? patchFilletFullRound(mid, true) : {};
+  return { ...off, ...on };
+}
+/** The kernel's reason a fillet type is refused for the picked edges ('' when it is allowed or not asked). */
+export function filletKindRefusal(reply: BlendOptionsReply | null | undefined, kind: FilletKind): string {
+  return kind === 'variable' ? filletRefusal(reply, 'variableRadius') : kind === 'distances' ? filletRefusal(reply, 'distances') : kind === 'fullRound' ? filletRefusal(reply, 'fullRound') : '';
+}
 export const patchDistance = (eff: Wire, index: 0 | 1, value: number): Wire => { const d = distancesOf(eff); d[index] = value; return { distance: d[0], distance2: d[1] }; };
 
 export type SweepMotion = 'slide' | 'turn' | 'screw';
@@ -596,4 +623,25 @@ export function sweepMotionPatch(to: SweepMotion, eff: Wire): Wire {
   if (to === 'slide') return { rotate: null, translate: [20, 0, 0] };
   const { rise, ...turn } = (eff.rotate && typeof eff.rotate === 'object' ? eff.rotate : { axis: 'z', angle: 90 }) as Record<string, unknown>;
   return { translate: null, rotate: to === 'screw' ? { ...turn, rise: rise ?? 10 } : turn };
+}
+
+/** The offset written the other way: a number negated, an expression `=e` as `=-(e)` (and back), empty or 0 stays as it is. */
+export function negateOffset(v: unknown): unknown {
+  if (typeof v === 'number') return v === 0 ? v : -v;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const s = v.trim();
+    const m = /^=-\((.*)\)$/.exec(s);
+    if (m) return '=' + m[1];
+    const n = Number(s);
+    if (Number.isFinite(n)) return n === 0 ? n : -n;
+    return '=-(' + s.replace(/^=/, '') + ')';
+  }
+  return v;
+}
+/** Flip of a split (or lip joint) plane: the kernel turns the normal AND measures the offset along the turned normal, so a plain flip moved the
+ *  plane to the other side (a split 4 mm up became 4 mm down and cut nothing). The form flips which side is "below" and keeps the plane where it is. */
+export function splitFlipPatch(eff: { offset?: unknown }, on: boolean): Wire {
+  const off = eff.offset;
+  const moved = off !== undefined && off !== null && off !== '' && off !== 0;
+  return { flip: on ? true : null, ...(moved ? { offset: negateOffset(off) } : {}) };
 }

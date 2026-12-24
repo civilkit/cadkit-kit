@@ -188,6 +188,10 @@ describe('the transform tools', () => {
     const o = run(scaleTool, rectDraft(10, 5), [mv(0, 0), click(0, 0), mv(5, 0), mv(10, 0), click(10, 0)], { entities: all4 });
     expect(pt(o.draft, 'p3').x).toBe(20);
   });
+  it('scale: the factor box is a plain ratio, not a length (a variable made from it has no mm unit)', () => {
+    const o = run(scaleTool, rectDraft(10, 5), [mv(0, 0), click(0, 0), mv(5, 0)], { entities: all4 });
+    expect(o.fields.find((f) => f.id === 'f')?.unit).toBe('ratio');
+  });
   it('xformOf snaps a near-axis move to the axis', () => {
     const s: TransformState = { phase: 'set', selected: [], n: 0, base: { x: 0, y: 0 }, ptr: { x: 10, y: 0.05 } };
     expect(xformOf('move', s, DEFAULT_SETTINGS)).toEqual({ kind: 'move', dx: 10, dy: 0 });

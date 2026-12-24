@@ -100,7 +100,7 @@ describe('PluginPanel', () => {
     const m = mount(sel('case', 'civilkit.enclosures', { width: 120 }));
     fireEvent.click(m.q('[data-testid="plugin-apply"]')!);
     fireEvent.click(m.q('[data-testid="plugin-back"]')!);
-    fireEvent.click(m.q('[data-testid="plugin-cancel"]')!);
+    fireEvent.click(m.q('[data-testid="plugin-close"]')!);
     fireEvent.keyDown(m.q('[data-testid="plugin-panel"]')!, { key: 'Escape' });
     expect([m.log.applies, m.log.backs, m.log.cancels]).toEqual([1, 1, 2]);
     fireEvent.click(m.q('[data-testid="plugin-reset"]')!);
@@ -188,6 +188,19 @@ describe('PluginPanel', () => {
       expect([...reg2.options].map((o) => o.textContent)).toEqual(['Add a region…', 'Outline, region 1', 'Outline, region 2']);
       fireEvent.change(reg2, { target: { value: 'F1/e1' } });
       expect(m.log.changes.at(-1)).toMatchObject({ shape: [{ type: 'profile', sketch: 'F1', region: 'e1', index: 0 }] });
+    });
+  });
+  describe('a preview that overlaps the document', () => {
+    const view = (overlap: boolean, busy = false) => <PluginPanel registry={registry} sel={sel('case', 'civilkit.enclosures')} onPick={() => {}} onChange={() => {}} onApply={() => {}} onBack={() => {}} onCancel={() => {}} overlap={overlap} busy={busy} />;
+    it('shows one amber line asking for another Place, and none while the preview builds or when it is clear', () => {
+      const r = render(view(true));
+      const note = r.container.querySelector('[data-testid="plugin-overlap"]')!;
+      expect(note.textContent).toBe('This preview overlaps existing bodies: choose another Place');
+      expect(note.className).toContain('warn');
+      r.rerender(view(true, true));
+      expect(r.container.querySelector('[data-testid="plugin-overlap"]')).toBeNull();
+      r.rerender(view(false));
+      expect(r.container.querySelector('[data-testid="plugin-overlap"]')).toBeNull();
     });
   });
 });

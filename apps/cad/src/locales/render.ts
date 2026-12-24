@@ -37,7 +37,7 @@ export const renderStrings: Record<string, string | Record<string, string>> = {
   'render.floor': 'Floor shadow',
   'render.floor.tip': 'A floor under the part that shows only its shadow.',
   'render.download': 'The first render downloads the renderer (about {size} MB) and keeps it in the browser; later renders start straight away.',
-  'render.estimate': '{width} × {height} px: roughly {low} to {high} (measured on an Apple M1 laptop, quiet to busy; the tile pool uses extra cores where it can). It depends on your computer.',
+  'render.estimate': '{width} × {height} px · roughly {low} to {high}', 'render.estimate.more': 'The time was measured on an Apple M1 laptop, quiet to busy; the tile pool uses extra cores where it can. It depends on your computer.', 'render.more': 'About this render',
   'render.manyTriangles': 'This part has {count} triangles: the render will be slow and may run out of memory in the browser.',
   'render.running': 'Rendering… {seconds} s (usually {low} to {high})',
   'render.note': 'Renders on the computer\'s processor in the background (the path-traced qualities in a pool of workers); the look differs from the 3D view.',

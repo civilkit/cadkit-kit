@@ -74,7 +74,7 @@ describe('MarineWizard', () => {
     m.go('blade');
     for (const k of ['rake', 'pitchProgress']) {
       expect(m.input(k), k).toBeTruthy();
-      expect(m.input(k).getAttribute('title')?.length, k).toBeGreaterThan(20);
+      expect(m.input(k).closest('[data-path]')?.getAttribute('title')?.length, k).toBeGreaterThan(20);
     }
     expect(m.input('rake').value).toBe('0'); expect(m.input('pitchProgress').value).toBe('0');
     m.set('rake', '12');
@@ -168,7 +168,8 @@ describe('MarineWizard', () => {
     expect(m.q('[data-testid="marine-dup"]')).toBeTruthy();
     fireEvent.click(m.q('[data-testid="marine-create"]'));
     expect(m.creates.length).toBe(0);
-    expect(m.q('[data-testid="marine-create"]').textContent).toBe('Insert anyway');
+    expect(m.q('[data-testid="marine-create"]').getAttribute('aria-label')).toBe('Insert anyway');
+    expect(m.q('[data-testid="marine-insert-anyway"]')).not.toBeNull();   // the warning offers the same, as a button with words
     fireEvent.click(m.q('[data-testid="marine-create"]'));
     expect(m.creates.length).toBe(1);
     expect(m.creates[0].shaftZ).toBe(0);

@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/preact';
 import { InspectPanel, scrollMassIntoView, type InspectProps } from './InspectPanel';
 import { massView } from './mass';
+import { setPlaneUp } from '../planeNames';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); setPlaneUp('y'); });
 
 function setup(o: Partial<InspectProps> = {}) {
   const p: InspectProps = {
@@ -238,5 +239,16 @@ describe('the order of the cards', () => {
     expect(first({})).toBe('Mass properties');
     cleanup();
     expect(first({ measuring: true })).toBe('Measure');
+  });
+});
+
+describe('InspectPanel section planes follow the up axis', () => {
+  it('with Z up the Front button cuts the upright XZ plane (std top) and Top cuts the ground (std front)', () => {
+    setPlaneUp('z');
+    const { p, getByText } = setup();
+    fireEvent.click(getByText('Front'));
+    expect(p.onSectionPlane).toHaveBeenLastCalledWith('top');
+    fireEvent.click(getByText('Top'));
+    expect(p.onSectionPlane).toHaveBeenLastCalledWith('front');
   });
 });

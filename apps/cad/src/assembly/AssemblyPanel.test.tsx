@@ -35,14 +35,20 @@ function host(over: Partial<AsmHost> = {}) {
 }
 const mount = (h: AsmHost, section: Section = 'parts') => render(<AssemblyPanel host={h} section={section} onSection={() => {}} />);
 const btn = (c: HTMLElement, label: string) => c.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
+/** Open a remembered section (EditorSection) if it is closed. */
+const openSec = (r: ReturnType<typeof mount>, id: string) => { const sec = r.container.querySelector(`.fedit-sec[data-section="${id}"]`)!; if (sec.classList.contains('closed')) fireEvent.click(sec.querySelector('.fedit-sec-head')!); };
+/** The mate editor's confirm (the header tick): Apply for a new mate, Update for an edited one. */
+const confirm = (r: ReturnType<typeof mount>) => r.container.querySelector('[data-panel="mate-editor"] .fedit-confirm') as HTMLButtonElement;
+/** Select a component row and return its detail panel (placement and actions). */
+const detail = (r: ReturnType<typeof mount>, i: number) => { fireEvent.click(r.container.querySelectorAll('.asm-row')[i]); return r.container.querySelector('.asm-detail') as HTMLElement; };
 
 describe('mate picking', () => {
-  const armed = (r: ReturnType<typeof mount>) => [...r.container.querySelectorAll('.asm-ref button.btn')].map((b) => b.getAttribute('aria-pressed') === 'true');
+  const armed = (r: ReturnType<typeof mount>) => [...r.container.querySelectorAll('.asm-ref button.fedit-pick')].map((b) => b.getAttribute('aria-pressed') === 'true');
   it('a face selected beforehand fills the first slot and the second is armed', () => {
     const { h } = host({ selection: ['F2.C0@F2.1'] });
     const r = mount(h, 'mates');
     fireEvent.click(r.getByText('New mate'));
-    expect(r.container.textContent).toContain('Bolt: F2.C0@F2.1');
+    expect(r.container.textContent).toContain('Bolt \u00B7 F2.C0');
     expect(armed(r)).toEqual([false, true]);
   });
   it('picking moves on by itself, previews when both are in, and says why a click was ignored', async () => {
@@ -66,6 +72,7 @@ describe('the first part inserted', () => {
   const insertSample = async (over: Partial<AsmHost>) => {
     const { h, calls } = host(over);
     const r = mount(h);
+    openSec(r, 'asm.insert');
     await waitFor(() => expect(r.container.querySelectorAll('option').length).toBeGreaterThan(1));
     fireEvent.change(r.getByLabelText('Sample part'), { target: { value: '/s1.ckpart' } });
     await waitFor(() => expect(r.container.querySelector('.asm-chosen')).toBeTruthy());
@@ -92,6 +99,7 @@ describe('AssemblyPanel parts', () => {
   it('inserts a chosen sample with its placement', async () => {
     const { h, calls } = host();
     const r = mount(h);
+    openSec(r, 'asm.insert');
     await waitFor(() => expect(r.container.querySelectorAll('option').length).toBeGreaterThan(1));
     fireEvent.change(r.getByLabelText('Sample part'), { target: { value: '/s1.ckpart' } });
     await waitFor(() => expect(r.container.querySelector('.asm-chosen')?.textContent).toBe('Sample one'));
@@ -109,7 +117,8 @@ describe('AssemblyPanel parts', () => {
     const noMat = () => { const p = part('Sample one') as Record<string, unknown>; delete p.material; return p; };
     const { h, calls } = host({ doc: doc as never, readUrl: async (u) => JSON.stringify(u === '/s1.ckpart' ? { ...noMat(), features: [{ type: 'sketch', id: 'F1' }] } : part('Sample one')) });
     const r = mount(h);
-    await waitFor(() => expect(r.container.querySelectorAll('option').length).toBeGreaterThan(1));
+    await waitFor(() => expect(h.samples).toBeTruthy());
+    await new Promise((res) => setTimeout(res, 0));
     fireEvent.click(r.container.querySelector('[data-action="refresh-all"]') as HTMLElement);
     await waitFor(() => expect(calls.edits.length).toBe(1));
     // F1 changed (its features differ) and keeps its brass; F2 is already current (steel kept); F3's source is not in the list
@@ -128,34 +137,40 @@ describe('AssemblyPanel parts', () => {
     cleanup();
     expect(mount(host().h).container.querySelector('[data-action="update-all-links"]')).toBeNull();   // nothing linked, no button
   });
-  it('a component row has an Edit part button that asks the app to open that component\'s own part', () => {
+  it('a selected component has an Edit part button that asks the app to open that component\'s own part', () => {
     const opened: string[] = [];
     const r = mount(host({ editPart: (id) => { opened.push(id); } }).h);
-    const b = [...r.container.querySelectorAll('button[data-action="edit-part"]')] as HTMLButtonElement[];
-    expect(b.length).toBe(2);   // the two components, not the mate
-    fireEvent.click(b[1]);
+    expect(r.container.querySelector('button[data-action="edit-part"]')).toBeNull();   // the actions show for the selected row only
+    fireEvent.click(detail(r, 1).querySelector('button[data-action="edit-part"]')!);
     expect(opened).toEqual(['F2']);
     cleanup();
-    expect(mount(host().h).container.querySelector('button[data-action="edit-part"]')).toBeNull();   // an app that cannot edit parts shows no button
+    const plain = mount(host().h);
+    expect(detail(plain, 1).querySelector('button[data-action="edit-part"]')).toBeNull();   // an app that cannot edit parts shows no button
+  });
+  it('a component row keeps its name readable: the row holds only the name, the DOF and the eye; the rest is in the selected row', () => {
+    const r = mount(host({ editPart: () => {} }).h);
+    const row = r.container.querySelectorAll('.asm-row')[1] as HTMLElement;
+    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Hide']);
+    expect(row.querySelector('.asm-name')?.textContent).toBe('Bolt');
   });
   it('shows, suppresses, floats and deletes a component (with its mate) through ops', async () => {
     const { h, calls } = host();
     const r = mount(h);
     const bolt = r.container.querySelectorAll('.asm-row')[1] as HTMLElement;
     fireEvent.click(btn(bolt, 'Hide')); expect(calls.hidden).toEqual(['F2']);
-    fireEvent.click(btn(bolt, 'Suppress')); expect(calls.edits[0]).toEqual([{ op: 'set', id: 'F2', path: 'suppressed', value: true }]);
-    fireEvent.click(btn(bolt, 'Fix')); expect(calls.edits[1]).toEqual([{ op: 'set', id: 'F2', path: 'fixed', value: true }]);
-    fireEvent.click(btn(bolt, 'Delete component'));
+    const d = detail(r, 1);
+    fireEvent.click(btn(d, 'Suppress')); expect(calls.edits[0]).toEqual([{ op: 'set', id: 'F2', path: 'suppressed', value: true }]);
+    fireEvent.click(btn(d, 'Fix')); expect(calls.edits[1]).toEqual([{ op: 'set', id: 'F2', path: 'fixed', value: true }]);
+    fireEvent.click(btn(d, 'Delete component'));
     await waitFor(() => expect(calls.edits.length).toBe(3));
     expect(calls.edits[2].map((o) => (o as { id: string }).id)).toEqual(['F3', 'F2']);
   });
   it('rename commits a set of name; a click selects the faces of the component', async () => {
     const { h, calls } = host();
     const r = mount(h);
-    const bolt = r.container.querySelectorAll('.asm-row')[1] as HTMLElement;
-    fireEvent.click(bolt);
+    const d = detail(r, 1);
     expect(calls.selects.at(-1)).toEqual(['F2.C0@F2.1', 'F4.S.e1@F2.1']);
-    fireEvent.click(btn(bolt, 'Rename'));
+    fireEvent.click(btn(d, 'Rename'));
     const input = r.container.querySelector('input.inline-name') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'Screw' } }); input.value = 'Screw';
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -178,15 +193,15 @@ describe('AssemblyPanel mates', () => {
     const r = mount(h, 'mates');
     fireEvent.click(r.getByText('New mate'));
     expect(r.container.querySelector('option[value="cam"]')).toBeNull();   // not built: not offered
-    expect((r.getByText('Apply') as HTMLButtonElement).disabled).toBe(true);
+    expect(confirm(r).getAttribute('aria-disabled')).toBe('true');
     // a new mate is already picking its first face
     r.rerender(<AssemblyPanel host={{ ...h, selection: ['F2.C0@F2.1'] }} section="mates" onSection={() => {}} />);
-    await waitFor(() => expect(r.container.textContent).toContain('Bolt: F2.C0@F2.1'));
+    await waitFor(() => expect(r.container.textContent).toContain('Bolt \u00B7 F2.C0'));
     r.rerender(<AssemblyPanel host={{ ...h, selection: [] }} section="mates" onSection={() => {}} />);   // arming a pick clears the selection
     r.rerender(<AssemblyPanel host={{ ...h, selection: ['F2.C1@F1.1'] }} section="mates" onSection={() => {}} />);
-    await waitFor(() => expect(r.container.textContent).toContain('Block: F2.C1@F1.1'));
+    await waitFor(() => expect(r.container.textContent).toContain('Block \u00B7 F2.C1'));
     fireEvent.click(r.getByLabelText('Flip'));
-    fireEvent.click(r.getByText('Apply'));
+    fireEvent.click(confirm(r));
     await waitFor(() => expect(calls.edits.length).toBe(1));
     expect(calls.edits[0][0]).toEqual({ op: 'add', feature: { type: 'mate', kind: 'coincident', a: 'F2.C0@F2.1', b: 'F2.C1@F1.1', flip: true } });
   });
@@ -196,7 +211,7 @@ describe('AssemblyPanel mates', () => {
     expect(r.container.textContent).toContain('mateGeometry');
     fireEvent.click(btn(r.container.querySelector('.asm-row') as HTMLElement, 'Edit'));
     fireEvent.click(r.getByLabelText('Flip'));
-    fireEvent.click(r.getByText('Update'));
+    fireEvent.click(confirm(r));
     await waitFor(() => expect(calls.edits.length).toBe(1));
     expect(calls.edits[0]).toEqual([{ op: 'set', id: 'F3', path: 'flip', value: true }]);
   });
@@ -245,10 +260,10 @@ describe('AssemblyPanel degrees-of-freedom report', () => {
 
 describe('AssemblyPanel mate kinds', () => {
   const pick = async (r: ReturnType<typeof mount>, h: AsmHost, i: number, face: string) => {
-    const b = r.container.querySelectorAll('.asm-ref button.btn')[i] as HTMLButtonElement;
+    const b = r.container.querySelectorAll('.asm-ref button.fedit-pick')[i] as HTMLButtonElement;
     if (b.getAttribute('aria-pressed') !== 'true') fireEvent.click(b);
     r.rerender(<AssemblyPanel host={{ ...h, selection: [face] }} section="mates" onSection={() => {}} />);
-    await waitFor(() => expect(r.container.textContent).toContain(face));
+    await waitFor(() => expect(r.container.querySelector(`.asm-ref-v[title="${face}"]`)).toBeTruthy());
     r.rerender(<AssemblyPanel host={{ ...h, selection: [] }} section="mates" onSection={() => {}} />);
   };
   it('offers every kind the kernel solves, and none it does not yet', () => {
@@ -257,6 +272,14 @@ describe('AssemblyPanel mate kinds', () => {
     fireEvent.click(r.getByText('New mate'));
     for (const k of ['angle', 'perpendicular', 'tangent', 'lock', 'symmetric', 'width', 'limits', 'hinge', 'slot', 'screw', 'gear', 'rackPinion']) expect((r.container.querySelector(`option[value="${k}"]`) as HTMLOptionElement).disabled).toBe(false);
     for (const k of ['profileCenter', 'path', 'linearCoupler', 'cam', 'universalJoint']) expect(r.container.querySelector(`option[value="${k}"]`)).toBeNull();
+    // face mates first; connector joints last, and greyed with the reason while no part has a mate connector
+    expect([...r.container.querySelectorAll('optgroup')].map((g) => g.getAttribute('label'))).toEqual(['Standard', 'Advanced', 'Mechanical', 'Connector joints']);
+    const rev = r.container.querySelector('option[value="revolute"]') as HTMLOptionElement;
+    expect(rev.disabled).toBe(true);
+    expect(rev.title).toContain('mate connector');
+    // a concentric mate has no Flip (the kernel ignores it)
+    fireEvent.change(r.getByLabelText('Kind'), { target: { value: 'concentric' } });
+    expect(r.queryByLabelText('Flip')).toBeNull();
   });
   it('a gear mate: ratio and Drive fields, the test slider previews the motion, Apply writes ratio and angle', async () => {
     const previews: EditOp[][] = [];
@@ -269,7 +292,7 @@ describe('AssemblyPanel mate kinds', () => {
     fireEvent.input(r.getByLabelText('Test drive'), { target: { value: '40' } });
     await waitFor(() => expect(previews.at(-1)?.[0]).toMatchObject({ op: 'add', feature: { kind: 'gear', ratio: 2, angle: 40, flip: false } }));
     expect((r.getByLabelText('Drive') as HTMLInputElement).value).toBe('40');
-    fireEvent.click(r.getByText('Apply'));
+    fireEvent.click(confirm(r));
     await waitFor(() => expect(calls.edits.length).toBe(1));
     expect(calls.edits[0][0]).toMatchObject({ op: 'add', feature: { type: 'mate', kind: 'gear', a: 'F2.C0@F2.1', b: 'F2.C1@F1.1', ratio: 2, angle: 40 } });
   });
@@ -279,7 +302,7 @@ describe('AssemblyPanel mate kinds', () => {
     const r = mount(h, 'mates');
     fireEvent.click(btn(r.container.querySelectorAll('.asm-row')[1] as HTMLElement, 'Edit'));
     fireEvent.click(r.container.querySelector('button[aria-label^="Clear"]') as HTMLElement);
-    fireEvent.click(r.getByText('Update'));
+    fireEvent.click(confirm(r));
     await waitFor(() => expect(calls.edits.length).toBe(1));
     expect(calls.edits[0][0]).toEqual({ op: 'replace', id: 'F4', feature: { type: 'mate', kind: 'hinge', id: 'F4', a: 'F2.C0@F2.1', b: 'F2.C1@F1.1' } });
   });
@@ -298,12 +321,12 @@ describe('AssemblyPanel mate kinds', () => {
     fireEvent.change(r.getByLabelText('Kind'), { target: { value: 'revolute' } });
     fireEvent.change(r.getByLabelText('First'), { target: { value: 'I1:C_TOP' } });
     fireEvent.change(r.getByLabelText('Second'), { target: { value: 'I2:C_BOT' } });
-    fireEvent.input(r.getByLabelText('Offset (mm) Z'), { target: { value: '5' } });
+    fireEvent.input(r.getByLabelText('Offset Z'), { target: { value: '5' } });
     fireEvent.input(r.getByLabelText('Rotate Z'), { target: { value: '90' } });
     fireEvent.input(r.getByLabelText('Minimum'), { target: { value: '-20' } });
     fireEvent.input(r.getByLabelText('Maximum'), { target: { value: '20' } });
     fireEvent.click(r.getByText('Flip'));
-    fireEvent.click(r.getByText('Apply'));
+    fireEvent.click(confirm(r));
     await waitFor(() => expect(calls.edits.length).toBe(1));
     expect(calls.edits[0][0]).toEqual({
       op: 'add',
@@ -356,7 +379,7 @@ describe('AssemblyPanel interference, BOM and explode', () => {
     const r = mount(h, 'explode');
     fireEvent.input(r.getByLabelText('Spread'), { target: { value: '1.5' } });
     fireEvent.change(r.getByLabelText('Direction'), { target: { value: 'z' } });
-    fireEvent.input(r.getByLabelText('Offset (mm)'), { target: { value: '40' } });
+    fireEvent.input(r.getByLabelText('Drag the offset'), { target: { value: '40' } });
     fireEvent.click(r.getByText('Reset'));
     expect(calls.explode).toEqual([{ spread: 1.5 }, { dir: 'z' }, { manual: { F1: [0, 0, 40] } }, { spread: 0, dir: 'auto', manual: {} }]);
   });

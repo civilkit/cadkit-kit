@@ -14,6 +14,9 @@ export const setPlaneUp = (u: UpAxis): void => { up = u; };
 
 /** The three planes the app offers as Front, Top and Right for the current up axis. */
 export const viewPlaneIds = (): readonly PlaneId[] => (up === 'z' ? ['xz', 'front', 'yz'] : ['front', 'top', 'right']);
+/** The kernel's standard section planes (front XY, top XZ, right ZY) in the order the app names them Front, Top, Right for the current
+ *  up axis: with Z up the upright Front is the kernel's top (normal Y) and the ground (Top) is the kernel's front. Label them with planeRole. */
+export const sectionPlaneOrder = (): readonly ('front' | 'top' | 'right')[] => (up === 'z' ? ['top', 'front', 'right'] : ['front', 'top', 'right']);
 /** The plane lying flat for the current up axis. */
 export const groundPlaneId = (): 'front' | 'top' => (up === 'z' ? 'front' : 'top');
 
@@ -30,3 +33,5 @@ export const planeRole = (id: string): 'front' | 'top' | 'right' => planeName(id
 export const planeShort = (id: string): string => planeName(id).replace(/ Plane$/, '');
 const TAG: Record<PlaneId, string> = { front: 'XY', top: 'XZ', right: 'ZY', xz: 'XZ', yz: 'YZ' };
 export const planeTag = (id: string): string => TAG[id as PlaneId] ?? '';
+/** The name of a standard plane the view does not list (Top or Right of a Y-up part seen with Z up): its view name and its axes, "Right Plane (ZY)", so it is told apart from the listed plane of the same name. */
+export const otherStdPlaneName = (id: string): string => (planeTag(id) ? `${planeName(id)} (${planeTag(id)})` : planeName(id));

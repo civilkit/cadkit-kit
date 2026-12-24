@@ -201,7 +201,7 @@ export function GearEditor(p: GearEditorProps): JSX.Element {
         {hb ? <div class="thread-hint" data-testid="gear-hb-note">{t('gear.r.contactNoteHb')}</div> : null}
         {ro.warnings.map((w) => <div key={w} class="thread-fit warn" role="status" data-warning={w}>
           <span>{warn(w)}</span>
-          {w === 'undercut' && ro.minShift > 0 ? <button type="button" data-testid="gear-use-shift" onClick={() => change({ shift: ro.minShift })}>{t('gear.useShift', { x: fmt(ro.minShift, 2) })}</button> : null}
+          {w === 'undercut' && ro.minShift > 0 ? <button type="button" class="btn" data-testid="gear-use-shift" onClick={() => change({ shift: ro.minShift })}>{t('gear.useShift', { x: fmt(ro.minShift, 2) })}</button> : null}
         </div>)}
       </Section>
 

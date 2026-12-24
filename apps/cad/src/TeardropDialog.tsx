@@ -52,43 +52,42 @@ export function TeardropDialog(p: { hole: Pick<FastenHole, 'mouth' | 'out' | 'di
     <div class="dlg-back" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
       <div class="dlg discard-dlg teardrop" role="dialog" aria-label={t('teardrop.title')} data-testid="teardrop">
         <div class="dlg-head"><b>{t('teardrop.title')}</b></div>
-        <div class="discard-body teardrop-body">
-          <p class="teardrop-line" data-testid="teardrop-hole">{t('teardrop.hole', { diameter: Math.round(p.hole.diameter * 100) / 100, depth })}</p>
-          <label class="teardrop-row" title={t('teardrop.toward.tip')}>
-            <span>{t('teardrop.toward')}</span>
+        <div class="discard-body teardrop-body fedit-sec-fields">
+          <div class="thread-hint wiz-note" data-testid="teardrop-hole">{t('teardrop.hole', { diameter: Math.round(p.hole.diameter * 100) / 100, depth })}</div>
+          <label class="fedit-fld" title={t('teardrop.toward.tip')}>
+            <span class="fedit-fld-label">{t('teardrop.toward')}</span>
             <select data-testid="teardrop-toward" aria-invalid={!res.ok && res.issue === 'parallel'} value={toward} onChange={(e) => setToward((e.currentTarget as HTMLSelectElement).value)}>
               {AXES.map((x) => <option key={x.id} value={x.id}>{axisText(x.id, p.up)}</option>)}
             </select>
           </label>
-          <label class="teardrop-row" title={t('teardrop.rotate.tip')}>
-            <span>{t('teardrop.rotate')}</span>
-            <input type="number" step="5" value={rotate} data-testid="teardrop-rotate" onInput={(e) => setRotate((e.currentTarget as HTMLInputElement).value)} /> <small>°</small>
+          <label class="fedit-fld" title={t('teardrop.rotate.tip')}>
+            <span class="fedit-fld-label">{t('teardrop.rotate')}</span>
+            <span class="fedit-num"><input type="number" step="5" value={rotate} data-testid="teardrop-rotate" onInput={(e) => setRotate((e.currentTarget as HTMLInputElement).value)} /><span class="fedit-unit">°</span></span>
           </label>
-          <label class="teardrop-row" title={t('teardrop.angle.tip')}>
-            <span>{t('teardrop.angle')}</span>
-            <input type="number" step="1" min="20" max="60" value={angle} aria-invalid={!res.ok && res.issue === 'halfAngle'} data-testid="teardrop-angle" onInput={(e) => setAngle((e.currentTarget as HTMLInputElement).value)} /> <small>°</small>
+          <label class="fedit-fld" title={t('teardrop.angle.tip')}>
+            <span class="fedit-fld-label">{t('teardrop.angle')}</span>
+            <span class="fedit-num"><input type="number" step="1" min="20" max="60" value={angle} aria-invalid={!res.ok && res.issue === 'halfAngle'} data-testid="teardrop-angle" onInput={(e) => setAngle((e.currentTarget as HTMLInputElement).value)} /><span class="fedit-unit">°</span></span>
           </label>
-          <label class="teardrop-row" title={t('teardrop.flat.tip')}>
-            <span>{t('teardrop.flat')}</span>
+          <label class="fedit-fld bool" title={t('teardrop.flat.tip')}>
             <input type="checkbox" checked={flat} data-testid="teardrop-flat" onChange={(e) => setFlat((e.currentTarget as HTMLInputElement).checked)} />
+            <span class="fedit-fld-label">{t('teardrop.flat')}</span>
           </label>
           {flat ? (
-            <label class="teardrop-row">
-              <span>{t('teardrop.flatAt')}</span>
-              <input type="number" step="0.1" value={flatAt} aria-invalid={!res.ok && res.issue === 'flatAt'} data-testid="teardrop-flatat" onInput={(e) => setFlatAt((e.currentTarget as HTMLInputElement).value)} /> <small>mm</small>
+            <label class="fedit-fld">
+              <span class="fedit-fld-label">{t('teardrop.flatAt')}</span>
+              <span class="fedit-num"><input type="number" step="0.1" value={flatAt} aria-invalid={!res.ok && res.issue === 'flatAt'} data-testid="teardrop-flatat" onInput={(e) => setFlatAt((e.currentTarget as HTMLInputElement).value)} /><span class="fedit-unit">mm</span></span>
             </label>
           ) : null}
           {res.ok
-            ? <p class="teardrop-line" data-testid="teardrop-reach">{t('teardrop.reach', { reach: Math.round(res.plan.reach * 100) / 100, wide: Math.round((opts.halfAngle ?? 45) * 2) })}</p>
-            : <p class="teardrop-issue" role="alert" data-testid="teardrop-issue" data-issue={res.issue}>{issueText(res.issue)}</p>}
+            ? <div class="thread-hint wiz-note" data-testid="teardrop-reach">{t('teardrop.reach', { reach: Math.round(res.plan.reach * 100) / 100, wide: Math.round((opts.halfAngle ?? 45) * 2) })}</div>
+            : <div class="thread-fit bad" role="alert" data-testid="teardrop-issue" data-issue={res.issue}>{issueText(res.issue)}</div>}
           {others.length ? (
-            <label class="teardrop-row">
-              <span>{t('teardrop.all')}</span>
+            <label class="fedit-fld bool">
               <input type="checkbox" checked={all} data-testid="teardrop-all" onChange={(e) => setAll((e.currentTarget as HTMLInputElement).checked)} />
-              <small>{t('teardrop.all.count', { count: others.length + 1 })}</small>
+              <span class="fedit-check-text"><span class="fedit-fld-label">{t('teardrop.all')}</span><span class="fedit-sub">{t('teardrop.all.count', { count: others.length + 1 })}</span></span>
             </label>
           ) : null}
-          <small class="teardrop-note">{t('teardrop.note')}</small>
+          <div class="thread-hint wiz-note teardrop-note">{t('teardrop.note')}</div>
         </div>
         <div class="discard-actions">
           <button class="rb-btn" data-testid="teardrop-cancel" onClick={p.onClose}>{t('teardrop.cancel')}</button>

@@ -4,7 +4,9 @@ import { FramePanel } from './FramePanel';
 import { DEFAULT_FRAME, type FrameParams, type FrameReport } from './frameLib';
 import '../i18n';
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); localStorage.clear(); });
+/** Open a closed section of the panel (rare parts start closed, as in the feature editors). */
+const openSection = (root: Element, id: string): void => { const head = root.querySelector(`[data-section="${id}"].closed .fedit-sec-head`); if (head) fireEvent.click(head); };
 
 const SK = [{ id: 'F1', label: 'F1', lines: ['e1', 'e2', 'e3', 'e4'] }];
 
@@ -16,6 +18,15 @@ function mount(skeletons = SK, params: FrameParams = DEFAULT_FRAME, report: Fram
 }
 
 describe('FramePanel', () => {
+  it('is laid out like the feature editors: sections (rare ones closed), a confirm tick in the header, the long note behind the help button', () => {
+    const m = mount();
+    const ids = [...m.r.container.querySelectorAll('[data-section]')].map((e) => [e.getAttribute('data-section'), e.classList.contains('closed')]);
+    expect(ids).toEqual(expect.arrayContaining([['frame.skeleton', false], ['frame.profile', false], ['frame.corners', false], ['frame.lib', true]]));
+    expect(m.r.queryByTestId('frame-note')).toBeNull();
+    expect(m.r.container.querySelector('[data-help="frame.corners"]')).not.toBeNull();
+    fireEvent.click(m.r.getByTestId('frame-confirm'));
+    expect(m.applies).toHaveLength(1);
+  });
   it('takes the last sketch with lines as the skeleton and previews at once', () => {
     const m = mount();
     expect(m.drafts).toHaveLength(1);
@@ -68,6 +79,7 @@ describe('FramePanel', () => {
   it('imports pasted library JSON, lists the problems of a bad one, and offers the new stock', async () => {
     const { exampleLibrary, clearStoredLibrary } = await import('./frameUserLib');
     const m = mount();
+    openSection(m.r.container, 'frame.lib');
     const area = m.r.getByTestId('frame-lib-paste') as HTMLTextAreaElement;
     fireEvent.input(area, { target: { value: '{"profiles":[{"id":"x"}]}' } });
     fireEvent.click(m.r.getByTestId('frame-lib-apply'));
@@ -149,6 +161,7 @@ describe('FramePanel', () => {
     };
     it('a member takes its own section and turn; choosing the frame section again drops it', () => {
       const m = mountGeo();
+      openSection(m.r.container, 'frame.members');
       fireEvent.change(m.r.getByTestId('frame-member-profile-e2'), { target: { value: 'shs-25x25x2' } });
       expect(m.drafts.at(-1)?.members).toEqual([{ segment: 'e2', profile: 'shs-25x25x2' }]);
       fireEvent.change(m.r.getByTestId('frame-member-rotate-e2'), { target: { value: '45' } });

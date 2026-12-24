@@ -1,12 +1,11 @@
-.wm { font-size: var(--fs-3); }
-.wm-sec { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-.wm-row { display: flex; gap: 8px; }
-.wm-row > button { flex: 1; }
-.wm-num { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.wm-num input { flex: 1; min-width: 0; }
-.wm-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-variant-numeric: tabular-nums; }
-.wm-facts dt { color: var(--text-2); }
-.wm-facts dd { margin: 0; }
-.wm [role='tab'][aria-selected='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
-.wm-flat { width: 100%; max-height: 260px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-2); }
-.wm-panels { margin: 6px 0 0; padding-left: 16px; font-size: var(--fs-2); }
+.wm-flat { width: 100%; max-height: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-2); }
+.wm-file { align-items: center; flex-wrap: nowrap; min-width: 0; }
+.wm-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The mode choice runs the width of the card in one row. In the editor card the label/control grid also catches a segmented choice and a
+   checkbox row: these put them back to how the panel kit draws them (asked of the design system in shared-requests.md). */
+[data-panel="wire-mesh"] .fedit-fld.seg { grid-template-columns: minmax(64px, 36%) minmax(0, 1fr); }
+[data-panel="wire-mesh"] .fedit-fld.seg:not(:has(> .fedit-fld-label)) { grid-template-columns: minmax(0, 1fr); }
+[data-panel="wire-mesh"] .fedit-seg { flex-wrap: nowrap; }
+[data-panel="wire-mesh"] .fedit-seg-btn { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; }
+[data-panel="wire-mesh"] .fedit-fld.bool { grid-template-columns: auto minmax(0, 1fr); }
+[data-panel="wire-mesh"] [data-path="reaim"] .btn { padding-inline: 0; justify-content: flex-start; }

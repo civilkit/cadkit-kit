@@ -7,6 +7,7 @@ export const frameStrings: Record<string, string | Record<string, string>> = {
   'tip.frame-cutlist': 'Cut list and bill of materials of the frames in this part: lengths, cut angles, quantities, mass, and the brackets, nuts, bolts and end caps the profiles need. Opens a drawing of the frame with the pieces numbered, the cut list and the bill of materials; export it as PDF, SVG, DXF, or the tables as CSV.',
   'feature.frame': 'Frame',
   'frame.title': 'Frame',
+  'frame.section.skeleton': 'Skeleton', 'frame.section.profile': 'Profile', 'frame.section.corners': 'Corners and joints', 'frame.members.sectionTitle': 'Members with their own section',
   'frame.titleEdit': 'Edit frame',
   'frame.apply': 'Create',
   'frame.update': 'Update',

@@ -2,7 +2,7 @@
 // Every change goes to onChange with the whole value record (the app previews it live); Add commits one undo step, Escape / the cross cancels.
 // Nothing here knows what a particular plugin does: fields, groups, units, "auto" for optional values and errors all come from the definitions.
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs, textAttrs , ProblemSlot, PanelHint } from '@kit/ui';
+import { EditorSection, Icon, kindForMin, numberAttrs, textAttrs, ProblemSlot, PanelHint } from '@kit/ui';
 import { checkParams, defaultsOf, formModel, type FormField, type ParamDef, type PluginManager, type PluginRegistry, type ReadResult, type SelItem, type Values } from '@kit/plugin';
 import { PluginManage } from './PluginManage';
 import { t } from './i18n';
@@ -35,6 +35,8 @@ export interface PluginPanelProps {
   onRun?(): void;
   readResult?: ReadResult | null;
   readBusy?: boolean;
+  /** the preview overlaps bodies the document already has (an amber note asks for another Place) */
+  overlap?: boolean;
   /** the document's sketches and their closed regions: what a field that takes sketches or profiles can add from its list */
   sketches?: DocSketch[];
 }
@@ -75,9 +77,9 @@ function ReadView(p: { r: ReadResult }): JSX.Element {
       ) : (csv === null && !Object.keys(rest).length && !facts.length ? <div class="thread-hint">{t('plugin.resultNone')}</div> : null)}
       {Object.keys(rest).length && !rows.length ? <pre class="plugin-result-json">{JSON.stringify(rest, null, 1)}</pre> : null}
       <div class="plugin-result-actions">
-        {csv ? <button type="button" class="fedit-card-btn" data-testid="plugin-result-csv" onClick={() => download('result.csv', csv, 'text/csv')}>{t('plugin.downloadCsv')}</button> : null}
-        {csv ? <button type="button" class="fedit-card-btn" data-testid="plugin-result-copy" onClick={() => { void navigator.clipboard?.writeText(csv).catch(() => {}); }}>{t('plugin.copyCsv')}</button> : null}
-        {p.r.files.map((f, i) => <button key={i} type="button" class="fedit-card-btn" data-testid={`plugin-result-file-${i}`} onClick={() => download(f.name, f.data as BlobPart, /\.csv$/i.test(f.name) ? 'text/csv' : 'application/octet-stream')}>{t('plugin.download', { name: f.name })}</button>)}
+        {csv ? <button type="button" class="btn" data-testid="plugin-result-csv" onClick={() => download('result.csv', csv, 'text/csv')}>{t('plugin.downloadCsv')}</button> : null}
+        {csv ? <button type="button" class="btn" data-testid="plugin-result-copy" onClick={() => { void navigator.clipboard?.writeText(csv).catch(() => {}); }}>{t('plugin.copyCsv')}</button> : null}
+        {p.r.files.map((f, i) => <button key={i} type="button" class="btn" data-testid={`plugin-result-file-${i}`} onClick={() => download(f.name, f.data as BlobPart, /\.csv$/i.test(f.name) ? 'text/csv' : 'application/octet-stream')}>{t('plugin.download', { name: f.name })}</button>)}
       </div>
     </div>
   );
@@ -152,8 +154,15 @@ function Field(p: { f: FormField; values: Values; set(name: string, v: string | 
   let input: JSX.Element;
   switch (d.type) {
     case 'boolean':
-      input = <input type="checkbox" checked={value === true} aria-label={label(d)} onChange={(e) => p.set(d.name, (e.currentTarget as HTMLInputElement).checked)} />;
-      break;
+      return (
+        <div>
+          <label class="fedit-fld bool" data-path={d.name} title={tip(d)}>
+            <input type="checkbox" checked={value === true} aria-label={label(d)} onChange={(e) => p.set(d.name, (e.currentTarget as HTMLInputElement).checked)} />
+            <span class="fedit-fld-label">{label(d)}</span>
+          </label>
+          {err}
+        </div>
+      );
     case 'enum':
       input = (
         <select value={String(value ?? '')} aria-label={label(d)} title={tip(d)} onChange={(e) => { const raw = (e.currentTarget as HTMLSelectElement).value; const o = d.options!.find((x) => String(x.value) === raw); p.set(d.name, o ? o.value : raw); }}>
@@ -204,11 +213,12 @@ export function PluginPanel(p: PluginPanelProps): JSX.Element {
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') { e.preventDefault(); p.onCancel(); }
   };
-  const head = (title: string, kicker?: string): JSX.Element => (
+  const head = (title: string, kicker?: string, confirm?: JSX.Element | null): JSX.Element => (
     <div class="fedit-head">
       <Icon name="add-plugin" size={22} class="fedit-icon" />
       <div class="fedit-title">{kicker ? <div class="fedit-kicker">{kicker}</div> : null}{title}</div>
       <ProblemSlot />
+      {confirm}
       <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')} data-testid="plugin-close"><Icon name="close" size={20} /></button>
     </div>
   );
@@ -217,18 +227,18 @@ export function PluginPanel(p: PluginPanelProps): JSX.Element {
     const gens = p.registry.generators();
     const cats = [...new Set(gens.map((g) => g.decl.category ?? ''))];
     return (
-      <div class="fedit thread-editor prop-wizard plugin-panel" tabIndex={0} onKeyDown={onKey} data-testid="plugin-panel">
+      <div class="fedit prop-wizard wiz-card plugin-panel" tabIndex={0} onKeyDown={onKey} data-testid="plugin-panel">
         {head(t('plugin.title'))}
         <div class="fedit-sec-fields prop-body">
           {gens.length === 0 ? <div class="thread-hint">{t('plugin.none')}</div> : <div class="thread-hint">{t('plugin.pick')}</div>}
           {cats.map((c) => (
             <div key={c}>
-              {c ? <div class="fedit-fld-label" style="margin:8px 0 4px">{c}</div> : null}
+              {c ? <div class="plugin-cat">{c}</div> : null}
               {gens.filter((g) => (g.decl.category ?? '') === c).map(({ plugin, decl }) => (
-                <button key={`${plugin.manifest.id}/${decl.id}`} type="button" class="fedit-card-btn" style="display:block;width:100%;text-align:left;margin-bottom:6px" data-testid={`plugin-item-${plugin.manifest.id}-${decl.id}`} onClick={() => p.onPick(plugin.manifest.id, decl.id)}>
-                  <strong>{decl.title}</strong>
-                  <span class="thread-hint" style="display:block">{decl.description ?? ''}</span>
-                  <span class="thread-hint plugin-sub" style="display:block">{t('plugin.by', { plugin: plugin.manifest.name, version: plugin.manifest.version })}{plugin.builtin ? ` · ${t('plugin.builtin')}` : ''}</span>
+                <button key={`${plugin.manifest.id}/${decl.id}`} type="button" class="fedit-card-btn plugin-item" data-testid={`plugin-item-${plugin.manifest.id}-${decl.id}`} onClick={() => p.onPick(plugin.manifest.id, decl.id)}>
+                  <span class="plugin-item-title">{decl.title}</span>
+                  <span class="thread-hint plugin-item-desc">{decl.description ?? ''}</span>
+                  <span class="thread-hint plugin-sub">{t('plugin.by', { plugin: plugin.manifest.name, version: plugin.manifest.version })}{plugin.builtin ? ` · ${t('plugin.builtin')}` : ''}</span>
                 </button>
               ))}
             </div>
@@ -251,28 +261,51 @@ export function PluginPanel(p: PluginPanelProps): JSX.Element {
     p.onChange(next);
   };
   const blocked = !checked.ok;
+  const read = decl.effect === 'read';
+  const tick = read ? null : (
+    <button type="button" class={'fedit-confirm' + (blocked ? ' blocked' : '')} data-testid="plugin-apply" disabled={blocked} aria-disabled={blocked} title={blocked ? t('plugin.blockedTip') : t('plugin.applyTip')}
+      aria-label={p.sel.edit ? t('plugin.applyEdit') : t('plugin.apply')} onClick={() => { if (!blocked) p.onApply(); }}><Icon name="check" size={20} /></button>
+  );
+  const onFormKey = (e: KeyboardEvent): void => {
+    onKey(e);
+    const tag = (e.target as HTMLElement).tagName;
+    if (e.key === 'Enter' && !read && !blocked && !e.defaultPrevented && tag !== 'SELECT' && tag !== 'BUTTON' && tag !== 'TEXTAREA') { e.preventDefault(); p.onApply(); }
+  };
+  const genKey = `${p.sel.pluginId}/${p.sel.generatorId}`;
   return (
-    <div class="fedit thread-editor prop-wizard plugin-panel" tabIndex={0} onKeyDown={onKey} data-testid="plugin-panel" data-generator={`${p.sel.pluginId}/${p.sel.generatorId}`}>
-      {head(decl.title, found.plugin.manifest.name)}
-      <div class="fedit-sec-fields prop-body">
-        {p.sel.edit ? <div class="thread-hint" data-testid="plugin-editing">{t('plugin.editing', { name: p.sel.edit.group })}</div> : <button type="button" class="fedit-card-btn" data-testid="plugin-back" onClick={p.onBack}>{t('plugin.back')}</button>}
-        {decl.description ? <div class="thread-hint">{decl.description}</div> : null}
-        {groups.map((g) => (
+    <div class="fedit prop-wizard wiz-card plugin-panel" tabIndex={0} onKeyDown={onFormKey} data-testid="plugin-panel" data-generator={genKey}>
+      {head(decl.title, found.plugin.manifest.name, tick)}
+      <div class="fedit-sec wiz-mode"><div class="fedit-sec-fields">
+        {p.sel.edit ? <div class="thread-hint" data-testid="plugin-editing">{t('plugin.editing', { name: p.sel.edit.group })}</div> : <button type="button" class="btn ghost plugin-back" data-testid="plugin-back" onClick={p.onBack}>{t('plugin.back')}</button>}
+        {decl.description ? <div class="thread-hint wiz-note">{decl.description}</div> : null}
+      </div></div>
+      <div class="wiz-body">
+        {groups.map((g, gi) => (g.title ? (
           <div key={g.title} data-group={g.title}>
-            {g.title ? <div class="fedit-fld-label" style="margin:10px 0 4px;font-weight:600">{g.title}</div> : null}
-            {g.fields.map((f) => <Field key={f.def.name} f={f} values={values} set={set} pickField={p.pickField} onPickField={p.onPickField} sketches={p.sketches} />)}
+            <EditorSection id={`plugin.${genKey}.${g.title}`} title={g.title}>
+              {g.fields.map((f) => <Field key={f.def.name} f={f} values={values} set={set} pickField={p.pickField} onPickField={p.onPickField} sketches={p.sketches} />)}
+            </EditorSection>
           </div>
-        ))}
-        <button type="button" class="fedit-card-btn" data-testid="plugin-reset" onClick={() => p.onChange(defaultsOf(decl.params))}>{t('plugin.reset')}</button>
-        {p.busy ? <div class="thread-hint" data-testid="plugin-busy">{t('plugin.working')}</div> : null}
-        {p.note && !p.busy ? <div class="thread-hint" data-testid="plugin-note">{p.note}</div> : null}
-        <PanelHint hint={p.hint} testid="plugin-hint" />
-        {decl.effect === 'read' && p.readResult ? <ReadView r={p.readResult} /> : null}
+        ) : (
+          <div key={'g' + gi} data-group="" class="fedit-sec"><div class="fedit-sec-fields">
+            {g.fields.map((f) => <Field key={f.def.name} f={f} values={values} set={set} pickField={p.pickField} onPickField={p.onPickField} sketches={p.sketches} />)}
+          </div></div>
+        )))}
+        <div class="fedit-sec"><div class="fedit-sec-fields">
+          <div class="fedit-actions"><button type="button" class="btn ghost" data-testid="plugin-reset" onClick={() => p.onChange(defaultsOf(decl.params))}>{t('plugin.reset')}</button></div>
+          {p.busy ? <div class="thread-hint" data-testid="plugin-busy">{t('plugin.working')}</div> : null}
+          {p.note && !p.busy ? <div class="thread-hint" data-testid="plugin-note">{p.note}</div> : null}
+          {p.overlap && !p.busy ? <div class="thread-fit warn" role="status" data-testid="plugin-overlap">{t('plugin.overlap')}</div> : null}
+          <PanelHint hint={p.hint} testid="plugin-hint" />
+          {read && p.readResult ? <ReadView r={p.readResult} /> : null}
+        </div></div>
       </div>
-      <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="plugin-cancel" onClick={p.onCancel}>{t('ui.cancel', undefined, 'Cancel')}</button>
-        {decl.effect === 'read' ? <button type="button" class="fedit-card-btn prop-create" data-testid="plugin-run" disabled={blocked || p.readBusy} aria-disabled={blocked || p.readBusy} title={blocked ? t('plugin.blockedTip') : t('plugin.runTip')} onClick={() => { if (!blocked && !p.readBusy) p.onRun?.(); }}>{p.readBusy ? t('plugin.working') : t('plugin.run')}</button> : <button type="button" class="fedit-card-btn prop-create" data-testid="plugin-apply" disabled={blocked} aria-disabled={blocked} title={blocked ? t('plugin.blockedTip') : t('plugin.applyTip')} onClick={() => { if (!blocked) p.onApply(); }}>{p.sel.edit ? t('plugin.applyEdit') : t('plugin.apply')}</button>}
-      </div>
+      {read ? (
+        <div class="prop-nav">
+          <button type="button" class="btn" data-testid="plugin-cancel" onClick={p.onCancel}>{t('ui.cancel', undefined, 'Cancel')}</button>
+          <button type="button" class="btn primary" data-testid="plugin-run" disabled={blocked || p.readBusy} aria-disabled={blocked || p.readBusy} title={blocked ? t('plugin.blockedTip') : t('plugin.runTip')} onClick={() => { if (!blocked && !p.readBusy) p.onRun?.(); }}>{p.readBusy ? t('plugin.working') : t('plugin.run')}</button>
+        </div>
+      ) : null}
     </div>
   );
 }

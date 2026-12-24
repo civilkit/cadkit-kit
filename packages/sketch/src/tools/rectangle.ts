@@ -64,6 +64,8 @@ const unit = (from: Pt, to: Pt): Pt => { const l = Math.hypot(from.x - to.x, fro
 
 function view(state: RectState, draft: SketchDraft, settings: ToolSettings, hint?: string, rounded = false): ToolOutput<RectState> {
   const o = opposite(state);
+  // every step says what to click; the second one also says that Alt makes a square (nothing else on screen does)
+  hint ??= state.corner ? 'app.sketch.hint.rectNext' : rounded ? 'app.sketch.hint.roundedRectStart' : 'app.sketch.hint.rectStart';   // the rounded one takes no typed first corner (typedPoint.FIRST_POINT_TOOLS)
   if (!o || !state.corner) return { state, draft, preview: [], fields: [], hint };
   const { x, y } = state.corner.at;
   const corners: Pt[] = [{ x, y }, { x: o.x1, y }, { x: o.x1, y: o.y1 }, { x, y: o.y1 }];

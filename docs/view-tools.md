@@ -281,3 +281,20 @@ The icon-only and swatch-only controls over the viewport used the browser's nati
 Controls: the rail buttons; Display panel Style segments, Background, Sky and Shader swatches, lighting presets, and both colour swatch rows; the saved-view chips (name plus the Alt+Shift+number key) and the + chip; the view-nav cluster (the four turn arrows, both rolls, Home and the options button). Menu items with visible text keep no tip. Tests: `DisplayMenu.test.tsx`, `ViewNav.test.tsx`, `ViewChips.test.tsx`.
 
 Not verified: the look of a tip beside the real glass panel in a browser (positioning is the shared `placeTip`, covered by its own tests); touch long-press on these controls (shared Tip behaviour).
+
+## Plane lists show the plane under the pointer
+
+### What it is
+Wherever a feature editor picks a plane from a list (the Base plane of a reference plane, a second plane for a midplane, the plane of a trim, split, edit curve, offset curve or freeform edit, the To object / From object and pattern "To" references, a connector's anchor, the plane of a detached sketch), the list is a small listbox instead of the browser's own dropdown, so the option under the pointer or the keyboard can be shown in the view. The plane lights up as a translucent orange sheet with an outline, and the sheet goes away when the pointer leaves, the list closes, or an option is chosen.
+
+### Using it
+- Move the pointer over an option, or open the list and use the arrow keys (Home and End jump, Enter or Space choose, Escape closes without cancelling the editor). Faces, connectors, bodies and "None" show nothing.
+- The sheet is drawn whatever the Display panel says: it appears with the Planes layer off and for a Plane feature that is hidden, because it is a temporary preview and not the layer.
+- The standard planes use the same sheets as the empty-part start; a Plane feature uses the sheet drawn for the selected plane, from the plane's own frame (so offset, angled and midplanes are shown where they are), sized from the model.
+- A generated plane name ("Plane -(X)*(Y) from Right") is shown with the feature id as the main text and the generated name in smaller text; a plane you named shows your name with the id behind it. Only the drawn text changes, not what is stored.
+
+### How it is built
+`packages/ui/src/ListSelect.tsx` (button plus popup, `role=listbox` / `option`, one open at a time, keeps a hidden native select with the same value contract), `apps/cad/src/planePicker.ts` (labels, value to plane), `Viewport.setHoverPlane` and `planeSheet` in `packages/viewport`.
+
+### Known limits
+- A plane given by a picked face is not previewed (it has no sheet of its own). Plane choices outside the feature editors (the catalog panel's plane list, the Start here card) are unchanged.

@@ -25,6 +25,14 @@ const panel = (canApply = true): PanelSpec => ({
 const props = (c = true) => ({ panel: panel(c), onField: vi.fn(), onKey: vi.fn(), onCancel: vi.fn() });
 
 describe('PatternPanel', () => {
+  it('is the feature editors\' card: icon, title, tick and close in the header, a section per direction, units inside the boxes, the long note behind the "?"', () => {
+    const { container } = render(<PatternPanel {...props()} />);
+    expect(container.querySelector('.fedit.panel-card .fedit-head .fedit-title')?.textContent).toBe(en('app.sketch.tool.pattern-linear'));
+    expect(container.querySelectorAll('.fedit-sec').length).toBe(2);
+    expect(container.querySelector('[data-field="d"] .fedit-unit')?.textContent).toBe('mm');
+    expect(container.querySelector('.tp-note, .tp-btn, .pp-opt')).toBeNull();
+    expect(container.textContent).not.toContain(en('app.sketch.pattern.noteLinear'));
+  });
   it('shows the groups with the feature editors\' words and every row', () => {
     const { container } = render(<PatternPanel {...props()} />);
     expect(screen.getByText(en('app.sketch.pattern.dir1'))).toBeTruthy();
@@ -53,17 +61,20 @@ describe('PatternPanel', () => {
     expect(p.onField).toHaveBeenCalledWith('tot1', 1, true);
     fireEvent.click(screen.getByText(en('app.sketch.pattern.pickLine')));
     expect(p.onField).toHaveBeenCalledWith('pick1', 1, false);
-    fireEvent.click(screen.getByTestId('pattern-ok'));
+    fireEvent.click(container.querySelector('.fedit-confirm')!);
     expect(p.onKey).toHaveBeenCalledWith('Enter');
-    fireEvent.click(screen.getByTestId('pattern-cancel'));
+    fireEvent.click(container.querySelector('[data-act="close"]')!);
     expect(p.onCancel).toHaveBeenCalled();
     fireEvent.keyDown(container.querySelector('[data-field="n"] input')!, { key: 'Escape' });
     expect(p.onKey).toHaveBeenCalledWith('Escape');
   });
   it('OK is disabled when nothing would be made; moving the pointer onto the panel tells the tool to stop following it', () => {
     const p = props(false);
-    render(<PatternPanel {...p} />);
-    expect((screen.getByTestId('pattern-ok') as HTMLButtonElement).disabled).toBe(true);
+    const { container } = render(<PatternPanel {...p} />);
+    const ok = container.querySelector('.fedit-confirm')!;
+    expect(ok.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(ok);
+    expect(p.onKey).not.toHaveBeenCalled();
     fireEvent.pointerEnter(screen.getByTestId('pattern-panel'));
     expect(p.onField).toHaveBeenCalledWith('freeze', 1, false);
   });

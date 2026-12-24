@@ -123,7 +123,9 @@ function pickEnd(draft: SketchDraft, pointId: string | undefined): { end: Bridge
   return { end: { pointId, entityId: entity.id }, geom };
 }
 
-function view(state: BridgeState, draft: SketchDraft, hint?: string): ToolOutput<BridgeState> {
+function view(state: BridgeState, draft: SketchDraft, why?: string): ToolOutput<BridgeState> {
+  // with nothing to report, the hint says which continuity the next bridge gets (and that 1 / 2 switch it)
+  const hint = why ?? (state.continuity === 2 ? 'app.sketch.hint.bridgeG2' : 'app.sketch.hint.bridgeG1');
   if (!state.first || !state.cursor) return { state, draft, preview: [], fields: [], hint };
   const first = pickEnd(draft, state.first.pointId);
   if ('hint' in first) return { state, draft, preview: [], fields: [], hint: first.hint };

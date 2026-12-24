@@ -15,7 +15,15 @@ export async function openTank(rec, ctx, wireMesh) {
   return k;
 }
 export const openPanel = async (k) => { await k.clickEl(button('Evaluate'), 'left', 500); await k.clickEl(button('Wire mesh'), 'left', 700); await k.settle(2500); await k.hop(1000, 720); };
-export const wm = (id) => `document.querySelector('[data-wm="${id}"]')`;
+/** A control of the Wire mesh panel by its name: a field's input or select, a button (data-act), a result, a note or warning, a mode
+ *  ("mode-frame"). A control in a section that starts closed (Former, Drawing, Templates) is not drawn: the first look opens the closed sections. */
+export const wm = (id) => `(() => {
+  const m = ${JSON.stringify(id)}.replace(/^mode-/, ''), sel = [\`[data-path="${id}"] input\`, \`[data-path="${id}"] select\`, \`[data-act="${id}"]\`, \`[data-fact="${id}"]\`, \`[data-note="${id}"]\`, \`[data-warn="${id}"]\`, \`[data-wm="${id}"]\`].join(', ');
+  const find = () => (${JSON.stringify(id)}.startsWith('mode-') ? document.querySelector('[data-testid="wire-mesh"] [data-path="mode"] [data-value="' + m + '"]') : document.querySelector('[data-testid="wire-mesh"] :is(' + sel + ')'));
+  const e = find();
+  if (!e) document.querySelectorAll('[data-testid="wire-mesh"] .fedit-sec.closed > .fedit-sec-head').forEach((h) => h.click());
+  return e;
+})()`;
 export const select = (k, ctx, id, value) => k.step(async () => { await ctx.page.eval(`(() => { const e = ${wm(id)}; e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`); await k.sleep(900); }, 500);
 export const savedBase64 = (ctx) => ctx.page.eval(`new Promise((done) => { const r = new FileReader(); r.onload = () => done(String(r.result).split(',')[1]); r.readAsDataURL(window.__saved); })`);
 /** A sheet of paper over the view with the saved file on it. */

@@ -158,7 +158,7 @@ describe('KnurlWizard editing an existing knurl', () => {
     expect(m.input('count').value).toBe('18');
     expect(m.input('depth').value).toBe('0.45');
     expect(m.input('helixAngle').value).toBe('35');
-    expect(m.q('[data-testid="knurl-apply"]').textContent).toBe('Update');
+    expect(m.q('[data-testid="knurl-apply"]').getAttribute('aria-label')).toBe('Update');
     m.set('count', '20');
     fireEvent.click(m.q('[data-testid="knurl-apply"]'));
     expect(m.applies).toHaveLength(1);

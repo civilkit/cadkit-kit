@@ -30,23 +30,28 @@ export function MeshImportDialog(p: { name: string; kind?: MeshKind; probe: Mesh
     <div class="dlg-back" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onCancel(); }}>
       <div class="dlg discard-dlg mesh-import" role="dialog" aria-label={t('mesh.import.title', { name: p.name, kind })} data-testid="mesh-import">
         <div class="dlg-head"><b>{t('mesh.import.title', { name: p.name, kind })}</b></div>
-        <div class="discard-body mesh-import-body">
+        <div class="discard-body mesh-import-body fedit">
           <p class="mesh-import-sum" data-testid="mesh-import-summary">{t('mesh.import.summary', { tris: p.probe.triangles.toLocaleString(), verts: c.vertices.toLocaleString(), format: t('mesh.import.format.' + p.probe.format) })}</p>
-          {p.probe.unitFixed ? <p class="mesh-import-row" data-testid="mesh-import-unit-fixed">{t('mesh.import.unitFixed', { unit: t('mesh.unit.' + p.probe.unitFixed) })}</p> : <label class="mesh-import-row">
-            <span>{t('mesh.import.unit')}</span>
-            <select value={unit} aria-label={t('mesh.import.unit')} data-testid="mesh-import-unit" onChange={(e) => setUnit((e.currentTarget as HTMLSelectElement).value as StlUnit)}>
-              {STL_UNITS.map((u) => <option key={u} value={u}>{t('mesh.unit.' + u)}</option>)}
-            </select>
-          </label>}
-          <p class="mesh-import-size" data-testid="mesh-import-size">{t('mesh.import.size', { w: fmt(shown[0]), d: fmt(shown[1]), h: fmt(shown[2]) })}</p>
-          <label class="mesh-import-row" data-testid="mesh-import-known">
-            <span>{t('mesh.import.known')}</span>
+          {p.probe.unitFixed ? <p class="fedit-note" data-testid="mesh-import-unit-fixed">{t('mesh.import.unitFixed', { unit: t('mesh.unit.' + p.probe.unitFixed) })}</p> : (
+            <label class="fedit-fld" data-path="unit">
+              <span class="fedit-fld-label">{t('mesh.import.unit')}</span>
+              <select value={unit} aria-label={t('mesh.import.unit')} data-testid="mesh-import-unit" onChange={(e) => setUnit((e.currentTarget as HTMLSelectElement).value as StlUnit)}>
+                {STL_UNITS.map((u) => <option key={u} value={u}>{t('mesh.unit.' + u)}</option>)}
+              </select>
+            </label>
+          )}
+          <label class="fedit-fld" data-path="knownAxis" data-testid="mesh-import-known">
+            <span class="fedit-fld-label">{t('mesh.import.scaleSide')}</span>
             <select value={String(axis)} aria-label={t('mesh.import.knownAxis')} data-testid="mesh-import-known-axis" onChange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; setAxis(v === 'long' ? 'long' : (Number(v) as 0 | 1 | 2)); }}>
               <option value="long">{t('mesh.import.axis.long')}</option><option value="0">X</option><option value="1">Y</option><option value="2">Z</option>
             </select>
-            <input type="number" min="0" step="any" value={known} placeholder="mm" aria-label={t('mesh.import.known')} data-testid="mesh-import-known-value" onInput={(e) => setKnown((e.currentTarget as HTMLInputElement).value)} />
           </label>
-          {hint && factor === 1 ? <p class="mesh-import-note warn" data-testid="mesh-import-hint">{t(hint.key, { size: fmt(hint.size) })}</p> : null}
+          <label class="fedit-fld" data-path="known">
+            <span class="fedit-fld-label">{t('mesh.import.knownLength')}</span>
+            <span class="fedit-inline"><input type="number" min="0" step="any" value={known} placeholder={t('mesh.import.asFile')} aria-label={t('mesh.import.known')} data-testid="mesh-import-known-value" onInput={(e) => setKnown((e.currentTarget as HTMLInputElement).value)} /><span class="fedit-unit">mm</span></span>
+          </label>
+          <dl class="fedit-facts"><dt>{t('mesh.import.sizeLabel')}</dt><dd data-testid="mesh-import-size">{t('mesh.import.size', { w: fmt(shown[0]), d: fmt(shown[1]), h: fmt(shown[2]) })}</dd></dl>
+          {hint && factor === 1 ? <div class="fedit-warn" data-testid="mesh-import-hint">{t(hint.key, { size: fmt(hint.size) })}</div> : null}
           <ul class="mesh-import-checks">
             <li class={c.watertight ? 'ok' : 'warn'}>{c.watertight ? t('mesh.import.closed') : t('mesh.import.open', { n: c.openEdges })}</li>
             {c.inconsistentEdges ? <li class="warn">{t('mesh.import.flipped', { n: c.inconsistentEdges })}</li> : null}
@@ -56,12 +61,12 @@ export function MeshImportDialog(p: { name: string; kind?: MeshKind; probe: Mesh
             {p.probe.warnings.includes('trailingBytes') ? <li class="warn">{t('mesh.import.trailing')}</li> : null}
             {p.probe.colours ? <li class="ok">{t('mesh.import.colours', { n: p.probe.colours })}</li> : null}
             {notes.map((n) => <li key={n} class="warn" data-testid="mesh-import-note">{n}</li>)}
-            {p.onPickMtl && (p.probe.notes ?? []).some((n) => n.code === 'mtlMissing') ? <li><button class="rb-btn" data-testid="mesh-import-pick-mtl" onClick={p.onPickMtl}>{t('mesh.import.pickMtl')}</button></li> : null}
+            {p.onPickMtl && (p.probe.notes ?? []).some((n) => n.code === 'mtlMissing') ? <li><button class="btn" data-testid="mesh-import-pick-mtl" onClick={p.onPickMtl}>{t('mesh.import.pickMtl')}</button></li> : null}
             {p.probe.triangles > 300_000 ? <li>{t('mesh.import.big')}</li> : null}
           </ul>
-          <label class="mesh-import-check">
+          <label class="fedit-fld bool" data-path="ground">
             <input type="checkbox" checked={ground} data-testid="mesh-import-ground" onChange={(e) => setGround((e.currentTarget as HTMLInputElement).checked)} />
-            <span>{t('mesh.import.place')}</span>
+            <span class="fedit-fld-label">{t('mesh.import.place')}</span>
           </label>
         </div>
         <div class="discard-actions">

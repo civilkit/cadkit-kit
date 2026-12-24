@@ -77,7 +77,7 @@ describe('BearingWizard', () => {
   });
   it('says the rings have a ball groove and no cage', () => {
     const m = mount();
-    expect(m.q('[data-testid="bearing-approx"]').textContent).toMatch(/ball groove/);
+    expect(m.q('[data-testid="bearing-approx"]').getAttribute('title')).toMatch(/ball groove/);
   });
   it('the housing seat read-out follows the size and the fit', () => {
     const m = mount();

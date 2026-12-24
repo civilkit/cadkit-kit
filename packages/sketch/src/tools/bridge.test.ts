@@ -133,3 +133,11 @@ describe('bridge tool', () => {
     expect(JSON.stringify(d)).toBe(before);
   });
 });
+
+describe('the bridge says which continuity it will make', () => {
+  it('the hint names tangent (G1) by default and curvature (G2) after 2, before and after the first pick', () => {
+    expect(run([onPoint('move', 5, 5)]).hint).toBe('app.sketch.hint.bridgeG1');
+    expect(run([key('2'), onPoint('move', 5, 5)]).hint).toBe('app.sketch.hint.bridgeG2');
+    expect(run([key('2'), key('1'), onPoint('move', 5, 5)]).hint).toBe('app.sketch.hint.bridgeG1');
+  });
+});

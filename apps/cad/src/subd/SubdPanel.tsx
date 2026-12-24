@@ -5,6 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { CageMode } from '@kit/viewport';
 import { EditorSection, Icon } from '@kit/ui';
 import { t } from '../i18n';
+import './subd.css';
 
 /** What the panel tools of a body panel (an open sheet, a mirrored half, a skin) need; absent for a plain SubD solid. */
 export interface PanelToolsProps {
@@ -91,28 +92,28 @@ export function SubdPanel(p: SubdPanelProps) {
       <div class="fedit-head">
         <Icon name="add-subd-box" size={22} class="fedit-icon" />
         <div class="fedit-title">{t('subd.title')}</div>
-        <button type="button" class="fedit-cancel" onClick={p.onDone} title={t('subd.done')} aria-label={t('subd.done')}><Icon name="close" size={20} /></button>
+        <button type="button" class="fedit-confirm" onClick={p.onDone} title={t('subd.done')} aria-label={t('subd.done')}><Icon name="check" size={20} /></button>
       </div>
       {p.onDisplay ? (
         <EditorSection id="subd.view" title={t('subd.sec.view')}>
-          <div class="subd-seg" role="radiogroup" aria-label={t('subd.view')}>
-            {DISPLAYS.map((d) => <button key={d} type="button" class={'fedit-card-btn' + ((p.display ?? 'both') === d ? ' on' : '')} role="radio" aria-checked={(p.display ?? 'both') === d} data-display={d} onClick={() => p.onDisplay!(d)}>{displayLabel(d)}</button>)}
+          <div class="fedit-seg subd-seg" role="radiogroup" aria-label={t('subd.view')}>
+            {DISPLAYS.map((d) => <button key={d} type="button" class={'fedit-seg-btn' + ((p.display ?? 'both') === d ? ' on' : '')} role="radio" aria-checked={(p.display ?? 'both') === d} data-display={d} onClick={() => p.onDisplay!(d)}>{displayLabel(d)}</button>)}
           </div>
         </EditorSection>
       ) : null}
       <EditorSection id="subd.selection" title={t('subd.sec.selection')} help={t('subd.help')}>
-        <div class="subd-seg" role="radiogroup" aria-label={t('subd.mode')}>
-          {MODES.map((m) => <button key={m} type="button" class={'fedit-card-btn' + (p.mode === m ? ' on' : '')} role="radio" aria-checked={p.mode === m} data-mode={m} onClick={() => p.onMode(m)}>{modeLabel(m)}</button>)}
+        <div class="fedit-seg subd-seg" role="radiogroup" aria-label={t('subd.mode')}>
+          {MODES.map((m) => <button key={m} type="button" class={'fedit-seg-btn' + (p.mode === m ? ' on' : '')} role="radio" aria-checked={p.mode === m} data-mode={m} onClick={() => p.onMode(m)}>{modeLabel(m)}</button>)}
         </div>
         <div class="subd-status" data-testid="subd-selected">
           <span>{p.selected ? t('subd.selected', { n: p.selected }) : hintFor(p.mode)}</span>
-          {p.selected ? <button type="button" class="subd-clear" onClick={p.onClear}>{t('subd.clear')}</button> : null}
+          {p.selected ? <button type="button" class="btn ghost" data-act="clear" onClick={p.onClear}>{t('subd.clear')}</button> : null}
         </div>
         {p.mode === 'edge' && p.onGrow ? (
-          <div class="subd-seg" data-testid="subd-grow">
-            <button type="button" class="fedit-card-btn" disabled={!p.canGrow} data-act="grow-loop" title={p.canGrow ? t('subd.grow.loop.tip') : t('subd.crease.need')} onClick={() => p.onGrow!('loop')}>{t('subd.grow.loop')}</button>
-            <button type="button" class="fedit-card-btn" disabled={!p.canGrow} data-act="grow-ring" title={p.canGrow ? t('subd.grow.ring.tip') : t('subd.crease.need')} onClick={() => p.onGrow!('ring')}>{t('subd.grow.ring')}</button>
-            {p.onCreased ? <button type="button" class="fedit-card-btn" disabled={!p.canCreased} data-act="select-creased" title={p.canCreased ? t('subd.creased.tip') : t('subd.cmd.noCreases')} onClick={p.onCreased}>{t('subd.creased')}</button> : null}
+          <div class="fedit-actions" data-testid="subd-grow">
+            <button type="button" class="btn" disabled={!p.canGrow} data-act="grow-loop" title={p.canGrow ? t('subd.grow.loop.tip') : t('subd.crease.need')} onClick={() => p.onGrow!('loop')}>{t('subd.grow.loop')}</button>
+            <button type="button" class="btn" disabled={!p.canGrow} data-act="grow-ring" title={p.canGrow ? t('subd.grow.ring.tip') : t('subd.crease.need')} onClick={() => p.onGrow!('ring')}>{t('subd.grow.ring')}</button>
+            {p.onCreased ? <button type="button" class="btn" disabled={!p.canCreased} data-act="select-creased" title={p.canCreased ? t('subd.creased.tip') : t('subd.cmd.noCreases')} onClick={p.onCreased}>{t('subd.creased')}</button> : null}
           </div>
         ) : null}
       </EditorSection>

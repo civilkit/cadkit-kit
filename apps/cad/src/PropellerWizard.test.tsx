@@ -40,7 +40,7 @@ describe('PropellerWizard', () => {
     const m = mount({ ...DEFAULT_PROP, diameter: 150 }, { edit: true, name: 'Propeller', step: 'review' });
     expect(m.drafts.length).toBe(0);
     expect(m.q('.fedit-title').textContent).toContain('Propeller');
-    expect(m.q('[data-testid="prop-create"]').textContent).toBe('Apply');
+    expect(m.q('[data-testid="prop-create"]').getAttribute('aria-label')).toBe('Apply');
   });
 
   it('size step: a change sends the WHOLE record as a draft; blade count rounds to a whole number; the marine family is offered and switches the wizard', () => {

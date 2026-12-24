@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { featureLabel, hasAutoName, planeBase, planeDefaultName, planeOps, refLabel } from './featureCreators';
 import { renameOps } from './treeActions';
 import { planeBaseChoices, planeBasePatch, planeBaseValue } from './optionRules';
+import { setPlaneUp } from './planeNames';
+import { planeChoices } from './curveRules';
 import type { Ctx } from './featureCommands';
 
 const ctx = (features: unknown[], extra: Partial<Ctx> = {}): Ctx => ({ doc: { features } as never, selection: [], mode: 'body', box: null, edges: [], ...extra });
@@ -43,6 +45,19 @@ describe('the base selector of the plane editor', () => {
   });
   it('keeps a face base visible', () => {
     expect(planeBaseChoices(doc, 'P2', { kind: 'face', id: 'F1.f3' }).map((c) => c[0])).toContain('face:F1.f3');
+  });
+  it('with Z up, a base on the Right or Top plane (a default the tools write, or an older part) stays listed by name, never a blank list', () => {
+    setPlaneUp('z');
+    try {
+      for (const id of ['right', 'top']) {
+        const c = planeBaseChoices(doc, 'P2', { kind: 'std', id });
+        const hit = c.find(([v]) => v === 'std:' + id);
+        expect(hit, id).toBeTruthy();
+        expect(hit![1]).toMatch(id === 'right' ? /^Right Plane \(ZY\)$/ : /^Front Plane \(XZ\)$/);
+        expect(planeBaseValue({ kind: 'std', id })).toBe('std:' + id);
+      }
+      expect(planeChoices(doc as never, 'P2', { kind: 'std', id: 'right' }).find(([v]) => v === 'std:right')?.[1]).toBe('Right Plane (ZY)');
+    } finally { setPlaneUp('y'); }
   });
   it('round-trips value and patch', () => {
     expect(planeBaseValue({ kind: 'feature', id: 'P1' })).toBe('feature:P1');

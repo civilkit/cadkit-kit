@@ -15,7 +15,7 @@ import { KNURL_EXPORT_MODES, type ExportPrefs } from './exportPrefs';
 import { UP_AXES, ORBIT_MODES, ORBIT_PIVOTS } from '@kit/viewport';
 import type { TriPrefs } from './triball/triballPrefs';
 import { THEMES, type Theme } from './theme';
-import { ICON_SETS, type IconSet, textAttrs } from '@kit/ui';
+import { ICON_SETS, type IconSet, textAttrs, useFocusTrap } from '@kit/ui';
 import { LAYOUT_PREFS, type LayoutPref } from './layoutMode';
 import type { LinkState } from '@kit/agent-link';
 import { safeStorage } from '@kit/platform';
@@ -96,9 +96,17 @@ export function SettingsDialog(p: {
       </select>
     </label>
   );
+  // Escape closes, as every other dialog does (an Escape an open dropdown or field already used is left alone); Tab stays inside
+  const trap = useFocusTrap();
+  const onClose = p.onClose;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); } };
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [onClose]);
   return (
     <div class="dlg-back" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
-      <div class="dlg set-dlg" role="dialog" aria-label={t('app.settings.title')}>
+      <div class="dlg set-dlg" ref={trap} role="dialog" aria-modal="true" aria-label={t('app.settings.title')}>
         <div class="dlg-head"><b>{t('settings.label')}</b><button class="rb-btn" onClick={p.onClose}>{t('ui.close')}</button></div>
         <div class="set-tabs" role="tablist" aria-label={t('settings.label')} onKeyDown={onTabKey}>
           {tabs.map((id) => (
@@ -107,7 +115,8 @@ export function SettingsDialog(p: {
             </button>
           ))}
         </div>
-        <div class="set-body" role="tabpanel" id={'setpanel-' + tab} aria-labelledby={'settab-' + tab}>
+        {/* keyed by tab: a new tab opens at its top, not at the scroll position the last one was left at */}
+        <div key={tab} class="set-body" role="tabpanel" id={'setpanel-' + tab} aria-labelledby={'settab-' + tab}>
           {tab === 'layout' ? (<>
           <label class="set-row">
             <span>{t('settings.preset')}</span>
@@ -146,23 +155,9 @@ export function SettingsDialog(p: {
             <input type="range" min="0" max="30" value={w.blur} aria-label={t('settings.blur')} onInput={(e) => p.onChange({ blur: Number((e.currentTarget as HTMLInputElement).value) })} /></label>
           </>) : null}
           {tab === 'general' ? (<>
-          {p.online ? (
-            <div class="set-section" role="group" aria-label={t('settings.online.title')} data-testid="online-section">
-              <b class="set-head">{t('settings.online.title')}</b>
-              <label class="set-row"><span>{t('settings.online.use')}</span>
-                <input type="checkbox" checked={p.online.enabled} aria-label={t('settings.online.use')} onChange={(e) => p.online!.onEnabled((e.currentTarget as HTMLInputElement).checked)} /></label>
-              <div class="tb-note">{t('settings.online.note')}</div>
-              <div class="set-row"><span>{t('settings.online.cache', { size: p.online.cacheBytes < 1048576 ? `${Math.round(p.online.cacheBytes / 1024)} KB` : `${(p.online.cacheBytes / 1048576).toFixed(1)} MB` })}</span>
-                <button class="rb-btn" data-testid="online-clear" disabled={p.online.cacheBytes === 0} onClick={p.online.onClear}>{t('settings.online.clear')}</button></div>
-            </div>
-          ) : null}
-          {p.autoUpdate ? (
-            <div class="set-section" data-testid="auto-update-section">
-              <label class="set-row"><span>{t('settings.update.auto')}</span>
-                <input type="checkbox" checked={p.autoUpdate.on} aria-label={t('settings.update.auto')} onChange={(e) => p.autoUpdate!.onChange((e.currentTarget as HTMLInputElement).checked)} /></label>
-              <div class="tb-note">{t('settings.update.auto.note')}</div>
-            </div>
-          ) : null}
+          {/* what most people change first (the look) leads; the online and update switches close the tab */}
+          <div class="set-section" role="group" aria-label={t('settings.appearance.title')} data-testid="appearance-section">
+            <b class="set-head">{t('settings.appearance.title')}</b>
           {p.locales && p.locales.length > 1 && p.onLocale ? (
             <label class="set-row"><span>{t('settings.language')}</span>
               <select aria-label={t('settings.language')} value={p.locale} onChange={(e) => p.onLocale!((e.currentTarget as HTMLSelectElement).value)}>
@@ -185,6 +180,7 @@ export function SettingsDialog(p: {
               </select>
             </label>
           ) : null}
+          </div>
           {p.massPrefs && p.onMassPrefs ? (
           <div class="set-section" role="group" aria-label={t('settings.mass.title')} data-testid="mass-section">
             <b class="set-head">{t('settings.mass.title')}</b>
@@ -211,6 +207,23 @@ export function SettingsDialog(p: {
             </label>
             <div class="tb-note">{t('settings.export.note')}</div>
           </div>
+          ) : null}
+          {p.online ? (
+            <div class="set-section" role="group" aria-label={t('settings.online.title')} data-testid="online-section">
+              <b class="set-head">{t('settings.online.title')}</b>
+              <label class="set-row"><span>{t('settings.online.use')}</span>
+                <input type="checkbox" checked={p.online.enabled} aria-label={t('settings.online.use')} onChange={(e) => p.online!.onEnabled((e.currentTarget as HTMLInputElement).checked)} /></label>
+              <div class="tb-note">{t('settings.online.note')}</div>
+              <div class="set-row"><span>{t('settings.online.cache', { size: p.online.cacheBytes < 1048576 ? `${Math.round(p.online.cacheBytes / 1024)} KB` : `${(p.online.cacheBytes / 1048576).toFixed(1)} MB` })}</span>
+                <button class="rb-btn" data-testid="online-clear" disabled={p.online.cacheBytes === 0} onClick={p.online.onClear}>{t('settings.online.clear')}</button></div>
+            </div>
+          ) : null}
+          {p.autoUpdate ? (
+            <div class="set-section" data-testid="auto-update-section">
+              <label class="set-row"><span>{t('settings.update.auto')}</span>
+                <input type="checkbox" checked={p.autoUpdate.on} aria-label={t('settings.update.auto')} onChange={(e) => p.autoUpdate!.onChange((e.currentTarget as HTMLInputElement).checked)} /></label>
+              <div class="tb-note">{t('settings.update.auto.note')}</div>
+            </div>
           ) : null}
           </>) : null}
           {tab === 'sketching' ? (<>

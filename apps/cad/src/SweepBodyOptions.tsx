@@ -3,7 +3,7 @@ import type { JSX } from 'preact';
 import type { PartDoc } from '@ck/part-model';
 import { EditorSection as Section, fmtNum } from '@kit/ui';
 import { t } from './i18n';
-import { Num, RefText, Select, targetName } from './FeatureOptions';
+import { Num, RefText, Segmented, Select, targetName } from './FeatureOptions';
 import { sweepMotion, sweepMotionPatch, type SweepMotion } from './optionRules';
 import { targetChoices } from './splitRules';
 
@@ -21,13 +21,13 @@ export function SweepBodyOptions(p: { eff: Wire; change: (patch: Wire) => void; 
   const turn = (patch: Record<string, unknown>) => change({ rotate: { ...r, ...patch } });
   return (
     <Section id="sweepBody" title={t('opt.sweepBody.title')}>
-      <Select name="motion" label={t('opt.sweepBody.motion')} value={motion} options={(['slide', 'turn', 'screw'] as const).map((m) => [m, t('opt.sweepBody.motion.' + m)] as [string, string])} onChange={(v) => change(sweepMotionPatch(v as SweepMotion, eff))} />
+      <Segmented<SweepMotion> name="motion" label={t('opt.sweepBody.motion')} value={motion} choices={['slide', 'turn', 'screw']} text={(m) => t('opt.sweepBody.motion.' + m)} onChange={(v) => change(sweepMotionPatch(v, eff))} />
       {motion === 'slide'
         ? [0, 1, 2].map((i) => <Num key={i} name={`translate.${i}`} label={t('opt.move.axis', { axis: ['X', 'Y', 'Z'][i] })} value={tr[i] ?? 0} unit="mm" onChange={(v) => change({ translate: [0, 1, 2].map((k) => (k === i ? v : tr[k] ?? 0)) })} />)
         : (
           <>
             {typeof r.axis === 'string' || r.axis === undefined
-              ? <Select name="rotate.axis" label={t('opt.sweepBody.axis')} value={typeof r.axis === 'string' ? r.axis : 'z'} options={[['x', 'X'], ['y', 'Y'], ['z', 'Z']]} onChange={(v) => turn({ axis: v })} />
+              ? <Segmented<string> name="rotate.axis" label={t('opt.sweepBody.axis')} value={typeof r.axis === 'string' ? r.axis : 'z'} choices={['x', 'y', 'z']} text={(c) => c.toUpperCase()} onChange={(v) => turn({ axis: v })} />
               : <RefText name="rotate.axis" label={t('opt.sweepBody.axis')} text={(r.axis as unknown[]).map((x) => fmtNum(x)).join(', ')} />}
             {[0, 1, 2].map((i) => <Num key={i} name={`rotate.origin.${i}`} label={t('opt.sweepBody.origin', { axis: ['X', 'Y', 'Z'][i] })} value={origin[i] ?? 0} unit="mm" onChange={(v) => turn({ origin: [0, 1, 2].map((k) => (k === i ? v : origin[k] ?? 0)) })} />)}
             <Num name="rotate.angle" label={t('opt.sweepBody.angle')} value={r.angle ?? 90} unit="°" plain onChange={(v) => turn({ angle: v })} />

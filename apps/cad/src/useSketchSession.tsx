@@ -45,7 +45,7 @@ import { dimTabOrder, nextDim } from './dimTab';
 import { applyExtrudeMemory, memoryOp, recallFor } from './featureMemory';
 import { planeRefOf, redefinePlaneOps, redefineSelf, type SketchPlaneRef } from './redefinePlane';
 import { addedSummary } from './fullyDefineMsg';
-import { nextSeed, seedsField, armKeyboardPrime, primeSketchKeyboard, tabIntoFields, seedFirstFieldNow } from './SketchFields';
+import { nextSeed, seedsField, toolTakesKey, armKeyboardPrime, primeSketchKeyboard, tabIntoFields, seedFirstFieldNow } from './SketchFields';
 import { markOffsetsOf, setMarkOffset, resetMarkOffset, withMarkOffsets, takesOffset } from '@kit/sketch';
 import { parseHandlePoint, isPathCurve, isText, patchText, textNotes, textOutlineOf, TextPatch } from '@kit/sketch';
 import { equationSpec, isEquation, patchEquation, EquationFields } from '@kit/sketch';
@@ -56,6 +56,7 @@ import { separateMarks, visibleChips } from './annotChips';
 import { useSketchSessionGone } from './sessionGone';
 import { projectShape, labelBox } from './dimGraphics';
 import { t } from './i18n';
+import { toolStartHint } from './sketchToolHint';
 import { opensInEditSubd } from './subd/edit';
 import { sketchTools, nextExtrudeTarget, defaultCutRegions, withExactEdges } from '@kit/sketch';
 import { defaultThickness } from './thinRules';
@@ -318,6 +319,7 @@ export function useSketchSession(deps: SketchDeps) {
     lastOutRef.current = null;
     pendingTypedRef.current = null; setCoordBox(null);
     setSketchToolId(entry ? entry.id : null);
+    setSketchHint(toolStartHint(entry ? entry.id : null));   // the last tool's hint must not stay on screen for this one
     setToolOut(null);
     app.viewport?.setSketchTool(!!entry);
     readout.snapAt.value = null; readout.snapName.value = null; readout.from.value = null;
@@ -1025,6 +1027,8 @@ export function useSketchSession(deps: SketchDeps) {
     if (e.key === 'Tab' && !e.shiftKey && (sketchToolRef.current === 'line' || sketchToolRef.current === 'point') && !busy) { e.preventDefault(); runTool({ type: 'key', key: 'Tab' }); return true; }
     // Tab with value boxes showing moves into them (and from box to box); it never switches a tool's mode: the line's tangent arc is the A key
     if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey && sketchToolRef.current && busy && lastOutRef.current?.fields.length) { e.preventDefault(); tabIntoFields(e.shiftKey); return true; }
+    // a key the tool reads with nothing in progress (Bridge: 1 / 2 for the continuity), before it can open the coordinate box or pick another tool
+    if (!busy && toolTakesKey(e.key, sketchToolRef.current, e)) { e.preventDefault(); runTool({ type: 'key', key: e.key }); return true; }
     // a tool waiting for its first point: a digit, a minus, @ or G opens the box to type it as x,y
     if (!busy && opensCoordBox(e.key, sketchToolRef.current, e)) { e.preventDefault(); setCoordBox((c) => ({ initial: coordBoxText(c ? c.initial : null, e.key) })); return true; }
     if (sketchToolRef.current && busy) {

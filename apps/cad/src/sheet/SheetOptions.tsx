@@ -66,15 +66,15 @@ export function SheetRulesOptions(p: Props): JSX.Element {
           <div class="fedit-note" data-note="hingeDefaults">{t('opt.sheet.hingeDefaults')}</div>
         </Section>
       ) : (
-      <Section id="sheetRelief" title={t('opt.sheet.section.relief')}>
+      <Section id="sheetRelief" title={t('opt.sheet.section.relief')} help={t('opt.sheet.followsNote')}>
         <Num name="reliefWidth" label={t('opt.sheet.reliefWidth')} value={eff.reliefWidth} unit="mm" onChange={(v) => change({ reliefWidth: v })} />
         <Num name="reliefDepth" label={t('opt.sheet.reliefDepth')} value={eff.reliefDepth} unit="mm" onChange={(v) => change({ reliefDepth: v })} />
-        <Num name="cornerRelief" label={t('opt.sheet.cornerRelief')} value={eff.cornerRelief} unit="mm" onChange={(v) => change({ cornerRelief: v })} />
         <Select name="cornerReliefShape" label={t('opt.sheet.cornerReliefShape')} value={shape} options={SHAPES()} onChange={(v) => change({ cornerReliefShape: v })} />
+        {/* the size sets a round, rectangular or tear relief; a notch is built the same whatever the size (kernel probe, Dec 2026), so it is not offered */}
+        {shape !== 'notch' ? <Num name="cornerRelief" label={t('opt.sheet.cornerRelief')} value={eff.cornerRelief} unit="mm" onChange={(v) => change({ cornerRelief: v })} /> : null}
         {shape !== 'notch' ? <div class="fedit-note" data-note="shape">{t('opt.sheet.shapeNote')}</div> : null}
         <Num name="gap" label={t('opt.sheet.gap')} value={eff.gap} unit="mm" onChange={(v) => change({ gap: v })} />
         <Num name="hemGap" label={t('opt.sheet.hemGap')} value={eff.hemGap} unit="mm" onChange={(v) => change({ hemGap: v })} />
-        <div class="fedit-note" data-note="follows">{t('opt.sheet.followsNote')}</div>
         <button type="button" class="fedit-pick" data-act="reset-defaults" onClick={() => change(Object.fromEntries(NAME_FOLLOWS.map((k) => [k, null])))}>{t('opt.sheet.useDefaults')}</button>
       </Section>
       )}
@@ -135,12 +135,11 @@ function PanelEdges(p: Props): JSX.Element | null {
   const label = (x: string): string => (x === 'tip' ? t('opt.sheet.panel.wall.tip') : x === 'side.start' ? t('opt.sheet.panel.wall.start') : x === 'side.end' ? t('opt.sheet.panel.wall.end') : t('opt.sheet.panel.wall.named', { name: x.replace(/^side\./, '') }));
   const opts: Array<[string, string]> = [...choices.map((x): [string, string] => [x, label(x)]), [RING, t('opt.sheet.panel.wall.ring')]];
   return (
-    <Section id="sheetPanel" title={t('opt.sheet.section.panel')}>
+    <Section id="sheetPanel" title={t('opt.sheet.section.panel')} help={t('opt.sheet.panel.note')}>
       <Select name="panel" label={t('opt.sheet.panel')} value={String(k)} options={Array.from({ length: panels }, (_, i): [string, string] => [String(i), t('opt.sheet.panel.name', { n: String(i) })])} onChange={(v) => setPanel(+v)} />
       <Select name="panelWall" label={t('opt.sheet.panel.where')} value={w} options={opts} onChange={setWall} />
       {w === RING ? <Num name="panelRing" label={t('opt.sheet.panel.ring')} value={ring} unit="" plain onChange={(v) => setRing(typeof v === 'number' ? v : 0)} /> : null}
       <button type="button" class="fedit-pick" data-act="add-panel-edge" onClick={() => p.change(addEdgePick(p.eff, panelEdge(k, w, ring)))}>{t('opt.sheet.panel.add')}</button>
-      <div class="fedit-note" data-note="panelEdges">{t('opt.sheet.panel.note')}</div>
     </Section>
   );
 }

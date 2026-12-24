@@ -352,6 +352,39 @@ s3d.attach(a, "label", s3d.at(s3d.box("tag", 20, 10, 1), z=10))
     const k = importPyCad('import sand3d as s3d\ns3d.box("b", 1, 1, 1)\ns3d.knurl("g", 20, 12, 2, straight=True)\n');
     expect(k.report.skipped.join(' ')).toMatch(/straight ridges/);
   });
+  it('a wire along an arc leaves its first point along the arc\'s true tangent, and its start section is square to it', () => {
+    const r = importPyCad('import sand3d as s3d\ns3d.wire("pipe", s3d.arc(r=100, start=-90, end=-60), 10)\n');
+    const f = r.part.features as Array<any>;
+    const sk = f.find((x) => x.type === 'sketch3d'), pl = f.find((x) => x.type === 'plane');
+    const pt = (id: string) => sk.points.find((q: any) => q.id === id);
+    const ang = (a: number[], b: number[]) => Math.acos(Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b))));
+    const v = (a: any, b: any) => [a.x - b.x, a.y - b.y, a.z - b.z];
+    const t0 = [1, 0, 0];   // arc(-90 .. -60): at -90 the counter-clockwise tangent is +x
+    expect(ang(v(pt('q0'), pt('t')), t0)).toBeLessThan(1e-6);
+    const n = [pl.xDir[1] * pl.yDir[2] - pl.xDir[2] * pl.yDir[1], pl.xDir[2] * pl.yDir[0] - pl.xDir[0] * pl.yDir[2], pl.xDir[0] * pl.yDir[1] - pl.xDir[1] * pl.yDir[0]];
+    expect(ang(n, t0)).toBeLessThan(1e-6);
+    // the end tangent is held too: at -60 it is (sin 60, cos 60, 0)
+    const last = `q${sk.points.filter((q: any) => /^q\d+$/.test(q.id)).length - 1}`;
+    expect(ang(v(pt(last), pt('t2')), [Math.sin(Math.PI / 3), Math.cos(Math.PI / 3), 0])).toBeLessThan(1e-6);
+    expect(sk.constraints.map((c: any) => c.id)).toEqual(['k1', 'k2']);
+    // a clockwise arc runs the other way round
+    const cw = importPyCad('import sand3d as s3d\ns3d.wire("pipe", s3d.arc(r=100, start=-60, end=-90), 10)\n').part.features as Array<any>;
+    const sc = cw.find((x) => x.type === 'sketch3d'), q = (id: string) => sc.points.find((p: any) => p.id === id);
+    expect(ang(v(q('q0'), q('t')), [-Math.sin(Math.PI / 3), -Math.cos(Math.PI / 3), 0])).toBeLessThan(1e-6);
+  });
+  it('a wire along an arc keeps its true tangent through at() and mirror(); straight and spline wires are unchanged (no end tangent)', () => {
+    const r = importPyCad('import sand3d as s3d\nw = s3d.wire("pipe", s3d.arc(r=100, start=-90, end=-60), 10)\ns3d.transform(s3d.copy(w), mirror="x")\n');
+    const f = r.part.features as Array<any>;
+    const sks = f.filter((x) => x.type === 'sketch3d');
+    expect(sks.length).toBeGreaterThanOrEqual(1);
+    for (const sk of sks) {
+      const pt = (id: string) => sk.points.find((q: any) => q.id === id);
+      const d = [pt('q0').x - pt('t').x, pt('q0').y - pt('t').y, pt('q0').z - pt('t').z], l = Math.hypot(...d);
+      expect(Math.abs(Math.abs(d[0] / l) - 1)).toBeLessThan(1e-9);   // along +x or, mirrored, -x
+    }
+    const sp = importPyCad('import sand3d as s3d\ns3d.wire("w", s3d.spline([(0, 0, 0), (50, 0, 20), (100, 0, 0)]), 4)\n').part.features as Array<any>;
+    expect(sp.find((x) => x.type === 'sketch3d').constraints.map((c: any) => c.id)).toEqual(['k1']);
+  });
   it('wire(points, d, fillet=R) is one sketch3d of lines and tangent arcs and one sweep; a radius too large for the pieces is named as skipped', () => {
     const r = importPyCad('import sand3d as s3d\ns3d.wire("hose", [(0, 0, 0), (0, 0, 300), (200, 0, 300)], 32, fillet=60)\n');
     const f = r.part.features as Array<any>;

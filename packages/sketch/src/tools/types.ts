@@ -60,7 +60,8 @@ export interface FieldSpec {
   label: string;
   value: number;
   locked: boolean;
-  unit: 'length' | 'angle' | 'count';
+  /** `ratio`: a plain number with no unit (a scale factor). */
+  unit: 'length' | 'angle' | 'count' | 'ratio';
   /** i18n key of a longer name for the box (its tooltip), e.g. 'Radius (mm)'. */
   tip?: string;
   /** The expression (no leading =) the value is linked to, when it has one. */

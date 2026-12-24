@@ -2,12 +2,11 @@
 // (tongue height and width, clearance, which half carries it), the names of the two halves and where the case stands. Every change goes to onDraft with the whole record (the app
 // previews it live in the viewport, debounced by the controller); Add case commits the features as one tree folder, Escape / the cross cancels. Rules: case.ts.
 import { useEffect, useState } from 'preact/hooks';
-import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs, textAttrs , ProblemSlot, PanelHint } from '@kit/ui';
+import { PanelHint, textAttrs } from '@kit/ui';
 import { t } from './i18n';
 import { CASE_ROUNDS, CASE_TONGUE_SIDES, caseIssue, caseSummary, roundsSide, roundsTop, withChange, type CaseParams } from './case';
-import { HelpButton } from './HelpButton';
+import { WizardCard, WizSection, WizNum, WizSelect, WizSeg, WizNote, WizFacts, WizIssue, WizPlacement } from './wizards/WizardKit';
 
 export interface CaseWizardProps {
   params: CaseParams;
@@ -20,27 +19,6 @@ export interface CaseWizardProps {
   hint?: string | null;
 }
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
-        {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
-      </span>
-    </label>
-  );
-}
-function Text(p: { name: string; label: string; value: string; onChange(v: string): void }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <input {...textAttrs} type="text" value={p.value} aria-label={p.label} onInput={(e) => p.onChange((e.currentTarget as HTMLInputElement).value)} />
-    </label>
-  );
-}
-
 export function CaseWizard(p: CaseWizardProps): JSX.Element {
   const [draft, setDraft] = useState<CaseParams>(p.params);
   useEffect(() => { p.onDraft(draft); }, []);
@@ -51,63 +29,41 @@ export function CaseWizard(p: CaseWizardProps): JSX.Element {
     if (!caseIssue(next)) p.onDraft(next);
   };
   const apply = (): void => { if (!issue) p.onApply(draft); };
-  const onKey = (e: KeyboardEvent): void => {
-    const tag = (e.target as HTMLElement).tagName;
-    if (e.key === 'Enter' && tag !== 'SELECT' && tag !== 'BUTTON' && tag !== 'INPUT') { e.preventDefault(); apply(); }
-    if (e.key === 'Enter' && tag === 'INPUT' && (e.target as HTMLInputElement).type === 'number') { e.preventDefault(); apply(); }
-    if (e.key === 'Escape') { e.preventDefault(); p.onCancel(); }
-  };
-  const at = (i: 0 | 1 | 2, v: number): void => change({ origin: draft.origin.map((o, k) => (k === i ? v : o)) as CaseParams['origin'] });
   const s = issue ? null : caseSummary(draft);
+  const text = (name: 'baseName' | 'lidName') => (
+    <label class="fedit-fld" data-path={name}>
+      <span class="fedit-fld-label">{name === 'baseName' ? t('case.baseName') : t('case.lidName')}</span>
+      <input {...textAttrs} type="text" value={draft[name]} aria-label={name === 'baseName' ? t('case.baseName') : t('case.lidName')} onInput={(e) => change({ [name]: (e.currentTarget as HTMLInputElement).value })} />
+    </label>
+  );
   return (
-    <div class="fedit thread-editor prop-wizard case-wizard" tabIndex={0} onKeyDown={onKey} data-testid="case-wizard">
-      <div class="fedit-head">
-        <Icon name="add-case" size={22} class="fedit-icon" />
-        <div class="fedit-title">{t('case.title')}</div>
-        <ProblemSlot />
-        <HelpButton topic="wizard:case" />
-        <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
-      </div>
-      <div class="fedit-sec-fields prop-body">
-        <Num name="width" label={t('case.width')} unit="mm" min={0.1} step={1} value={draft.width} hintText={t('case.sizeTip')} onChange={(v) => change({ width: v })} />
-        <Num name="depth" label={t('case.depth')} unit="mm" min={0.1} step={1} value={draft.depth} hintText={t('case.sizeTip')} onChange={(v) => change({ depth: v })} />
-        <Num name="height" label={t('case.height')} unit="mm" min={0.1} step={1} value={draft.height} hintText={t('case.sizeTip')} onChange={(v) => change({ height: v })} />
-        <Num name="wall" label={t('case.wall')} unit="mm" min={0.4} step={0.1} value={draft.wall} hintText={t('case.wallTip')} onChange={(v) => change({ wall: v })} />
-        <label class="fedit-fld" data-path="round">
-          <span class="fedit-fld-label">{t('case.round')}</span>
-          <select value={draft.round} aria-label={t('case.round')} title={t('case.roundTip')} onChange={(e) => change({ round: (e.currentTarget as HTMLSelectElement).value as CaseParams['round'] })}>
-            {CASE_ROUNDS.map((v) => <option key={v} value={v}>{t('case.round.' + v)}</option>)}
-          </select>
-        </label>
-        {roundsSide(draft.round) ? <Num name="radius" label={t('case.radius')} unit="mm" min={0} step={0.5} value={draft.radius} hintText={t('case.radiusTip')} onChange={(v) => change({ radius: v })} /> : null}
-        {roundsTop(draft.round) ? <Num name="topRadius" label={t('case.topRadius')} unit="mm" min={0} step={0.5} value={draft.topRadius} hintText={t('case.topRadiusTip')} onChange={(v) => change({ topRadius: v })} /> : null}
-        <Num name="lidHeight" label={t('case.lidHeight')} unit="mm" min={0.1} step={0.5} value={draft.lidHeight} hintText={t('case.lidHeightTip')} onChange={(v) => change({ lidHeight: v })} />
-        <div class="thread-hint">{t('case.lip')}</div>
-        <Num name="tongueHeight" label={t('case.tongueHeight')} unit="mm" min={0.1} step={0.1} value={draft.tongueHeight} hintText={t('case.tongueHeightTip')} onChange={(v) => change({ tongueHeight: v })} />
-        <Num name="tongueFraction" label={t('case.tongueFraction')} min={0.05} max={0.95} step={0.05} value={draft.tongueFraction} hintText={t('case.tongueFractionTip')} onChange={(v) => change({ tongueFraction: v })} />
-        <Num name="clearance" label={t('case.clearance')} unit="mm" min={0} max={1} step={0.05} value={draft.clearance} hintText={t('case.clearanceTip')} onChange={(v) => change({ clearance: v })} />
-        <label class="fedit-fld" data-path="tongueOn">
-          <span class="fedit-fld-label">{t('case.tongueOn')}</span>
-          <select value={draft.tongueOn} aria-label={t('case.tongueOn')} onChange={(e) => change({ tongueOn: (e.currentTarget as HTMLSelectElement).value as CaseParams['tongueOn'] })}>
-            {CASE_TONGUE_SIDES.map((v) => <option key={v} value={v}>{t('case.tongueOn.' + v)}</option>)}
-          </select>
-        </label>
-        <Text name="baseName" label={t('case.baseName')} value={draft.baseName} onChange={(v) => change({ baseName: v })} />
-        <Text name="lidName" label={t('case.lidName')} value={draft.lidName} onChange={(v) => change({ lidName: v })} />
-        {s ? <div class="thread-hint" data-testid="case-summary">{t('case.summary', s)}</div> : null}
-        <div class="thread-hint" data-testid="case-not-included">{t('case.notIncluded')}</div>
-        {p.hasOthers ? <div class="thread-hint" data-testid="case-others">{t('case.otherBodies')}</div> : null}
-        <div class="thread-hint" title={t('case.positionTip')}>{t('case.position')}</div>
-        <Num name="x" label={t('case.x')} unit="mm" step={0.5} value={draft.origin[0]} hintText={t('case.positionTip')} onChange={(v) => at(0, v)} />
-        <Num name="y" label={t('case.y')} unit="mm" step={0.5} value={draft.origin[1]} hintText={t('case.positionTip')} onChange={(v) => at(1, v)} />
-        <Num name="z" label={t('case.z')} unit="mm" step={0.5} value={draft.origin[2]} hintText={t('case.positionTip')} onChange={(v) => at(2, v)} />
-        {issue ? <div class="thread-fit bad" role="alert" data-issue={issue.code}>{issue.code === 'kernel' ? issue.message : t('case.issue.' + issue.code, issue.params, issue.message)}</div> : null}
-        <PanelHint hint={p.hint} testid="case-hint" />
-      </div>
-      <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="case-cancel" onClick={p.onCancel}>{t('ui.cancel', undefined, 'Cancel')}</button>
-        <button type="button" class="fedit-card-btn prop-create" data-testid="case-apply" disabled={!!issue} aria-disabled={!!issue} title={issue ? t('case.blockedTip') : t('case.applyTip')} onClick={apply}>{t('case.apply')}</button>
-      </div>
-    </div>
+    <WizardCard name="case" icon="add-case" title={t('case.title')} help="wizard:case" applyLabel={t('case.apply')} blocked={issue ? t('case.blockedTip') : null} onApply={apply} onCancel={p.onCancel}>
+      <WizSection id="case.size" title={t('case.section.size')} summary={`${draft.width} x ${draft.depth} x ${draft.height} mm, ${t('case.wall').toLowerCase()} ${draft.wall}`} help={t('case.notIncluded')}>
+        <WizNum name="width" label={t('case.width')} unit="mm" min={0.1} value={draft.width} tip={t('case.sizeTip')} onChange={(v) => change({ width: v })} />
+        <WizNum name="depth" label={t('case.depth')} unit="mm" min={0.1} value={draft.depth} tip={t('case.sizeTip')} onChange={(v) => change({ depth: v })} />
+        <WizNum name="height" label={t('case.height')} unit="mm" min={0.1} value={draft.height} tip={t('case.sizeTip')} onChange={(v) => change({ height: v })} />
+        <WizNum name="wall" label={t('case.wall')} unit="mm" min={0.4} value={draft.wall} tip={t('case.wallTip')} onChange={(v) => change({ wall: v })} />
+        <WizSelect name="round" label={t('case.round')} tip={t('case.roundTip')} value={draft.round} options={CASE_ROUNDS.map((v) => [v, t('case.round.' + v)] as const)} onChange={(v) => change({ round: v as CaseParams['round'] })} />
+        {roundsSide(draft.round) ? <WizNum name="radius" label={t('case.radius')} unit="mm" min={0} value={draft.radius} tip={t('case.radiusTip')} onChange={(v) => change({ radius: v })} /> : null}
+        {roundsTop(draft.round) ? <WizNum name="topRadius" label={t('case.topRadius')} unit="mm" min={0} value={draft.topRadius} tip={t('case.topRadiusTip')} onChange={(v) => change({ topRadius: v })} /> : null}
+        <WizNote testid="case-not-included" tip={t('case.notIncluded')}>{t('case.notIncludedShort')}</WizNote>
+      </WizSection>
+      <WizSection id="case.lid" title={t('case.lip')} summary={`${t('case.lidHeight')} ${draft.lidHeight} mm · ${t('case.tongueOn.' + draft.tongueOn)}`}>
+        <WizNum name="lidHeight" label={t('case.lidHeight')} unit="mm" min={0.1} value={draft.lidHeight} tip={t('case.lidHeightTip')} onChange={(v) => change({ lidHeight: v })} />
+        <WizSeg name="tongueOn" label={t('case.tongueOn')} value={draft.tongueOn} options={CASE_TONGUE_SIDES.map((v) => [v, t('case.tongueOn.' + v)] as const)} onChange={(v) => change({ tongueOn: v as CaseParams['tongueOn'] })} />
+        <WizNum name="tongueHeight" label={t('case.tongueHeight')} unit="mm" min={0.1} value={draft.tongueHeight} tip={t('case.tongueHeightTip')} onChange={(v) => change({ tongueHeight: v })} />
+        <WizNum name="tongueFraction" label={t('case.tongueFraction')} unit={t('case.ofWall')} min={0.05} max={0.95} value={draft.tongueFraction} tip={t('case.tongueFractionTip')} onChange={(v) => change({ tongueFraction: v })} />
+        <WizNum name="clearance" label={t('case.clearance')} unit="mm" min={0} max={1} value={draft.clearance} tip={t('case.clearanceTip')} onChange={(v) => change({ clearance: v })} />
+        {s ? <WizFacts testid="case-summary" rows={[[t('case.fact.halves'), t('case.fact.halvesValue', s)], [t('case.fact.tongue'), `${s.tongueWidth} x ${s.tongueHeight} mm`], [t('case.fact.groove'), `${s.grooveWidth} x ${s.grooveDepth} mm`]]} /> : null}
+      </WizSection>
+      <WizSection id="case.names" title={t('case.section.names')} summary={`${draft.baseName}, ${draft.lidName}`}>
+        {text('baseName')}
+        {text('lidName')}
+        {p.hasOthers ? <WizNote testid="case-others">{t('case.otherBodies')}</WizNote> : null}
+      </WizSection>
+      <WizPlacement id="case" title={t('case.position')} tip={draft.axis === 'z' ? t('case.positionTipZ') : t('case.positionTip')} origin={draft.origin} onOrigin={(o) => change({ origin: o })} />
+      {issue ? <WizIssue code={issue.code}>{issue.code === 'kernel' ? issue.message : t('case.issue.' + issue.code, issue.params, issue.message)}</WizIssue> : null}
+      <PanelHint hint={p.hint} testid="case-hint" />
+    </WizardCard>
   );
 }

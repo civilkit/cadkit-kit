@@ -500,6 +500,12 @@ export function featureIconName(type: string, op?: string): string {
     case 'sketch': return op === 'point' ? 'feature-sketch-point' : 'feature-sketch';
     case 'sketch3d': return 'feature-sketch';
     case 'frame': return 'add-frame';
+    case 'pipe': return 'add-pipe';
+    case 'coil': return 'add-coil';
+    case 'torus': return 'add-torus';
+    case 'dome': return 'add-dome';
+    case 'boundingSolid': return 'add-bounding-solid';
+    case 'sweepBody': return 'add-sweep-body';
     case 'sheetRules': return 'sheet-rules';
     case 'baseFlange': return 'add-base-flange';
     case 'edgeFlange': return 'add-edge-flange';
@@ -530,6 +536,17 @@ export function featureIconName(type: string, op?: string): string {
     case 'draft': return 'feature-draft';
     case 'rib': case 'lip': return 'feature-rib';
     case 'mirror': return 'feature-mirror';
+    // reference geometry and body edits use their command's icon in the tree (they fell to the blank generic one)
+    case 'axis': return 'add-axis';
+    case 'connector': return 'add-connector';
+    case 'helix': return 'add-helix';
+    case 'combine': return 'add-combine';
+    case 'scale': return 'add-scale';
+    case 'split': return 'add-split';
+    case 'splitLine': return 'add-split-face';
+    case 'lipJoint': return 'add-lip-joint';
+    case 'sweepBody': return 'add-sweep-body';
+    case 'moveBody': return 'triball';
     case 'knit': return 'feature-knit';
     case 'wrap': return 'add-wrap';
     case 'cellGrid': return 'add-cell-grid';

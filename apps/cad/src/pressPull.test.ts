@@ -44,14 +44,14 @@ describe('Press Pull: Continue', () => {
     const back = opsFromDraftFor(press, 'F5', patchContinue(press, 'offset')!);
     expect(back).toEqual([{ op: 'replace', id: 'F5', feature: { type: 'moveFace', id: 'F5', faces: ['F2.C1'], mode: 'offset', distance: 4 } }]);
   });
-  it('the forms: Offset keeps the generic fields, Straight owns distance and taper', () => {
+  it('the forms: the Press Pull form owns the distance and flip in both, so neither is drawn twice', () => {
     expect(hasOptions('moveFace')).toBe(true);
-    expect([...managedPaths('moveFace')].sort()).toEqual(['continue', 'taper']);
+    expect([...managedPaths('moveFace')].sort()).toEqual(['continue', 'distance', 'flip', 'mode', 'taper']);
     expect(managedPaths('pressPull').has('distance')).toBe(true);
     expect(managedPaths('pressPull').has('taper')).toBe(true);
-    expect(managedPaths('moveFace').has('distance')).toBe(false);
+    expect(managedPaths('moveFace').has('distance')).toBe(true);
     const off = optionsFor({ eff: move, change() {} });
-    expect(off?.hide.has('distance')).toBe(false);
+    expect(off?.hide.has('distance')).toBe(true);
     expect(optionsFor({ eff: press, change() {} })?.hide.has('distance')).toBe(true);
     expect(optionsFor({ eff: { ...move, mode: 'translate', translate: [1, 0, 0] }, change() {} })).toBeNull();   // a translate move is the ball's: no Continue choice
   });

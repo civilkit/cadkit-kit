@@ -126,7 +126,7 @@ export function HoleThreadPick(p: { s: HoleThreadState }): JSX.Element {
       <label class="fedit-fld" data-path="class" title={t('thread.class.note')}>
         <span class="fedit-fld-label">{t('thread.class')}</span>
         <select value={th.class ?? ''} onChange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; s.upd({ class: v === '' ? undefined : v }); }}>
-          <option value="">-</option>
+          <option value="">{t('thread.class.none')}</option>
           {classOptions(row, th.class, true).map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </label>

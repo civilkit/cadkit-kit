@@ -2,10 +2,10 @@
 // the whole parameter record (the app previews it live in the viewport, debounced by the controller); Create / Apply commits it, Escape / the cross cancels.
 // The same panel reopens on a built propeller (the record is kept on its hub sketch) for the "edit propeller" round trip. See docs/propellers.md.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
+import { Icon, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
+import { WizNum, WizMode, WizSection } from './wizards/WizardKit';
 import {
   AIRFOIL_KINDS, PROP_PRESETS, TWIST_MODES, airfoilShape, propReadout, threePoint, validateProp,
   type PropIssue, type PropParams,
@@ -33,17 +33,9 @@ export interface PropellerWizardProps {
 
 const fmt = (v: number, d = 3): string => String(Math.round(v * 10 ** d) / 10 ** d);
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
-        {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
-      </span>
-    </label>
-  );
+/** A number row: the wizards' shared field (unit in the box, expressions, the length limit). */
+function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; cap?: number; disabled?: boolean; onChange(v: number): void; hintText?: string }): JSX.Element {
+  return <WizNum name={p.name} label={p.label} value={p.value} unit={p.unit} min={p.min} max={p.max} cap={p.cap} disabled={p.disabled} tip={p.hintText} onChange={p.onChange} />;
 }
 
 /** A small graph of a three-point curve (root, mid, tip) against the span from hub to tip: three handles that drag (or step with the arrow keys). */
@@ -155,6 +147,7 @@ export function PropellerWizard(p: PropellerWizardProps): JSX.Element {
         <div class="fedit-title">{title}</div>
         <ProblemSlot />
         <HelpButton topic="wizard:propeller" />
+        <button type="button" class={'fedit-confirm' + (blocked ? ' blocked' : '')} data-testid="prop-create" disabled={blocked} aria-disabled={blocked} title={blocked ? t('prop.blockedTip') : p.edit ? t('prop.applyTip') : t('prop.createTip')} aria-label={p.edit ? t('prop.apply') : t('prop.create')} onClick={create}><Icon name="check" size={20} /></button>
         <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
       <div class="prop-steps" role="tablist" aria-label={t('prop.steps')}>
@@ -166,59 +159,73 @@ export function PropellerWizard(p: PropellerWizardProps): JSX.Element {
       </div>
 
       {step === 'size' ? (
-        <div class="fedit-sec-fields prop-body" data-section="size">
+        <div class="wiz-body" data-section="size">
           {p.edit ? null : (
-            <Seg name="family" label={t('prop.family')} value={'airfoil' as 'airfoil' | 'marine'}
-              options={[{ value: 'airfoil', text: t('prop.family.airfoil'), tip: t('prop.family.airfoilTip') }, { value: 'marine', text: t('prop.family.marine'), tip: t('prop.family.marineTip') }]}
-              onChange={(v) => { if (v === 'marine') p.onFamily?.('marine'); }} />
+            <WizMode>
+              <Seg name="family" label={t('prop.family')} value={'airfoil' as 'airfoil' | 'marine'}
+                options={[{ value: 'airfoil', text: t('prop.family.airfoil'), tip: t('prop.family.airfoilTip') }, { value: 'marine', text: t('prop.family.marine'), tip: t('prop.family.marineTip') }]}
+                onChange={(v) => { if (v === 'marine') p.onFamily?.('marine'); }} />
+            </WizMode>
           )}
-          <label class="fedit-fld" data-path="preset">
-            <span class="fedit-fld-label">{t('prop.preset')}</span>
-            <select value={preset} aria-label={t('prop.preset')} onChange={(e) => applyPreset((e.currentTarget as HTMLSelectElement).value)}>
-              <option value="none">{t('prop.preset.none')}</option>
-              {Object.keys(PROP_PRESETS).map((k) => <option key={k} value={k}>{t('prop.preset.' + k)}</option>)}
-            </select>
-          </label>
-          {field('diameter', t('prop.diameter'), { unit: 'mm', min: 10, step: 1 })}
-          {field('hubDia', t('prop.hubDia'), { unit: 'mm', min: 1, step: 0.5 })}
-          {field('hubLength', t('prop.hubLength'), { unit: 'mm', min: 1, step: 0.5 })}
-          {field('boreDia', t('prop.boreDia'), { unit: 'mm', min: 0, step: 0.5 })}
-          {field('blades', t('prop.blades'), { min: 2, max: 8, step: 1, int: true })}
-          <Seg name="direction" label={t('prop.direction')} value={draft.direction} options={[{ value: 'ccw', text: t('prop.direction.ccw') }, { value: 'cw', text: t('prop.direction.cw') }]} onChange={(v) => change({ direction: v })} />
-          <div class="thread-hint">{t('prop.directionTip')}</div>
+          <WizSection id="prop.size" title={t('prop.section.size')} summary={`⌀${fmt(draft.diameter)} mm, ${draft.blades} ${t('prop.blades').toLowerCase()}`} help={t('prop.directionTip')}>
+            <label class="fedit-fld" data-path="preset">
+              <span class="fedit-fld-label">{t('prop.preset')}</span>
+              <select value={preset} aria-label={t('prop.preset')} onChange={(e) => applyPreset((e.currentTarget as HTMLSelectElement).value)}>
+                <option value="none">{t('prop.preset.none')}</option>
+                {Object.keys(PROP_PRESETS).map((k) => <option key={k} value={k}>{t('prop.preset.' + k)}</option>)}
+              </select>
+            </label>
+            {field('diameter', t('prop.diameter'), { unit: 'mm', min: 10, step: 1 })}
+            {field('blades', t('prop.blades'), { min: 2, max: 8, step: 1, int: true })}
+            <Seg name="direction" label={t('prop.direction')} value={draft.direction} options={[{ value: 'ccw', text: t('prop.direction.ccw') }, { value: 'cw', text: t('prop.direction.cw') }]} onChange={(v) => change({ direction: v })} />
+          </WizSection>
+          <WizSection id="prop.hub" title={t('prop.section.hub')} summary={`⌀${fmt(draft.hubDia)} x ${fmt(draft.hubLength)} mm, bore ${fmt(draft.boreDia)}`}>
+            {field('hubDia', t('prop.hubDia'), { unit: 'mm', min: 1, step: 0.5 })}
+            {field('hubLength', t('prop.hubLength'), { unit: 'mm', min: 1, step: 0.5 })}
+            {field('boreDia', t('prop.boreDia'), { unit: 'mm', min: 0, step: 0.5 })}
+          </WizSection>
         </div>
       ) : null}
 
       {step === 'blade' ? (
-        <div class="fedit-sec-fields prop-body" data-section="blade">
-          <Seg name="twist" label={t('prop.twist')} value={twist} options={TWIST_MODES.map((m) => ({ value: m, text: t('prop.twist.' + m), tip: t('prop.twist.' + m + 'Tip') }))} onChange={(v) => change({ twist: v })} />
-          {twist === 'pitch' ? field('pitch', t('prop.pitch'), { unit: 'mm/rev', min: 1, step: 1 }) : null}
-          {twist === 'angle' ? field('pitchAngle', t('prop.pitchAngle'), { unit: 'deg', min: 1, max: 80, step: 0.5 }) : null}
-          {twist === 'angle' ? field('refRadius', t('prop.refRadius'), { min: 0.25, max: 1, step: 0.05, tip: t('prop.refRadiusTip') }) : null}
-          {twist === 'linear' ? field('rootAngle', t('prop.rootAngle'), { unit: 'deg', min: 1, max: 80, step: 0.5 }) : null}
-          {twist === 'linear' ? field('tipAngle', t('prop.tipAngle'), { unit: 'deg', min: 1, max: 80, step: 0.5 }) : null}
-          <CurveGraph name="chord" title={t('prop.chord')} unit="mm" min={1} max={Math.max(60, Math.ceil(Math.max(draft.chordRoot, draft.chordMid, draft.chordTip) * 1.25))} step={0.5} exp={draft.chordExp}
-            values={[draft.chordRoot, draft.chordMid, draft.chordTip]} onChange={([a, b, c]) => change({ chordRoot: a, chordMid: b, chordTip: c })} />
-          {field('chordRoot', t('prop.chordRoot'), { unit: 'mm', min: 1, step: 0.5 })}
-          {field('chordMid', t('prop.chordMid'), { unit: 'mm', min: 1, step: 0.5 })}
-          {field('chordTip', t('prop.chordTip'), { unit: 'mm', min: 1, step: 0.5 })}
-          {field('chordExp', t('prop.curve.exp'), { min: 0.2, max: 5, step: 0.1, tip: t('prop.curve.expTip') })}
-          <CurveGraph name="thick" title={t('prop.thick')} min={0.02} max={0.3} step={0.005} exp={draft.thickExp} values={[draft.thickRoot, draft.thickMid, draft.thickTip]}
-            onChange={([a, b, c]) => change({ thickRoot: a, thickMid: b, thickTip: c })} />
-          {field('thickRoot', t('prop.thickRoot'), { min: 0.02, max: 0.4, step: 0.005 })}
-          {field('thickMid', t('prop.thickMid'), { min: 0.02, max: 0.4, step: 0.005 })}
-          {field('thickTip', t('prop.thickTip'), { min: 0.02, max: 0.4, step: 0.005 })}
-          {field('thickExp', t('prop.curve.exp'), { min: 0.2, max: 5, step: 0.1, tip: t('prop.curve.expTip') })}
-          <Seg name="airfoil" label={t('prop.airfoil')} value={draft.airfoil} options={AIRFOIL_KINDS.map((k) => ({ value: k, text: t('prop.airfoil.' + k), tip: t('prop.airfoil.' + k + 'Tip') }))} onChange={(v) => change({ airfoil: v })} />
-          <AirfoilPreview p={draft} />
-          {draft.airfoil !== 'plate' ? field('camber', t('prop.camber'), { min: 0, max: 0.12, step: 0.005, tip: t('prop.camberTip') }) : null}
-          {draft.airfoil === 'naca4' ? field('camberPos', t('prop.camberPos'), { min: 0.1, max: 0.9, step: 0.05 }) : null}
-          {field('pivot', t('prop.pivot'), { min: 0, max: 1, step: 0.05, tip: t('prop.pivotTip') })}
-          {field('rake', t('prop.rake'), { unit: 'deg', min: -45, max: 45, step: 0.5, tip: t('prop.rakeTip') })}
-          {field('skew', t('prop.skew'), { unit: 'mm', step: 0.5, tip: t('prop.skewTip') })}
-          {field('rootEmbed', t('prop.rootEmbed'), { min: 0.3, max: 0.9, step: 0.05, tip: t('prop.rootEmbedTip') })}
-          {field('sections', t('prop.sections'), { min: 5, max: 12, step: 1, int: true, tip: t('prop.sectionsTip') })}
-          <div class="thread-hint">{t('prop.curve.drag')}</div>
+        <div class="wiz-body" data-section="blade">
+          <WizSection id="prop.twist" title={t('prop.twist')} summary={t('prop.twist.' + twist)}>
+            <Seg name="twist" label={t('prop.twist')} value={twist} options={TWIST_MODES.map((m) => ({ value: m, text: t('prop.twist.' + m), tip: t('prop.twist.' + m + 'Tip') }))} onChange={(v) => change({ twist: v })} />
+            {twist === 'pitch' ? field('pitch', t('prop.pitch'), { unit: 'mm/rev', min: 1, step: 1 }) : null}
+            {twist === 'angle' ? field('pitchAngle', t('prop.pitchAngle'), { unit: 'deg', min: 1, max: 80, step: 0.5 }) : null}
+            {twist === 'angle' ? field('refRadius', t('prop.refRadius'), { min: 0.25, max: 1, step: 0.05, tip: t('prop.refRadiusTip') }) : null}
+            {twist === 'linear' ? field('rootAngle', t('prop.rootAngle'), { unit: 'deg', min: 1, max: 80, step: 0.5 }) : null}
+            {twist === 'linear' ? field('tipAngle', t('prop.tipAngle'), { unit: 'deg', min: 1, max: 80, step: 0.5 }) : null}
+          </WizSection>
+          <WizSection id="prop.chord" title={t('prop.chord')} summary={`${fmt(draft.chordRoot)} / ${fmt(draft.chordMid)} / ${fmt(draft.chordTip)} mm`} help={t('prop.curve.drag')}>
+            <CurveGraph name="chord" title={t('prop.chord')} unit="mm" min={1} max={Math.max(60, Math.ceil(Math.max(draft.chordRoot, draft.chordMid, draft.chordTip) * 1.25))} step={0.5} exp={draft.chordExp}
+              values={[draft.chordRoot, draft.chordMid, draft.chordTip]} onChange={([a, b, c]) => change({ chordRoot: a, chordMid: b, chordTip: c })} />
+            {field('chordRoot', t('prop.chordRoot'), { unit: 'mm', min: 1, step: 0.5 })}
+            {field('chordMid', t('prop.chordMid'), { unit: 'mm', min: 1, step: 0.5 })}
+            {field('chordTip', t('prop.chordTip'), { unit: 'mm', min: 1, step: 0.5 })}
+            {field('chordExp', t('prop.curve.exp'), { min: 0.2, max: 5, step: 0.1, tip: t('prop.curve.expTip') })}
+          </WizSection>
+          <WizSection id="prop.thick" title={t('prop.thick')} summary={`${fmt(draft.thickRoot)} / ${fmt(draft.thickMid)} / ${fmt(draft.thickTip)}`} help={t('prop.curve.drag')}>
+            <CurveGraph name="thick" title={t('prop.thick')} min={0.02} max={0.3} step={0.005} exp={draft.thickExp} values={[draft.thickRoot, draft.thickMid, draft.thickTip]}
+              onChange={([a, b, c]) => change({ thickRoot: a, thickMid: b, thickTip: c })} />
+            {field('thickRoot', t('prop.thickRoot'), { min: 0.02, max: 0.4, step: 0.005 })}
+            {field('thickMid', t('prop.thickMid'), { min: 0.02, max: 0.4, step: 0.005 })}
+            {field('thickTip', t('prop.thickTip'), { min: 0.02, max: 0.4, step: 0.005 })}
+            {field('thickExp', t('prop.curve.exp'), { min: 0.2, max: 5, step: 0.1, tip: t('prop.curve.expTip') })}
+          </WizSection>
+          <WizSection id="prop.airfoil" title={t('prop.airfoil')} summary={t('prop.airfoil.' + draft.airfoil)}>
+            <Seg name="airfoil" label={t('prop.airfoil')} value={draft.airfoil} options={AIRFOIL_KINDS.map((k) => ({ value: k, text: t('prop.airfoil.' + k), tip: t('prop.airfoil.' + k + 'Tip') }))} onChange={(v) => change({ airfoil: v })} />
+            <AirfoilPreview p={draft} />
+            {draft.airfoil !== 'plate' ? field('camber', t('prop.camber'), { min: 0, max: 0.12, step: 0.005, tip: t('prop.camberTip') }) : null}
+            {draft.airfoil === 'naca4' ? field('camberPos', t('prop.camberPos'), { min: 0.1, max: 0.9, step: 0.05 }) : null}
+          </WizSection>
+          <WizSection id="prop.stack" title={t('prop.section.stack')} summary={`${t('prop.rake')} ${fmt(draft.rake)}°, ${t('prop.skew').toLowerCase()} ${fmt(draft.skew)} mm`}>
+            {field('pivot', t('prop.pivot'), { min: 0, max: 1, step: 0.05, tip: t('prop.pivotTip') })}
+            {field('rake', t('prop.rake'), { unit: 'deg', min: -45, max: 45, step: 0.5, tip: t('prop.rakeTip') })}
+            {field('skew', t('prop.skew'), { unit: 'mm', step: 0.5, tip: t('prop.skewTip') })}
+            {field('rootEmbed', t('prop.rootEmbed'), { min: 0.3, max: 0.9, step: 0.05, tip: t('prop.rootEmbedTip') })}
+            {field('sections', t('prop.sections'), { min: 5, max: 12, step: 1, int: true, tip: t('prop.sectionsTip') })}
+          </WizSection>
         </div>
       ) : null}
 
@@ -239,18 +246,15 @@ export function PropellerWizard(p: PropellerWizardProps): JSX.Element {
             {issues.map((i, k) => <div key={i.code + k} class={'thread-fit ' + (i.severity === 'error' ? 'bad' : 'warn')} role={i.severity === 'error' ? 'alert' : 'status'} data-issue={i.code} data-severity={i.severity}>{issueText(i)}</div>)}
           </div>
           <PanelHint hint={p.hint} testid="prop-hint" />
-          <div class="thread-hint" data-testid="prop-nofillet">{t('prop.help.noFillet')}</div>
-          <div class="thread-hint">{t('prop.help.variables')}</div>
-          <div class="thread-hint">{t('prop.help.geometry')}</div>
-          {p.edit ? <div class="thread-hint">{t('prop.help.edit')}</div> : null}
+          <div class="thread-hint wiz-note" data-testid="prop-nofillet" title={[t('prop.help.variables'), t('prop.help.geometry'), p.edit ? t('prop.help.edit') : ''].filter(Boolean).join(' ')}>{t('prop.help.noFillet')}</div>
         </div>
       ) : null}
 
       <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="prop-back" disabled={at === 0} onClick={() => setStep(WIZARD_STEPS[at - 1])}>{t('prop.back')}</button>
+        <button type="button" class="btn" data-testid="prop-back" disabled={at === 0} onClick={() => setStep(WIZARD_STEPS[at - 1])}>{t('prop.back')}</button>
         {step !== 'review'
-          ? <button type="button" class="fedit-card-btn" data-testid="prop-next" onClick={() => setStep(WIZARD_STEPS[at + 1])}>{t('prop.next')}</button>
-          : <button type="button" class="fedit-card-btn prop-create" data-testid="prop-create" disabled={blocked} aria-disabled={blocked} title={blocked ? t('prop.blockedTip') : p.edit ? t('prop.applyTip') : t('prop.createTip')} onClick={create}>{p.edit ? t('prop.apply') : t('prop.create')}</button>}
+          ? <button type="button" class="btn" data-testid="prop-next" onClick={() => setStep(WIZARD_STEPS[at + 1])}>{t('prop.next')}</button>
+          : null}
       </div>
     </div>
   );

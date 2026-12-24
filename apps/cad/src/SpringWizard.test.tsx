@@ -13,7 +13,9 @@ function mount(params: SpringParams = DEFAULT_SPRING, hint?: string) {
   const q = (sel: string) => r.container.querySelector(sel) as HTMLElement;
   const input = (path: string) => r.container.querySelector(`[data-path="${path}"] input`) as HTMLInputElement;
   const select = (path: string) => r.container.querySelector(`[data-path="${path}"] select`) as HTMLSelectElement;
-  return { r, drafts, applies, cancelled: () => cancelled, q, input, select };
+  const seg = (path: string, v: string) => r.container.querySelector(`[data-path="${path}"] [data-value="${v}"]`) as HTMLButtonElement;
+  const segValue = (path: string) => r.container.querySelector(`[data-path="${path}"] [aria-checked="true"]`)?.getAttribute('data-value') ?? null;
+  return { r, drafts, applies, cancelled: () => cancelled, q, input, select , seg, segValue };
 }
 
 describe('SpringWizard', () => {
@@ -28,7 +30,7 @@ describe('SpringWizard', () => {
     const m = mount();
     fireEvent.change(m.input('coils'), { target: { value: '10' } });
     expect(m.drafts.at(-1)).toMatchObject({ outer: 20, wire: 2, length: 40, coils: 10 });
-    fireEvent.change(m.select('hand'), { target: { value: 'left' } });
+    fireEvent.click(m.seg('hand', 'left'));
     expect(m.drafts.at(-1)).toMatchObject({ hand: 'left', coils: 10 });
     fireEvent.change(m.select('axis'), { target: { value: 'px' } });
     expect(m.drafts.at(-1)?.axis).toBe('px');
@@ -79,18 +81,18 @@ describe('SpringWizard', () => {
   });
   it('Type: extension takes its own numbers, drops the length and ends fields, and shows the overall length; compression brings them back', () => {
     const m = mount();
-    fireEvent.change(m.select('kind'), { target: { value: 'extension' } });
+    fireEvent.click(m.seg('kind', 'extension'));
     expect(m.drafts.at(-1)).toMatchObject({ kind: 'extension', outer: 12, wire: 1, coils: 15 });
     expect(m.input('length')).toBeNull(); expect(m.select('ends')).toBeNull();
-    expect(m.q('[data-testid="spring-extension-note"]')).not.toBeNull();
+    expect(m.q('[data-section="wiz.spring.size"] [data-help]')).not.toBeNull();   // what an extension spring is: behind the section's ?
     expect(m.q('[data-testid="spring-summary"]').textContent).toMatch(/Overall length/);
-    fireEvent.change(m.select('kind'), { target: { value: 'compression' } });
+    fireEvent.click(m.seg('kind', 'compression'));
     expect(m.drafts.at(-1)).toMatchObject({ kind: 'compression', outer: 20, wire: 2, length: 40, coils: 8 });
     expect(m.input('length')).not.toBeNull(); expect(m.select('ends')).not.toBeNull();
   });
   it('an extension spring with a coil too thin for the hooks blocks Add', () => {
     const m = mount();
-    fireEvent.change(m.select('kind'), { target: { value: 'extension' } });
+    fireEvent.click(m.seg('kind', 'extension'));
     fireEvent.change(m.input('outer'), { target: { value: '2.5' } });
     expect((m.q('[data-testid="spring-apply"]') as HTMLButtonElement).disabled).toBe(true);
     expect(m.q('[data-issue="hookOuter"]')).not.toBeNull();
@@ -110,19 +112,19 @@ describe('SpringWizard', () => {
   });
   it('the extension type has no far end diameter or pitch ratio', () => {
     const m = mount();
-    fireEvent.change(m.select('kind'), { target: { value: 'extension' } });
+    fireEvent.click(m.seg('kind', 'extension'));
     expect(m.input('topOuter')).toBeNull(); expect(m.input('progression')).toBeNull();
   });
   it('Type: torsion takes its own numbers, shows the two leg lengths and the leg angle, and drops the compression fields', () => {
     const m = mount();
-    fireEvent.change(m.select('kind'), { target: { value: 'torsion' } });
+    fireEvent.click(m.seg('kind', 'torsion'));
     expect(m.drafts.at(-1)).toMatchObject({ kind: 'torsion', outer: 14, wire: 1.2, coils: 5.25, leg1: 21, leg2: 21 });
     expect(m.input('leg1').value).toBe('21'); expect(m.input('leg2')).not.toBeNull();
     expect(m.input('length')).toBeNull(); expect(m.select('ends')).toBeNull(); expect(m.input('topOuter')).toBeNull();
     expect(m.q('[data-testid="spring-summary"]').textContent).toMatch(/90 degrees/);
     fireEvent.change(m.input('leg2'), { target: { value: '30' } });
     expect(m.drafts.at(-1)).toMatchObject({ leg2: 30 });
-    fireEvent.change(m.select('kind'), { target: { value: 'compression' } });
+    fireEvent.click(m.seg('kind', 'compression'));
     expect(m.input('leg1')).toBeNull();
   });
 });

@@ -235,6 +235,21 @@
   "opt.op.cut",
   "opt.op.new"
  ],
+ "ui.editor.value.side.+": [
+  "ui.editor.value.side.back",
+  "ui.editor.value.side.both",
+  "ui.editor.value.side.front"
+ ],
+ "ui.editor.value.matchSurface.continuity.+": [
+  "ui.editor.value.matchSurface.continuity.G0",
+  "ui.editor.value.matchSurface.continuity.G1",
+  "ui.editor.value.matchSurface.continuity.G2",
+  "ui.editor.value.matchSurface.continuity.G3"
+ ],
+ "ui.editor.value.matchSurface.tangentMode.+": [
+  "ui.editor.value.matchSurface.tangentMode.keepParam",
+  "ui.editor.value.matchSurface.tangentMode.project"
+ ],
  "opt.end.+": [
   "opt.end.blind",
   "opt.end.mid",
@@ -319,6 +334,16 @@
   "opt.fillet.profile.circular",
   "opt.fillet.profile.conic",
   "opt.fillet.profile.curvature"
+ ],
+ "opt.fillet.type.+": [
+  "opt.fillet.type.constant",
+  "opt.fillet.type.distances",
+  "opt.fillet.type.fullRound",
+  "opt.fillet.type.variable"
+ ],
+ "opt.deleteFace.mode.+": [
+  "opt.deleteFace.mode.delete",
+  "opt.deleteFace.mode.heal"
  ],
  "feature.+": [
   "feature.axis",
@@ -509,12 +534,6 @@
   "opt.freeform.frame.plane",
   "opt.freeform.frame.surface",
   "opt.freeform.frame.world"
- ],
- "opt.fill.fairing.+": [
-  "opt.fill.fairing.curvature",
-  "opt.fill.fairing.meowNURBS",
-  "opt.fill.fairing.plate",
-  "opt.fill.fairing.variation"
  ],
  "gear.warn.+": [
   "gear.warn.pointed",
@@ -1594,11 +1613,6 @@
  "export.refMeshes.${v}": [
   "export.refMeshes.included",
   "export.refMeshes.none"
- ],
- "export.quality.${q}": [
-  "export.quality.coarse",
-  "export.quality.fine",
-  "export.quality.normal"
  ],
  "expr.error.+": [
   "expr.error.badExpression",
@@ -2866,5 +2880,110 @@
  "wireMesh.split.${x}": [
   "wireMesh.split.sides",
   "wireMesh.split.halves"
+ ],
+ "ui.editor.field.${type}.${field.path}": [
+  "ui.editor.field.draft.faces",
+  "ui.editor.field.shell.faces"
+ ],
+ "wireMesh.split.${s.split}": [
+  "wireMesh.split.halves",
+  "wireMesh.split.sides"
+ ],
+ "opt.coil.+": [
+  "opt.coil.revolutions",
+  "opt.coil.height"
+ ],
+ "opt.coil.hand.+": [
+  "opt.coil.hand.right",
+  "opt.coil.hand.left"
+ ],
+ "help.sketch.${id}.sum": [
+  "help.sketch.arc-centre.sum",
+  "help.sketch.arc-slot.sum",
+  "help.sketch.arc-tangent.sum",
+  "help.sketch.arc-three-point.sum",
+  "help.sketch.break.sum",
+  "help.sketch.bridge.sum",
+  "help.sketch.center-rectangle.sum",
+  "help.sketch.centerline.sum",
+  "help.sketch.chamfer.sum",
+  "help.sketch.circle.sum",
+  "help.sketch.close-gaps.sum",
+  "help.sketch.coincident.sum",
+  "help.sketch.collinear.sum",
+  "help.sketch.concentric.sum",
+  "help.sketch.construction.sum",
+  "help.sketch.convert-edges.sum",
+  "help.sketch.copy.sum",
+  "help.sketch.cvspline.sum",
+  "help.sketch.dimension.sum",
+  "help.sketch.ellipse.sum",
+  "help.sketch.equal.sum",
+  "help.sketch.equation.sum",
+  "help.sketch.extend.sum",
+  "help.sketch.fillet.sum",
+  "help.sketch.fix.sum",
+  "help.sketch.horizontal.sum",
+  "help.sketch.line.sum",
+  "help.sketch.midpoint.sum",
+  "help.sketch.mirror.sum",
+  "help.sketch.move.sum",
+  "help.sketch.offset.sum",
+  "help.sketch.parallel.sum",
+  "help.sketch.pattern-circular.sum",
+  "help.sketch.pattern-linear.sum",
+  "help.sketch.perpendicular.sum",
+  "help.sketch.point.sum",
+  "help.sketch.polygon.sum",
+  "help.sketch.project.sum",
+  "help.sketch.rectangle.sum",
+  "help.sketch.rotate.sum",
+  "help.sketch.rounded-rectangle.sum",
+  "help.sketch.scale.sum",
+  "help.sketch.select.sum",
+  "help.sketch.slot.sum",
+  "help.sketch.spline-add.sum",
+  "help.sketch.spline.sum",
+  "help.sketch.split.sum",
+  "help.sketch.symmetric.sum",
+  "help.sketch.tangent.sum",
+  "help.sketch.text.sum",
+  "help.sketch.trim.sum",
+  "help.sketch.vertical.sum"
+ ],
+ "export.quality.${q.quality}": [
+  "export.quality.coarse",
+  "export.quality.fine",
+  "export.quality.normal"
+ ],
+ "export.quality.${v}": [
+  "export.quality.coarse",
+  "export.quality.fine",
+  "export.quality.normal"
+ ],
+ "export.group.${g}": [
+  "export.group.cad",
+  "export.group.drawing",
+  "export.group.mesh",
+  "export.group.other",
+  "export.group.print",
+  "export.group.share"
+ ],
+ "export.menu.${c.id}": [
+  "export.menu.export-3mf",
+  "export.menu.export-dxf-sketch",
+  "export.menu.export-dxf-views",
+  "export.menu.export-glb",
+  "export.menu.export-html",
+  "export.menu.export-obj",
+  "export.menu.export-render",
+  "export.menu.export-script",
+  "export.menu.export-step",
+  "export.menu.export-stl",
+  "export.menu.export-stl-ascii",
+  "export.menu.export-stl-bodies",
+  "export.menu.export-urdf",
+  "export.menu.export-usdz",
+  "export.menu.print-plate"
  ]
 }

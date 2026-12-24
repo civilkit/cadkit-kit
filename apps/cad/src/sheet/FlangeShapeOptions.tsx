@@ -96,7 +96,7 @@ export function ShapeSection(p: Props): JSX.Element {
   const info = prof.kind === 'inline' ? inlineInfo(prof.segs) : null;
   const check = prof.kind === 'inline' ? sketchFromProfile('x', 'x', { kind: 'std', id: 'front' }, prof.segs) : null;
   return (
-    <Section id="sheetLeg" title={t('opt.sheet.section.leg')} summary={prof.kind === 'rect' ? undefined : prof.kind === 'sketch' ? t('opt.sheet.leg.sketchShort') : t('opt.sheet.leg.inlineShort')}>
+    <Section id="sheetLeg" title={t('opt.sheet.section.leg')} summary={prof.kind === 'rect' ? undefined : prof.kind === 'sketch' ? t('opt.sheet.leg.sketchShort') : t('opt.sheet.leg.inlineShort')} help={t('opt.sheet.leg.rectNote')}>
       <Select name="legShape" label={t('opt.sheet.leg.shape')} value={kind} options={kinds}
         onChange={(v) => {
           if (v === 'rect') { setWantSketch(false); change(patchProfileRect(eff)); }
@@ -110,7 +110,6 @@ export function ShapeSection(p: Props): JSX.Element {
         </>
       ) : null}
       {kind !== 'inline' ? <button type="button" class="fedit-pick" data-act="new-profile-sketch" disabled={!flangeActions.current} onClick={() => flangeActions.current?.newSketch()}>{t('opt.sheet.leg.newSketch')}</button> : null}
-      {kind === 'rect' ? <div class="fedit-note" data-note="legRect">{t('opt.sheet.leg.rectNote')}</div> : null}
       {kind === 'sketch' ? <div class="fedit-note" data-note="legSketch">{t('opt.sheet.leg.sketchNote')}</div> : null}
       {prof.kind !== 'rect' ? <div class="fedit-note" data-note="legHeight">{t('opt.sheet.leg.heightNote')}</div> : null}
       {prof.kind === 'inline' && info ? (

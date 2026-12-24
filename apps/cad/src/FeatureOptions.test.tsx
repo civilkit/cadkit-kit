@@ -6,7 +6,7 @@ import { commonPickFace } from './optionRules';
 import { rememberRoundPick, tangentChainOn } from './roundChain';
 import './i18n';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); try { localStorage.removeItem('kit.editor.collapsed'); } catch { /* */ } });
 type Wire = Record<string, unknown>;
 
 function mount(feature: Wire, extra: Partial<Parameters<typeof FeatureEditor>[0]> = {}, opts: { foldOptions?: boolean } = {}) {
@@ -96,7 +96,7 @@ describe('To object and From object', () => {
     expect(m.q('depth')).toBeNull();
     expect(m.q('endRef')).not.toBeNull();
     expect(m.q('endOffset')).not.toBeNull();
-    fireEvent.click(m.q('endRef')!.querySelector('button')!);
+    fireEvent.click(m.q('endRef')!.querySelector('button.fedit-pick')!);
     expect(m.picks).toEqual(['endRef']);
   });
   it('a picked face lands in the draft as a reference and shows in words', () => {
@@ -122,7 +122,7 @@ describe('To object and From object', () => {
     expect(m.drafts.at(-1)).toMatchObject({ start: 'fromObject' });
     expect(m.q('startRef')).not.toBeNull();
     expect(m.q('startOffset')).not.toBeNull();
-    fireEvent.click(m.q('startRef')!.querySelector('button')!);
+    fireEvent.click(m.q('startRef')!.querySelector('button.fedit-pick')!);
     expect(m.picks).toEqual(['startRef']);
     fireEvent.change(m.sel('start'), { target: { value: 'sketch' } });
     expect(m.drafts.at(-1)).toMatchObject({ start: null, startRef: null, startOffset: null });
@@ -143,15 +143,15 @@ describe('the operation of a solid feature', () => {
   const press = (m: ReturnType<typeof mount>, label: string) => fireEvent.click([...m.q('op')!.querySelectorAll('button')].find((b) => b.textContent === label)!);
   it('offers New body, Add, Cut and Intersect, and a body the feature names shows as New body with its name', () => {
     const m = mount({ ...EXTRUDE, op: 'newBody', body: 'Case' });
-    expect([...m.q('op')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['New body', 'Add', 'Cut', 'Intersect']);
-    expect(pressed(m)).toBe('New body');
+    expect([...m.q('op')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['New', 'Add', 'Cut', 'Intersect']);
+    expect(pressed(m)).toBe('New');
     expect((m.q('body')!.querySelector('input') as HTMLInputElement).value).toBe('Case');
     expect(m.container.querySelectorAll('[data-path="body"]')).toHaveLength(1);   // the generic field is hidden
   });
   it('choosing New body gives it a free name, choosing Add drops the name, and a name can be typed', () => {
     const m = mount(EXTRUDE);
     expect(m.q('body')).toBeNull();
-    press(m, 'New body');
+    press(m, 'New');
     expect(m.drafts.at(-1)).toMatchObject({ op: 'newBody', body: 'Body 1' });
     const n = mount({ ...EXTRUDE, op: 'newBody', body: 'Body 1' });
     const input = n.q('body')!.querySelector('input') as HTMLInputElement;
@@ -223,10 +223,11 @@ describe('fillet options from the kernel (blendOptions)', () => {
     expect(opts.map((o) => o.disabled)).toEqual([false, true, false, false]);
     expect(opts[1].title).toBe('A conic round needs a smooth edge.');
     expect(opts[1].textContent).toMatch(/not for these edges/);
-    const variable = m.container.querySelector('[data-path="filletType"] input') as HTMLInputElement;
-    expect(variable.disabled).toBe(true);
-    expect((m.container.querySelector('[data-path="filletType"]') as HTMLElement).title).toBe('A variable radius needs one edge.');
-    expect((m.container.querySelector('[data-path="fullRound"] input') as HTMLInputElement).disabled).toBe(false);
+    const type = (k: string) => m.container.querySelector(`[data-path="filletType"] [data-value="${k}"]`) as HTMLButtonElement;
+    expect(type('variable').disabled).toBe(true);
+    expect(type('variable').title).toBe('A variable radius needs one edge.');
+    expect(type('fullRound').disabled).toBe(false);
+    expect(type('constant').getAttribute('aria-checked')).toBe('true');
   });
   it('the chamfer panel greys out the types the kernel refuses for the picked edges, with its reason', async () => {
     const reply = { chamfer: { equal: { ok: true }, distances: { ok: false, reason: 'Two distances need a straight edge or a spline rim.' }, angle: { ok: true } } };
@@ -241,28 +242,36 @@ describe('fillet options from the kernel (blendOptions)', () => {
     expect(m.calls.length).toBe(0);
     expect([...(m.container.querySelector('[data-path="profile"] select') as HTMLSelectElement).options].some((o) => o.disabled)).toBe(false);
   });
-  it('greys out the sharp corners choice with the kernel reason when it changes nothing; a smooth one stays switchable back', async () => {
+  it('hides the sharp corners choice when the kernel says it changes nothing (no paragraph about it); a smooth one stays, with the reason, switchable back', async () => {
     const why = 'Corner style applies only to the top or bottom edges of a profile with curved and straight sides.';
     const reply = { fillet: { circular: { ok: true }, cornerStyle: { ok: false, reason: why } } };
+    const open = (r: { container: Element }) => { const h = r.container.querySelector('[data-section="fillet.corners"] .fedit-sec-head')!; if (h.getAttribute('aria-expanded') === 'false') fireEvent.click(h); };
     const a = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [EDGE] }, reply);
-    const sel = a.container.querySelector('[data-path="cornerStyle"] select') as HTMLSelectElement;
-    expect(sel.disabled).toBe(true);
-    expect((a.container.querySelector('[data-path="cornerStyle"]') as HTMLElement).title).toBe(why);
-    expect(a.container.querySelector('[data-path="blendWhy"]')?.textContent).toBe(why);
+    open(a);
+    expect(a.container.querySelector('[data-path="cornerStyle"]')).toBeNull();
+    expect(a.container.querySelector('[data-path="blendWhy"]')).toBeNull();
+    expect(a.container.textContent).not.toContain(why);
     cleanup();
     const b = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [EDGE], cornerStyle: 'smooth' }, reply);
+    open(b);
     expect((b.container.querySelector('[data-path="cornerStyle"] select') as HTMLSelectElement).disabled).toBe(false);
+    expect(b.container.querySelector('[data-path="cornerWhy"]')?.textContent).toBe(why);
     cleanup();
     const c = await mountWith({ type: 'fillet', id: 'F3', radius: 2, edges: [EDGE] }, { fillet: { cornerStyle: { ok: true } } });
+    open(c);
     expect((c.container.querySelector('[data-path="cornerStyle"] select') as HTMLSelectElement).disabled).toBe(false);
   });
   it('the sharp corners choice writes smooth, and removes the field for the default mitre', () => {
     const m = mount({ type: 'fillet', id: 'F3', radius: 2, edges: [] });
+    fireEvent.click(m.container.querySelector('[data-section="fillet.corners"] .fedit-sec-head')!);
     expect(m.texts(m.sel('cornerStyle'))).toEqual(['Crease (mitre)', 'Smooth blend']);
     fireEvent.change(m.sel('cornerStyle'), { target: { value: 'smooth' } });
     expect(m.drafts.at(-1)).toMatchObject({ cornerStyle: 'smooth' });
     cleanup();
     const n = mount({ type: 'fillet', id: 'F3', radius: 2, edges: [], cornerStyle: 'smooth' });
+    const head = n.container.querySelector('[data-section="fillet.corners"] .fedit-sec-head')!;
+    expect(head.textContent).toContain('Smooth blend');   // the closed section's summary says a setting is changed
+    if (head.getAttribute('aria-expanded') === 'false') fireEvent.click(head);
     expect(n.sel('cornerStyle').value).toBe('smooth');
     fireEvent.change(n.sel('cornerStyle'), { target: { value: 'mitre' } });
     expect(n.drafts.at(-1)).toMatchObject({ cornerStyle: null });
@@ -274,12 +283,14 @@ describe('fillet options', () => {
   it('variable radius swaps the radius for a start and an end radius', () => {
     const m = mount(FI);
     expect(m.num('radius').value).toBe('2');
-    fireEvent.click(m.box('filletType'));
+    const type = (k: string) => m.container.querySelector(`[data-path="filletType"] [data-value="${k}"]`) as HTMLButtonElement;
+    expect([...m.container.querySelectorAll('[data-path="filletType"] button')].map((b) => b.textContent)).toEqual(['Constant', 'Variable', 'Two distances', 'Full round']);
+    fireEvent.click(type('variable'));
     expect(m.drafts.at(-1)).toMatchObject({ filletType: 'variable', radii: [2, 2] });
     expect(m.q('radius')).toBeNull();
     fireEvent.change(m.num('radii1'), { target: { value: '5' } });
     expect(m.drafts.at(-1)).toMatchObject({ radii: [2, 5] });
-    fireEvent.click(m.box('filletType'));
+    fireEvent.click(type('constant'));
     expect(m.drafts.at(-1)).toMatchObject({ filletType: null, radii: null, radius: 2 });
   });
   it('profile shows its parameter', () => {
@@ -388,8 +399,10 @@ describe('full round fillet', () => {
   const FI = { type: 'fillet', id: 'F3', radius: 2, edges: [] };
   it('the box swaps the radius for three face fields with Pick buttons, and back', () => {
     const m = mount(FI);
-    fireEvent.click(m.box('fullRound'));
+    fireEvent.click(m.container.querySelector('[data-path="filletType"] [data-value="fullRound"]')!);
     expect(m.drafts.at(-1)).toMatchObject({ filletType: 'fullRound', radii: null });
+    expect(m.q('tangentChain')).toBeNull();
+    expect(m.container.querySelector('[data-section="fillet.corners"]')).toBeNull();
     expect(m.q('radius')).toBeNull();
     expect(m.q('profile')).toBeNull();
     expect(m.q('edges')).toBeNull();
@@ -397,10 +410,10 @@ describe('full round fillet', () => {
     fireEvent.click(m.q('center')!.querySelector('button')!);
     expect(m.picks).toEqual(['center']);
   });
-  it('a full round shows the picked faces and unticking removes them', () => {
+  it('a full round shows the picked faces and choosing Constant removes them', () => {
     const m = mount({ ...FI, filletType: 'fullRound', side1: 'F2.C1', center: 'F2.S.e1', side2: 'F2.C0' });
     expect((m.q('center')!.querySelector('input') as HTMLInputElement).value).toBe('F2.S.e1');
-    fireEvent.click(m.box('filletType'));
+    fireEvent.click(m.container.querySelector('[data-path="filletType"] [data-value="constant"]')!);
     expect(m.drafts.at(-1)).toMatchObject({ filletType: null, side1: null, center: null, side2: null });
   });
 });
@@ -670,7 +683,7 @@ describe('extrude target body', () => {
   });
   it('choosing New body drops the target', () => {
     const m = withDoc({ type: 'extrude', id: 'F5', op: 'cut', sketch: 'F4', end: 'blind', depth: 5, target: { body: 'History' } });
-    const newBtn = [...m.container.querySelectorAll('[data-path="op"] button')].find((b) => b.textContent === 'New body') as HTMLElement;
+    const newBtn = [...m.container.querySelectorAll('[data-path="op"] button')].find((b) => b.textContent === 'New') as HTMLElement;
     fireEvent.click(newBtn);
     expect(m.drafts.at(-1)).toMatchObject({ op: 'newBody', target: null });
   });
@@ -683,7 +696,7 @@ describe('extrude intersect', () => {
   const opBtn = (m: ReturnType<typeof withDoc>, text: string) => [...m.container.querySelectorAll('[data-path="op"] button')].find((b) => b.textContent === text) as HTMLElement | undefined;
   it('the Operation control offers Intersect next to New body, Add and Cut, and choosing it writes op intersect with no body name', () => {
     const m = withDoc({ type: 'extrude', id: 'F5', op: 'add', sketch: 'F4', end: 'blind', depth: 5 });
-    expect([...m.container.querySelectorAll('[data-path="op"] button')].map((b) => b.textContent)).toEqual(['New body', 'Add', 'Cut', 'Intersect']);
+    expect([...m.container.querySelectorAll('[data-path="op"] button')].map((b) => b.textContent)).toEqual(['New', 'Add', 'Cut', 'Intersect']);
     fireEvent.click(opBtn(m, 'Intersect')!);
     expect(m.drafts.at(-1)).toMatchObject({ op: 'intersect', body: null });
   });
@@ -721,17 +734,22 @@ describe('split and lip joint options', () => {
   const SPLIT = { type: 'split', id: 'F4', plane: { kind: 'std', id: 'front' }, offset: 5, names: ['Base', 'Lid'] };
   it('split: plane, offset, flip, the two names and which half to keep', () => {
     const m = mount(SPLIT);
-    expect(m.texts(m.sel('planeChoice'))).toEqual(['Front Plane', 'Top Plane', 'Right Plane']);
+    fireEvent.click(m.q('planeChoice')!.querySelector('[aria-haspopup]')!);
+    const planes = () => [...document.querySelectorAll('[role="option"]')] as HTMLElement[];
+    expect(planes().map((o) => o.textContent)).toEqual(['Front Plane', 'Top Plane', 'Right Plane']);
     expect(m.num('offset').value).toBe('5');
     expect((m.q('names.0')!.querySelector('input') as HTMLInputElement).value).toBe('Base');
-    fireEvent.change(m.sel('planeChoice'), { target: { value: 'std:top' } });
+    fireEvent.click(planes()[1]!);
     expect(m.drafts.at(-1)).toMatchObject({ plane: { kind: 'std', id: 'top' } });
     fireEvent.change(m.sel('keep'), { target: { value: 'above' } });
     expect(m.drafts.at(-1)).toMatchObject({ keep: 'above' });
     fireEvent.change(m.q('names.1')!.querySelector('input')!, { target: { value: 'Cover' } });
     expect(m.drafts.at(-1)).toMatchObject({ names: ['Base', 'Cover'] });
+    // Swap the sides keeps the plane where it is: the kernel measures the offset along the turned normal, so the offset changes sign with it
     fireEvent.click(m.box('flip'));
-    expect(m.drafts.at(-1)).toMatchObject({ flip: true });
+    expect(m.drafts.at(-1)).toMatchObject({ flip: true, offset: -5 });
+    fireEvent.click(m.box('flip'));
+    expect(m.drafts.at(-1)).toMatchObject({ flip: null, offset: 5 });
     expect(m.q('target')).toBeNull();    // one body: nothing to choose
   });
   it('lip joint: height, width as a fraction or in mm, centred or inset, clearance, tongue side', () => {
@@ -778,9 +796,12 @@ describe('split and lip joint options', () => {
     expect(m.drafts.at(-1)).toMatchObject({ target: [{ body: 'Lid' }] });
     expect(m.q('target.Base')).not.toBeNull();
   });
-  it('the plane stays pickable from a face in the generic Plane section', () => {
+  it('the plane is one control: the list with Pick beside it (no second, generic Plane field)', () => {
     const m = mount(SPLIT);
-    expect(m.q('plane')).not.toBeNull();
+    expect(m.q('plane')).toBeNull();
+    const pick = m.q('planeChoice')!.querySelector('button.fedit-pick') as HTMLButtonElement;
+    fireEvent.click(pick);
+    expect(m.picks).toEqual(['plane']);
   });
 });
 
@@ -838,13 +859,17 @@ describe('wrap: what the kernel builds (audit)', () => {
 });
 
 describe('free-text Mode boxes the kernel cannot take (audit)', () => {
-  it('Delete face: Mode is a list of what the kernel does (Delete, Heal), not a text box that invites fill', () => {
-    const m = mount({ type: 'deleteFace', id: 'F4', faces: ['F2.C1'], mode: 'delete' });
-    expect(m.texts(m.sel('mode'))).toEqual(['Delete', 'Delete and heal the gap']);
+  it('Delete face: the mode is a choice of what the kernel does (Leave open, Heal), and no edge picker the kernel never reads', () => {
+    const m = mount({ type: 'deleteFace', id: 'F4', faces: ['F2.C1'], mode: 'delete', edges: [] });
+    expect([...m.container.querySelectorAll('[data-path="mode"] button')].map((b) => b.textContent)).toEqual(['Leave open', 'Heal the gap']);
+    fireEvent.click(m.container.querySelector('[data-path="mode"] [data-value="heal"]')!);
+    expect(m.drafts.at(-1)).toMatchObject({ mode: 'heal' });
+    expect(m.q('edges')).toBeNull();
   });
-  it('Press Pull Offset: Mode is a list; a translate a file holds stays visible', () => {
+  it('Press Pull Offset: no one-entry Mode list (the form has the distance); a translate a file holds stays visible', () => {
     const m = mount({ type: 'moveFace', id: 'F4', faces: ['F2.C1'], mode: 'offset', distance: 2 });
-    expect(m.texts(m.sel('mode'))).toEqual(['Offset']);
+    expect(m.q('mode')).toBeNull();
+    expect(m.num('distance').value).toBe('2');
     cleanup();
     const t = mount({ type: 'moveFace', id: 'F4', faces: ['F2.C1'], mode: 'translate', translate: [1, 0, 0] });
     expect(t.texts(t.sel('mode'))).toContain('Translate');
@@ -961,6 +986,24 @@ describe('extend options: the shape', () => {
     expect(m.num('distance').value).toBe('5');
     fireEvent.input(m.num('distance'), { target: { value: '8' } });
     expect(m.drafts.at(-1)).toEqual({ distance: 8 });   // a patch of the distance only: the saved shape is left as it was
+  });
+});
+
+describe('fillet options: two distances', () => {
+  it('Swap the two faces exchanges the distances; equal ones have nothing to swap', () => {
+    const m = mount({ type: 'fillet', id: 'F3', radius: 2, filletType: 'distances', distance: 2, distance2: 5, edges: [] });
+    expect(m.q('profile')).toBeNull();   // two distances build a circular-section round only
+    fireEvent.click(m.container.querySelector('[data-act="swap-distances"]')!);
+    expect(m.drafts.at(-1)).toMatchObject({ distance: 5, distance2: 2 });
+    cleanup();
+    const e = mount({ type: 'fillet', id: 'F3', radius: 2, filletType: 'distances', distance: 3, distance2: 3, edges: [] });
+    expect((e.container.querySelector('[data-act="swap-distances"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('the chamfer total says chamfered, not rounded', () => {
+    const m = mount({ type: 'chamfer', id: 'F3', chamferType: 'angle', distance: 2, angle: 30, edges: [{ faces: ['a', 'b'], at: [0, 0, 0] }] });
+    expect(m.q('roundTotal')!.textContent).toBe('1 edge will be chamfered');
+    expect(m.q('distance')!.textContent).toContain('Distance');
+    expect(m.q('distance')!.textContent).not.toContain('Distance 1');   // one distance with an angle: no "1"
   });
 });
 

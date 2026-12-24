@@ -236,7 +236,9 @@ describe('edge and face list fields', () => {
     expect(fld.querySelector('.chip-text')!.textContent).toBe('Edge 1');
     expect(fld.querySelector('.fedit-pick')!.textContent).toBe('Use selection');
     const shell = render(<FeatureEditor feature={{ type: 'shell', id: 'F4', faces: ['F2.C1'], thickness: 1 }} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} />);
-    expect((shell.container.querySelector('[data-path="faces"] input') as HTMLInputElement).value).toBe('F2.C1');
+    // faces show as chips like edges (panel standard), the face id as the chip's tooltip
+    expect(shell.container.querySelector('[data-path="faces"] .chip-text')!.textContent).toBe('Face 1');
+    expect(shell.container.querySelector('[data-path="faces"] .chip')!.getAttribute('title') ?? shell.container.querySelector('[data-path="faces"] [title="F2.C1"]')?.getAttribute('title')).toBe('F2.C1');
   });
 
   it('the button asks for the selection; a picked list lands in the draft and is confirmed', () => {
@@ -563,5 +565,99 @@ describe('a preview that fails', () => {
     expect(a.queryByTestId('fedit-inline-problem')).toBeNull();
     const b = render(<FeatureEditor feature={fillet} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} />);
     expect(b.queryByTestId('fedit-inline-problem')).toBeNull();
+  });
+});
+
+describe('FeatureEditor: references and section headers (panel standard)', () => {
+  const noop = { onDraft: () => {}, onConfirm: () => {}, onCancel: () => {} };
+  const ext = { id: 'F2', type: 'extrude', sketch: 'F1', op: 'add', end: 'blind', depth: 10 };
+  it('a profile sketch shows its feature name with the id as the tooltip; with no name the id stays editable', () => {
+    const a = render(<FeatureEditor feature={ext} {...noop} featureName={(id) => (id === 'F1' ? 'Base sketch' : undefined)} />);
+    const box = a.container.querySelector('[data-path="sketch"] input') as HTMLInputElement;
+    expect(box.value).toBe('Base sketch');
+    expect(box.title).toBe('F1');
+    expect(box.readOnly).toBe(true);
+    cleanup();
+    const b = render(<FeatureEditor feature={ext} {...noop} />);
+    const raw = b.container.querySelector('[data-path="sketch"] input') as HTMLInputElement;
+    expect(raw.value).toBe('F1');
+    expect(raw.readOnly).toBe(false);
+  });
+  it('a section header folds with Enter or Space and does not confirm the feature', () => {
+    try { localStorage.clear(); } catch { /* none */ }
+    let confirmed = 0;
+    const a = render(<FeatureEditor feature={ext} {...noop} onConfirm={() => { confirmed++; }} />);
+    const head = a.container.querySelector('.fedit-sec-head') as HTMLElement;
+    expect(head.getAttribute('role')).toBe('button');
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(head, { key: 'Enter' });
+    expect(a.container.querySelector('.fedit-sec-head')!.getAttribute('aria-expanded')).toBe('false');
+    expect(confirmed).toBe(0);
+    fireEvent.keyDown(a.container.querySelector('.fedit-sec-head')!, { key: ' ' });
+    expect(a.container.querySelector('.fedit-sec-head')!.getAttribute('aria-expanded')).toBe('true');
+    try { localStorage.clear(); } catch { /* none */ }
+  });
+});
+
+describe('FeatureEditor: face picks (panel standard)', () => {
+  const noop = { onDraft: () => {}, onConfirm: () => {}, onCancel: () => {} };
+  it('a Shell lists its open faces as named chips under "Faces to remove", and a chip x takes one out', () => {
+    let last: Record<string, unknown> = {};
+    const shell = { id: 'F3', type: 'shell', faces: ['F2.C1', 'F2.S.e1'], thickness: 2 };
+    const a = render(<FeatureEditor feature={shell} {...noop} onDraft={(d) => { last = d; }} onPickRequest={() => {}} featureName={(id) => (id === 'F2' ? 'Plate' : undefined)} />);
+    const fld = a.container.querySelector('[data-path="faces"]')!;
+    expect(fld.querySelector('.fedit-fld-label')!.textContent).toBe('Faces to remove');
+    expect(fld.querySelector('.fedit-count')!.textContent).toBe('2 faces');
+    expect(fld.querySelector('input[type="text"]')).toBeNull();
+    const chips = [...fld.querySelectorAll('.chip')].map((c) => c.textContent);
+    expect(chips[0]).toContain('Plate face 1');
+    fireEvent.click(fld.querySelector('.chip button[aria-label="Remove this face"]')!);
+    expect(last.faces).toEqual(['F2.S.e1']);
+  });
+  it('a Draft puts its faces first and the neutral plane in its own Reference section', () => {
+    const secs = sectionsOf({ type: 'draft', faces: ['F2.C1'], angle: 3, neutral: { kind: 'std', id: 'top' }, flip: false } as never);
+    expect(secs.map((x) => x.id)).toEqual(['faces', 'reference', 'operation']);
+  });
+});
+
+describe('FeatureEditor: generic panels (panel standard)', () => {
+  const noop = { onDraft: () => {}, onConfirm: () => {}, onCancel: () => {} };
+  it('never offers Suppressed as a field, and the header leaves out a name that only repeats the type', () => {
+    const plain = render(<FeatureEditor feature={{ id: 'F5', type: 'boundingSolid', padding: 1 }} {...noop} />);
+    const typeLabel = plain.container.querySelector('.fedit-title')!.textContent!;
+    cleanup();
+    const a = render(<FeatureEditor feature={{ id: 'F5', type: 'boundingSolid', name: typeLabel, padding: 1, suppressed: true }} {...noop} />);
+    expect(a.container.querySelector('[data-path="suppressed"]')).toBeNull();
+    expect(a.container.querySelector('.fedit-title')!.textContent).toBe(typeLabel);
+    cleanup();
+    const b = render(<FeatureEditor feature={{ id: 'F5', type: 'boundingSolid', name: 'Stock', padding: 1 }} {...noop} />);
+    expect(b.container.querySelector('.fedit-title')!.textContent).toContain('— Stock');
+  });
+  it('a Wrap groups its fields: profile, face, operation, placement, options', () => {
+    const secs = sectionsOf({ type: 'wrap', sketch: 'F1', face: 'F2.C1', op: 'add', depth: 1, method: 'auto', alongAxis: 0, around: 0, rotation: 0, taper: 0, flip: false } as never);
+    expect(secs.map((x) => x.id)).toEqual(['profile', 'faces', 'operation', 'placement', 'options']);
+  });
+});
+
+describe('FeatureEditor: patterns and helix (panel standard)', () => {
+  const noop = { onDraft: () => {}, onConfirm: () => {}, onCancel: () => {} };
+  it('features to repeat show as chips with their names, the id as the tooltip', () => {
+    const a = render(<FeatureEditor feature={{ id: 'F6', type: 'lpattern', seeds: ['F4', 'F5'], count: 3, spacing: 10 }} {...noop} onPickRequest={() => {}} featureName={(id) => ({ F4: 'Hole', F5: 'Bolt hole' } as Record<string, string>)[id]} />);
+    const fld = a.container.querySelector('[data-path="seeds"]')!;
+    expect([...fld.querySelectorAll('.chip-text')].map((c) => c.textContent)).toEqual(['Hole', 'Bolt hole']);
+    expect(fld.querySelector('.fedit-count')!.textContent).toBe('2 features');
+    expect(fld.querySelector('input[type="text"]')).toBeNull();
+  });
+  it('an options form with `before` is drawn before that generic section', () => {
+    const options = () => ({ hide: new Set<string>(), node: <div data-testid="axis-form" />, before: 'operation' });
+    const a = render(<FeatureEditor feature={{ id: 'F6', type: 'cpattern', seeds: ['F4'], count: 4, angle: 360 }} {...noop} options={options} />);
+    const order = [...a.container.querySelectorAll('[data-testid="axis-form"], .fedit-sec')].map((e) => e.getAttribute('data-testid') ?? 'sec');
+    expect(order.indexOf('axis-form')).toBe(1);   // after Seeds, before Operation
+    expect(a.container.querySelectorAll('[data-testid="axis-form"]').length).toBe(1);
+  });
+  it('a helix shows its pitch in mm and its start angle in degrees', () => {
+    const a = render(<FeatureEditor feature={{ id: 'F7', type: 'helix', sketch: 'F1', definedBy: 'pitchRevs', pitch: 5, revolutions: 3, startAngle: 0 }} {...noop} />);
+    expect(a.container.querySelector('[data-path="pitch"] .fedit-unit')?.textContent).toBe('mm');
+    expect(a.container.querySelector('[data-path="startAngle"] .fedit-unit')?.textContent).toBe('°');
   });
 });

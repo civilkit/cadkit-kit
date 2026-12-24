@@ -10,10 +10,10 @@ The Editor has:
 
 | Option | What it does | Default |
 |---|---|---|
-| Plane | Front, Top, Right or a reference plane. **Pick** in the Plane section takes a planar face instead. | Across the smallest side |
-| Offset along the plane normal | Moves the plane. | The middle of the body |
-| Reverse the plane normal | Turns the plane round, which swaps the half below with the half above. | Off |
-| Body below the plane, Body above the plane | The names of the two halves. "Below" is the side the plane normal points away from. | Base, Lid |
+| Plane | Front, Top, Right or a reference plane. **Pick** beside the list takes a planar face instead. | Across the smallest side |
+| Offset | Moves the plane along its normal (the sign turns with Swap the sides). | The middle of the body |
+| Swap the sides | Turns the plane round where it is, which swaps the half below with the half above. The offset changes sign so the plane stays put. | Off |
+| Body below, Body above | The names of the two halves. "Below" is the side the plane normal points away from. | Base, Lid |
 | Body to split | Shown only when earlier features named several bodies. | The only body |
 | Keep | Both halves, or only the half below or above. | Both halves |
 

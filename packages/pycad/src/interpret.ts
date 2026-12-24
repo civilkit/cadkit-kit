@@ -2,7 +2,7 @@
 // document variable and every dimension written with it stays "=expression". Anything the importer does not understand is skipped and listed.
 import { flatLoop } from './loops';
 import type { Expr, Program, Stmt } from './ast';
-import { Builder, type LookJson, cloneSolid, joinWithOwnCuts, isGroup, newSolid, solidFrame, type Att, type BevelOp, type Group, type Solid } from './builder';
+import { Builder, type LookJson, arcTangents, cloneSolid, mirrorTangents, joinWithOwnCuts, isGroup, newSolid, solidFrame, type Att, type BevelOp, type Group, type Solid } from './builder';
 import { buildAssembly, type JointRec } from './art';
 import { add, bsplineAt, C, circleLoop, centripetal3, compose, cross, div, dot, norm3, type V3, ellipseLoop, superellipseLoop, Frame, inverse, isN, isWorld, mul, N, neg, pathCurve, pathFrames, polyLoop, rectLoop, regularPolygon, Skip, slotLoop, splineWithTangents, sub, worldFrame, type Loop, type P2, type Profile } from './geom';
 import { lin } from './geom';
@@ -442,7 +442,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
     if (c.kind === 'extrude') c.profile = mirrorProfile(c.profile);
     else if (c.kind === 'revolve') { if (Math.abs(c.angle.v - 360) > 1e-9) c.revolveSpin = 180 - c.angle.v - (c.revolveSpin ?? 0); }
     else if (c.kind === 'wire') {
-      c.path = c.path?.map(([px, py, pz]) => [-px, py, pz] as [number, number, number]);
+      c.path = c.path?.map(([px, py, pz]) => [-px, py, pz] as [number, number, number]); c.tan &&= mirrorTangents(c.tan);
       c.pathEnts = c.pathEnts?.map((e) => e.t === 'line'
         ? { t: 'line', a: [-e.a[0], e.a[1], e.a[2]], b: [-e.b[0], e.b[1], e.b[2]] }
         : e.t === 'arc'
@@ -1669,7 +1669,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         const dv = a[2] ?? kw.d;
         const filletR = kw.fillet !== undefined && kw.fillet !== null && isN(kw.fillet) ? kw.fillet.v : 0;
         if (kw.fillet !== undefined && kw.fillet !== null && !isN(kw.fillet)) throw new Skip('wire(fillet=) with a radius for each corner (a list)');
-        let path: number[][] = [], straight = false, loop = false;
+        let path: number[][] = [], straight = false, loop = false, arcTan: Solid['tan'];
         if (p && !Array.isArray(p) && p.path3) { path = p.path3.map((q) => q.map((c) => c.v)); loop = !!p.loop; straight = !!(p as { straight?: boolean }).straight; }
         else if (Array.isArray(p) && p.length >= 2 && p.every((q) => Array.isArray(q) && q.length === 3)) { path = (p as V[][]).map((q) => q.map((c) => num(c).v)); straight = true; }
         else if (p && isArc(p as unknown as V)) {
@@ -1681,6 +1681,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
           } else {
             const n = Math.max(2, Math.ceil(Math.abs(sweep) / 15));
             path = Array.from({ length: n + 1 }, (_, k) => { const t = ((ar.start.v + (sweep * k) / n) * Math.PI) / 180; return [ar.c[0].v + ar.r.v * Math.cos(t), ar.c[1].v + ar.r.v * Math.sin(t), 0]; });
+            arcTan = arcTangents(ar.start.v, ar.end.v);   // the sampled points only approximate the end tangents
           }
         }
         else if (p && isProfile(p as unknown as V) && (p as unknown as Profile).loops.length === 1) {
@@ -1851,7 +1852,7 @@ export function interpret(program: Program, name: string, opts: InterpretOptions
         const s = newSolid('wire', nameOf(a[0]), { loops: [] });
         s.path = path as Array<[number, number, number]>;
         s.straight = straight && path.length > 2;
-        s.d = num(dv);
+        s.d = num(dv); s.tan = arcTan;
         s.verbs = ['wire'];
         return track(s);
       }

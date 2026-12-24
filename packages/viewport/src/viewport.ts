@@ -24,7 +24,8 @@ import { clampInsets, insetShift, NO_INSETS, sameInsets, type SafeInsets } from 
 import { constructionColour, CONSTRUCTION_PX } from './sketchLook';
 import { bodyScreenPx, isRightClick, rightClickSlop, scaledPickTol } from './navTolerance';
 import { navButtons, wheelFactor, zoomAbout, zoomedDistance } from './navButtons';
-import { RefPlanes, PLANE_PICK_TOL, type RefPlaneId } from './refplanes';
+import { RefPlanes, PLANE_PICK_TOL, planeSheet, type RefPlaneId } from './refplanes';
+import { HoverPlane, hoverQuad, type HoverPlaneRef } from './hoverPlane';
 import { HandleLayer } from './handleLayer';
 import { CageLayer, type CageSink } from './cageLayer';
 import { drawnPoints, fitCamera } from './fitFrame';
@@ -1625,17 +1626,19 @@ export class Viewport {
     const q = this.activePlaneId ? this.planeQuads.find((p) => p.id === this.activePlaneId) : undefined;
     this.requestRender();
     if (!q || q.quad.length < 4) return;
-    const v = q.quad.slice(0, 4).map(([x, y, z]) => new THREE.Vector3(x, y, z));
-    const fill = new THREE.BufferGeometry().setFromPoints([v[0], v[1], v[2], v[0], v[2], v[3]]);
-    const sheet = new THREE.Mesh(fill, new THREE.MeshBasicMaterial({ color: 0x4aa3ff, opacity: 0.22, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-    const edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({ color: 0x4aa3ff }));
-    const g = new THREE.Group();
-    g.add(sheet, edge);
-    g.renderOrder = 5;
+    const g = planeSheet(q.quad, 0x4aa3ff, 0.22, false);
     this.scene.add(g);
     this.activePlaneObj = g;
   }
 
+  private readonly hoverPlane: HoverPlane = new HoverPlane(() => this.scene, (std) => this.drawHoverStd(std), (id) => hoverQuad(this.lastBody?.planes, id, this.lastScale));
+  private drawHoverStd(std: RefPlaneId | null): void {
+    const [show, hot, labels] = this.lastRefPlanes ?? [[], null, {}];
+    if (!this.refPlanes.group.parent) this.scene.add(this.refPlanes.group);
+    this.refPlanes.set(this.box ? this.radius() * 1.4 : 60, show, std ?? hot, labels);
+  }
+  setHoverPlane(ref: HoverPlaneRef | null): void { this.hoverPlane.set(ref); this.requestRender(); }   // a plane list points at a plane (null: it stopped)
+  hoverPlaneState(): { std: RefPlaneId | null; sheet: boolean; layerPlanes: boolean } { return { std: this.hoverPlane.std, sheet: !!this.hoverPlane.obj, layerPlanes: this.layerOn('planes') }; }   // test hook
   private clearLayers(): void {
     this.fatMaterials = [];
     for (const o of [this.sketchLines, this.sketchQuiet, this.curveLines, this.planeLines, this.axisLines]) {
@@ -3071,6 +3074,7 @@ export class Viewport {
     this.clearBody();
     this.disposeGroundGrid();
     this.underlays.dispose();   // the pictures' textures, materials and quads
+    this.hoverPlane.dispose();
     this.refPlanes.dispose();
     this.scene.background = null; this.scene.environment = null;
     this.bgTexture?.dispose(); this.bgTexture = null;

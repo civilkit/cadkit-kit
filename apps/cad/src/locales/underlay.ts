@@ -18,7 +18,7 @@ export const underlayStrings: Record<string, string | Record<string, string>> = 
   'ul.plane.top': 'Top',
   'ul.plane.right': 'Right',
   'ul.plane.otherAxes': '{name} (other orientation)',
-  'ul.note': 'Drag the unlocked image directly in the viewport to position it. Toggle visibility or edit it anytime from the feature tree; it is not exported.',
+  'ul.note': 'Drag the image in the view to move it. It is not exported.',
   'ul.calibrate': 'Calibrate',
   'ul.calibrate.tip': 'Click two points of the image that you know the real distance between, then type it: the image is scaled to match',
   'ul.calibrate.sketchOnly': 'Open the sketch to calibrate this image with two points',

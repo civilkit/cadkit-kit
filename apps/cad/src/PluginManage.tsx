@@ -3,6 +3,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchGithubPackage, fetchZipUrl, filesFromZip, parseGithubSpec, type Plan, type PluginManager } from '@kit/plugin';
+import { EditorSection } from '@kit/ui';
 import { t } from './i18n';
 import { setThirdPartyEnabled, thirdPartyEnabled } from './pluginStore';
 
@@ -55,41 +56,41 @@ export function PluginManage(p: PluginManageProps): JSX.Element {
   const i = plan?.plan.inspection;
   const installable = !!plan && !plan.plan.refusal && !!i?.ok;
   return (
-    <div data-testid="plugin-manage" style="margin-top:14px;border-top:1px solid var(--border,#8884);padding-top:10px">
-      <div class="fedit-fld-label" style="font-weight:600;margin-bottom:6px">{t('plugin.installed')}</div>
+    <div data-testid="plugin-manage" class="plugin-manage">
+      <EditorSection id="plugin.manage" title={t('plugin.installed')} help={t('plugin.thirdPartyTip')}>
       {p.onOpenHub ? (
-        <div style="margin-bottom:8px">
-          <button type="button" class="fedit-card-btn" data-testid="plugin-open-hub" onClick={p.onOpenHub}>{t('hub.browseBtn')}</button>
+        <div class="fedit-actions">
+          <button type="button" class="btn" data-testid="plugin-open-hub" onClick={p.onOpenHub}>{t('hub.browseBtn')}</button>
         </div>
       ) : null}
-      <label class="fedit-fld" style="display:flex;gap:8px;align-items:flex-start">
+      <label class="fedit-fld bool" title={t('plugin.thirdPartyTip')}>
         <input type="checkbox" checked={on} data-testid="plugin-thirdparty" onChange={(e) => { const v = (e.currentTarget as HTMLInputElement).checked; setThirdPartyEnabled(v); setOn(v); void p.manager.load().then(refresh); }} />
-        <span>{t('plugin.thirdParty')}<span class="thread-hint" style="display:block">{t('plugin.thirdPartyTip')}</span></span>
+        <span class="fedit-fld-label">{t('plugin.thirdParty')}</span>
       </label>
       {on ? (
         <div>
           {p.manager.list().length === 0 ? <div class="thread-hint" data-testid="plugin-none-installed">{t('plugin.noneInstalled')}</div> : null}
           {p.manager.list().map((x) => (
-            <div key={x.id} data-testid={`plugin-row-${x.id}`} style="display:flex;gap:8px;align-items:center;margin:6px 0">
+            <div key={x.id} data-testid={`plugin-row-${x.id}`} class="plugin-row">
               <input type="checkbox" checked={x.enabled && !x.blocked} disabled={!!x.blocked} aria-label={t('plugin.enable')} data-testid={`plugin-enable-${x.id}`} onChange={(e) => { void p.manager.setEnabled(x.id, (e.currentTarget as HTMLInputElement).checked).then(refresh); }} />
-              <span style="flex:1"><strong>{x.manifest.name}</strong> {x.version}{x.blocked ? <span class="thread-hint" style="display:block">{x.blocked}</span> : null}</span>
-              <button type="button" class="fedit-card-btn" data-testid={`plugin-remove-${x.id}`} onClick={() => { void p.manager.remove(x.id).then(refresh); }}>{t('plugin.remove')}</button>
+              <span class="plugin-row-name"><span class="plugin-item-title">{x.manifest.name}</span> {x.version}{x.blocked ? <span class="thread-hint plugin-item-desc">{x.blocked}</span> : null}</span>
+              <button type="button" class="btn danger" data-testid={`plugin-remove-${x.id}`} onClick={() => { void p.manager.remove(x.id).then(refresh); }}>{t('plugin.remove')}</button>
             </div>
           ))}
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
-            <label class="fedit-card-btn" style="cursor:pointer">{t('plugin.installFile')}<input type="file" accept=".zip" style="display:none" data-testid="plugin-file" onChange={onFile} /></label>
+          <div class="fedit-actions">
+            <label class="btn plugin-file">{t('plugin.installFile')}<input type="file" accept=".zip" class="wiz-sr" data-testid="plugin-file" onChange={onFile} /></label>
           </div>
-          <div style="display:flex;gap:6px;margin-top:8px">
-            <input type="text" value={spec} placeholder={t('plugin.fromPlaceholder')} aria-label={t('plugin.installGithub')} data-testid="plugin-github" style="flex:1" onInput={(e) => setSpec((e.currentTarget as HTMLInputElement).value)} />
-            <button type="button" class="fedit-card-btn" disabled={!spec.trim() || busy} data-testid="plugin-github-go" onClick={onGithub}>{t('plugin.installGithub')}</button>
+          <div class="plugin-github">
+            <input type="text" value={spec} placeholder={t('plugin.fromPlaceholder')} aria-label={t('plugin.installGithub')} data-testid="plugin-github" onInput={(e) => setSpec((e.currentTarget as HTMLInputElement).value)} />
+            <button type="button" class="btn" disabled={!spec.trim() || busy} data-testid="plugin-github-go" onClick={onGithub}>{t('plugin.installGithub')}</button>
           </div>
           {busy ? <div class="thread-hint">{t('plugin.checking')}</div> : null}
           {msg ? <div class="fedit-hint" role="alert" data-testid="plugin-manage-msg">{msg}</div> : null}
           {plan && i ? (
-            <div data-testid="plugin-confirm" style="margin-top:10px;padding:8px;border:1px solid var(--border,#8886);border-radius:6px">
+            <div data-testid="plugin-confirm" class="fedit-card plugin-confirm">
               {i.manifest ? (
                 <div>
-                  <strong>{i.manifest.name}</strong> {i.manifest.version}
+                  <span class="plugin-item-title">{i.manifest.name}</span> {i.manifest.version}
                   <div class="thread-hint">{i.manifest.id}{i.manifest.license ? ` · ${i.manifest.license}` : ''}{i.manifest.author ? ` · ${i.manifest.author}` : ''}</div>
                   <div class="thread-hint">{t('plugin.adds')}: {i.manifest.contributes.generators.map((g) => g.title).join(', ')}</div>
                   {i.hash ? <div class="thread-hint" data-testid="plugin-hash">{t('plugin.pin')}: {i.hash.slice(0, 16)}…</div> : null}
@@ -99,14 +100,15 @@ export function PluginManage(p: PluginManageProps): JSX.Element {
               {plan.plan.refusal ? <div class="fedit-hint" role="alert">{plan.plan.refusal}</div> : null}
               {i.errors.map((e) => <div key={e} class="fedit-hint" role="alert">{e}</div>)}
               {[...plan.fetchWarnings, ...i.warnings].map((w) => <div key={w} class="thread-hint" data-testid="plugin-warning">⚠ {w}</div>)}
-              <div style="display:flex;gap:6px;margin-top:8px">
-                <button type="button" class="fedit-card-btn prop-create" disabled={!installable || busy} data-testid="plugin-install" onClick={() => { void confirm(); }}>{t('plugin.install')}</button>
-                <button type="button" class="fedit-card-btn" data-testid="plugin-install-cancel" onClick={() => setPlan(null)}>{t('ui.cancel', undefined, 'Cancel')}</button>
+              <div class="fedit-actions">
+                <button type="button" class="btn primary" disabled={!installable || busy} data-testid="plugin-install" onClick={() => { void confirm(); }}>{t('plugin.install')}</button>
+                <button type="button" class="btn" data-testid="plugin-install-cancel" onClick={() => setPlan(null)}>{t('ui.cancel', undefined, 'Cancel')}</button>
               </div>
             </div>
           ) : null}
         </div>
       ) : null}
+      </EditorSection>
     </div>
   );
 }

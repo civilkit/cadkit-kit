@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { SketchDraft } from '../index';
 import { DEFAULT_SETTINGS, type Modifiers, type Pt, type Tool, type ToolEvent, type ToolOutput } from './types';
 import { absoluteAngle, lineTool, setRelativeAngle, turnAngle } from './line';
-import { rectangleTool } from './rectangle';
+import { rectangleTool, roundedRectangleTool } from './rectangle';
 import { centerRectangleTool } from './center-rectangle';
 import { splineTool } from './spline';
 import { circleTool } from './circle';
@@ -159,6 +159,14 @@ describe('rectangle tool with Alt', () => {
     expect(o.fields.map((f) => f.value)).toEqual([9, 9]);
     o = rectangleTool.step(o.state, move(3, 9), o.draft, DEFAULT_SETTINGS);
     expect(o.fields.map((f) => f.value)).toEqual([3, 9]);
+  });
+  it('the status line says what to click, and at the second corner that Alt makes a square', () => {
+    expect(run(rectangleTool, [move(1, 1)]).hint).toBe('app.sketch.hint.rectStart');
+    expect(run(rectangleTool, [click(0, 0), move(3, 9)]).hint).toBe('app.sketch.hint.rectNext');
+    expect(run(roundedRectangleTool, [move(1, 1)]).hint).toBe('app.sketch.hint.roundedRectStart');   // no typed first corner there
+    expect(run(rectangleTool, [click(0, 0), click(8, 0)]).hint).toBe('app.sketch.hint.degenerate');     // a refusal still wins
+    expect(run(centerRectangleTool, [move(1, 1)]).hint).toBe('app.sketch.hint.centerRectStart');
+    expect(run(centerRectangleTool, [click(0, 0), move(3, 9)]).hint).toBe('app.sketch.hint.centerRectNext');
   });
   it('a typed side makes the other side follow', () => {
     let o = run(rectangleTool, [click(0, 0), amove(3, 9)]);

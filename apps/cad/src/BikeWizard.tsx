@@ -2,10 +2,10 @@
 // (the app previews it live, debounced by the controller); Add commits the features, Escape / the cross cancels. The chain is off by default; Simple makes
 // one plate-and-block link pair along the path, Links the full link with rollers and pins (slower to rebuild: the readout says how many links).
 import { useEffect, useState } from 'preact/hooks';
-import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs, textAttrs, ProblemSlot, PanelHint } from '@kit/ui';
+import { Icon, textAttrs, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
+import { WizNum } from './wizards/WizardKit';
 import { bikeIssue, bikeReadout, CASSETTE_PRESETS, LINKS_WARN, parseTeeth, type BikeParams, type ChainMode } from './bikeGear';
 import { HelpButton } from './HelpButton';
 
@@ -24,17 +24,9 @@ export interface BikeWizardProps {
 
 const fmt = (v: number, d = 2): string => String(Math.round(v * 10 ** d) / 10 ** d);
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
-        {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
-      </span>
-    </label>
-  );
+/** A number row: the wizards' shared field (unit in the box, expressions, the length limit). */
+function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; cap?: number; disabled?: boolean; onChange(v: number): void; hintText?: string }): JSX.Element {
+  return <WizNum name={p.name} label={p.label} value={p.value} unit={p.unit} min={p.min} max={p.max} cap={p.cap} disabled={p.disabled} tip={p.hintText} onChange={p.onChange} />;
 }
 
 function Check(p: { name: string; label: string; checked: boolean; onChange(v: boolean): void; tip?: string }): JSX.Element {
@@ -81,6 +73,7 @@ export function BikeWizard(p: BikeWizardProps): JSX.Element {
         <div class="fedit-title">{t('bike.title')}</div>
         <ProblemSlot />
         <HelpButton topic="wizard:bike" />
+        <button type="button" class={'fedit-confirm' + (!!issue ? ' blocked' : '')} data-testid="bike-apply" disabled={!!issue} aria-disabled={!!issue} title={issue ? t('bike.blockedTip') : t('bike.applyTip')} aria-label={t('bike.apply')} onClick={apply}><Icon name="check" size={20} /></button>
         <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
       <div class="prop-steps" role="tablist" aria-label={t('prop.steps')}>
@@ -178,10 +171,10 @@ export function BikeWizard(p: BikeWizardProps): JSX.Element {
 
       {issue ? <div class="thread-fit bad" role="alert" data-issue={issue.code} data-testid="bike-issue">{issueText}</div> : null}
       <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="bike-back" disabled={at === 0} onClick={() => setStep(BIKE_STEPS[at - 1])}>{t('prop.back')}</button>
+        <button type="button" class="btn" data-testid="bike-back" disabled={at === 0} onClick={() => setStep(BIKE_STEPS[at - 1])}>{t('prop.back')}</button>
         {step !== 'chain'
-          ? <button type="button" class="fedit-card-btn" data-testid="bike-next" onClick={() => setStep(BIKE_STEPS[at + 1])}>{t('prop.next')}</button>
-          : <button type="button" class="fedit-card-btn prop-create" data-testid="bike-apply" disabled={!!issue} aria-disabled={!!issue} title={issue ? t('bike.blockedTip') : t('bike.applyTip')} onClick={apply}>{t('bike.apply')}</button>}
+          ? <button type="button" class="btn" data-testid="bike-next" onClick={() => setStep(BIKE_STEPS[at + 1])}>{t('prop.next')}</button>
+          : null}
       </div>
     </div>
   );

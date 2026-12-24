@@ -39,10 +39,14 @@ describe('sheet rules editor', () => {
   it('has the stock and relief settings in one form, titled with the feature name', () => {
     const m = mount(RULE);
     expect(m.container.querySelector('.fedit-title')!.textContent).toContain('Sheet metal rules');
-    for (const p of ['thickness', 'kFactor', 'bendRadius', 'reliefWidth', 'reliefDepth', 'cornerRelief', 'cornerReliefShape', 'gap', 'hemGap', 'active', 'name']) expect(m.q(p), p).not.toBeNull();
+    for (const p of ['thickness', 'kFactor', 'bendRadius', 'reliefWidth', 'reliefDepth', 'cornerReliefShape', 'gap', 'hemGap', 'active', 'name']) expect(m.q(p), p).not.toBeNull();
+    // a notch corner is the same whatever the relief size, so the size is offered for Round, Rectangular and Tear only
+    expect(m.q('cornerRelief')).toBeNull();
     expect(m.num('thickness').value).toBe('2');
     expect(m.num('kFactor').value).toBe('0.44');
     expect(m.texts(m.sel('cornerReliefShape'))).toEqual(['Notch', 'Round', 'Rectangular', 'Tear']);
+    m.unmount();
+    expect(mount({ ...RULE, cornerReliefShape: 'round' }).q('cornerRelief')).not.toBeNull();
   });
   it('edits write into the draft: numbers, the shape, the name, the active flag', () => {
     const m = mount(RULE);

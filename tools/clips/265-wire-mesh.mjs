@@ -1,8 +1,9 @@
 // Evaluate > Wire mesh: square mesh draped over a tank, a coarser cell, another side, a picked start point.
 import { tankDoc } from './tankdoc.mjs';
 import { button, start } from './batch58.mjs';
+import { wm } from './wireclips.mjs';
 
-const field = (id) => `document.querySelector('[data-wm="${id}"]')`;
+const field = wm;
 export default {
   id: 'wire-mesh', viewport: [1600, 1000],
   async run(rec, ctx) {
@@ -22,7 +23,7 @@ export default {
     await k.caption('Pick where the mesh is fixed first', 5);
     await k.clickEl(field('pick'), 'left', 500); await k.click(1050, 500, 'left', 900); await k.settle(1500); await k.snap('265d'); await rec.wait(1500);
     await k.caption('Export the flat blank (SVG, DXF) and a printable former', 6);
-    await page.eval(`${field('former')}.scrollIntoView({ block: 'end' }); 0`); await k.clickEl(field('former'), 'left', 900); await k.waitUi(`document.querySelector('[data-wm="pieces"]')`, 'the former'); await page.eval(`document.querySelector('[data-wm="pieces"]').scrollIntoView({ block: 'end' }); 0`); await rec.wait(2000); await k.snap('265e');
+    await page.eval(`${field('former')}?.scrollIntoView({ block: 'end' }); 0`); await k.clickEl(field('former'), 'left', 900); await k.waitUi(`document.querySelector('[data-note="pieces"]')`, 'the former'); await page.eval(`document.querySelector('[data-note="pieces"]').scrollIntoView({ block: 'end' }); 0`); await rec.wait(2000); await k.snap('265e');
     await k.caption('');
   },
 };

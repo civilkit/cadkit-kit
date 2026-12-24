@@ -3,7 +3,7 @@
 // Changes show at once (`onChange` previews) and are one undo step when Done is pressed; Cancel puts everything back.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { Icon, numberAttrs, textAttrs } from '@kit/ui';
+import { ButtonRow, EditorSection, Icon, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from '../i18n';
 import { worldBox, type MeshRec, type V3 } from './meshDoc';
 import { centred, onGround, turned } from './meshEdit';
@@ -69,20 +69,24 @@ export function MeshPanel(p: MeshPanelProps): JSX.Element {
         <HelpButton topic="wizard:mesh" />
         <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('mesh.cancel')} aria-label={t('mesh.cancel')}><Icon name="close" size={20} /></button>
       </div>
-      <div class="fedit-sec-fields prop-body">
+      <div class="fedit-sec"><div class="fedit-sec-fields">
         <label class="fedit-fld" data-path="name">
           <span class="fedit-fld-label">{t('mesh.name')}</span>
           <input {...textAttrs} type="text" value={rec.name} aria-label={t('mesh.name')} onInput={(e) => patch({ name: (e.currentTarget as HTMLInputElement).value })} />
         </label>
-        <div class="thread-hint" data-testid="mesh-info">{t('mesh.info', { tris: rec.tris.toLocaleString(), w: size[0], d: size[1], h: size[2] })}, {t(rec.watertight ? 'mesh.watertight' : 'mesh.notWatertight')}</div>
-        <div class="mesh-actions">
-          <button type="button" class="fedit-card-btn prop-create" data-testid="mesh-sketch-on" title={t('mesh.sketchOn.tip')} onClick={p.onSketchOn}>{t('mesh.sketchOn')}</button>
-          <button type="button" class="fedit-card-btn prop-create" data-testid="mesh-draw" title={t('mesh.draw.tip')} onClick={p.onDraw}>{t('mesh.draw')}</button>
-          {p.onShrinkwrap ? <button type="button" class={'fedit-card-btn prop-create' + (wrapOpen ? ' on' : '')} data-testid="mesh-shrinkwrap" title={t('mesh.shrinkwrap.tip')} onClick={() => setWrapOpen((v) => !v)}>{t('mesh.shrinkwrap')}</button> : null}
-          {p.onToSolid ? <button type="button" class="fedit-card-btn" data-testid="mesh-to-solid" title={t('cmd.mesh-to-solid.tip')} onClick={p.onToSolid}>{t('cmd.mesh-to-solid')}</button> : null}
-        </div>
+        <div class="fedit-note" data-testid="mesh-info">{t('mesh.info', { tris: rec.tris.toLocaleString(), w: size[0], d: size[1], h: size[2] })}, {t(rec.watertight ? 'mesh.watertight' : 'mesh.notWatertight')}</div>
+      </div></div>
+      <EditorSection id="mesh.use" title={t('mesh.sec.use')} help={t('mesh.use.help')}>
+        <ButtonRow>
+          <button type="button" class="btn" data-testid="mesh-sketch-on" title={t('mesh.sketchOn.tip')} onClick={p.onSketchOn}>{t('mesh.sketchOn')}</button>
+          <button type="button" class="btn" data-testid="mesh-draw" title={t('mesh.draw.tip')} onClick={p.onDraw}>{t('mesh.draw')}</button>
+        </ButtonRow>
+        <ButtonRow>
+          {p.onShrinkwrap ? <button type="button" class={'btn' + (wrapOpen ? ' on' : '')} aria-pressed={wrapOpen} data-testid="mesh-shrinkwrap" title={t('mesh.shrinkwrap.tip')} onClick={() => setWrapOpen((v) => !v)}>{t('mesh.shrinkwrap')}</button> : null}
+          {p.onToSolid ? <button type="button" class="btn" data-testid="mesh-to-solid" title={t('cmd.mesh-to-solid.tip')} onClick={p.onToSolid}>{t('cmd.mesh-to-solid')}</button> : null}
+        </ButtonRow>
         {wrapOpen && p.onShrinkwrap ? (
-          <div class="fedit-sec-fields" data-testid="mesh-shrinkwrap-opts">
+          <div class="fedit-sec-fields mesh-sub" data-testid="mesh-shrinkwrap-opts">
             <label class="fedit-fld">
               <span class="fedit-fld-label">{t('mesh.shrinkwrap.mode')}</span>
               <select value={wrapMode} data-testid="sw-mode" onChange={(e) => setWrapMode(e.currentTarget.value as 'solid' | 'halfShell')}>
@@ -110,7 +114,7 @@ export function MeshPanel(p: MeshPanelProps): JSX.Element {
                 </label>
                 <label class="fedit-fld">
                   <span class="fedit-fld-label">{t('mesh.shrinkwrap.thickness')}</span>
-                  <span class="fedit-num"><input type="number" step="any" min="0" value={wrapThick} data-testid="sw-thick" onInput={(e) => setWrapThick(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
+                  <span class="fedit-inline"><input type="number" step="any" min="0" value={wrapThick} data-testid="sw-thick" onInput={(e) => setWrapThick(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
                 </label>
                 <label class="fedit-fld">
                   <span class="fedit-fld-label">{t('mesh.shrinkwrap.side')}</span>
@@ -123,26 +127,28 @@ export function MeshPanel(p: MeshPanelProps): JSX.Element {
             ) : null}
             <label class="fedit-fld">
               <span class="fedit-fld-label">{t('mesh.shrinkwrap.clipFloor')}</span>
-              <span class="fedit-num"><input type="number" step="any" value={wrapClip} placeholder={String(Math.round(box.min[p.upAxis === 'z' ? 2 : 1]))} data-testid="sw-clip" onInput={(e) => setWrapClip(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
+              <span class="fedit-inline"><input type="number" step="any" value={wrapClip} placeholder={String(Math.round(box.min[p.upAxis === 'z' ? 2 : 1]))} data-testid="sw-clip" onInput={(e) => setWrapClip(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
             </label>
             <label class="fedit-fld">
               <span class="fedit-fld-label">{t('mesh.shrinkwrap.offset')}</span>
-              <span class="fedit-num"><input type="number" step="any" value={wrapOffset} data-testid="sw-offset" onInput={(e) => setWrapOffset(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
+              <span class="fedit-inline"><input type="number" step="any" value={wrapOffset} data-testid="sw-offset" onInput={(e) => setWrapOffset(e.currentTarget.value)} /><span class="fedit-unit">mm</span></span>
             </label>
-            <div class="mesh-actions">
-              <button type="button" class="fedit-card-btn prop-create" data-testid="sw-create" onClick={() => p.onShrinkwrap!({
+            <ButtonRow>
+              <button type="button" class="btn" onClick={() => setWrapOpen(false)}>{t('mesh.shrinkwrap.back')}</button>
+              <button type="button" class="btn" data-testid="sw-create" onClick={() => p.onShrinkwrap!({
                 mode: wrapMode, density: wrapDensity, mirrorPlane: wrapMirror,
                 thickness: Math.max(0, Number(wrapThick) || 0), side: wrapSide,
                 clipFloor: wrapClip.trim() === '' || !Number.isFinite(Number(wrapClip)) ? null : Number(wrapClip),
                 offsetMm: Number(wrapOffset) || 0,
               })}>{t('mesh.shrinkwrap.create')}</button>
-              <button type="button" class="fedit-card-btn" onClick={() => setWrapOpen(false)}>{t('mesh.shrinkwrap.back')}</button>
-            </div>
+            </ButtonRow>
           </div>
         ) : null}
-        <label class="fedit-fld sk3d-check" data-path="visible">
+      </EditorSection>
+      <EditorSection id="mesh.display" title={t('mesh.sec.display')} summary={`${rec.visible ? t('mesh.visible') : t('mesh.hidden')}, ${Math.round(rec.opacity * 100)}%`}>
+        <label class="fedit-fld bool" data-path="visible">
           <input type="checkbox" checked={rec.visible} aria-label={t('mesh.visible')} onChange={(e) => patch({ visible: (e.currentTarget as HTMLInputElement).checked })} />
-          <span>{t('mesh.visible')}</span>
+          <span class="fedit-fld-label">{t('mesh.visible')}</span>
         </label>
         <label class="fedit-fld" data-path="opacity">
           <span class="fedit-fld-label">{t('mesh.opacity')}</span>
@@ -151,44 +157,50 @@ export function MeshPanel(p: MeshPanelProps): JSX.Element {
             <span class="fedit-unit">{Math.round(rec.opacity * 100)}%</span>
           </span>
         </label>
-        {rec.mats?.length ? <p class="mesh-info" data-testid="mesh-mats">{t('mesh.materials', { n: rec.mats.length })}</p> : null}
         <label class="fedit-fld" data-path="color">
           <span class="fedit-fld-label">{t('mesh.color')}</span>
           <input type="color" value={rec.color} aria-label={t('mesh.color')} onInput={(e) => patch({ color: (e.currentTarget as HTMLInputElement).value })} />
         </label>
-        <label class="fedit-fld sk3d-check" data-path="wire">
+        {rec.mats?.length ? <div class="fedit-note" data-testid="mesh-mats">{t('mesh.materials', { n: rec.mats.length })}</div> : null}
+        <label class="fedit-fld bool" data-path="wire">
           <input type="checkbox" checked={rec.wire} aria-label={t('mesh.wire')} onChange={(e) => patch({ wire: (e.currentTarget as HTMLInputElement).checked })} />
-          <span>{t('mesh.wire')}</span>
+          <span class="fedit-fld-label">{t('mesh.wire')}</span>
         </label>
-        <div class="fedit-fld sk3d-add" data-path="position">
+      </EditorSection>
+      <EditorSection id="mesh.place" title={t('mesh.sec.place')} help={t('mesh.place.help')}>
+        <div class="fedit-fld" data-path="position">
           <span class="fedit-fld-label">{t('mesh.position')}</span>
           <span class="mesh-xyz">
-            {AXES.map(([i, k]) => <input {...numberAttrs('signed')} key={k} type="number" step="any" value={String(r4(rec.pos[i]))} aria-label={`${t('mesh.position')} ${k.toUpperCase()}`} data-axis={k} data-field="pos" onChange={(e) => vec('pos', i, (e.currentTarget as HTMLInputElement).value)} />)}
+            {AXES.map(([i, k]) => <span key={k} class="fedit-inline"><input {...numberAttrs('signed')} type="number" step="any" value={String(r4(rec.pos[i]))} aria-label={`${t('mesh.position')} ${k.toUpperCase()}`} data-axis={k} data-field="pos" onChange={(e) => vec('pos', i, (e.currentTarget as HTMLInputElement).value)} /><span class="fedit-unit">{k.toUpperCase()}</span></span>)}
           </span>
         </div>
-        <div class="fedit-fld sk3d-add" data-path="rotation">
+        <div class="fedit-fld" data-path="rotation">
           <span class="fedit-fld-label">{t('mesh.rotation')}</span>
           <span class="mesh-xyz">
-            {AXES.map(([i, k]) => <input {...numberAttrs('signed')} key={k} type="number" step="any" value={String(r4(rec.rot[i]))} aria-label={`${t('mesh.rotation')} ${k.toUpperCase()}`} data-axis={k} data-field="rot" onChange={(e) => vec('rot', i, (e.currentTarget as HTMLInputElement).value)} />)}
+            {AXES.map(([i, k]) => <span key={k} class="fedit-inline"><input {...numberAttrs('signed')} type="number" step="any" value={String(r4(rec.rot[i]))} aria-label={`${t('mesh.rotation')} ${k.toUpperCase()}`} data-axis={k} data-field="rot" onChange={(e) => vec('rot', i, (e.currentTarget as HTMLInputElement).value)} /><span class="fedit-unit">°</span></span>)}
           </span>
-          <span class="mesh-actions">
-            {AXES.map(([i, k]) => <button key={k} type="button" class="fedit-card-btn" data-turn={k} title={t('mesh.turn', { axis: k.toUpperCase() })} aria-label={t('mesh.turn', { axis: k.toUpperCase() })} onClick={() => set(turned(live.current, i))}>{k.toUpperCase()} +90</button>)}
+        </div>
+        <div class="fedit-fld" data-path="turn">
+          <span class="fedit-fld-label">{t('mesh.turnLabel')}</span>
+          <span class="mesh-xyz">
+            {AXES.map(([i, k]) => <button key={k} type="button" class="btn" data-turn={k} title={t('mesh.turn', { axis: k.toUpperCase() })} aria-label={t('mesh.turn', { axis: k.toUpperCase() })} onClick={() => set(turned(live.current, i))}>{k.toUpperCase()}</button>)}
           </span>
         </div>
         <label class="fedit-fld" data-path="scale">
           <span class="fedit-fld-label">{t('mesh.scale')}</span>
-          <span class="fedit-num"><input {...numberAttrs('positive')} type="number" step="any" min="0.0001" value={String(r4(rec.scale))} aria-label={t('mesh.scale')} data-testid="mesh-scale" onChange={(e) => { const n = Number((e.currentTarget as HTMLInputElement).value); if (n > 0 && Number.isFinite(n)) patch({ scale: n }); }} /></span>
+          <input {...numberAttrs('positive')} type="number" step="any" min="0.0001" value={String(r4(rec.scale))} aria-label={t('mesh.scale')} data-testid="mesh-scale" onChange={(e) => { const n = Number((e.currentTarget as HTMLInputElement).value); if (n > 0 && Number.isFinite(n)) patch({ scale: n }); }} />
         </label>
-        <div class="mesh-actions">
-          <button type="button" class="fedit-card-btn" data-testid="mesh-center" onClick={() => set(centred(live.current))}>{t('mesh.center')}</button>
-          <button type="button" class="fedit-card-btn" data-testid="mesh-ground" onClick={() => set(onGround(live.current, p.upAxis))}>{t('mesh.ground')}</button>
-          <button type="button" class="fedit-card-btn" data-testid="mesh-reset" onClick={() => patch({ pos: [0, 0, 0], rot: [0, 0, 0], scale: 1 })}>{t('mesh.reset')}</button>
-        </div>
-      </div>
-      <div class="prop-nav">
-        <button type="button" class="fedit-card-btn mesh-danger" data-testid="mesh-delete" onClick={p.onDelete}>{t('mesh.delete')}</button>
-        <button type="button" class="fedit-card-btn" data-testid="mesh-cancel" onClick={p.onCancel}>{t('mesh.cancel')}</button>
-        <button type="button" class="fedit-card-btn prop-create" data-testid="mesh-done" onClick={() => p.onApply(live.current)}>{t('mesh.done')}</button>
+        <ButtonRow>
+          <button type="button" class="btn" data-testid="mesh-center" title={t('mesh.center')} onClick={() => set(centred(live.current))}>{t('mesh.centerShort')}</button>
+          <button type="button" class="btn" data-testid="mesh-ground" title={t('mesh.ground')} onClick={() => set(onGround(live.current, p.upAxis))}>{t('mesh.groundShort')}</button>
+          <button type="button" class="btn ghost" data-testid="mesh-reset" title={t('mesh.reset')} onClick={() => patch({ pos: [0, 0, 0], rot: [0, 0, 0], scale: 1 })}>{t('mesh.resetShort')}</button>
+        </ButtonRow>
+      </EditorSection>
+      <div class="fedit-footer mesh-footer">
+        <button type="button" class="btn danger" data-testid="mesh-delete" onClick={p.onDelete}>{t('mesh.delete')}</button>
+        <span class="mesh-footer-gap" />
+        <button type="button" class="btn" data-testid="mesh-cancel" onClick={p.onCancel}>{t('mesh.cancel')}</button>
+        <button type="button" class="btn primary" data-testid="mesh-done" onClick={() => p.onApply(live.current)}>{t('mesh.done')}</button>
       </div>
     </div>
   );

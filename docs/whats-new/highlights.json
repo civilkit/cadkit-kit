@@ -1,4 +1,34 @@
 {
+ "0.8.62": [
+  {
+   "id": "match-surface",
+   "title": "Match one surface to another",
+   "blurb": "Pick the open edge of a sheet and the edge it must meet, then choose G0, G1 or G2. Zebra stripes show how smooth the join is.",
+   "guide": "/docs/cad/modelling/surfaces.html#match-surface",
+   "guideText": "Match surface"
+  },
+  {
+   "id": "wire-panel",
+   "title": "A tidier Wire mesh panel",
+   "blurb": "Sheet mesh, Wire frame and Flat panels sit across the top. Sections fold, the help is behind the ?, and each mode has one main button.",
+   "guide": "/docs/cad/analysis/wire-mesh.html",
+   "guideText": "Wire mesh"
+  },
+  {
+   "id": "fillet-types",
+   "title": "One Type control for a fillet",
+   "blurb": "Constant, Variable, Two distances or Full round: one choice instead of three tick boxes. A type the edges cannot take is greyed with the reason.",
+   "guide": "/docs/cad/modelling/edges.html",
+   "guideText": "Fillets and chamfers"
+  },
+  {
+   "id": "polygon-switch",
+   "title": "Polygons by corner or by side",
+   "blurb": "M measures the radius to a corner or to the middle of a side, and the switch by the radius box shows which. A typed radius stays as a dimension either way.",
+   "guide": "/docs/cad/sketching/constraints.html",
+   "guideText": "Sketching"
+  }
+ ],
  "0.8.61": [
   {
    "id": "wire-frame",

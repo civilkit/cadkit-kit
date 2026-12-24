@@ -5,6 +5,7 @@ import { copyText, fmt, rowText, type Outcome, type Pick, type Row } from './mea
 import { massText, matrixText, type MassView } from './mass';
 import type { Interference, IntersectionCheck } from './kernel';
 import { numberAttrs } from '@kit/ui';
+import { planeRole, sectionPlaneOrder } from '../planeNames';
 
 export interface Box { min: number[]; max: number[] }
 export type SectionPlane = 'front' | 'top' | 'right' | 'face';
@@ -124,14 +125,15 @@ function MeasureCard(p: InspectProps): JSX.Element {
 function SectionCard(p: InspectProps): JSX.Element {
   const s = p.section;
   const r = p.sectionRange;
-  const planes: SectionPlane[] = ['front', 'top', 'right', 'face'];
+  // Front / Top / Right as the view names them: with Z up the kernel's front plane (XY) is the ground, so "Front" cuts its top plane
+  const planes: SectionPlane[] = [...sectionPlaneOrder(), 'face'];
   const step = r ? Math.max((r[1] - r[0]) / 200, 1e-3) : 1;
   return (
     <section class="insp-card" aria-label={t('inspect.section')}>
       <h4>{t('inspect.section')}</h4>
       <div class="insp-bar" role="group" aria-label={t('inspect.section.plane')}>
         {planes.map((k) => (
-          <button key={k} class="btn" aria-pressed={s.on && s.plane === k} onClick={() => p.onSectionPlane(k)}>{t('inspect.section.' + k)}</button>
+          <button key={k} class="btn" aria-pressed={s.on && s.plane === k} onClick={() => p.onSectionPlane(k)}>{t('inspect.section.' + (k === 'face' ? k : planeRole(k)))}</button>
         ))}
         <button class="btn" disabled={!s.on} onClick={p.onSectionOff}>{t('inspect.section.off')}</button>
       </div>

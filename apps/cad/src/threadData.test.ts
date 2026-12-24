@@ -262,10 +262,12 @@ describe('readoutRows', () => {
 });
 
 describe('classOptions', () => {
-  it('internal first for a hole, external first for a shaft; keeps an unknown current one', () => {
-    expect(classOptions(ROWS[0], undefined, true)).toEqual(['6H', '6g']);
-    expect(classOptions(ROWS[0], undefined, false)).toEqual(['6g', '6H']);
-    expect(classOptions(ROWS[0], '7H', true)).toEqual(['6H', '6g', '7H']);
+  it('a hole is offered internal classes, a shaft external ones, an unknown face both; keeps an unknown current one', () => {
+    // a hole takes an internal class (capital letter) and a shaft an external one: 6g on a tapped hole means nothing
+    expect(classOptions(ROWS[0], undefined, true)).toEqual(['6H']);
+    expect(classOptions(ROWS[0], undefined, false)).toEqual(['6g']);
+    expect(classOptions(ROWS[0])).toEqual(['6H', '6g']);
+    expect(classOptions(ROWS[0], '7H', true)).toEqual(['6H', '7H']);
     expect(classOptions(undefined, '7H')).toEqual(['7H']);
   });
 });

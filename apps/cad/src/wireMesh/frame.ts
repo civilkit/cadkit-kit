@@ -8,7 +8,7 @@ export interface Wire { points: V3[]; closed: boolean; rim?: boolean }
 export interface Frame { wires: Wire[]; joints: number }
 export interface FrameOptions {
   pattern: FramePattern; spacing: number;
-  /** square grid: the side covered and the up direction */ front?: V3; up?: V3;
+  /** square grid: the side covered and the up direction, the angle of its wires (degrees) and the crossing it starts from */ front?: V3; up?: V3; angle?: number; start?: V3 | null;
   /** pattern 'edges': the lines to use */ edges?: V3[][];
 }
 /** More wires than this is a spacing far too small for the part. */
@@ -124,7 +124,7 @@ function along(s: Surface, o: FrameOptions): Frame {
 // ---- square grid ----
 
 function grid(s: Surface, o: FrameOptions): Frame {
-  const net = drape(s, { cell: o.spacing, wire: 0, frame: coverFrame(o.front ?? [0, -1, 0], o.up ?? [0, 0, 1], 0) });
+  const net = drape(s, { cell: o.spacing, wire: 0, frame: coverFrame(o.front ?? [0, -1, 0], o.up ?? [0, 0, 1], o.angle ?? 0), start: o.start ?? null });
   const ids = new Map<string, number>(), pts: V3[] = [];
   const id = (k: Parameters<typeof net.nodes.get>[0]) => { let i = ids.get(String(k)); if (i === undefined) { i = pts.push(net.nodes.get(k)!) - 1; ids.set(String(k), i); } return i; };
   const tree = new Tree(s.verts, s.tris);

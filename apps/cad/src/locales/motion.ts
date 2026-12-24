@@ -9,6 +9,8 @@ export const motionStrings: Record<string, string> = {
   'motion.rangeOrder': 'Min must be below Max: the range was left as it was.', 'motion.mate': 'Mate', 'motion.value': 'Value', 'motion.min': 'Min', 'motion.max': 'Max', 'motion.reset': 'Reset to the assembled pose',
   'motion.banner': 'Showing a motion pose. Measure, section, mass and export use the assembled positions.',
   'motion.note': 'Display only: nothing is rebuilt and the model is not changed. The range is a setting of this view.',
+  'motion.clearanceShort': 'Clearance', 'motion.driversSummary': '{n} joints', 'motion.findTip': 'Move the joint each way until a part would hit another or a mate gives way, and show where it stopped',
+  'motion.contactSets.help': 'A contact set is a group of parts that stop each other while you drive the mechanism. Parts outside every set pass through each other.',
   'motion.clearance': 'Clearance (mm)', 'motion.clearanceTip': 'A part stops when it comes closer than this to another. Parts that already touch when the motion starts (mated faces) only stop it by pushing through.',
   'motion.followsOffset': 'Follows {leader} (x {ratio} + {offset}): move {leader} and it moves with it.',
   'motion.follows': 'Follows {leader} (x {ratio}): move {leader} and it moves with it.',

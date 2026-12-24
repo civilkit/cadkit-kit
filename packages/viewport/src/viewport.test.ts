@@ -145,14 +145,15 @@ describe('dispose frees what the viewport itself owns', () => {
     scene.background = bgTexture; scene.environment = envTex;
     const spies = [envTex, bgTexture, map, grid.geometry, grid.material, ugeo, umat].map((o) => vi.spyOn(o as { dispose(): void }, 'dispose'));
     const refPlanes = { dispose: vi.fn() };
-    const renderer = { dispose: vi.fn() };
+    const renderer = { dispose: vi.fn() }, hoverPlane = { dispose: vi.fn() };
     const v = Object.create(Viewport.prototype) as Record<string, unknown> & { dispose(): void };
     Object.assign(v, { offTextures: null, offHdri: null, hdris: new Map(), disposed: false, retired: [], refMeshes: { dispose: vi.fn() }, raf: 5, cursorRaf: 6, tween: 7, sketchRefreshRaf: 8,
       dom: none(), viewCube: null, handleLayer: { dispose: vi.fn() }, cageLayer: { dispose: vi.fn() }, triball: { dispose: vi.fn() }, controls: { dispose: vi.fn() }, sectionView: { clear: vi.fn() },
-      setMeasure: vi.fn(), clearSketchOverlay: vi.fn(), clearBody: vi.fn(), renderer, scene, envTex, bgTexture, groundGrid: grid, underlays, refPlanes, requestRender: vi.fn() });
+      setMeasure: vi.fn(), clearSketchOverlay: vi.fn(), clearBody: vi.fn(), renderer, scene, envTex, bgTexture, groundGrid: grid, underlays, refPlanes, hoverPlane, requestRender: vi.fn() });
     v.dispose();
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1);
     expect(refPlanes.dispose).toHaveBeenCalled();
+    expect(hoverPlane.dispose).toHaveBeenCalled();
     expect(v.tween).toBeNull();
     expect(v.groundGrid).toBeNull();
     expect((underlays as unknown as { entries: Map<string, unknown> }).entries.size).toBe(0);

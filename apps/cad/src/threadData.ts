@@ -327,7 +327,7 @@ export function readoutRows(row: ThreadRow, internal: boolean | undefined): Read
 
 /** The classes of the standard to pick from (the table's internal and external defaults), the current one kept even when unknown. */
 export function classOptions(row: ThreadRow | undefined, current?: string, internal?: boolean): string[] {
-  const list = row ? (internal === false ? [row.classExternal, row.classInternal] : [row.classInternal, row.classExternal]) : [];
+  const list = row ? (internal === true ? [row.classInternal] : internal === false ? [row.classExternal] : [row.classInternal, row.classExternal]) : [];
   if (current && !list.includes(current)) list.push(current);
   return [...new Set(list.filter(Boolean))];
 }

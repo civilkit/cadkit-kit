@@ -1,6 +1,7 @@
 // An SVG drawing laid on the mesh like fabric: load, resize, then it is on the flat blank too.
 import { tankDoc } from './tankdoc.mjs';
 import { button, start } from './batch58.mjs';
+import { wm } from './wireclips.mjs';
 
 // a small honeycomb, made here so the clip needs no file
 const hex = () => {
@@ -11,7 +12,7 @@ const hex = () => {
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="140mm" viewBox="-10 -10 200 140"><path d="${paths.join('')}" fill="none" stroke="black"/></svg>`;
 };
-const field = (id) => `document.querySelector('[data-wm="${id}"]')`;
+const field = wm;
 
 export default {
   id: 'mesh-pattern', viewport: [1600, 1000],

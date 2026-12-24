@@ -229,11 +229,17 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
               <p class="render-note" data-testid="render-estimate">{engine === 'gpu'
                 ? t('render.gpu.estimate', { width: res.width, height: res.height })
                 : t('render.estimate', { width: res.width, height: res.height, low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</p>
-              {engine === 'cpu' && quality === 'preview' ? <p class="render-note" data-testid="render-preview">{t('render.preview')}</p> : null}
-              {engine === 'cpu' && quality === 'realtime' ? <p class="render-note" data-testid="render-realtime">{t('render.realtime')}</p> : null}
-              {engine === 'cpu' && s.look === 'dark' ? <p class="render-note" data-testid="render-look-cpu">{t('render.look.cpuNote')}</p> : null}
-              {engine === 'cpu' && downloadNote(cached) ? <p class="render-note" data-testid="render-download">{downloadNote(cached)}</p> : null}
-              {engine === 'cpu' && p.input.view.ortho ? <p class="render-note" data-testid="render-ortho">{t('render.ortho')}</p> : null}
+              {/* the explanations are one click away, not a wall of text under the choices */}
+              <details class="render-more" data-testid="render-more">
+                <summary>{t('render.more')}</summary>
+                {engine === 'cpu' && quality === 'preview' ? <p class="render-note" data-testid="render-preview">{t('render.preview')}</p> : null}
+                {engine === 'cpu' && quality === 'realtime' ? <p class="render-note" data-testid="render-realtime">{t('render.realtime')}</p> : null}
+                {engine === 'cpu' && s.look === 'dark' ? <p class="render-note" data-testid="render-look-cpu">{t('render.look.cpuNote')}</p> : null}
+                {engine === 'cpu' && downloadNote(cached) ? <p class="render-note" data-testid="render-download">{downloadNote(cached)}</p> : null}
+                {engine === 'cpu' && p.input.view.ortho ? <p class="render-note" data-testid="render-ortho">{t('render.ortho')}</p> : null}
+                {engine === 'cpu' ? <p class="render-note">{t('render.estimate.more')}</p> : null}
+                <p class="render-note" data-testid="render-engine-note">{engine === 'gpu' ? t('render.gpu.note') : t('render.note')}</p>
+              </details>
               {gpuFailed ? <p class="render-warn" role="status" data-testid="render-gpu-fallback">{t('render.gpu.fallback')}</p> : null}
               {p.input.triangles > TRIANGLE_WARN ? <p class="render-warn" role="alert" data-testid="render-tris">{t('render.manyTriangles', { count: p.input.triangles.toLocaleString() })}</p> : null}
             </fieldset>
@@ -245,7 +251,6 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
             </div>
           ) : null}
           {phase.kind === 'error' ? <p class="render-warn" role="alert" data-testid="render-error">{t('render.failed', { message: phase.message })}</p> : null}
-          {phase.kind !== 'done' ? <small class="render-note" data-testid="render-engine-note">{engine === 'gpu' ? t('render.gpu.note') : t('render.note')}</small> : null}
         </div>
         <div class="discard-actions">
           {busy ? <button class="rb-btn" data-testid="render-cancel" onClick={cancel}>{t('ui.cancel')}</button> : <button class="rb-btn" data-testid="render-close" onClick={close}>{t('ui.close')}</button>}

@@ -15,6 +15,19 @@ describe('featureIconName', () => {
     expect(featureIconName('extrude', 'cut')).toBe('add-cut');
     expect(featureIconName('revolve')).toBe('add-revolve');
   });
+  it('pipe, coil, torus, dome, bounding solid and sweep body use their ribbon icons, not the blank one', () => {
+    for (const [t, i] of [['pipe', 'add-pipe'], ['coil', 'add-coil'], ['torus', 'add-torus'], ['dome', 'add-dome'], ['boundingSolid', 'add-bounding-solid'], ['sweepBody', 'add-sweep-body']]) {
+      expect(featureIconName(t!)).toBe(i);
+      expect(hasIcon(i!)).toBe(true);
+    }
+  });
+});
+
+describe('reference and body-edit features in the tree', () => {
+  it('use their command icon, not the blank generic one', () => {
+    const map: Record<string, string> = { axis: 'add-axis', connector: 'add-connector', helix: 'add-helix', combine: 'add-combine', scale: 'add-scale', split: 'add-split', splitLine: 'add-split-face', moveBody: 'triball' };
+    for (const [type, icon] of Object.entries(map)) { expect(featureIconName(type)).toBe(icon); expect(hasIcon(icon), icon).toBe(true); }
+  });
 });
 
 describe('offset curve, composite curve and intersection check icons', () => {

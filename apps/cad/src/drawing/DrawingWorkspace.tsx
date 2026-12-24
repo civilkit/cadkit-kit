@@ -9,7 +9,7 @@ import {
   type DDim, type DrawingDoc, type DView, type V2, type ViewData,
 } from './model';
 import { autoBalloons, autoDims, centerFeatures, dimFromPicks, pickPolys, pickShape, pickTarget, samePick, type DimPick, type HoleInfo } from './geom';
-import { cacheViews, addAux, addDetail, addProjected, addSection, fetchViews, moveView, nudgeClear, sideOfPoint, standardViews, snapView, clampView, type DrawingQuery, type Guide } from './layout';
+import { cacheViews, addAux, addDetail, addProjected, addSection, fetchViews, moveView, nudgeClear, sideOfPoint, standardViews, snapView, clampView, withProjection, type DrawingQuery, type Guide } from './layout';
 import { dataOf, dimMeasure, placer, refreshDims, renderSheet, toSvg, viewBox, type BomRow, type Prim } from './render';
 import { hitAnnotation, textBox } from './hit';
 import { drawingHistory } from './history';
@@ -767,7 +767,7 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
           <label>{t('drawing.sheet.orientation')}<select value={doc.sheet.orientation} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, orientation: (e.target as HTMLSelectElement).value as 'landscape' | 'portrait' } }))}><option value="landscape">{t('drawing.sheet.landscape')}</option><option value="portrait">{t('drawing.sheet.portrait')}</option></select></label>
           <label>{t('drawing.sheet.scale')}<select value={doc.sheet.scale} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, scale: (e.target as HTMLSelectElement).value } }))}>{(SCALES.includes(doc.sheet.scale) ? SCALES : [doc.sheet.scale, ...SCALES]).map((n) => <option key={n}>{n}</option>)}</select></label>
           <label>{t('drawing.sheet.units')}<select value={doc.sheet.units} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, units: (e.target as HTMLSelectElement).value as 'mm' | 'in' } }))}><option>mm</option><option>in</option></select></label>
-          <label>{t('drawing.sheet.projection')}<select value={doc.sheet.projection} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, projection: (e.target as HTMLSelectElement).value as 'third' | 'first' } }))}><option value="third">{t('drawing.sheet.third')}</option><option value="first">{t('drawing.sheet.first')}</option></select></label>
+          <label>{t('drawing.sheet.projection')}<select value={doc.sheet.projection} onChange={(e) => update((d) => withProjection(d, (e.target as HTMLSelectElement).value as 'third' | 'first'))}><option value="third">{t('drawing.sheet.third')}</option><option value="first">{t('drawing.sheet.first')}</option></select></label>
           <label class="chk"><input type="checkbox" checked={doc.sheet.grid ?? false} onChange={(e) => update((d) => ({ ...d, sheet: { ...d.sheet, grid: (e.target as HTMLInputElement).checked } }))} />{t('drawing.sheet.grid')}</label>
           <h4>{t('drawing.titleBlock')}</h4>
           {(['title', 'partNo', 'material', 'author', 'date', 'revision', 'mass', 'company'] as const).map((k) => (

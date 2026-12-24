@@ -75,7 +75,7 @@ export function CornerHolesPanel(p: CornerHolesPanelProps): JSX.Element {
       </fieldset>
       {!blocked ? <div class="chole-count" data-testid="corner-count">{t('cornerHoles.count', { n: placed.points.length, w: r1(w), h: r1(h) })}</div> : null}
       {issues.map((i, k) => <div key={k} class={'chole-issue ' + i.level} role={i.level === 'error' ? 'alert' : 'note'} data-code={i.code}>{t('cornerHoles.issue.' + i.code, i.params)}</div>)}
-      <button class="chole-place" type="button" disabled={blocked} onClick={place}>{p.update ? t('cornerHoles.update') : t('cornerHoles.place')}</button>
+      <button class="btn primary chole-place" type="button" disabled={blocked} onClick={place}>{p.update ? t('cornerHoles.update') : t('cornerHoles.place')}</button>
     </section>
   );
 }

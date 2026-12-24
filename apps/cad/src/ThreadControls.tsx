@@ -35,15 +35,16 @@ export function Seg<V extends string>(p: { name: string; label: string; value: V
     p.onChange(next.value);
     ((e.currentTarget as HTMLElement).parentElement?.querySelector(`[data-value="${next.value}"]`) as HTMLElement | null)?.focus();
   };
+  // the panel standard's segmented control (fedit-seg): the label above, the choices wrap instead of being cut off at a narrow card
   return (
-    <div class={'fedit-fld' + (segFits(p.options.map((o) => o.text)) ? '' : ' seg-wide')} data-path={p.name}>
+    <div class={'fedit-fld' + (segFits(p.options.map((o) => o.text)) ? '' : ' seg')} data-path={p.name}>
       <span class="fedit-fld-label" id={`thread-${p.name}-label`}>{p.label}</span>
       <div class="fedit-ctl">
-      <div class="thread-seg" role="radiogroup" aria-labelledby={`thread-${p.name}-label`}>
+      <div class="fedit-seg" role="radiogroup" aria-labelledby={`thread-${p.name}-label`}>
         {p.options.map((o, i) => (
           <button key={o.value} type="button" role="radio" aria-checked={p.value === o.value} data-value={o.value} title={o.tip ?? o.text}
-            tabIndex={p.value === o.value ? 0 : -1} class={p.value === o.value ? 'on' : ''} onClick={() => p.onChange(o.value)} onKeyDown={(e) => move(e, i)}>
-            {o.icon ? <Icon name={o.icon} size={16} /> : null}<span>{o.text}</span>
+            tabIndex={p.value === o.value ? 0 : -1} class={'fedit-seg-btn' + (p.value === o.value ? ' on' : '')} onClick={() => p.onChange(o.value)} onKeyDown={(e) => move(e, i)}>
+            {o.icon ? <Icon name={o.icon} size={16} /> : null}<span class="fedit-seg-text">{o.text}</span>
           </button>
         ))}
       </div>

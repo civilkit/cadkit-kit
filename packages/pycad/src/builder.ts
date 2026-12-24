@@ -16,6 +16,14 @@ export interface FrameSpec {
   hardware?: Record<string, unknown>;
 }
 
+type V3Plain = [number, number, number];
+/** The unit tangents of a ground-plane arc at its start and end angles (degrees; end below start runs clockwise). */
+export const arcTangents = (start: number, end: number): [V3Plain, V3Plain] => {
+  const sg = end < start ? -1 : 1, tg = (deg: number): V3Plain => { const t = (deg * Math.PI) / 180; return [-sg * Math.sin(t), sg * Math.cos(t), 0]; };
+  return [tg(start), tg(end)];
+};
+export const mirrorTangents = (t: [V3Plain, V3Plain]): [V3Plain, V3Plain] => [[-t[0][0], t[0][1], t[0][2]], [-t[1][0], t[1][1], t[1][2]]];
+
 export interface Solid {
   kind: 'extrude' | 'revolve' | 'sphere' | 'loft' | 'wire' | 'poly' | 'frame';
   /** a faceted ball (a sphere drawn with flat sides, or stretched by scale()): its diameter, sides and stretch, to hollow it again */
@@ -28,6 +36,8 @@ export interface Solid {
   path?: Array<[number, number, number]>;
   /** a wire along a 2D/3D chain of explicit lines, minor arcs (< 180 deg) and splines (in the shape's own frame) */
   pathEnts?: Array<{ t: 'line'; a: [number, number, number]; b: [number, number, number] } | { t: 'arc'; c: [number, number, number]; a: [number, number, number]; b: [number, number, number]; ccw?: boolean } | { t: 'spline'; pts: Array<[number, number, number]> }>;
+  /** a wire along an arc: the arc's true unit tangents at the path's first and last point (in the shape's own frame); the sampled points alone would leave the spline half a sample step off them */
+  tan?: [V3Plain, V3Plain];
   /** a flat outline placed in space, only to be lofted through (never built on its own) */
   section?: boolean;
   /** a section of no size: the loft ends in a point there (its frame's origin) */
@@ -443,7 +453,14 @@ export class Builder {
     }
     const len = Math.hypot(dir[0], dir[1], dir[2]);
     if (len < 1e-9) throw new Skip('a wire whose first two points are the same');
-    const u = dir.map((c) => c / len);
+    // a wire along an arc leaves its first point along the arc's true tangent (carried from the interpreter), not along the chord to the second sample
+    const toWorld = (t: [number, number, number] | undefined): number[] | undefined => {
+      if (!t) return undefined;
+      const w = [0, 1, 2].map((i) => f.x[i] * t[0] + f.y[i] * t[1] + f.z[i] * t[2]), l = Math.hypot(w[0], w[1], w[2]);
+      return l > 1e-9 ? w.map((c) => c / l) : undefined;
+    };
+    const t0 = !s.straight ? toWorld(s.tan?.[0]) : undefined, t1 = !s.straight ? toWorld(s.tan?.[1]) : undefined;
+    const u = t0 ?? dir.map((c) => c / len);
     const [xd, yd] = ((): [number[], number[]] => {
       const t = Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
       const x = cross(t as [number, number, number], u as [number, number, number]), xl = Math.hypot(x[0], x[1], x[2]);
@@ -543,6 +560,13 @@ export class Builder {
       pts.push({ id: 't', x: R(W[0][0] - u[0]), y: R(W[0][1] - u[1]), z: R(W[0][2] - u[2]) });
       ents.push({ type: 'line', id: 'e2', p1: 'q0', p2: 't', construction: true });
       cons.push({ type: 'tangent', id: 'k1', refs: ['e1', 'e2'] });
+      if (t1 && W.length > 2) {
+        // the end tangent: a construction line from the last point back along it (the spline leaves its last point along last - t2)
+        const L = W[W.length - 1];
+        pts.push({ id: 't2', x: R(L[0] - t1[0]), y: R(L[1] - t1[1]), z: R(L[2] - t1[2]) });
+        ents.push({ type: 'line', id: 'e3', p1: `q${W.length - 1}`, p2: 't2', construction: true });
+        cons.push({ type: 'tangent', id: 'k2', refs: ['e1', 'e3'] });
+      }
     }
     this.feats.push({ type: 'sketch3d', id: tid, points: pts, entities: ents, constraints: cons });
     s.fid = wid; this.names[wid] = s.name || 'Wire';

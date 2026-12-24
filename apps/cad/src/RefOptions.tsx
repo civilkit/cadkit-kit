@@ -4,6 +4,7 @@ import { EditorSection as Section } from '@kit/ui';
 import type { PartDoc } from '@ck/part-model';
 import { t } from './i18n';
 import { Check, Num, Select } from './FeatureOptions';
+import { PlaneSelect } from './PlaneSelect';
 import { planeAxisChoices, planeAxisPatch, planeAxisValue, planeBaseChoices, planeBasePatch, planeBaseValue } from './optionRules';
 
 type Wire = Record<string, unknown>;
@@ -14,7 +15,7 @@ interface Props { eff: Wire; change(patch: Wire): void; doc: PartDoc | null }
 function PlaneRef(p: Props & { field: string; label: string }): JSX.Element | null {
   const cur = p.eff[p.field] as { kind?: string; id?: string } | undefined;
   if (!cur?.id || !['std', 'feature', 'face'].includes(cur.kind ?? '')) return null;
-  return <Select name={p.field} label={p.label} value={planeBaseValue(cur)} options={planeBaseChoices(p.doc, String(p.eff.id ?? ''), cur)} onChange={(v) => p.change({ [p.field]: planeBasePatch(v).base })} />;
+  return <PlaneSelect doc={p.doc} name={p.field} label={p.label} value={planeBaseValue(cur)} options={planeBaseChoices(p.doc, String(p.eff.id ?? ''), cur)} onChange={(v) => p.change({ [p.field]: planeBasePatch(v).base })} />;
 }
 
 /** A reference axis: along one line (a world axis, a sketch line, another axis, or the round face or edge it was picked from), or where two planes meet. */
@@ -24,7 +25,7 @@ function AxisRefs(p: Props): JSX.Element {
   const face = !two && refs[0]?.kind === 'face' && refs[0].id ? refs[0].id : null;
   const along = face ? 'face:' + face : planeAxisValue(refs[0]);
   const lines = [...planeAxisChoices(p.doc, id, face ? null : refs[0]), ...(face ? [[along, t('opt.plane.face', { id: face })] as [string, string]] : [])];
-  const plane = (i: number, name: string, label: string) => <Select name={name} label={label} value={planeBaseValue(refs[i])} options={planeBaseChoices(p.doc, id, refs[i])} onChange={(v) => p.change({ refs: refs.map((r, k) => (k === i ? planeBasePatch(v).base : r)) })} />;
+  const plane = (i: number, name: string, label: string) => <PlaneSelect doc={p.doc} name={name} label={label} value={planeBaseValue(refs[i])} options={planeBaseChoices(p.doc, id, refs[i])} onChange={(v) => p.change({ refs: refs.map((r, k) => (k === i ? planeBasePatch(v).base : r)) })} />;
   return (
     <>
       <Select name="from" label={t('opt.axis.from')} value={two ? 'planes' : 'line'} options={[['line', t('opt.axis.from.line')], ['planes', t('opt.axis.from.planes')]]}
@@ -50,6 +51,6 @@ function refBody(p: Props): JSX.Element | null {
     <Num name="offset" label={t('opt.splitFace.offset')} value={p.eff.offset ?? 0} unit="mm" onChange={(v) => p.change({ offset: v })} />
     <Check name="flip" label={t('opt.splitFace.flip')} value={p.eff.flip} onChange={(v) => p.change({ flip: v ? true : null })} />
   </> : null;
-  if (p.eff.type === 'cpattern') return <Check name="reverse" label={t('opt.pattern.reverse')} value={p.eff.reverse} onChange={(v) => p.change({ reverse: v ? true : null })} />;
+  // a circular pattern's Reverse sits with its axis (PatternOptions), not in a Reference section of its own
   return null;
 }

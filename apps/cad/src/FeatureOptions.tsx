@@ -11,19 +11,20 @@ import { usedBodyNames } from './bodyOps';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { Fragment, type ComponentChildren, type JSX } from 'preact';
 import type { PartDoc } from '@ck/part-model';
-import { ChipList, RefHoverContext, EditorSection as Section, ExprInput, Icon, fmtNum, type ChipItem, type OptionsArgs, type OptionsResult, numberAttrs, textAttrs } from '@kit/ui';
+import { ChipList, RefHoverContext, EditorSection as Section, ExprInput, Icon, ListSelect, fmtNum, type ChipItem, type OptionsArgs, type OptionsResult, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from './i18n';
+import { PlaneHoverContext, PlaneSelect, hoverRefOf, planeListOptions, type PlaneRefLike } from './PlaneSelect';
 import { FieldWarn, InfoTip, Readout } from './FieldNotes';
 import { featureMemory, remembersType } from './featureMemory';
 import {
-  CHAMFER_TYPES, FILLET_PROFILES, chamferTypeOf, commonPickFace, endAllowsDraft, endNeedsDepth, endAllowsTwist, endAllowsEndScale, endScaleOf, patchEndScale, endNeedsObject, endOf, endsFor, filletFullRound, filletProfileOf, filletVariable, FULL_ROUND_FACES, managedPaths, patchFilletFullRound, patchTwist, patchTwistCentre, twistCentreOf, twistOf,
+  CHAMFER_TYPES, chamferTypeOf, commonPickFace, endAllowsDraft, endNeedsDepth, endAllowsTwist, endAllowsEndScale, endScaleOf, patchEndScale, endNeedsObject, endOf, endsFor, filletFullRound, managedPaths, patchTwist, patchTwistCentre, twistCentreOf, twistOf,
   PRESS_CONTINUES, TAPER_TYPES, patchContinue, patchTaperAngle, patchTaperScale, patchTaperType, pressContinueEnabled, pressContinueOf, pressHasContinue, scaleTaperAngle, taperAngleOf, taperScaleOf, taperTypeOf, type PressContinue, type TaperType,
-  objectRefChoices, objectRefPatch, objectRefValue, patchChamferType, patchDraft, patchEnd, patchFilletProfile, patchFilletVariable, patchFilletDistances, patchDistance, distancesOf, filletDistances, patchStart,
+  objectRefChoices, objectRefPatch, objectRefValue, patchChamferType, patchDraft, patchEnd, patchStart,
   planeAxisChoices, planeAxisPatch, planeAxisValue, planeBaseChoices, planeBasePatch, planeBaseValue, planeNeeds, startAllowed, startOf,
   CONNECTOR_ROTATE_PRESETS, connectorAnchorChoices, connectorAnchorPatch, connectorAnchorValue, connectorOffsetOf, connectorRotateZOf, patchConnectorOffset, patchConnectorRotateZ,
   bothWaysOf, cutMissOffers, endHasBothWays, patchBothWays, dir1Of, dir2Of, dir2Offered, patchDirs,
-  type ChamferType, type CutBodySide, type EndCondition, type FilletProfile, type FullRoundFace, type StartCondition,
-  CORNER_STYLES, chamferRefusal, cornerStyleOf, cornerStyleRefusal, cornerStylePatch, filletRefusal, profileRefusal, type BlendOptionsReply } from './optionRules';
+  type ChamferType, type CutBodySide, type EndCondition, type StartCondition,
+  chamferRefusal, type BlendOptionsReply } from './optionRules';
 import {
   THIN_CORNERS, THIN_ENDS, THIN_SIDES, gapSummary, openProfile, patchThin, patchThinOn, thinOf, type OpenProfile, type ThinCorner, type ThinEnds, type ThinSide,
 } from './thinRules';
@@ -33,9 +34,10 @@ import { axisChoices, SKETCH_X, SKETCH_Y } from './revolveAxis';
 import { rememberRoundPick, roundPickOf, setTangentChain, tangentChainOn } from './roundChain';
 import { sheetOptionsFor } from './sheet/SheetOptions';
 import { ExtendOptions } from './ExtendOptions';
-import { VariableRadii } from './RadiusPoints';
-import { loftAutoOrder, loftPointIssue } from './featureCreators'; import { RefOptions } from './RefOptions'; import { BlendExtras } from './BlendExtras'; import { SolidOptions, SolidPlacement } from './SolidPlacement';
-import { newNames, targetChoices } from './splitRules'; import { SweepBodyOptions } from './SweepBodyOptions';
+import { FillOptions, MatchSurfaceOptions, OffsetSurfaceOptions, SurfaceSweepOptions, THICKEN_SIDES } from './surfaceForms';
+import { DeleteFaceOptions, FilletOptions } from './ModifyOptions';
+import { loftAutoOrder, loftPointIssue } from './featureCreators'; import { RefOptions } from './RefOptions'; import { BlendExtras } from './BlendExtras'; import { BoundingSolidOptions, DomeOptions, PipeOptions, SolidOptions } from './SolidPlacement';
+import { SweepBodyOptions } from './SweepBodyOptions'; import { NamesFields, PlaneFields, SplitOptions } from './SplitOptions';
 import { carriesThreads, carryPatch, seedInfos, seedLabel } from './patternThreads';
 import {
   clearSkipPatch, lastCopyOf, parseSkip, skipOf, skipText, toggleSkipPatch,
@@ -52,7 +54,7 @@ import {
   radiusInvalid, radiusStart, radiusStartPatch, radiusVaries, sameInput, sweepPathChoices, sweepPathPatch, sweepPathValue, type BlendSpan, sidesInForce, sidesOf, spanIsPoint, spanOf, spanPatch, sweepFrameOf, sweepFramePatch, toleranceInvalid, upChoiceOf, upComponentPatch, upIsZero, upPatch, varyPatch, vecPatch,
 } from './procSurfaceRules';
 import {
-  CONTINUITIES, DEFAULT_PATCH_TOLERANCE, FAIRINGS, MAX_STOPS, PATCHES, continuitiesFor, patchChoice, patchOf, THICKEN_AXES, addStop, alongOf, centreLineOf, centreLinePatch, connectorPatch, connectorsOf, continuityOf, curveEntities, fairingOf, guidesPatch, knitIds, loftGuides, loftProfiles, move, nextFree, patchStop, patchThickenAxis, patchThickenVariable, pathOf, pathPatch, removeAt, sweepTwistable, removeStop, replaceAt, stopsOf, thickenAxisOf, thickenVariable,
+  CONTINUITIES, MAX_STOPS, THICKEN_AXES, addStop, alongOf, centreLineOf, centreLinePatch, connectorPatch, connectorsOf, curveEntities, guidesPatch, knitIds, loftGuides, loftProfiles, move, nextFree, patchStop, patchThickenAxis, patchThickenVariable, pathOf, pathPatch, removeAt, sweepTwistable, removeStop, replaceAt, stopsOf, thickenAxisOf, thickenVariable,
   sketchInfos, surfaceInfos, sweepGuides, sweepGuidesPatch, tensionOf, tensionPatch, toggleKnit, loftCondition, loftConditionPatch, LOFT_COND_TYPES, LOFT_COND_LIVE, type LoftCond, type CurveRef, type SketchInfo,
 } from './surfaceRules';
 
@@ -99,16 +101,16 @@ export function Check(p: { name: string; label: string; value: unknown; disabled
  *  now, and a Pick button that takes a face, corner or body from the view. */
 function ObjectRefField(p: { name: string; label: string; value: unknown; doc: PartDoc | null; selfId: string; bodies: boolean; picking: boolean; onPick?(path: string): void; onChange(ref: Wire): void }): JSX.Element {
   const options = objectRefChoices(p.doc, p.selfId, p.value, p.bodies);
+  const hover = useContext(PlaneHoverContext);
+  // a div, not a label: a label forwards a tap inside the open list to its first button
   return (
-    <label class={'fedit-fld ref' + (p.picking ? ' picking' : '')} data-path={p.name}>
+    <div class={'fedit-fld ref' + (p.picking ? ' picking' : '')} data-path={p.name}>
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-ref">
-        <select value={objectRefValue(p.value)} onChange={(e) => { const r = objectRefPatch((e.currentTarget as HTMLSelectElement).value); if (r) p.onChange(r); }}>
-          {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        <ListSelect name={p.name} label={p.label} value={objectRefValue(p.value)} options={planeListOptions(p.doc, options)} onChange={(v) => { const r = objectRefPatch(v); if (r) p.onChange(r); }} onHover={hover ? (v) => hover(hoverRefOf(v)) : undefined} />
         {p.onPick ? <button type="button" class={'fedit-pick' + (p.picking ? ' on' : '')} aria-pressed={p.picking} onClick={() => p.onPick!(p.name)}>{p.picking ? t('ui.editor.pickDone') : t('ui.editor.pick', undefined, 'Pick')}</button> : null}
       </span>
-    </label>
+    </div>
   );
 }
 
@@ -148,6 +150,16 @@ function CutFrom(p: { eff: Wire; change: Change; doc: PartDoc | null; label?: st
 function BodyTarget(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element | null {
   const op = opChoiceOf(p.eff.op);
   return op === 'cut' ? <CutFrom {...p} /> : op === 'intersect' ? <CutFrom {...p} label={t('opt.intersectWith')} allLabel={t('opt.intersectWith.all')} /> : op === 'add' ? <TargetBody {...p} /> : null;
+}
+
+/** The Operation of every solid-making feature (New / Add / Cut / Intersect), the body name for New and, with `target`, the body an Add / Cut acts on. */
+export function OpField(p: { eff: Wire; change: Change; doc: PartDoc | null; target?: boolean }): JSX.Element {
+  const { eff, change } = p;
+  return (<>
+      <Segmented<string> name="op" label={t('opt.op')} value={opChoiceOf(eff.op)} choices={opChoices()} text={(c) => t('opt.op.' + c)} onChange={(v) => change(opPatch(v as 'new' | 'add' | 'cut', eff, otherBodyNames(p.doc, eff)))} />
+      {opChoiceOf(eff.op) === 'new' ? <BodyNameField eff={eff} change={change} /> : null}
+      {p.target ? <BodyTarget eff={eff} change={change} doc={p.doc} /> : null}
+  </>);
 }
 
 /** A body reference of a feature in words: its name, or the face that tells which body. */
@@ -227,7 +239,7 @@ function MoveBodyOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }):
   const copy = eff.copy === true;
   return (
     <Section id="moveBody" title={t('opt.move.title')}>
-      <RefText name="bodies" label={t('opt.move.bodies')} text={bodies.map(bodyRefText).join(', ')} items={bodies} />
+      <RefText name="bodies" label={t('opt.move.bodies')} text={bodies.length ? bodies.map(bodyRefText).join(', ') : t('opt.scale.all')} items={bodies} />
       {[0, 1, 2].map((i) => {
         const tr = Array.isArray(eff.translate) ? eff.translate : [];
         // numbers and expressions ("=D/2") both stay as typed; the other two axes are kept as they are
@@ -269,15 +281,19 @@ function PressPullOptions(p: { eff: Wire; change: Change; actions?: ThinActions 
   }, [needReach, key]);
   const deg = needReach && typeof reach === 'number' ? scaleTaperAngle(reach, taperScaleOf(eff), eff.distance) : null;
   return (
-    <Section id="pressPull" title={t('opt.pressPull.title')}>
+    <Section id="pressPull" title={t('opt.pressPull.title')} help={t('opt.pressPull.help')}>
       {pressHasContinue(eff) ? (
         <label class="fedit-fld" data-path="continue">
           <span class="fedit-fld-label">{t('opt.pressPull.continue')}</span>
           <select value={pressContinueOf(eff)} onChange={(e) => { const patch = patchContinue(eff, (e.currentTarget as HTMLSelectElement).value as PressContinue); if (patch) change(patch); }}>
-            {PRESS_CONTINUES.map((c) => <option key={c} value={c} disabled={!pressContinueEnabled(c)}>{CONTINUE_LABEL[c]()}</option>)}
+            {PRESS_CONTINUES.filter((c) => pressContinueEnabled(c) || c === pressContinueOf(eff)).map((c) => <option key={c} value={c} disabled={!pressContinueEnabled(c)}>{CONTINUE_LABEL[c]()}</option>)}
           </select>
         </label>
       ) : null}
+      {!straight ? <>
+        <Num name="distance" label={t('opt.pressPull.distance')} value={eff.distance} unit="mm" onChange={(v) => change({ distance: v })} />
+        <Check name="flip" label={t('opt.pressPull.flip')} value={eff.flip === true} onChange={(v) => change({ flip: v ? true : null })} />
+      </> : null}
       {straight ? <>
         <Num name="distance" label={t('opt.pressPull.distance')} value={eff.distance} unit="mm" onChange={(v) => change({ distance: v })} />
         <Select name="taper" label={t('opt.pressPull.taper')} value={taper} options={TAPER_TYPES.map((x) => [x, TAPER_LABEL[x]()] as [string, string])} onChange={(v) => change(patchTaperType(eff, v as TaperType))} />
@@ -314,50 +330,7 @@ function ScaleOptions(p: { eff: Wire; change: Change }): JSX.Element {
   );
 }
 
-/** The two body names of a split or lip joint: [below, above]. */
-function NamesFields(p: { eff: Wire; change: Change }): JSX.Element {
-  const [below, above] = Array.isArray(p.eff.names) ? (p.eff.names as unknown[]).map(String) : ['', ''];
-  const set = (i: 0 | 1, v: string) => p.change({ names: newNames(p.eff.names, i, v) });
-  return (
-    <>
-      <label class="fedit-fld" data-path="names.0">
-        <span class="fedit-fld-label">{t('opt.split.below')}</span>
-        <input {...textAttrs} type="text" value={below ?? ''} onChange={(e) => set(0, (e.currentTarget as HTMLInputElement).value)} />
-      </label>
-      <label class="fedit-fld" data-path="names.1">
-        <span class="fedit-fld-label">{t('opt.split.above')}</span>
-        <input {...textAttrs} type="text" value={above ?? ''} onChange={(e) => set(1, (e.currentTarget as HTMLInputElement).value)} />
-      </label>
-    </>
-  );
-}
-
-/** Where the plane is: one of the standard planes or a reference plane here (a picked face is set with Pick in the Plane section), its offset along the normal and its direction; and which body is cut. */
-function PlaneFields(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element {
-  const { eff, change } = p;
-  const bodies = targetChoices(p.doc, String(eff.id ?? ''), eff.target);
-  return (
-    <>
-      <Select name="planeChoice" label={t('opt.split.plane')} value={planeValue(eff.plane)} options={planeChoices(p.doc, String(eff.id ?? ''), eff.plane)} onChange={(v) => change({ plane: planeRef(v) })} />
-      <Num name="offset" label={t('opt.split.offset')} value={eff.offset ?? 0} unit="mm" onChange={(v) => change({ offset: v === 0 || v === '' ? null : v })} />
-      <Check name="flip" label={t('opt.split.flip')} value={eff.flip} onChange={(v) => change({ flip: v ? true : null })} />
-      {bodies.length > 1 ? <Select name="target" label={t('opt.split.target')} value={bodies.find(([v]) => v === targetName(eff.target))?.[0] ?? ''} options={bodies} onChange={(v) => change({ target: v ? { body: v } : null })} /> : null}
-    </>
-  );
-}
 export const targetName = (t: unknown): string => (typeof t === 'string' ? t : typeof (t as { body?: unknown } | null)?.body === 'string' ? String((t as { body: string }).body) : '');
-
-/** Split a body by a plane: the plane, the names of the halves and which half to keep. */
-function SplitOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element {
-  const { eff, change } = p;
-  return (
-    <Section id="split" title={t('opt.split.title')}>
-      <PlaneFields {...p} />
-      <NamesFields eff={eff} change={change} />
-      <Select name="keep" label={t('opt.split.keep')} value={eff.keep === 'below' || eff.keep === 'above' ? String(eff.keep) : 'both'} options={[['both', t('opt.split.keep.both')], ['below', t('opt.split.keep.below')], ['above', t('opt.split.keep.above')]]} onChange={(v) => change({ keep: v === 'both' ? null : v })} />
-    </Section>
-  );
-}
 
 /** A split with a tongue and a groove: where, how high and wide the tongue is, how far in from the outer wall, the clearance of the groove and which half carries the tongue. */
 function LipJointOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element {
@@ -378,16 +351,6 @@ function LipJointOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }):
       <Check name="centred" label={t('opt.lipJoint.centred')} value={centred} onChange={(v) => change({ inset: v ? null : 0.5 })} />
       {centred ? null : <Num name="inset" label={t('opt.lipJoint.inset')} value={eff.inset} unit="mm" onChange={(v) => change({ inset: v })} />}
       <Num name="clearance" label={t('opt.lipJoint.clearance')} value={eff.clearance ?? 0.2} unit="mm" onChange={(v) => change({ clearance: v })} />
-    </Section>
-  );
-}
-
-/** A ball: how big it is, where its centre is, and whether it is a body of its own, joins the part or cuts it. */
-function SphereOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element {
-  return (
-    <Section id="sphere" title={t('opt.sphere.title')}>
-      <Num name="radius" label={t('opt.sphere.radius')} value={p.eff.radius} unit="mm" onChange={(v) => p.change({ radius: v })} />
-      <SolidPlacement {...p} />
     </Section>
   );
 }
@@ -490,7 +453,7 @@ function DeleteBodyOptions(p: { eff: Wire }): JSX.Element {
   const bodies = Array.isArray(p.eff.bodies) ? p.eff.bodies : [];
   return (
     <Section id="deleteBody" title={t('opt.move.bodies')}>
-      <RefText name="bodies" label={t('opt.move.bodies')} text={bodies.map(bodyRefText).join(', ')} items={bodies} />
+      <RefText name="bodies" label={t('opt.move.bodies')} text={bodies.length ? bodies.map(bodyRefText).join(', ') : t('opt.scale.all')} items={bodies} />
     </Section>
   );
 }
@@ -565,9 +528,7 @@ function ExtrudeOptions(p: { eff: Wire; change: Change; pickingPath?: string | n
         }} />
       </Section> : null}
       <Section id="op" title={t('opt.op')}>
-        <Segmented<string> name="op" label={t('opt.op')} value={opChoiceOf(eff.op)} choices={opChoices()} text={(c) => t('opt.op.' + c)} onChange={(v) => change(opPatch(v as 'new' | 'add' | 'cut', eff, otherBodyNames(p.doc, eff)))} />
-        {opChoiceOf(eff.op) === 'new' ? <BodyNameField eff={eff} change={change} /> : null}
-        <BodyTarget eff={eff} change={change} doc={p.doc} />
+        <OpField eff={eff} change={change} doc={p.doc} target />
         {p.actions?.cutProblem && eff.op === 'cut' ? (
           <div class="fedit-note fedit-warn" role="alert" data-note={'cut-' + p.actions.cutProblem}>
             {t(p.actions.cutProblem === 'nothing' ? 'opt.cut.nothing' : 'opt.cut.miss')}
@@ -645,16 +606,20 @@ const SIDE_ICON: Record<ThinSide, JSX.Element> = {
 };
 
 /** A segmented control: one button per choice, the chosen one pressed. */
-function Segmented<T extends string>(p: { name: string; label: string; value: T; choices: T[]; text(c: T): string; icon?(c: T): JSX.Element; onChange(v: T): void }): JSX.Element {
+/** `disabled(c)`: the reason a choice cannot be taken now (shown as its tooltip), or '' / null; the chosen one always stays clickable. */
+export function Segmented<T extends string>(p: { name: string; label: string; value: T; choices: T[]; text(c: T): string; icon?(c: T): JSX.Element; disabled?(c: T): string | null; onChange(v: T): void }): JSX.Element {
   return (
     <div class="fedit-fld seg" data-path={p.name} role="radiogroup" aria-label={p.label}>
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-seg">
-        {p.choices.map((c) => (
-          <button key={c} type="button" role="radio" aria-checked={p.value === c} class={'fedit-seg-btn' + (p.value === c ? ' on' : '')} data-value={c} title={p.text(c)} onClick={() => p.onChange(c)}>
-            {p.icon ? p.icon(c) : null}<span class="fedit-seg-text">{p.text(c)}</span>
-          </button>
-        ))}
+        {p.choices.map((c) => {
+          const why = p.value === c ? '' : p.disabled?.(c) || '';
+          return (
+            <button key={c} type="button" role="radio" aria-checked={p.value === c} disabled={!!why} class={'fedit-seg-btn' + (p.value === c ? ' on' : '')} data-value={c} title={why || p.text(c)} onClick={() => p.onChange(c)}>
+              {p.icon ? p.icon(c) : null}<span class="fedit-seg-text">{p.text(c)}</span>
+            </button>
+          );
+        })}
       </span>
     </div>
   );
@@ -711,7 +676,7 @@ function ThinSection(p: { eff: Wire; change: Change; doc: PartDoc | null; action
 
 /** "Tangent chain" (fillet and chamfer): on, the edges that continue the picked ones tangentially are rounded too. Switching it re-applies the choice to the feature's own edge list when it came from a known pick.
  *  Switched on for an edge list of unknown origin (picked with the chain off, or in an earlier session), the chain is followed from that list on the body the feature is applied to. */
-function TangentChain(p: { eff: Wire; change: Change; actions?: ThinActions }): JSX.Element {
+export function TangentChain(p: { eff: Wire; change: Change; actions?: ThinActions; chamfer?: boolean }): JSX.Element {
   const [on, setOn] = useState(tangentChainOn());
   const pick = roundPickOf(p.eff.edges);
   const added = pick && Array.isArray(p.eff.edges) ? Math.max(0, p.eff.edges.length - pick.seeds.length) : 0;
@@ -731,7 +696,7 @@ function TangentChain(p: { eff: Wire; change: Change; actions?: ThinActions }): 
   return (
     <>
       <Check name="tangentChain" label={t('opt.round.chain')} value={on} onChange={toggle} />
-      {total > 0 ? <div class="fedit-note" data-path="roundTotal">{total === 1 ? t('opt.round.total.one') : t('opt.round.total', { n: String(total) })}</div> : null}
+      {total > 0 ? <div class="fedit-note" data-path="roundTotal">{total === 1 ? t(p.chamfer ? 'opt.chamfer.total.one' : 'opt.round.total.one') : t(p.chamfer ? 'opt.chamfer.total' : 'opt.round.total', { n: String(total) })}</div> : null}
       {added > 0 ? <div class="fedit-note" data-path="tangentChainNote">{t('opt.round.chain.added', { n: String(added) })}</div> : null}
     </>
   );
@@ -740,13 +705,15 @@ function TangentChain(p: { eff: Wire; change: Change; actions?: ThinActions }): 
 function ChamferOptions(p: { eff: Wire; change: Change; actions?: ThinActions }): JSX.Element {
   const { eff, change } = p;
   const type = chamferTypeOf(eff);
-  const first = type === 'equal' ? t('opt.chamfer.distance') : t('opt.chamfer.distance1');
+  const first = type === 'distances' ? t('opt.chamfer.distance1') : t('opt.chamfer.distance');
   const blend = useBlendOptions(eff, 'chamfer', p.actions);
   const why = chamferRefusal(blend, type);
   // the edges of a ring may list their two faces in a mixed order: measure distance 1 on the face they all border, kept up to date as picks change
   const sided = type === 'distances' || type === 'angle'; const common = sided ? commonPickFace(eff) : null;
   useEffect(() => { if (common && eff.face !== common) change({ face: common }); }, [common, eff.face]);
+  const n = (v: unknown): string => (typeof v === 'number' ? fmtNum(v) : typeof v === 'string' && v ? v : '0');
   return (
+    <>
     <Section id="chamfer" title={t('opt.section.chamfer')}>
       <Select name="chamferType" label={t('opt.chamfer.type')} value={type} options={CHAMFER_TYPES.map((c): [string, string] | [string, string, string] => { const r = chamferRefusal(blend, c); return r ? [c, t('opt.chamfer.type.' + c), r] : [c, t('opt.chamfer.type.' + c)]; })} onChange={(v) => change(patchChamferType(eff, v as ChamferType))} />
       {why ? <div class="fedit-note" data-path="blendWhy">{why}</div> : null}
@@ -754,13 +721,17 @@ function ChamferOptions(p: { eff: Wire; change: Change; actions?: ThinActions })
       {type === 'distances' ? <Num name="distance2" label={t('opt.chamfer.distance2')} value={eff.distance2} unit="mm" onChange={(v) => change({ distance2: v })} /> : null}
       {type === 'angle' ? <Num name="angle" label={t('opt.chamfer.angle')} value={eff.angle} unit="°" onChange={(v) => change({ angle: v })} /> : null}
       {sided ? <Check name="flip" label={t('opt.chamfer.flip')} value={eff.flip === true} onChange={(v) => change({ flip: v ? true : null })} /> : null}
-      <TangentChain eff={eff} change={change} actions={p.actions} /><BlendExtras eff={eff} change={change} />
+      <TangentChain eff={eff} change={change} actions={p.actions} chamfer />
     </Section>
+    <Section id="chamfer.ends" title={t('opt.section.blendEnds')} summary={eff.startOffset || eff.endOffset ? t('opt.blend.sum.offsets', { a: n(eff.startOffset), b: n(eff.endOffset) }) : t('opt.blend.sum.none')} defaultClosed>
+      <BlendExtras eff={eff} change={change} />
+    </Section>
+    </>
   );
 }
 
 /** A face name for a full round, taken from the view with Pick (a face name, shown read-only). */
-function FaceField(p: { name: string; label: string; value: unknown; picking: boolean; onPick?(path: string): void }): JSX.Element {
+export function FaceField(p: { name: string; label: string; value: unknown; picking: boolean; onPick?(path: string): void }): JSX.Element {
   const text = typeof p.value === 'string' ? p.value : '';
   return (
     <label class={'fedit-fld ref' + (p.picking ? ' picking' : '') + (text ? '' : ' missing')} data-path={p.name}>
@@ -774,7 +745,7 @@ function FaceField(p: { name: string; label: string; value: unknown; picking: bo
 }
 
 /** What the kernel says the picked edges take (profiles, variable radius, full round), asked again when the picked edges change; null until it answers or without a kernel. */
-function useBlendOptions(eff: Wire, kind: 'fillet' | 'chamfer', actions?: ThinActions): BlendOptionsReply | null {
+export function useBlendOptions(eff: Wire, kind: 'fillet' | 'chamfer', actions?: ThinActions): BlendOptionsReply | null {
   const picks = Array.isArray(eff.edges) ? eff.edges.filter((e) => e && typeof e === 'object') : [];
   const key = JSON.stringify(picks) + '|' + String(eff.id ?? '');
   const [reply, setReply] = useState<BlendOptionsReply | null>(null);
@@ -788,47 +759,6 @@ function useBlendOptions(eff: Wire, kind: 'fillet' | 'chamfer', actions?: ThinAc
   return reply;
 }
 
-function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActions; pickingPath?: string | null; onPick?(path: string): void }): JSX.Element {
-  const { eff, change } = p;
-  if (filletFullRound(eff)) {
-    return (
-      <Section id="fillet" title={t('opt.section.fillet')} help={t('opt.fillet.fullRoundNote')}>
-        <Check name="filletType" label={t('opt.fillet.fullRound')} value onChange={(v) => change(patchFilletFullRound(eff, v))} />
-        {FULL_ROUND_FACES.map((k: FullRoundFace) => <FaceField key={k} name={k} label={t('opt.fillet.' + k)} value={eff[k]} picking={p.pickingPath === k} onPick={p.onPick} />)}
-      </Section>
-    );
-  }
-  const variable = filletVariable(eff);
-  const twoDist = filletDistances(eff);
-  const dists = distancesOf(eff);
-  const blend = useBlendOptions(eff, 'fillet', p.actions);
-  const profile = filletProfileOf(eff);
-  const chord = profile === 'chord';
-  const cornerWhy = cornerStyleRefusal(blend);
-  return (
-    <Section id="fillet" title={t('opt.section.fillet')}>
-      <Check name="filletType" label={t('opt.fillet.variable')} value={variable} disabled={!!filletRefusal(blend, 'variableRadius') && !variable} why={filletRefusal(blend, 'variableRadius')} onChange={(v) => change(patchFilletVariable(eff, v))} />
-      <Check name="twoDistances" label={t('opt.fillet.distances')} value={twoDist} disabled={!!filletRefusal(blend, 'distances') && !twoDist} why={filletRefusal(blend, 'distances')} onChange={(v) => change(patchFilletDistances(eff, v))} />
-      <Check name="fullRound" label={t('opt.fillet.fullRound')} value={false} disabled={!!filletRefusal(blend, 'fullRound')} why={filletRefusal(blend, 'fullRound')} onChange={(v) => change(patchFilletFullRound(eff, v))} />
-      {twoDist ? <>
-        <Num name="distance" label={t('opt.fillet.distance1')} value={dists[0]} unit="mm" onChange={(v) => change(patchDistance(eff, 0, Number(v)))} />
-        <Num name="distance2" label={t('opt.fillet.distance2')} value={dists[1]} unit="mm" onChange={(v) => change(patchDistance(eff, 1, Number(v)))} />
-        <div class="fedit-note" data-testid="fillet-distances-note">{t('opt.fillet.distances.note')}</div>
-      </> : null}
-      {!twoDist && variable ? <>
-        <VariableRadii eff={eff} change={change} chord={chord} />
-      </> : null}
-      {!twoDist && !variable ? <Num name="radius" label={t(chord ? 'opt.fillet.chord' : 'opt.fillet.radius')} value={eff.radius} unit="mm" onChange={(v) => change({ radius: v })} /> : null}
-      <Select name="profile" label={t('opt.fillet.profile')} value={profile} options={FILLET_PROFILES.map((f): [string, string] | [string, string, string] => { const why = profileRefusal(blend, f); return why ? [f, t('opt.fillet.profile.' + f), why] : [f, t('opt.fillet.profile.' + f)]; })} onChange={(v) => change(patchFilletProfile(eff, v as FilletProfile))} />
-      {profile === 'conic' ? <Num name="rho" label={t('opt.fillet.rho')} value={eff.rho ?? 0.5} unit="" onChange={(v) => change({ rho: v })} /> : null}
-      {profile === 'curvature' ? <Num name="shape" label={t('opt.fillet.shape')} value={eff.shape ?? 0.5} unit="" onChange={(v) => change({ shape: v })} /> : null}
-      <Select name="cornerStyle" label={t('opt.fillet.cornerStyle')} value={cornerStyleOf(eff)} disabled={!!cornerWhy && cornerStyleOf(eff) === 'mitre'} why={cornerWhy} options={CORNER_STYLES.map((c): [string, string] => [c, t('opt.fillet.cornerStyle.' + c)])} onChange={(v) => change(cornerStylePatch(v))} />
-      {[profileRefusal(blend, profile), filletRefusal(blend, 'variableRadius'), cornerWhy].filter(Boolean).slice(0, 1).map((why) => <div key={why} class="fedit-note" data-path="blendWhy">{why}</div>)}
-      <TangentChain eff={eff} change={change} actions={p.actions} /><BlendExtras eff={eff} change={change} setback />
-    </Section>
-  );
-}
-
 /** Which side of the sketch plane the rib's thickness goes to (the kernel's `side`; both is the default and is not written). */
 export const RIB_SIDES = ['both', 'right', 'left'] as const;
 export const ribSideOf = (v: unknown): (typeof RIB_SIDES)[number] => (v === 'right' || v === 'left' ? v : 'both');
@@ -839,6 +769,7 @@ export const ribSizePatch = (key: 'fillet' | 'draft', v: number | string): Wire 
 function RibOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX.Element {
   return (
     <Section id="rib" title={t('opt.section.rib')}>
+      <Num name="thickness" label={t('opt.rib.thickness')} value={p.eff.thickness} unit="mm" onChange={(v) => p.change({ thickness: v })} />
       <Select name="side" label={t('opt.rib.side')} value={ribSideOf(p.eff.side)} options={RIB_SIDES.map((v): [string, string] => [v, t('opt.rib.side.' + v)])} onChange={(v) => p.change({ side: v === 'both' ? null : v })} />
       <Num name="fillet" label={t('opt.rib.fillet')} value={p.eff.fillet ?? 0} unit="mm" onChange={(v) => p.change(ribSizePatch('fillet', v))} />
       <Num name="draft" label={t('opt.rib.draft')} value={p.eff.draft ?? 0} unit="°" plain onChange={(v) => p.change(ribSizePatch('draft', v))} />
@@ -877,23 +808,22 @@ function ShellOptions(p: { eff: Wire; change: Change; actions?: ThinActions }): 
     if (picked.length) change(shellWallsPatch([...rows, ...picked.map((face) => ({ face, thickness: (eff.thickness ?? 1) as number | string }))]));
   };
   return (
-    <Section id="shell" title={t('opt.section.shell')}>
+    <Section id="shell" title={t('opt.section.shell')} help={eff.outward ? undefined : t('opt.shell.ownNote')}>
       <Num name="thickness" label={t('opt.shell.thickness')} value={eff.thickness} unit="mm" onChange={(v) => change({ thickness: v })} />
       <Check name="outward" label={t('opt.shell.outward')} value={eff.outward} onChange={(v) => change({ outward: v ? true : null })} />
       {eff.outward ? null : (
         <div class="fedit-order" data-path="faceThickness">
           <div class="fedit-fld-label">{t('opt.shell.own')}</div>
-          <div class="fedit-note">{t('opt.shell.ownNote')}</div>
           {rows.map((r, i) => (
             <div key={r.face}>
             <div class="fedit-order-row" data-index={i}>
               <Num name={`faceThickness.${i}.thickness`} label={r.face} value={r.thickness} unit="mm" onChange={(v) => change(shellWallsPatch(rows.map((x, j) => (j === i ? { ...x, thickness: v } : x))))} />
-              <button type="button" class="fedit-mini" data-act="remove" title={t('opt.order.remove')} aria-label={t('opt.order.remove')} onClick={() => change(shellWallsPatch(rows.filter((_, j) => j !== i)))}>×</button>
+              <button type="button" class="fedit-mini" data-act="remove" title={t('opt.order.remove')} aria-label={t('opt.order.remove')} onClick={() => change(shellWallsPatch(rows.filter((_, j) => j !== i)))}><Icon name="close" size={12} /></button>
             </div>
               {!(Number(r.thickness) > 0) ? <div class="fedit-note warn" role="alert" data-testid="own-wall-bad">{t('opt.shell.ownBad')}</div> : null}
             </div>
           ))}
-          <button type="button" class="fedit-pick" data-act="add-own-wall" onClick={add}>{t('opt.shell.ownAdd')}</button>
+          <button type="button" class="btn" data-act="add-own-wall" title={t('opt.shell.ownNote')} onClick={add}>{t('opt.shell.ownAdd')}</button>
         </div>
       )}
     </Section>
@@ -1010,7 +940,7 @@ function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; pickin
                   <label class="fedit-fld" data-path={'conditions.' + i + '.type'}>
                     <span class="fedit-fld-label">{t(i === 0 ? 'opt.loft.condStart' : 'opt.loft.condEnd', { name })}</span>
                     <select value={c.type} aria-label={t(i === 0 ? 'opt.loft.condStart' : 'opt.loft.condEnd', { name })} onChange={(e) => set({ type: (e.currentTarget as HTMLSelectElement).value as LoftCond['type'] })}>
-                      {LOFT_COND_TYPES.map((v) => <option key={v} value={v} disabled={!LOFT_COND_LIVE.includes(v)}>{t('opt.loft.cond.' + v) + (LOFT_COND_LIVE.includes(v) ? '' : ' ' + t('opt.loft.condSoon'))}</option>)}
+                      {LOFT_COND_TYPES.filter((v) => LOFT_COND_LIVE.includes(v) || v === c.type).map((v) => <option key={v} value={v} disabled={!LOFT_COND_LIVE.includes(v)}>{t('opt.loft.cond.' + v) + (LOFT_COND_LIVE.includes(v) ? '' : ' ' + t('opt.loft.condSoon'))}</option>)}
                     </select>
                   </label>
                   {c.type === 'directional' ? (
@@ -1028,10 +958,8 @@ function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; pickin
       <Section id="loftOptions" title={t('opt.section.options')}>
         {!surface ? <LoftTwist eff={eff} change={change} /> : null}
         <Check name="surface" label={t('opt.loft.surface')} value={surface} onChange={(v) => change({ surface: v ? true : null })} />
-        {!surface ? <Select name="op" label={t('opt.op')} value={opChoiceOf(eff.op)} options={opChoices().map((c) => [c, t('opt.op.' + c)] as [string, string])} onChange={(v) => change(opPatch(v as 'new' | 'add' | 'cut', eff, otherBodyNames(p.doc, eff)))} /> : null}
-        {!surface && opChoiceOf(eff.op) === 'new' ? <BodyNameField eff={eff} change={change} /> : null}
-        {!surface ? <BodyTarget eff={eff} change={change} doc={p.doc} /> : null}
       </Section>
+      {!surface ? <Section id="op" title={t('opt.op')}><OpField eff={eff} change={change} doc={p.doc} target /></Section> : null}
     </>
   );
 }
@@ -1049,14 +977,18 @@ function ThickenOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; act
       {variable ? <>
         <Select name="along" label={t('opt.thicken.along')} value={axis} options={axes} onChange={(v) => change(patchThickenAxis(eff, v))} />
         {stops.map(([s, th], i) => (
-          <div class="fedit-fld" data-path={'stop.' + i} key={i}>
+          <div class="fedit-point-row" data-path={'stop.' + i} key={i}>
+            <div class="fedit-order-row">
+              <span class="fedit-fld-label">{t('opt.thicken.stopN', { n: String(i + 1) })}</span>
+              <button type="button" class="fedit-mini" data-act="remove-stop" disabled={stops.length <= 2} aria-label={t('opt.thicken.removeStop')} title={t('opt.thicken.removeStop')} onClick={() => change(removeStop(eff, i))}><Icon name="close" size={12} /></button>
+            </div>
             <Num name={'stop' + i + 's'} label={t('opt.thicken.stopAt')} value={s} unit="mm" plain onChange={(v) => change(patchStop(eff, i, 0, Number(v)))} />
             <Num name={'stop' + i + 't'} label={t('opt.thicken.stopThickness')} value={th} unit="mm" plain onChange={(v) => change(patchStop(eff, i, 1, Number(v)))} />
-            <button type="button" class="fedit-pick" data-act="remove-stop" disabled={stops.length <= 2} onClick={() => change(removeStop(eff, i))}>{t('opt.thicken.removeStop')}</button>
           </div>
         ))}
-        <button type="button" class="fedit-pick" data-act="add-stop" disabled={stops.length >= MAX_STOPS} onClick={() => change(addStop(eff))}>{t('opt.thicken.addStop')}</button>
+        <button type="button" class="btn" data-act="add-stop" disabled={stops.length >= MAX_STOPS} onClick={() => change(addStop(eff))}>{t('opt.thicken.addStop')}</button>
       </> : <><Num name="thickness" label={t('opt.thicken.thickness')} value={eff.thickness} unit="mm" onChange={(v) => change({ thickness: v })} /><ThickenMax eff={eff} actions={p.actions} /></>}
+      <Select name="side" label={t('opt.thicken.side')} value={THICKEN_SIDES.includes(eff.side as never) ? String(eff.side) : 'front'} options={THICKEN_SIDES.map((v): [string, string] => [v, t('ui.editor.value.side.' + v)])} onChange={(v) => change({ side: v })} />
     </Section>
   );
 }
@@ -1104,11 +1036,11 @@ function SweepOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JS
         </div>
         {guides.length ? <Select name="guideMode" label={t('opt.sweep.guideMode')} value={typeof eff.guideMode === 'string' ? eff.guideMode : 'scale'} options={[['scale', t('opt.sweep.guideMode.scale')], ['turn', t('opt.sweep.guideMode.turn')], ['stretch', t('opt.sweep.guideMode.stretch')]]} onChange={(v) => change({ guideMode: v === 'scale' ? undefined : v })} /> : null}
       </Section>
-      <Section id="sweepOptions" title={t('opt.section.options')}>
-        {!guides.length && (sweepTwistable(p.doc, eff) || (typeof eff.twist === 'number' && eff.twist !== 0)) ? <Num name="twist" label={t('opt.sweep.twist')} value={typeof eff.twist === 'number' ? eff.twist : 0} unit="°" onChange={(v) => change({ twist: Number(v) ? v : null })} /> : null}
-        <Select name="op" label={t('opt.op')} value={opChoiceOf(eff.op)} options={opChoices().map((c) => [c, t('opt.op.' + c)] as [string, string])} onChange={(v) => change(opPatch(v as 'new' | 'add' | 'cut', eff, otherBodyNames(p.doc, eff)))} />
-        {opChoiceOf(eff.op) === 'new' ? <BodyNameField eff={eff} change={change} /> : null}
-        <BodyTarget eff={eff} change={change} doc={p.doc} />
+      {!guides.length && (sweepTwistable(p.doc, eff) || (typeof eff.twist === 'number' && eff.twist !== 0)) ? <Section id="sweepOptions" title={t('opt.section.options')}>
+        <Num name="twist" label={t('opt.sweep.twist')} value={typeof eff.twist === 'number' ? eff.twist : 0} unit="°" onChange={(v) => change({ twist: Number(v) ? v : null })} />
+      </Section> : null}
+      <Section id="op" title={t('opt.op')}>
+        <OpField eff={eff} change={change} doc={p.doc} target />
       </Section>
     </>
   );
@@ -1120,16 +1052,15 @@ type PickArgs = { pickingPath?: string | null; onPick?(path: string): void };
 function ToObjectField(p: { eff: Wire; change: Change; doc: PartDoc | null; sfx: Sfx } & PickArgs): JSX.Element {
   const name = 'to' + p.sfx;
   const picking = p.pickingPath === name;
+  const hover = useContext(PlaneHoverContext);
   return (
-    <label class={'fedit-fld ref' + (picking ? ' picking' : '')} data-path={name}>
+    <div class={'fedit-fld ref' + (picking ? ' picking' : '')} data-path={name}>
       <span class="fedit-fld-label">{t('opt.pattern.to')}</span>
       <span class="fedit-ref">
-        <select value={toValue(p.eff[name])} onChange={(e) => p.change(toPatch(p.sfx, (e.currentTarget as HTMLSelectElement).value, p.eff[name]))}>
-          {toChoices(p.doc, String(p.eff.id ?? ''), p.eff[name]).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        <ListSelect name={name} label={t('opt.pattern.to')} value={toValue(p.eff[name])} options={planeListOptions(p.doc, toChoices(p.doc, String(p.eff.id ?? ''), p.eff[name]))} onChange={(v) => p.change(toPatch(p.sfx, v, p.eff[name]))} onHover={hover ? (v) => hover(hoverRefOf(v)) : undefined} />
         {p.onPick ? <button type="button" class={'fedit-pick' + (picking ? ' on' : '')} aria-pressed={picking} title={t('opt.pattern.toPick')} onClick={() => p.onPick!(name)}>{picking ? t('ui.editor.pickDone') : t('ui.editor.pick', undefined, 'Pick')}</button> : null}
       </span>
-    </label>
+    </div>
   );
 }
 
@@ -1221,7 +1152,10 @@ function PathPatternFields(p: { eff: Wire; change: Change; doc: PartDoc | null }
 /** The axis of a circular pattern: X / Y / Z (through the origin, or through the Axis point), a typed Direction, or an edge or round face picked in the view; the point on the axis is what puts a bolt circle away from the origin. */
 function CircularAxis(p: { eff: Wire; change: Change } & PickArgs): JSX.Element {
   const { eff, change } = p;
-  const st = axisStateOf(eff);
+  const stored = axisStateOf(eff);
+  // "Direction and point" chosen on an axis along X, Y or Z stores that same axis: the form keeps showing the typed direction (it read back as Y axis and hid its fields)
+  const [typed, setTyped] = useState(false);
+  const st = typed && stored.choice !== 'ref' ? { ...stored, choice: 'custom' as const } : stored;
   const ref = refLabel(eff.axis);
   const choices: Array<[string, string]> = [...AXES.map((a): [string, string] => [a, t('opt.pattern.axis.' + a)]), ['custom', t('opt.pattern.axis.custom')]];
   if (ref) choices.push(['ref', t('opt.pattern.dir.' + ref.kind, { id: ref.text })]);
@@ -1232,20 +1166,21 @@ function CircularAxis(p: { eff: Wire; change: Change } & PickArgs): JSX.Element 
       <label class={'fedit-fld ref' + (picking ? ' picking' : '')} data-path="axis">
         <span class="fedit-fld-label">{t('opt.pattern.axis')}</span>
         <span class="fedit-ref">
-          <select value={st.choice} onChange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v !== 'ref') change(patchAxisChoice(eff, v as Axis | 'custom')); }}>
+          <select value={st.choice} onChange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; if (v === 'ref') return; setTyped(v === 'custom'); change(patchAxisChoice(eff, v as Axis | 'custom')); }}>
             {choices.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           {p.onPick ? <button type="button" class={'fedit-pick' + (picking ? ' on' : '')} aria-pressed={picking} title={t('opt.pattern.axisPick')} onClick={() => p.onPick!('axis')}>{picking ? t('ui.editor.pickDone') : t('ui.editor.pick', undefined, 'Pick')}</button> : null}
         </span>
       </label>
-      {st.choice === 'custom' ? comps.map((c, i) => <Num key={c} name={'axis.dir.' + c} label={t('opt.pattern.vec.' + c)} value={st.dir[i]} unit="" plain onChange={(v) => change(patchAxisPart(eff, 'dir', i, v))} />) : null}
+      {st.choice === 'custom' ? comps.map((c, i) => <Num key={c} name={'axis.dir.' + c} label={t('opt.pattern.vec.' + c)} value={st.dir[i]} unit="" plain onChange={(v) => change(patchAxisPart(eff, 'dir', i, v, true))} />) : null}
       {st.choice === 'custom' && vectorIsZero(st.dir) ? <div class="fedit-hint-line">{t('opt.pattern.vecZero')}</div> : null}
       {st.choice !== 'ref' ? (
         <>
-          {comps.map((c, i) => <Num key={c} name={'axis.point.' + c} label={t('opt.pattern.point.' + c)} value={st.point[i]} unit="mm" onChange={(v) => change(patchAxisPart(eff, 'point', i, v))} />)}
+          {comps.map((c, i) => <Num key={c} name={'axis.point.' + c} label={t('opt.pattern.point.' + c)} value={st.point[i]} unit="mm" onChange={(v) => change(patchAxisPart(eff, 'point', i, v, st.choice === 'custom'))} />)}
           <div class="fedit-hint-line">{t('opt.pattern.pointNote')}</div>
         </>
       ) : <div class="fedit-hint-line">{t('opt.pattern.axisRefNote')}</div>}
+      <Check name="reverse" label={t('opt.pattern.reverse')} value={eff.reverse} onChange={(v) => change({ reverse: v ? true : null })} />
     </Section>
   );
 }
@@ -1295,7 +1230,8 @@ function PatternOptions(p: { eff: Wire; change: Change; doc: PartDoc | null } & 
     </>
   ) : p.eff.type === 'curvepattern' ? <PathPatternFields {...p} /> : null;
   const skipNode = p.eff.type === 'lpattern' || p.eff.type === 'cpattern' || p.eff.type === 'curvepattern' ? <SkipCopies eff={p.eff} change={p.change} /> : null;
-  if (!infos.length && !anyThread) return axisNode || placeNode || skipNode ? <>{axisNode}{placeNode}{skipNode}</> : null;
+  // the Threads section only when the part has a thread to carry: on a plain hole pattern it was a checkbox that changed nothing
+  if (!anyThread) return axisNode || placeNode || skipNode ? <>{axisNode}{placeNode}{skipNode}</> : null;
   return (
     <>
     {axisNode}
@@ -1309,22 +1245,6 @@ function PatternOptions(p: { eff: Wire; change: Change; doc: PartDoc | null } & 
       <div class="fedit-hint-line">{t(carry ? 'opt.pattern.carryOn' : 'opt.pattern.carryOff')}</div>
     </Section>
     </>
-  );
-}
-
-function FillOptions(p: { eff: Wire; change: Change }): JSX.Element {
-  const { eff, change } = p;
-  const patch = patchOf(eff);
-  const nSided = patch === 'nSided';
-  return (
-    <Section id="fill" title={t('opt.section.fill')}>
-      <Select name="patch" label={t('opt.fill.patch')} value={patch} options={PATCHES.map((x): [string, string] => [x, t('opt.fill.patch.' + x)])} onChange={(v) => change(patchChoice(eff, v === 'nSided' ? 'nSided' : 'single'))} />
-      <Select name="continuity" label={t('opt.fill.continuity')} value={continuityOf(eff)} options={continuitiesFor(patch).map((c): [string, string] => [c, t('opt.fill.continuity.' + c)])} onChange={(v) => change({ continuity: v })} />
-      {nSided ? <Num name="patchTolerance" label={t('opt.fill.patchTolerance')} value={eff.patchTolerance ?? DEFAULT_PATCH_TOLERANCE} unit="mm" plain onChange={(v) => change({ patchTolerance: v })} /> : <Select name="fairing" label={t('opt.fill.fairing')} value={fairingOf(eff)} options={FAIRINGS.map((f): [string, string] => [f, t('opt.fill.fairing.' + f)])} onChange={(v) => change({ fairing: v === 'meowNURBS' ? null : v })} />}
-      {!nSided ? <Num name="guideStrength" label={t('opt.fill.guideStrength')} value={typeof eff.guideStrength === 'number' ? eff.guideStrength : 0.5} unit="" plain onChange={(v) => change({ guideStrength: Math.min(1, Math.max(0, Number(v))) })} /> : null}
-      <Check name="merge" label={t('opt.fill.merge')} value={eff.merge !== false} onChange={(v) => change({ merge: v })} />
-      {nSided ? <div class="fedit-hint-line" data-note="nSided">{t('opt.fill.nSidedNote')}</div> : null}
-    </Section>
   );
 }
 
@@ -1360,10 +1280,11 @@ function TrimOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JSX
   return (
     <Section id="trim" title={t('opt.section.trim')}>
       <Select name="surface" label={t('opt.trim.surface')} value={target} options={opts(target, tool)} onChange={(v) => change({ surface: v })} />
-      <Select name="toolSurface" label={t('opt.trim.tool')} value={tool} options={[['', t('opt.trim.toolPlane')], ...opts(tool, target)]} onChange={(v) => change(v ? { toolSurface: v, plane: null } : { toolSurface: null, plane: planeBasePatch(planePick[0]?.[0] ?? 'std:top').base })} />
-      {!tool ? <Select name="plane" label={t('opt.trim.plane')} value={planeBaseValue(eff.plane)} options={planePick} onChange={(v) => change({ plane: planeBasePatch(v).base })} /> : null}
+      <Select name="toolSurface" label={t('opt.trim.tool')} value={tool} options={[['', t('opt.trim.toolPlane')], ...opts(tool, target)]} onChange={(v) => change(v ? { toolSurface: v, plane: null } : { toolSurface: null, mutual: null, plane: planeBasePatch(planePick[0]?.[0] ?? 'std:top').base })} />
+      {!tool ? <PlaneSelect doc={p.doc} name="plane" label={t('opt.trim.plane')} value={planeBaseValue(eff.plane)} options={planePick} onChange={(v) => change({ plane: planeBasePatch(v).base })} /> : null}
       <Check name="flip" label={t('opt.trim.flip')} value={eff.flip} onChange={(v) => change({ flip: v })} />
-      <Check name="mutual" label={t('opt.trim.mutual')} value={eff.mutual} onChange={(v) => change({ mutual: v })} />
+      {/* a plane is not a surface: with it, Trim both surfaces trims nothing more and only splits the kept sheet in two faces, so it is offered for a tool surface only */}
+      {tool ? <Check name="mutual" label={t('opt.trim.mutual')} value={eff.mutual} onChange={(v) => change({ mutual: v })} /> : null}
     </Section>
   );
 }
@@ -1378,10 +1299,10 @@ function PlaneOptions(p: { eff: Wire; change: Change; doc: PartDoc | null }): JS
   const base2Set = !!(p.eff.base2 as { kind?: string; id?: string } | null | undefined)?.id;   // a Midplane with no second plane says so, it does not show Front
   return (
     <Section id="planeBase" title={t('opt.plane.base')}>
-      <Select name="base" label={t('opt.plane.base')} value={planeBaseValue(p.eff.base)} options={choices} onChange={(v) => p.change({ ...planeBasePatch(v), ...(frozen ? { frozenFrame: null } : {}) })} />
+      <PlaneSelect doc={p.doc} name="base" label={t('opt.plane.base')} value={planeBaseValue(p.eff.base)} options={choices} onChange={(v) => p.change({ ...planeBasePatch(v), ...(frozen ? { frozenFrame: null } : {}) })} />
       {need.axis ? <Select name="axis" label={t('opt.plane.axis')} value={axisVal} options={axisVal ? planeAxisChoices(p.doc, selfId, p.eff.axis) : [['', t('opt.plane.axis.none')], ...planeAxisChoices(p.doc, selfId, p.eff.axis)]} onChange={(v) => p.change(planeAxisPatch(v))} /> : null}
       {need.angle ? <Num name="angle" label={t('opt.plane.angle')} value={p.eff.angle ?? ''} unit="°" onChange={(v) => p.change({ angle: v })} /> : null}
-      {need.base2 ? <Select name="base2" label={t('opt.plane.base2')} value={base2Set ? planeBaseValue(p.eff.base2) : ''} options={base2Set ? planeBaseChoices(p.doc, selfId, p.eff.base2) : [['', t('opt.plane.base2.none')], ...planeBaseChoices(p.doc, selfId, p.eff.base2)]} onChange={(v) => p.change({ base2: v ? planeBasePatch(v).base : null })} /> : null}
+      {need.base2 ? <PlaneSelect doc={p.doc} name="base2" label={t('opt.plane.base2')} value={base2Set ? planeBaseValue(p.eff.base2) : ''} options={base2Set ? planeBaseChoices(p.doc, selfId, p.eff.base2) : [['', t('opt.plane.base2.none')], ...planeBaseChoices(p.doc, selfId, p.eff.base2)]} onChange={(v) => p.change({ base2: v ? planeBasePatch(v).base : null })} /> : null}
       {need.base2 && !base2Set ? <div class="fedit-fld-note warn" role="status" data-testid="plane-base2-missing">{t('opt.plane.base2.missing')} {t('opt.plane.base2.pick')}</div> : null}
       {need.offset ? <Num name="offset" label={t('opt.plane.offset')} value={p.eff.offset ?? 0} unit="mm" onChange={(v) => p.change({ offset: v })} /> : null}
       {need.flip ? <Check name="flip" label={t('opt.plane.flip')} value={p.eff.flip} onChange={(v) => p.change({ flip: v ? true : null })} /> : null}
@@ -1401,7 +1322,7 @@ function SketchReattachOptions(p: { eff: Wire; change: Change; doc: PartDoc | nu
   return (
     <Section id="sketchPlane" title={t('opt.sketch.plane')}>
       <div class="fedit-note fedit-warn" role="status" data-note="detached">{t('opt.sketch.detachedNote')}</div>
-      <Select name="plane" label={t('opt.sketch.plane')} value={planeBaseValue(p.eff.plane)} options={choices} onChange={(v) => {
+      <PlaneSelect doc={p.doc} name="plane" label={t('opt.sketch.plane')} value={planeBaseValue(p.eff.plane)} options={choices} onChange={(v) => {
         const next = planeBasePatch(v).base;
         p.change({ plane: next, frozenFrame: null });
       }} />
@@ -1413,6 +1334,7 @@ function SketchReattachOptions(p: { eff: Wire; change: Change; doc: PartDoc | nu
 function ConnectorOptions(p: { eff: Wire; change: Change; doc: PartDoc | null } & PickArgs): JSX.Element {
   const { eff, change, doc } = p;
   const choices = connectorAnchorChoices(doc, String(eff.id ?? ''), eff.anchor);
+  const hover = useContext(PlaneHoverContext);
   const anchorVal = connectorAnchorValue(eff.anchor);
   const frozen = isValidFrame(eff.frozenFrame) && anchorVal !== 'frame' ? eff.frozenFrame : null;
   const picking = p.pickingPath === 'anchor';
@@ -1421,18 +1343,16 @@ function ConnectorOptions(p: { eff: Wire; change: Change; doc: PartDoc | null } 
   return (
     <>
       <Section id="connectorAnchor" title={t('opt.connector.anchor')}>
-        <label class={'fedit-fld ref' + (picking ? ' picking' : '')} data-path="anchor">
+        <div class={'fedit-fld ref' + (picking ? ' picking' : '')} data-path="anchor">
           <span class="fedit-fld-label">{t('opt.connector.anchor')}</span>
           <span class="fedit-ref">
-            <select value={anchorVal} onChange={(e) => {
-              const patch = connectorAnchorPatch((e.currentTarget as HTMLSelectElement).value);
+            <ListSelect name="anchor" label={t('opt.connector.anchor')} value={anchorVal} options={planeListOptions(doc, choices)} onHover={hover ? (v) => hover(hoverRefOf(v)) : undefined} onChange={(v) => {
+              const patch = connectorAnchorPatch(v);
               if (patch) change({ ...patch, ...(frozen ? { frozenFrame: null } : {}) });
-            }}>
-              {choices.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            }} />
             {p.onPick ? <button type="button" class={'fedit-pick' + (picking ? ' on' : '')} aria-pressed={picking} onClick={() => p.onPick!('anchor')}>{picking ? t('ui.editor.pickDone') : t('ui.editor.pick', undefined, 'Pick')}</button> : null}
           </span>
-        </label>
+        </div>
         {frozen ? (
           <>
             <div class="fedit-note fedit-warn" role="status" data-note="detached">{t('opt.connector.detachedNote')}</div>
@@ -1561,7 +1481,7 @@ function EditCurveOptions(p: { eff: Wire; change: Change; doc: PartDoc | null })
         <Check name="keepTangents" label={t('opt.editCurve.keepTangents')} value={eff.keepTangents} onChange={(v) => change({ keepTangents: v ? true : null })} />
         <Check name="keepCorners" label={t('opt.editCurve.keepCorners')} value={eff.keepCorners} onChange={(v) => change({ keepCorners: v ? true : null })} />
         <Check name="planar" label={t('opt.editCurve.planar')} value={planarOn(eff)} onChange={(v) => change(planarPatch(eff, v))} />
-        {planarOn(eff) ? <Select name="plane" label={t('opt.editCurve.plane')} value={planeValue(eff.plane)} options={planeChoices(doc, String(eff.id ?? ''), eff.plane)} onChange={(v) => change({ plane: planeRef(v) })} /> : null}
+        {planarOn(eff) ? <PlaneSelect doc={doc} name="plane" label={t('opt.editCurve.plane')} value={planeValue(eff.plane)} options={planeChoices(doc, String(eff.id ?? ''), eff.plane)} onChange={(v) => change({ plane: planeRef(v) })} /> : null}
       </Section>
       <Section id="editCurveEdits" title={t('opt.editCurve.edits')}>
         <div class="fedit-order" data-path="entries">
@@ -1618,7 +1538,7 @@ function OffsetCurveOptions(p: { eff: Wire; change: Change; doc: PartDoc | null 
         <Num name="distance" label={t('opt.offsetCurve.distance')} value={eff.distance} unit="mm" onChange={(v) => change({ distance: v })} />
         {distanceIsZero(eff.distance) ? <div class="fedit-note fedit-warn" role="alert" data-note="distance">{t('opt.offsetCurve.distanceZero')}</div> : null}
         <Select name="offsetIn" label={t('opt.offsetCurve.in')} value={mode} options={OFFSET_IN.map((m): [string, string] => [m, t('opt.offsetCurve.in.' + m)])} onChange={(v) => change(patchOffsetIn(eff, v as (typeof OFFSET_IN)[number]))} />
-        {mode === 'plane' ? <Select name="plane" label={t('opt.offsetCurve.plane')} value={planeValue(eff.plane)} options={planeChoices(doc, String(eff.id ?? ''), eff.plane)} onChange={(v) => change({ plane: planeRef(v) })} /> : null}
+        {mode === 'plane' ? <PlaneSelect doc={doc} name="plane" label={t('opt.offsetCurve.plane')} value={planeValue(eff.plane)} options={planeChoices(doc, String(eff.id ?? ''), eff.plane)} onChange={(v) => change({ plane: planeRef(v) })} /> : null}
         {mode === 'normal' && isVec3(eff.normal) ? (['x', 'y', 'z'] as const).map((k, i) => <Num key={k} name={`normal.${i}`} label={t('opt.offsetCurve.normal.' + k)} value={(eff.normal as number[])[i]} unit="" plain onChange={(v) => change(normalPatch(eff, i, Number(v)))} />) : null}
         {mode === 'face' ? (
           <label class={'fedit-fld ref' + (picking ? ' picking' : '')} data-path="face">
@@ -1682,20 +1602,18 @@ function SweepSurfaceOptions(p: { eff: Wire; change: Change; doc: PartDoc | null
   const tol = toleranceInvalid(eff.tolerance) || toleranceInvalid(eff.gapTolerance);
   return (
     <>
-      <Section id="sweepSurfaceInputs" title={t('opt.section.sweepSurfaceInputs')}>
+      <Section id="sweepSurfaceInputs" title={t('opt.section.sweepSurfaceInputs')} help={t('opt.sweepSurface.inputNote')}>
         <CurveInputField name="profile" label={t('opt.sweepSurface.profile')} eff={eff} change={change} doc={doc} />
         <CurveInputField name="path" label={t('opt.sweepSurface.path')} eff={eff} change={change} doc={doc} />
         {sameInput(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="same">{t('opt.sweepSurface.same')}</div> : null}
-        <div class="fedit-hint-line">{t('opt.sweepSurface.inputNote')}</div>
       </Section>
-      <Section id="sweepSurface" title={t('opt.section.sweepSurface')}>
+      <Section id="sweepSurface" title={t('opt.section.sweepSurface')} help={t('opt.sweepSurface.upNote')}>
         <Select name="frame" label={t('opt.sweepSurface.frame')} value={frame} options={SWEEP_FRAMES.map((f): [string, string] => [f, t('opt.sweepSurface.frame.' + f)])} onChange={(v) => change(sweepFramePatch(v === 'translate' ? 'translate' : 'tangent'))} />
         {frame === 'tangent' ? (
           <>
             <Select name="upChoice" label={t('opt.sweepSurface.up')} value={up} options={UP_CHOICES.map((u): [string, string] => [u, t('opt.sweepSurface.up.' + (u.startsWith('-') ? 'neg' + u.slice(1) : u))])} onChange={(v) => change(upPatch(eff, v as (typeof UP_CHOICES)[number]))} />
             {up === 'vector' && Array.isArray(eff.up) ? (['x', 'y', 'z'] as const).map((k, i) => <Num key={k} name={`up.${i}`} label={t('opt.sweepSurface.up.' + k)} value={(eff.up as number[])[i]} unit="" plain onChange={(v) => change(upComponentPatch(eff, i, Number(v)))} />) : null}
             {upIsZero(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="upZero">{t('opt.sweepSurface.upZero')}</div> : null}
-            <div class="fedit-hint-line" data-note="upNote">{t('opt.sweepSurface.upNote')}</div>
           </>
         ) : <div class="fedit-hint-line" data-note="translateNote">{t('opt.sweepSurface.translateNote')}</div>}
         {capsOffered(doc, eff) ? <Check name="caps" label={t('opt.sweepSurface.caps')} value={eff.caps === true} onChange={(v) => change(capsPatch(v))} /> : null}
@@ -1750,13 +1668,12 @@ function BlendSurfaceOptions(p: { eff: Wire; change: Change; actions?: ThinActio
   const vec = (key: 'from' | 'to' | 'at') => (['x', 'y', 'z'] as const).map((k, i) => <Num key={key + k} name={`${key}.${i}`} label={t(`opt.blendSurface.${key}.${k}`)} value={Array.isArray(eff[key]) ? (eff[key] as number[])[i] : 0} unit="mm" plain onChange={(v) => change(vecPatch(eff, key, i, Number(v)))} />);
   return (
     <>
-      <Section id="blendSurfaceFaces" title={t('opt.section.blendSurfaceFaces')}>
+      <Section id="blendSurfaceFaces" title={t('opt.section.blendSurfaceFaces')} help={t('opt.blendSurface.facesNote')}>
         <FacesField eff={eff} label={t('opt.blendSurface.faces')} pickingPath={p.pickingPath} onPick={p.onPick} />
         {blendSameFace(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="sameFace">{t('opt.blendSurface.sameFace')}</div>
           : blendNeedsTwoFaces(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="twoFaces">{t('opt.blendSurface.twoFaces', { count: String(faces.length) })}</div> : null}
-        <div class="fedit-hint-line">{t('opt.blendSurface.facesNote')}</div>
       </Section>
-      <Section id="blendSurface" title={t('opt.section.blendSurface')}>
+      <Section id="blendSurface" title={t('opt.section.blendSurface')} help={t('opt.blendSurface.sidesNote')}>
         <Num name="radius" label={t('opt.blendSurface.radius')} value={radiusStart(eff)} unit="mm" onChange={(v) => change(radiusStartPatch(eff, v))} />
         <Check name="vary" label={t('opt.blendSurface.vary')} value={varies} onChange={(v) => change(varyPatch(eff, v))} />
         {varies ? <Num name="radiusEnd" label={t('opt.blendSurface.radiusEnd')} value={radiusEnd(eff)} unit="mm" onChange={(v) => change(radiusEndPatch(eff, v))} /> : null}
@@ -1777,23 +1694,20 @@ function BlendSurfaceOptions(p: { eff: Wire; change: Change; actions?: ThinActio
             );
           })}
           {own ? <button type="button" class="fedit-pick" data-act="auto" onClick={() => change(autoSidesPatch())}>{t('opt.blendSurface.autoSides')}</button> : null}
-          <div class="fedit-hint-line" data-note="sidesNote">{t('opt.blendSurface.sidesNote')}</div>
         </div>
       </Section>
-      <Section id="blendSurfaceSpan" title={t('opt.section.blendSurfaceSpan')}>
+      <Section id="blendSurfaceSpan" title={t('opt.section.blendSurfaceSpan')} help={`${t('opt.blendSurface.edgeNote')} ${t('opt.blendSurface.pointsNote')}`}>
         <Select name="span" label={t('opt.blendSurface.span')} value={span} options={SPANS.map((s): [string, string] => [s, t('opt.blendSurface.span.' + s)])} onChange={(v) => change(spanPatch(eff, v === 'points' ? 'points' : 'edge', v === 'points' ? derived() : null))} />
         {span === 'points' ? (
           <>
             {vec('from')}
             {vec('to')}
             {spanIsPoint(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="spanPoint">{t('opt.blendSurface.spanPoint')}</div> : null}
-            <div class="fedit-hint-line" data-note="pointsNote">{t('opt.blendSurface.pointsNote')}</div>
           </>
         ) : (
           <>
             <Check name="nearOn" label={t('opt.blendSurface.near')} value={atOn(eff)} onChange={(v) => change(atPatch(eff, v))} />
             {atOn(eff) ? vec('at') : null}
-            <div class="fedit-hint-line" data-note="edgeNote">{t('opt.blendSurface.edgeNote')}</div>
           </>
         )}
       </Section>
@@ -1839,9 +1753,9 @@ function FreeformOptions(p: { eff: Wire; change: Change; doc: PartDoc | null } &
                 </div>
                 {(['dx', 'dy', 'dz'] as const).map((k) => <Num key={k} name={`edits.${i}.${k}`} label={t('opt.editCurve.' + k)} value={e[k] ?? 0} unit="mm" onChange={(v) => patch(i, { [k]: v })} />)}
                 <Select name={`edits.${i}.frame`} label={t('opt.freeform.frame')} value={frame} options={FREEFORM_FRAMES.map((f): [string, string] => [f, t('opt.freeform.frame.' + f)])} onChange={(v) => patch(i, patchFrame(e, v as 'world' | 'surface' | 'plane'))} />
-                {frame === 'plane' ? <Select name={`edits.${i}.plane`} label={t('opt.freeform.plane')} value={planeValue(e.plane)} options={planeChoices(doc, String(eff.id ?? ''), e.plane)} onChange={(v) => patch(i, { plane: planeRef(v) })} /> : null}
+                {frame === 'plane' ? <PlaneSelect doc={doc} name={`edits.${i}.plane`} label={t('opt.freeform.plane')} value={planeValue(e.plane)} options={planeChoices(doc, String(eff.id ?? ''), e.plane)} onChange={(v) => patch(i, { plane: planeRef(v) })} /> : null}
                 <Num name={`edits.${i}.proportional`} label={t('opt.freeform.proportional')} value={e.proportional ?? 0} unit="" plain onChange={(v) => patch(i, { proportional: Number(v) > 0 ? v : null })} />
-                <Select name={`edits.${i}.symmetric`} label={t('opt.freeform.symmetric')} value={sym} options={[['', t('opt.none')], ...planeChoices(doc, String(eff.id ?? ''), e.symmetric)]} onChange={(v) => patch(i, { symmetric: v ? planeRef(v) : null })} />
+                <PlaneSelect doc={doc} name={`edits.${i}.symmetric`} label={t('opt.freeform.symmetric')} value={sym} options={[['', t('opt.none')], ...planeChoices(doc, String(eff.id ?? ''), e.symmetric)]} onChange={(v) => patch(i, { symmetric: v ? planeRef(v) : null })} />
                 <Check name={`edits.${i}.disabled`} label={t('opt.editCurve.disabled')} value={e.disabled} onChange={(v) => patch(i, { disabled: v ? true : null })} />
               </div>
             );
@@ -1866,10 +1780,11 @@ export function MemoryFooter(p: { type: string }): JSX.Element {
   );
 }
 
-export function optionsFor(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null = null, actions?: ThinActions): OptionsResult | null {
+export function optionsFor(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null = null, actions?: ThinActions, onPlaneHover?: (ref: PlaneRefLike | null) => void): OptionsResult | null {
   const r = optionsForType(a, doc, actions);
   const type = String(a.eff.type ?? '');
-  return r && remembersType(type) ? { ...r, node: <>{r.node}<MemoryFooter type={type} /></> } : r;
+  const res = r && remembersType(type) ? { ...r, node: <>{r.node}<MemoryFooter type={type} /></> } : r;
+  return res && onPlaneHover ? { ...res, node: <PlaneHoverContext.Provider value={onPlaneHover}>{res.node}</PlaneHoverContext.Provider> } : res;
 }
 function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, actions?: ThinActions): OptionsResult | null {
   const type = String(a.eff.type ?? '');
@@ -1889,16 +1804,20 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'loft': return { hide, node: <LoftOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'sweep': return { hide, node: <SweepOptions {...common} doc={doc} /> };
     case 'combine': return { hide, node: <CombineOptions {...common} /> };
-    case 'sphere': return { hide, node: <SphereOptions {...common} doc={doc} /> }; case 'torus': case 'coil': return { hide, node: <SolidOptions {...common} doc={doc} /> };
+    case 'sphere': case 'torus': case 'coil': return { hide, node: <SolidOptions {...common} doc={doc} /> };
+    case 'pipe': return { hide, node: <PipeOptions {...common} doc={doc} /> };
+    case 'dome': return { hide, node: <DomeOptions {...common} /> };
+    case 'boundingSolid': return { hide, node: <BoundingSolidOptions {...common} /> };
     case 'cellGrid': return { hide, node: <CellGridOptions {...common} actions={actions} /> };
     case 'scale': return { hide, node: <ScaleOptions {...common} /> };
     case 'sweepBody': return { hide, node: <SweepBodyOptions {...common} doc={doc} /> };
-    case 'split': return { hide, node: <SplitOptions {...common} doc={doc} /> };
+    case 'split': return { hide, node: <SplitOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'lipJoint': return { hide, node: <LipJointOptions {...common} doc={doc} /> };
     case 'moveFace': case 'pressPull': return !pressHasContinue(a.eff) ? null :  { hide, node: <PressPullOptions {...common} actions={actions} /> };
     case 'moveBody': return { hide, node: <MoveBodyOptions {...common} doc={doc} /> };
     case 'deleteBody': return { hide, node: <DeleteBodyOptions eff={a.eff} /> };
-    case 'fill': return { hide, node: <FillOptions {...common} /> };
+    case 'deleteFace': return { hide, node: <DeleteFaceOptions {...common} /> };
+    case 'fill': return { hide, node: <FillOptions {...common} actions={actions} /> };
     case 'extend': return { hide, node: <ExtendOptions {...common} /> };
     case 'lpattern': case 'cpattern': case 'mirror': case 'curvepattern': return { hide, node: <><RefOptions {...common} doc={doc} /><PatternOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /></> };   case 'draft': case 'splitLine': case 'axis': return { hide, node: <RefOptions {...common} doc={doc} /> };
     case 'knit': return { hide, node: <KnitOptions {...common} doc={doc} /> };
@@ -1916,6 +1835,9 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'sweepSurface': return { hide, node: <SweepSurfaceOptions {...common} doc={doc} /> };
     case 'blendSurface': return { hide, node: <BlendSurfaceOptions {...common} actions={actions} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
     case 'freeform': return { hide, node: <FreeformOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
+    case 'surfaceExtrude': case 'surfaceRevolve': return { hide, node: <SurfaceSweepOptions {...common} revolve={type === 'surfaceRevolve'} /> };
+    case 'surfaceOffset': return { hide, node: <OffsetSurfaceOptions {...common} doc={doc} /> };
+    case 'matchSurface': return { hide, node: <MatchSurfaceOptions {...common} actions={actions} /> };
     default: return null;
   }
 }

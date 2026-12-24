@@ -1,7 +1,7 @@
 // Pure rules of the Project curve, Edit curve and Freeform forms (FeatureOptions.tsx): which fields each form owns, which
 // sources and curves it offers, and the draft patches its controls make. No DOM, so they are tested without a browser
 // (curveRules.test.ts) and against the kernel (curveCommands.kernel.test.ts). A patch value of null removes the field.
-import { planeName, viewPlaneIds } from './planeNames';
+import { otherStdPlaneName, planeName, viewPlaneIds } from './planeNames';
 import type { PartDoc } from '@ck/part-model';
 import { t } from './i18n';
 import { curveEntities, removeAt, replaceAt, sketchInfos } from './surfaceRules';
@@ -45,7 +45,7 @@ export function planeChoices(doc: PartDoc | null | undefined, selfId: string, cu
     if (f.type === 'plane') out.push([`feature:${f.id}`, labelOf(f)]);
   }
   const c = current as { kind?: string; id?: string } | null | undefined;
-  if (c?.kind && c.id && !out.some(([v]) => v === `${c.kind}:${c.id}`)) out.push([`${c.kind}:${c.id}`, c.kind === 'face' ? t('opt.plane.face', { id: c.id }) : c.id]);
+  if (c?.kind && c.id && !out.some(([v]) => v === `${c.kind}:${c.id}`)) out.push([`${c.kind}:${c.id}`, c.kind === 'face' ? t('opt.plane.face', { id: c.id }) : c.kind === 'std' ? otherStdPlaneName(c.id) : c.id]);
   return out;
 }
 export const planeValue = (ref: unknown): string => {

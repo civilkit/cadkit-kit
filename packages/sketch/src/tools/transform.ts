@@ -295,7 +295,7 @@ function view(kind: TransformKind, state: TransformState, draft: SketchDraft, se
           { id: 'dy', label: 'app.sketch.field.dy', value: x && x.kind === 'move' ? x.dy : 0, locked: state.lockedY !== undefined, unit: 'length' },
         );
       } else if (kind === 'rotate') fields.push({ id: 'a', label: 'app.sketch.field.angle', value: x && x.kind === 'rotate' ? x.angleDeg : 0, locked: state.lockedX !== undefined, unit: 'angle' });
-      else fields.push({ id: 'f', label: 'app.sketch.field.factor', value: x && x.kind === 'scale' ? x.factor : 1, locked: state.lockedX !== undefined, unit: 'length' });
+      else fields.push({ id: 'f', label: 'app.sketch.field.factor', value: x && x.kind === 'scale' ? x.factor : 1, locked: state.lockedX !== undefined, unit: 'ratio' });
       if (kind !== 'move') fields.push({ id: 'n', label: 'app.sketch.field.copies', value: state.n, locked: false, unit: 'count' });
     }
   }

@@ -1,6 +1,7 @@
 // The radii of a variable fillet: the two end radii, how the radius runs, and radius points along the edge between them.
 import type { JSX } from 'preact';
 import { t } from './i18n';
+import { Icon } from '@kit/ui';
 import { Num, Select } from './FeatureOptions';
 import { RADIUS_LAWS, addPoint, patchRadii, patchRadiusLaw, pointsOf, radiiOf, radiusLawOf, removePoint, setPoint } from './optionRules';
 
@@ -13,13 +14,15 @@ function RadiusPoints(p: { eff: Wire; change: (patch: Wire) => void }): JSX.Elem
       <div class="fedit-hint-line">{t('opt.fillet.points')}</div>
       {pts.map((pt, i) => (
         <div class="fedit-point-row" key={i} data-point={i}>
+          <div class="fedit-order-row">
+            <span class="fedit-fld-label">{t('opt.fillet.points.n', { n: String(i + 1) })}</span>
+            <button type="button" class="fedit-mini" data-act="remove-point" aria-label={t('opt.fillet.points.remove')} title={t('opt.fillet.points.remove')} onClick={() => p.change(removePoint(p.eff, i))}><Icon name="close" size={12} /></button>
+          </div>
           <Num name={`points.${i}.at`} label={t('opt.fillet.points.at')} value={pt.at} unit="" plain onChange={(v) => p.change(setPoint(p.eff, i, 'at', v))} />
           <Num name={`points.${i}.radius`} label={t('opt.fillet.points.radius')} value={pt.radius} unit="mm" plain onChange={(v) => p.change(setPoint(p.eff, i, 'radius', v))} />
-          <button type="button" class="fedit-card-btn" data-act="remove-point" aria-label={t('opt.fillet.points.remove')} title={t('opt.fillet.points.remove')} onClick={() => p.change(removePoint(p.eff, i))}>{'\u00d7'}</button>
         </div>
       ))}
-      <button type="button" class="fedit-card-btn" data-act="add-point" onClick={() => p.change(addPoint(p.eff))}>{t('opt.fillet.points.add')}</button>
-      <div class="fedit-hint-line">{t('opt.fillet.points.note')}</div>
+      <button type="button" class="btn" data-act="add-point" onClick={() => p.change(addPoint(p.eff))}>{t('opt.fillet.points.add')}</button>
     </div>
   );
 }

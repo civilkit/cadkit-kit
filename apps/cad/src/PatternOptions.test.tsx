@@ -65,6 +65,36 @@ describe('circular pattern: axis', () => {
   });
 });
 
+describe('circular pattern: a typed direction and Reverse', () => {
+  const cp = { type: 'cpattern', id: 'F7', seeds: ['F4'], count: 4, angle: 360, equal: true, axis: { kind: 'axis', point: [50, 0, -50], dir: [0, 1, 0] } };
+  it('choosing "Direction and point" on an axis along Y keeps the direction fields open, and a typed -1 is written as typed', () => {
+    const m = mount(cp);
+    const sel = () => m.container.querySelector('[data-path="axis"] select') as HTMLSelectElement;
+    expect(sel().value).toBe('y');
+    fireEvent.change(sel(), { target: { value: 'custom' } });
+    expect(sel().value).toBe('custom');
+    const y = m.container.querySelector('[data-path="axis.dir.y"] input') as HTMLInputElement;
+    expect(y).not.toBeNull();
+    fireEvent.input(y, { target: { value: '-1' } });
+    fireEvent.blur(y);
+    expect(m.drafts.at(-1)).toMatchObject({ axis: { kind: 'axis', point: [50, 0, -50], dir: [0, -1, 0] } });
+  });
+  it('Reverse sits in the Axis section (no Reference section of its own)', () => {
+    const m = mount(cp);
+    expect(m.container.querySelector('[data-path="axis"]')!.closest('.fedit-sec')!.querySelector('[data-path="reverse"]')).not.toBeNull();
+    expect(m.container.querySelectorAll('[data-path="reverse"]').length).toBe(1);
+  });
+});
+
+describe('pattern: the Threads section', () => {
+  it('is left out when the part has no thread (the checkbox would change nothing)', () => {
+    const plain = { features: [{ type: 'extrude', id: 'F2' }, { type: 'extrude', id: 'F4' }] } as unknown as PartDoc;
+    const r = render(<FeatureEditor feature={{ type: 'lpattern', id: 'F7', seeds: ['F4'], dir: { kind: 'axis', axis: 'x' }, count: 3, spacing: 10 }} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, plain)} />);
+    expect(r.container.querySelector('[data-path="carryThreads"]')).toBeNull();
+    expect(r.container.querySelector('[data-path="dir"]')).not.toBeNull();
+  });
+});
+
 describe('linear pattern: directions and distance types', () => {
   const lp = { type: 'lpattern', id: 'F7', seeds: ['F4'], dir: { kind: 'axis', axis: 'x' }, count: 4, spacing: 10 };
   const q = (m: ReturnType<typeof mount>, path: string, tag = 'select') => m.container.querySelector(`[data-path="${path}"] ${tag}`) as HTMLSelectElement;

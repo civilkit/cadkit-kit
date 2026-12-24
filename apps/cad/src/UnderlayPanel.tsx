@@ -112,31 +112,31 @@ export function UnderlayPanel(p: UnderlayPanelProps): JSX.Element {
                 <span class="fedit-unit">{Math.round(u.opacity * 100)}%</span>
               </span>
             </label>
-            <div class="mesh-actions">
-              <button type="button" class="fedit-card-btn" data-testid="ul-ground" disabled={u.locked || onGround(u.sketch)} title={onGround(u.sketch) ? t('ul.ground.flat') : t('ul.ground.tip')} onClick={() => p.onChange({ y: Math.round((heightOf(u) / 2) * 1000) / 1000 })}>{t('ul.ground')}</button>
-              <button type="button" class="fedit-card-btn" data-testid="ul-centre" disabled={u.locked} title={t('ul.centre.tip')} onClick={() => p.onChange({ x: 0, y: 0 })}>{t('ul.centre')}</button>
+            <div class="fedit-actions">
+              <button type="button" class="btn" data-testid="ul-ground" disabled={u.locked || onGround(u.sketch)} title={onGround(u.sketch) ? t('ul.ground.flat') : t('ul.ground.tip')} onClick={() => p.onChange({ y: Math.round((heightOf(u) / 2) * 1000) / 1000 })}>{t('ul.ground')}</button>
+              <button type="button" class="btn" data-testid="ul-centre" disabled={u.locked} title={t('ul.centre.tip')} onClick={() => p.onChange({ x: 0, y: 0 })}>{t('ul.centre')}</button>
             </div>
-            <label class="fedit-fld sk3d-check" data-path="visible">
+            <label class="fedit-fld bool" data-path="visible">
               <input type="checkbox" checked={u.visible} data-testid="ul-visible" aria-label={t('ul.show')} onChange={(e) => p.onChange({ visible: (e.currentTarget as HTMLInputElement).checked })} />
-              <span>{t('ul.show')}</span>
+              <span class="fedit-fld-label">{t('ul.show')}</span>
             </label>
-            <label class="fedit-fld sk3d-check" data-path="showIn3d">
+            <label class="fedit-fld bool" data-path="showIn3d">
               <input type="checkbox" checked={u.showIn3d !== false} data-testid="ul-show3d" aria-label={t('ul.show3d')} onChange={(e) => p.onChange({ showIn3d: (e.currentTarget as HTMLInputElement).checked })} />
-              <span>{t('ul.show3d')}</span>
+              <span class="fedit-fld-label">{t('ul.show3d')}</span>
             </label>
-            <label class="fedit-fld sk3d-check" data-path="locked">
+            <label class="fedit-fld bool" data-path="locked">
               <input type="checkbox" checked={u.locked} data-testid="ul-locked" aria-label={t('ul.lock')} onChange={(e) => p.onChange({ locked: (e.currentTarget as HTMLInputElement).checked })} />
-              <span>{t('ul.lock')}</span>
+              <span class="fedit-fld-label">{t('ul.lock')}</span>
             </label>
-            <p class="m2s-note">{t('ul.note')}</p>
+            <div class="fedit-note">{t('ul.note')}</div>
           </>
         )}
       </div>
       {cal ? null : (
-        <div class="prop-nav ul-nav">
-          <button type="button" class="fedit-card-btn prop-create" data-testid="ul-calibrate" disabled={u.locked || !u.visible} title={u.locked ? t('ul.locked.tip') : t('ul.calibrate.tip')} onClick={p.onCalibrate}>{t('ul.calibrate')}</button>
-          <button type="button" class="fedit-card-btn" data-testid="ul-replace" onClick={p.onReplace}>{t('ul.replace')}</button>
-          <button type="button" class="fedit-card-btn" data-testid="ul-remove" onClick={p.onRemove}>{t('ul.remove')}</button>
+        <div class="fedit-footer ul-nav">
+          <button type="button" class="btn primary" data-testid="ul-calibrate" disabled={u.locked || !u.visible} title={u.locked ? t('ul.locked.tip') : t('ul.calibrate.tip')} onClick={p.onCalibrate}>{t('ul.calibrate')}</button>
+          <button type="button" class="btn" data-testid="ul-replace" onClick={p.onReplace}>{t('ul.replace')}</button>
+          <button type="button" class="btn danger" data-testid="ul-remove" onClick={p.onRemove}>{t('ul.remove')}</button>
         </div>
       )}
     </div>

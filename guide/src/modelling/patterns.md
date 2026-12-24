@@ -91,11 +91,11 @@ The command uses the newest open sketch, or the one selected in the tree, and sp
 | Count | Number of instances including the seed. | 3 |
 | Distance type | **Spacing** between neighbours along the path, or **Extent** from the seed to the last copy. | Extent |
 | Spacing / Extent | In mm, measured along the path. | The path length |
-| Start point | **Distance along the path** (mm) or **Fraction of the path** (0 to 1). Where the seed sits along the path; the copies follow on from there. A fraction keeps its place when the path gets longer or shorter. | 0 |
+| Start point | **Distance** (mm along the path) or **Fraction of length** (0 to 1). Where the seed sits along the path; the copies follow on from there. A fraction keeps its place when the path gets longer or shorter. | 0 |
 | Run from the other end | The path runs from its other end. | Off |
-| Orientation | **Fixed**: the copies are moved but not turned. **Follow the path**: the copies turn with the path, so a seed beside an arc stays beside it all the way round. | Fixed |
+| Orientation | **Fixed**: the copies are moved but not turned. **Follow path**: the copies turn with the path, so a seed beside an arc stays beside it all the way round. | Fixed |
 
-The path runs from its end nearest the seed. The seed does not have to sit on the path: each copy keeps the seed's offset from the path (turned with it when Orientation is Follow the path).
+The path runs from its end nearest the seed. The seed does not have to sit on the path: each copy keeps the seed's offset from the path (turned with it when Orientation is Follow path).
 
 A last copy that would lie past the end of the path is refused, and the message gives the largest spacing that fits. A start point outside the path is refused too.
 

@@ -77,13 +77,23 @@ export function KeyboardPrimer() {
   return <input id={PRIMER_ID} class="kb-primer" type="text" inputMode="decimal" enterKeyHint="done" tabIndex={-1} aria-hidden="true" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} />;
 }
 
-/** Letter keys a tool reads itself while it has a shape in progress (they stay commands, they do not start a variable name). */
-const TOOL_LETTER_KEYS: Record<string, string> = { line: 'mat', polygon: 'm', offset: 'f', mirror: 'xy' };
+/** Keys a tool reads itself while it has a shape in progress (they stay commands, they do not start a variable name or a number):
+ *  the ones its hint promises (Symmetric's X / Y origin axis, Bridge's 1 / 2 for tangent or curvature continuity). */
+const TOOL_LETTER_KEYS: Record<string, string> = { line: 'mat', polygon: 'm', offset: 'f', mirror: 'xy', symmetric: 'xy', bridge: '12' };
+/** Keys a tool reads even with nothing in progress (otherwise they would fall through to the view and tool shortcuts and do nothing for the tool). */
+const TOOL_IDLE_KEYS: Record<string, string> = { bridge: '12' };
+
+/** With nothing in progress, does this key belong to the active tool (Bridge: 1 / 2 picks the continuity before the first end)? */
+export function toolTakesKey(key: string, tool: string | null, mod: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean } = {}): boolean {
+  if (!tool || mod.ctrlKey || mod.metaKey || mod.altKey || key.length !== 1) return false;
+  return (TOOL_IDLE_KEYS[tool] ?? '').includes(key.toLowerCase());
+}
 
 /** With a tool busy and no field focused, does this key start typing into the first field? Digits and the sign/point always do; a letter or underscore does too (a variable name:
  *  `var1`, `w`), unless the tool keeps that letter as its own command (`TOOL_LETTER_KEYS`) or the first field lists it in `keys`. */
 export function seedsField(key: string, tool: string | null, fieldKeys?: string[], mod: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean } = {}): boolean {
   if (mod.ctrlKey || mod.metaKey || mod.altKey) return false;
+  if (tool && key.length === 1 && (TOOL_LETTER_KEYS[tool] ?? '').includes(key.toLowerCase())) return false;
   if (/^[0-9.\-]$/.test(key)) return true;
   if (!/^[A-Za-z_]$/.test(key)) return false;
   const k = key.toLowerCase();
@@ -210,6 +220,9 @@ function FieldInput(p: { f: FieldSpec; index: number; last: boolean; seed?: { n:
   );
 }
 
+/** The long name of a value box (its tooltip): the tool's own `tip`, else the label's `Tip` entry ('len' -> 'Length (mm)'). */
+export const fieldTip = (f: Pick<FieldSpec, 'label' | 'tip'>): string => t(f.tip ?? f.label + 'Tip');
+
 /** The typed-value fields that follow the pointer while a tool draws (length, angle, radius ...).
  *  Typing changes a live preview; Tab or Enter locks the value as a driving dimension. */
 export function SketchFields(p: { fields: FieldSpec[]; x: number; y: number; cls?: string; /** typing that started with no field focused: the first field takes `text` (bump `n` for each new key) */ seed?: { n: number; text: string | null }; onField(id: string, value: number | null, commit: boolean, expr?: string): void; /** define the parameter a `name = value` entry names; resolves false when it was refused */ onDefine?(name: string, expr: string, unit?: string): Promise<boolean>; /** a command key pressed in an empty field (`FieldSpec.keys`) */ onKey?(key: string): void; /** Tab (+1) or Shift+Tab (-1) pressed in a box: called just before the value is committed */ onTab?(dir: 1 | -1): void; /** Enter pressed in a box: called after its value was committed */ onEnter?(): void }) {
@@ -226,7 +239,7 @@ export function SketchFields(p: { fields: FieldSpec[]; x: number; y: number; cls
   return (
     <div ref={box} class={'sketch-fields ' + (p.cls ?? '')} style={{ left: p.x + 16 + 'px', top: p.y + 16 + 'px' }} onPointerDown={(e) => e.stopPropagation()}>
       {p.fields.map((f, i) => (
-        <label key={f.id} class={f.locked ? 'locked' : ''} title={f.tip ? t(f.tip) : undefined}>
+        <label key={f.id} class={f.locked ? 'locked' : ''} title={fieldTip(f)}>
           <span>{t(f.label)}</span>
           <FieldInput f={f} index={i} last={i === p.fields.length - 1} onField={p.onField} onDefine={p.onDefine} onKey={p.onKey} onTab={p.onTab} onEnter={p.onEnter} seed={p.seed} target={i === 0} />
           {f.toggle ? <button type="button" class={'fld-toggle' + (f.toggle.on ? ' on' : '')} data-testid={'field-' + f.toggle.id} aria-pressed={f.toggle.on} aria-label={t(f.toggle.tip)} title={t(f.toggle.tip)}

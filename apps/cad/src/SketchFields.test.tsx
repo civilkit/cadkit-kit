@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact';
-import { KeyboardPrimer, PRIMER_ID, SketchFields, seedsField, isFieldCommandKey, armKeyboardPrime, focusSketchField, primeSketchKeyboard, parseTyped, stepText, tabIntoFields } from './SketchFields';
+import { KeyboardPrimer, PRIMER_ID, SketchFields, seedsField, toolTakesKey, isFieldCommandKey, armKeyboardPrime, focusSketchField, primeSketchKeyboard, parseTyped, stepText, tabIntoFields } from './SketchFields';
 import './i18n';
 
 afterEach(cleanup);
@@ -268,6 +268,18 @@ describe('typing a variable name with no field focused', () => {
     expect(seedsField('a', 'line')).toBe(false);
     expect(seedsField('r', 'dimension', ['h', 'v', 'a', 'r'])).toBe(false);
     expect(seedsField('d', 'circle', ['r'])).toBe(true);
+  });
+  it('the keys a tool promises in its hint reach it: Symmetric X / Y, Bridge 1 / 2 (they never become text in a box the tool does not have)', () => {
+    expect(seedsField('x', 'symmetric')).toBe(false);   // "press X or Y for an origin axis" once two points are picked
+    expect(seedsField('Y', 'symmetric')).toBe(false);
+    expect(seedsField('2', 'bridge')).toBe(false);      // curvature (G2) after the first end is picked
+    expect(seedsField('1', 'bridge')).toBe(false);
+    expect(seedsField('2', 'circle')).toBe(true);
+    // with nothing in progress only the Bridge's 1 / 2 go to the tool; Symmetric's X stays the Construction shortcut until two points are picked
+    expect(toolTakesKey('2', 'bridge')).toBe(true);
+    expect(toolTakesKey('x', 'symmetric')).toBe(false);
+    expect(toolTakesKey('2', 'line')).toBe(false);
+    expect(toolTakesKey('2', 'bridge', { ctrlKey: true })).toBe(false);
   });
   it('a seeded name passes through the field as an expression', () => {
     const onField = vi.fn();

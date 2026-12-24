@@ -61,7 +61,7 @@ describe('EquationPanel', () => {
     render(<EquationPanel {...p} />);
     fireEvent.click(screen.getByText(en('app.sketch.equation.delete')));
     expect(p.onDelete).toHaveBeenCalled();
-    fireEvent.click(screen.getByLabelText(en('app.sketch.equation.done')));
+    fireEvent.click(document.querySelector('[data-testid="equation-panel"] [data-act="close"]')!);
     expect(p.onDone).toHaveBeenCalled();
   });
 });

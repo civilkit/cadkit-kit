@@ -341,6 +341,8 @@ describe('AssemblyPanel Linked & Flexible Subassembly UI', () => {
 
   const mountPanel = (host: AsmHost, section: Section = 'parts') =>
     render(h(AssemblyPanel, { host, section, onSection: () => {} }));
+  /** The component actions show in the selected row's detail: select row `i` first. */
+  const pickRow = (view: ReturnType<typeof mountPanel>, i: number) => fireEvent.click(view.container.querySelectorAll('.asm-row')[i]);
 
   it('renders Link to tab/file control, Linked badge, Update link when out-of-date, and Break link button', async () => {
     const boltV1 = makePart('Bolt', 20);
@@ -354,6 +356,7 @@ describe('AssemblyPanel Linked & Flexible Subassembly UI', () => {
     const sources = [{ sourceKind: 'tab' as const, sourceUri: 'tab:bolt', name: 'Bolt', part: boltV1 }];
     const { host, calls } = createHost(unlinkedDoc, { linkedSources: sources });
     const view = mountPanel(host);
+    pickRow(view, 0);
 
     // Initially unlinked: shows "Link to tab/file" button
     const linkBtn = view.getByTestId('link-component-F1');
@@ -374,6 +377,7 @@ describe('AssemblyPanel Linked & Flexible Subassembly UI', () => {
       linkedSources: [{ sourceKind: 'tab', sourceUri: 'tab:bolt', name: 'Bolt', part: boltV2 }],
     });
     const staleView = mountPanel(staleHost.host);
+    pickRow(staleView, 0);
 
     const badge = staleView.getByTestId('linked-badge-F1');
     expect(badge.textContent).toContain('Linked (out of date)');
@@ -417,6 +421,9 @@ describe('AssemblyPanel Linked & Flexible Subassembly UI', () => {
 
     const { host, calls } = createHost(doc);
     const view = mountPanel(host, 'parts');
+    pickRow(view, 0);
+    expect(view.queryByTestId('toggle-flexible-F1')).toBeNull();
+    pickRow(view, 1);
 
     // Single-body part F1 does not show a flexible toggle; subassembly F2 shows Rigid toggle button
     expect(view.queryByTestId('toggle-flexible-F1')).toBeNull();
@@ -433,6 +440,7 @@ describe('AssemblyPanel Linked & Flexible Subassembly UI', () => {
     const flexDoc = setSubassemblyFlexible(doc, 'F2', true);
     const flexHost = createHost(flexDoc);
     const flexPartsView = mountPanel(flexHost.host, 'parts');
+    pickRow(flexPartsView, 1);
     const flexToggleBtn = flexPartsView.getByTestId('toggle-flexible-F2');
     expect(flexToggleBtn.textContent).toBe('Flexible');
     expect(flexToggleBtn.getAttribute('aria-pressed')).toBe('true');

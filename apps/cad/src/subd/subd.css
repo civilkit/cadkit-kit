@@ -1,0 +1,2 @@
+/* The Edit SubD card: what the shared classes lack (the segmented choices fill their row, labels centred). */
+.subd-panel .subd-seg .fedit-seg-btn { justify-content: center; white-space: nowrap; }

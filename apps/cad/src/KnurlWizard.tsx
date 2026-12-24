@@ -3,10 +3,10 @@
 // it live in the viewport, debounced by the controller); Knurl commits the cuts as ordinary features, Escape / the cross cancels. Rules: knurl.ts.
 // Opened with no usable cylinder it waits for one: the face the user selects in the viewport (`face`, read against `edges`) becomes the target.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
+import { Icon, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
+import { WizNum } from './wizards/WizardKit';
 import { Check } from './ThreadControls';
 import { KNURL_METHODS, KNURL_PATTERNS, KNURL_PROFILES, cosmeticByDefault, knurlAnchor, knurlHasMethod, knurlIssue, knurlTarget, startParams, type KnurlParams } from './knurl';
 import type { FaceMesh } from './bearing';
@@ -37,17 +37,9 @@ export interface KnurlWizardProps {
 
 const fmt = (v: number, d = 2): string => String(Math.round(v * 10 ** d) / 10 ** d);
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
-        {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
-      </span>
-    </label>
-  );
+/** A number row: the wizards' shared field (unit in the box, expressions, the length limit). */
+function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; cap?: number; disabled?: boolean; onChange(v: number): void; hintText?: string }): JSX.Element {
+  return <WizNum name={p.name} label={p.label} value={p.value} unit={p.unit} min={p.min} max={p.max} cap={p.cap} disabled={p.disabled} tip={p.hintText} onChange={p.onChange} />;
 }
 
 export function KnurlWizard(p: KnurlWizardProps): JSX.Element {
@@ -101,7 +93,8 @@ export function KnurlWizard(p: KnurlWizardProps): JSX.Element {
         <div class="fedit-title">{t(p.edit ? 'knurl.titleEdit' : 'knurl.title')}</div>
         <ProblemSlot />
         <HelpButton topic="wizard:knurl" />
-        <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
+        <button type="button" class={'fedit-confirm' + (blocked ? ' blocked' : '')} data-testid="knurl-apply" disabled={blocked} aria-disabled={blocked} title={blocked ? t('knurl.blockedTip') : p.edit ? t('knurl.updateTip') : draft.cosmetic ? t('knurl.applyCosmeticTip') : t('knurl.applyTip')} aria-label={t(p.edit ? 'knurl.update' : 'knurl.apply')} onClick={apply}><Icon name="check" size={20} /></button>
+        <button type="button" class="fedit-cancel" data-testid="knurl-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
       <div class="fedit-sec-fields prop-body">
         {!target ? (why ? <div class="thread-fit bad" role="alert" data-testid="knurl-reason">{t('knurl.reason.' + why)}</div> : <div class="thread-hint" data-testid="knurl-pick">{t('knurl.pick')}</div>) : (
@@ -144,10 +137,6 @@ export function KnurlWizard(p: KnurlWizardProps): JSX.Element {
             <PanelHint hint={p.hint} testid="knurl-hint" />
           </>
         )}
-      </div>
-      <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="knurl-cancel" onClick={p.onCancel}>{t('ui.cancel', undefined, 'Cancel')}</button>
-        <button type="button" class="fedit-card-btn prop-create" data-testid="knurl-apply" disabled={blocked} aria-disabled={blocked} title={blocked ? t('knurl.blockedTip') : p.edit ? t('knurl.updateTip') : draft.cosmetic ? t('knurl.applyCosmeticTip') : t('knurl.applyTip')} onClick={apply}>{t(p.edit ? 'knurl.update' : 'knurl.apply')}</button>
       </div>
     </div>
   );

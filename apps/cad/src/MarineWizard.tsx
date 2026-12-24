@@ -2,10 +2,10 @@
 // the whole parameter record (the app previews it live, debounced by the controller); Create / Apply commits it, Escape / the cross cancels. The family control switches
 // back to the airfoil wizard. Reopening a built marine propeller (the record is kept on its hub sketch) works like the airfoil one. See docs/propellers.md.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { limited } from './wizardLimit';
 import type { JSX } from 'preact';
-import { Icon, kindForMin, numberAttrs , ProblemSlot, PanelHint } from '@kit/ui';
+import { Icon, numberAttrs, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
+import { WizNum } from './wizards/WizardKit';
 import { MARINE_PRESETS, freeShaftZ, marineReadout, sameMarine, validateMarine, type MarineIssue, type MarineParams } from './marineData';
 import { Seg } from './ThreadEditor';
 import { HelpButton } from './HelpButton';
@@ -31,17 +31,9 @@ export interface MarineWizardProps {
 
 const fmt = (v: number, d = 3): string => String(Math.round(v * 10 ** d) / 10 ** d);
 
-function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; onChange(v: number): void; hintText?: string }): JSX.Element {
-  return (
-    <label class="fedit-fld" data-path={p.name}>
-      <span class="fedit-fld-label">{p.label}</span>
-      <span class="fedit-num">
-        <input {...numberAttrs(kindForMin(p.min))} type="number" step={p.step ?? 'any'} min={p.min} max={p.max} value={String(p.value)} aria-label={p.label} title={p.hintText}
-          onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) p.onChange(limited(v, p, e.currentTarget as HTMLInputElement)); }} />
-        {p.unit ? <span class="fedit-unit">{p.unit}</span> : null}
-      </span>
-    </label>
-  );
+/** A number row: the wizards' shared field (unit in the box, expressions, the length limit). */
+function Num(p: { name: string; label: string; value: number; unit?: string; min?: number; max?: number; step?: number; cap?: number; disabled?: boolean; onChange(v: number): void; hintText?: string }): JSX.Element {
+  return <WizNum name={p.name} label={p.label} value={p.value} unit={p.unit} min={p.min} max={p.max} cap={p.cap} disabled={p.disabled} tip={p.hintText} onChange={p.onChange} />;
 }
 
 /** The text of one validation issue: a catalogue entry by code, the generator's own message when there is none (the hub length carries a number). */
@@ -91,6 +83,7 @@ export function MarineWizard(p: MarineWizardProps): JSX.Element {
         <div class="fedit-title">{title}</div>
         <ProblemSlot />
         <HelpButton topic="wizard:marine" />
+        <button type="button" class={'fedit-confirm' + (blocked ? ' blocked' : '')} data-testid="marine-create" disabled={blocked} aria-disabled={blocked} title={blocked ? t('prop.blockedTip') : p.edit ? t('prop.applyTip') : t('prop.createTip')} aria-label={p.edit ? t('prop.apply') : armed ? t('marine.insertAnyway') : t('prop.create')} onClick={create}><Icon name="check" size={20} /></button>
         <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
       <div class="prop-steps" role="tablist" aria-label={t('prop.steps')}>
@@ -128,7 +121,7 @@ export function MarineWizard(p: MarineWizardProps): JSX.Element {
               <span class="fedit-unit">mm</span>
             </span>
           </label>
-          {dup ? <div class="thread-fit warn" role="status" data-testid="marine-dup">{t('marine.duplicate')}</div> : null}
+          {dup ? <div class="thread-fit warn" role="status" data-testid="marine-dup">{t('marine.duplicate')}{armed ? <button type="button" class="btn" data-testid="marine-insert-anyway" onClick={create}>{t('marine.insertAnyway')}</button> : null}</div> : null}
           <Seg name="direction" label={t('prop.direction')} value={draft.direction} options={[{ value: 'rh', text: t('marine.direction.rh'), tip: t('marine.direction.rhTip') }, { value: 'lh', text: t('marine.direction.lh'), tip: t('marine.direction.lhTip') }]} onChange={(v) => change({ direction: v })} />
         </div>
       ) : null}
@@ -172,7 +165,7 @@ export function MarineWizard(p: MarineWizardProps): JSX.Element {
             {issues.length === 0 ? <div class="thread-fit ok" role="status">{t('prop.issues.none')}</div> : null}
             {issues.map((i, k) => <div key={i.code + k} class={'thread-fit ' + (i.level === 'error' ? 'bad' : 'warn')} role={i.level === 'error' ? 'alert' : 'status'} data-issue={i.code} data-severity={i.level}>{marineIssueText(i)}</div>)}
           </div>
-          {dup ? <div class="thread-fit warn" role="status" data-testid="marine-dup">{t('marine.duplicate')}</div> : null}
+          {dup ? <div class="thread-fit warn" role="status" data-testid="marine-dup">{t('marine.duplicate')}{armed ? <button type="button" class="btn" data-testid="marine-insert-anyway" onClick={create}>{t('marine.insertAnyway')}</button> : null}</div> : null}
           <PanelHint hint={p.hint} testid="marine-hint" />
           <div class="thread-hint" data-testid="marine-notes">{t('marine.help.build')}</div>
           <div class="thread-hint">{t('marine.help.limits')}</div>
@@ -182,10 +175,10 @@ export function MarineWizard(p: MarineWizardProps): JSX.Element {
       ) : null}
 
       <div class="prop-nav">
-        <button type="button" class="fedit-card-btn" data-testid="marine-back" disabled={at === 0} onClick={() => setStep(MARINE_STEPS[at - 1])}>{t('prop.back')}</button>
+        <button type="button" class="btn" data-testid="marine-back" disabled={at === 0} onClick={() => setStep(MARINE_STEPS[at - 1])}>{t('prop.back')}</button>
         {step !== 'review'
-          ? <button type="button" class="fedit-card-btn" data-testid="marine-next" onClick={() => setStep(MARINE_STEPS[at + 1])}>{t('prop.next')}</button>
-          : <button type="button" class="fedit-card-btn prop-create" data-testid="marine-create" disabled={blocked} aria-disabled={blocked} title={blocked ? t('prop.blockedTip') : p.edit ? t('prop.applyTip') : t('prop.createTip')} onClick={create}>{p.edit ? t('prop.apply') : armed ? t('marine.insertAnyway') : t('prop.create')}</button>}
+          ? <button type="button" class="btn" data-testid="marine-next" onClick={() => setStep(MARINE_STEPS[at + 1])}>{t('prop.next')}</button>
+          : null}
       </div>
     </div>
   );

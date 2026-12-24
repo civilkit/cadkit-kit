@@ -173,6 +173,7 @@ export const HELP: Record<string, HelpEntry> = {
   'wizard:insert': { page: 'library/wizards.html', anchor: 'heat-set-inserts' },
   'wizard:spring': { page: 'library/wizards.html', anchor: 'springs' },
   'wizard:case': { page: 'library/wizards.html', anchor: 'make-a-case' },
+  'wizard:tray': { page: 'library/wizards.html', anchor: 'make-a-tray-or-bin' },
   'wizard:fasten': { page: 'library/wizards.html', anchor: 'adding-a-bolt-to-a-hole' },
   'wizard:knurl': { page: 'library/wizards.html', anchor: 'knurl' },
   'wizard:render': { page: 'assemblies/appearance.html', anchor: 'render-an-image' },

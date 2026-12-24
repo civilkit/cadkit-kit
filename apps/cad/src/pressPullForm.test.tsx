@@ -12,12 +12,18 @@ const form = (eff: Record<string, unknown>, change = vi.fn(), faceRun?: (f: stri
 };
 
 describe('Press Pull form', () => {
-  it('Continue lists Offset, Straight and Along the walls marked later and disabled', () => {
-    const { container } = form(move);
+  it('Continue lists Offset and Straight (Along the walls is not built, so it is not offered); Offset shows its distance and Flip in the form', () => {
+    const { container, change } = form(move);
     const sel = container.querySelector('[data-path="continue"] select') as HTMLSelectElement;
-    expect([...sel.options].map((o) => [o.value, o.textContent, o.disabled])).toEqual([['offset', 'Offset', false], ['straight', 'Straight', false], ['along', 'Along the walls (later)', true]]);
+    expect([...sel.options].map((o) => [o.value, o.textContent, o.disabled])).toEqual([['offset', 'Offset', false], ['straight', 'Straight', false]]);
     expect(sel.value).toBe('offset');
-    expect(container.querySelector('[data-path="distance"]')).toBeNull();   // Offset keeps the generic distance field
+    expect((container.querySelector('[data-path="distance"] input') as HTMLInputElement).value).toBe('4');
+    fireEvent.click(container.querySelector('[data-path="flip"] input')!);
+    expect(change).toHaveBeenCalledWith({ flip: true });
+  });
+  it('a file that holds Along the walls still shows it as the value', () => {
+    const sel = form({ ...press, continue: 'along' }).container.querySelector('[data-path="continue"] select') as HTMLSelectElement;
+    expect([...sel.options].map((o) => [o.value, o.disabled])).toEqual([['offset', false], ['straight', false], ['along', true]]);
   });
   it('choosing Straight sends the conversion patch', () => {
     const { container, change } = form(move);

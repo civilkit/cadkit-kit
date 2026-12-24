@@ -46,6 +46,8 @@ export interface CaseParams {
   /** the centre of the bottom face */
   origin: [number, number, number];
 }
+/** A new case for a document whose up axis is `up`: it stands on the floor of that document (a Z-up part rises along +Z, a Y-up one along +Y). */
+export const caseFor = (up: 'y' | 'z'): CaseParams => ({ ...DEFAULT_CASE, axis: up });
 export const autoLid = (height: number, wall: number): number => r3(Math.max(height / 4, 3 * wall));
 export const autoTongue = (wall: number): number => r3(0.75 * wall);
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;

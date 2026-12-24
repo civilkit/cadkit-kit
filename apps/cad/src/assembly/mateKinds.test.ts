@@ -124,4 +124,13 @@ describe('mate kind table', () => {
     // Scalar offset on wire reads into offz
     expect(draftOf({ kind: 'fastened', a: { kind: 'connector', id: 'C1', component: 'I1' }, b: { kind: 'connector', id: 'C2', component: 'I2' }, offset: 12 }).params).toMatchObject({ offx: 0, offy: 0, offz: 12 });
   });
+  it('a value may be an expression: it is required-satisfied, written as is, and read back by draftOf', () => {
+    const d = newDraft('distance');
+    d.refs = { a: 'x', b: 'y' }; d.params.distance = '=gap*2';
+    expect(draftProblem(d)).toBeNull();
+    expect(mateFeature(d).distance).toBe('=gap*2');
+    expect(draftOf({ type: 'mate', kind: 'distance', a: 'x', b: 'y', distance: '=gap*2' }).params.distance).toBe('=gap*2');
+    d.params.distance = '=';
+    expect(draftProblem(d)).toBe('asm.mate.err.value');
+  });
 });

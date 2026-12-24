@@ -137,15 +137,36 @@ describe('surface editors', () => {
     fireEvent.change(m.q('[data-path="sketch"] select')!, { target: { value: 'B' } });
     expect(m.drafts.at(-1)).toMatchObject({ sketch: 'B' });
   });
-  it('fill: continuity and fairing', () => {
+  it('fill: no Fairing and no Guide strength (the kernel builds the same patch for every value and warns fillFairingIgnored)', () => {
+    const m = mount({ type: 'fill', id: 'F9', edges: [], continuity: 'G0', merge: true, fairing: 'plate', guideStrength: 0.9 });
+    expect(m.q('[data-path="fairing"]')).toBeNull();
+    expect(m.q('[data-path="guideStrength"]')).toBeNull();
+    expect(m.q('[data-path="merge"] input')).not.toBeNull();
+  });
+  it('fill: a single face offers G0; G1 to G3 are shown off with the reason (they are refused unless the neighbours are flat with the patch)', () => {
     const m = mount({ type: 'fill', id: 'F9', edges: [], continuity: 'G0', merge: true });
-    fireEvent.change(m.q('[data-path="continuity"] select')!, { target: { value: 'G2' } });
-    expect(m.drafts.at(-1)).toMatchObject({ continuity: 'G2' });
-    fireEvent.change(m.q('[data-path="fairing"] select')!, { target: { value: 'plate' } });
-    expect(m.drafts.at(-1)).toMatchObject({ fairing: 'plate' });
+    const opts = [...(m.q('[data-path="continuity"] select') as HTMLSelectElement).options];
+    expect(opts.map((o) => [o.value, o.disabled])).toEqual([['G0', false], ['G1', true], ['G2', true], ['G3', true]]);
+    expect(opts[1].title).toMatch(/N-sided/);
+    // a saved single-face G2 fill still shows its value (the option is kept selectable while it is the current one)
+    const old = mount({ type: 'fill', id: 'F9', edges: [], continuity: 'G2' });
+    expect((old.q('[data-path="continuity"] select') as HTMLSelectElement).value).toBe('G2');
+  });
+  it('fill: a patch that reached less than it asked for says so, with the measured angle', () => {
+    const doc = DOC;
+    const marker = { fill: { patch: 'nSided', continuity: 'G1', reached: 'G0', measured: { angle: 89.9999 } } };
+    const r = render(<FeatureEditor feature={{ type: 'fill', id: 'F9', edges: [], patch: 'nSided', continuity: 'G1' }} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} onPickRequest={() => {}}
+      options={(a) => optionsFor(a, doc, { marker: (id: string) => (id === 'F9' ? marker : null) } as never)} />);
+    const warn = r.container.querySelector('[data-note="fillReached"]');
+    expect(warn?.textContent).toMatch(/G0/);
+    expect(warn?.textContent).toMatch(/90/);
+    r.unmount();
+    const ok = render(<FeatureEditor feature={{ type: 'fill', id: 'F9', edges: [], patch: 'nSided', continuity: 'G1' }} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} onPickRequest={() => {}}
+      options={(a) => optionsFor(a, doc, { marker: () => ({ fill: { continuity: 'G1', reached: 'G1' } }) } as never)} />);
+    expect(ok.container.querySelector('[data-note="fillReached"]')).toBeNull();
   });
   it('fill: the Patch choice (Single / N-sided) shows the tolerance and G0 / G1 only for N-sided', () => {
-    const m = mount({ type: 'fill', id: 'F9', edges: [], continuity: 'G2', fairing: 'plate', merge: true });
+    const m = mount({ type: 'fill', id: 'F9', edges: [], continuity: 'G2', merge: true });
     expect([...(m.q('[data-path="patch"] select') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['single', 'nSided']);
     expect((m.q('[data-path="patch"] select') as HTMLSelectElement).value).toBe('single');
     expect(m.q('[data-path="patchTolerance"]')).toBeNull();
@@ -158,7 +179,7 @@ describe('surface editors', () => {
     const m = mount({ type: 'fill', id: 'F9', edges: [], continuity: 'G1', merge: true, patch: 'nSided', patchTolerance: 0.01 });
     expect([...(m.q('[data-path="continuity"] select') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['G0', 'G1']);
     expect(m.q('[data-path="fairing"]')).toBeNull();
-    expect(m.q('[data-note="nSided"]')).not.toBeNull();
+    expect(m.q('[data-help="fill"]')).not.toBeNull();   // what an N-sided patch is, behind the section's ? button
     expect(m.container.querySelector('[data-path="patchTolerance"] input')).not.toBeNull();
     fireEvent.change(m.q('[data-path="patch"] select')!, { target: { value: 'single' } });
     expect(m.drafts.at(-1)).toMatchObject({ patch: null, patchTolerance: null });

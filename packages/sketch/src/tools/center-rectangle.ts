@@ -36,6 +36,7 @@ function extent(s: CenterRectState): { hw: number; hh: number } | null {
 
 function view(state: CenterRectState, draft: SketchDraft, settings: ToolSettings, hint?: string): ToolOutput<CenterRectState> {
   const o = extent(state);
+  hint ??= state.centre ? 'app.sketch.hint.centerRectNext' : 'app.sketch.hint.centerRectStart';
   if (!o || !state.centre) return { state, draft, preview: [], fields: [], hint };
   const { x, y } = state.centre.at;
   const corners: Pt[] = [{ x: x - o.hw, y: y - o.hh }, { x: x + o.hw, y: y - o.hh }, { x: x + o.hw, y: y + o.hh }, { x: x - o.hw, y: y + o.hh }];

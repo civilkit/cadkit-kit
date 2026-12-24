@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { TEXT_FONTS } from '@kit/sketch';
 import { t } from './i18n';
 import { filterFaces, fontWarningKey, sortFaces, type CuratedFont, type LocalFace } from './fonts';
-import { textAttrs } from '@kit/ui';
+import { Button, ButtonRow, Note, Warn, textAttrs } from '@kit/ui';
 
 /** What a pick came to: the font is loaded and applied (with the kernel's notes), or why not. */
 export type FontOutcome = { ok: true; name: string; warnings: Array<{ code: string; detail: string }> } | { ok: false; code: string; detail: string };
@@ -62,7 +62,7 @@ export function FontPicker(p: { value: string; fonts: FontsApi; onBuiltin(name: 
 
   return (
     <div class="tp-fonts" data-testid="font-picker">
-      <label class="tp-field" data-field="font"><span>{t('app.sketch.text.font')}</span>
+      <label class="fedit-fld" data-field="font"><span class="fedit-fld-label">{t('app.sketch.text.font')}</span>
         <select aria-label={t('app.sketch.text.font')} disabled={busy} value={isBuiltin ? 'b:' + p.value : cur ? 'c:' + cur.id : 'u:' + p.value} onChange={(e) => onSelect((e.target as HTMLSelectElement).value)}>
           <optgroup label={t('app.font.group.builtin')}>
             {TEXT_FONTS.map((x) => <option value={'b:' + x} selected={p.value === x}>{t('app.sketch.text.font.' + x)}</option>)}
@@ -76,13 +76,13 @@ export function FontPicker(p: { value: string; fonts: FontsApi; onBuiltin(name: 
             <optgroup label={t('app.font.group.part')}><option value={'u:' + p.value} selected>{mine?.family ?? p.value}</option></optgroup>
           ) : null}
         </select></label>
-      <div class="tp-row tp-fontbtns">
-        <button type="button" class="tp-btn" data-act="add-font" disabled={busy} onClick={() => file.current?.click()}>{t('app.font.addFile')}</button>
-        {p.fonts.localFonts ? <button type="button" class="tp-btn" data-act="system-fonts" disabled={busy} onClick={() => void openSystem()}>{t('app.font.system')}</button> : null}
+      <ButtonRow>
+        <Button act="add-font" disabled={busy} onClick={() => file.current?.click()}>{t('app.font.addFile')}</Button>
+        {p.fonts.localFonts ? <Button act="system-fonts" disabled={busy} onClick={() => void openSystem()}>{t('app.font.system')}</Button> : null}
         <input ref={file} type="file" accept=".ttf,.otf,.ttc" hidden aria-label={t('app.font.fileLabel')} data-testid="font-file"
           onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (f) void run(() => p.fonts.pickFile(f)); }} />
-      </div>
-      {!p.fonts.localFonts ? <div class="tp-note" data-note="system-unsupported">{t('app.font.system.unsupported')}</div> : null}
+      </ButtonRow>
+      {!p.fonts.localFonts ? <Note id="system-unsupported">{t('app.font.system.unsupported')}</Note> : null}
       {sys ? (
         <div class="tp-sys" role="group" aria-label={t('app.font.system')} data-testid="system-fonts">
           <input {...textAttrs} type="search" enterKeyHint="search" value={sys.filter} aria-label={t('app.font.system.filter')} placeholder={t('app.font.system.filter')}
@@ -92,14 +92,14 @@ export function FontPicker(p: { value: string; fonts: FontsApi; onBuiltin(name: 
               <li><button type="button" class="tp-sysitem" data-face={f.postscriptName} onClick={() => { setSys(null); void run(() => p.fonts.pickLocal(f)); }}>{f.fullName || f.family}</button></li>
             ))}
           </ul>
-          {hits.length === 0 ? <div class="tp-note">{t('app.font.system.none')}</div> : hits.length > SYSTEM_LIMIT ? <div class="tp-note">{t('app.font.system.more', { n: String(SYSTEM_LIMIT) })}</div> : null}
-          <button type="button" class="tp-btn" data-act="close-system" onClick={() => setSys(null)}>{t('app.font.system.close')}</button>
+          {hits.length === 0 ? <Note>{t('app.font.system.none')}</Note> : hits.length > SYSTEM_LIMIT ? <Note>{t('app.font.system.more', { n: String(SYSTEM_LIMIT) })}</Note> : null}
+          <Button kind="ghost" act="close-system" onClick={() => setSys(null)}>{t('app.font.system.close')}</Button>
         </div>
       ) : null}
-      {cur ? <div class="tp-note" data-note="curated-licence">{t('app.font.curatedLicence', { family: cur.family, licence: cur.licence === 'OFL-1.1' ? 'SIL OFL 1.1' : cur.licence === 'Apache-2.0' ? 'Apache 2.0' : cur.licence })}</div> : null}
-      {!isBuiltin && !cur ? <div class="tp-note" data-note="user-licence">{t('app.font.licenceNote')}</div> : null}
-      {mine?.subset ? <div class="tp-note warn" role="status" data-note="subset">{t('app.font.subsetNote')}</div> : null}
-      {notes.map((n) => <div class={'tp-note ' + (n.kind === 'err' ? 'err' : n.kind === 'warn' ? 'warn' : '')} role="status" data-note={'font-' + n.kind}>{n.text}</div>)}
+      {cur ? <Note id="curated-licence">{t('app.font.curatedLicence', { family: cur.family, licence: cur.licence === 'OFL-1.1' ? 'SIL OFL 1.1' : cur.licence === 'Apache-2.0' ? 'Apache 2.0' : cur.licence })}</Note> : null}
+      {!isBuiltin && !cur ? <Note id="user-licence">{t('app.font.licenceNote')}</Note> : null}
+      {mine?.subset ? <div data-note="subset"><Warn>{t('app.font.subsetNote')}</Warn></div> : null}
+      {notes.map((n) => <div data-note={'font-' + n.kind}>{n.kind === 'err' ? <Warn error>{n.text}</Warn> : n.kind === 'warn' ? <Warn>{n.text}</Warn> : <Note>{n.text}</Note>}</div>)}
     </div>
   );
 }

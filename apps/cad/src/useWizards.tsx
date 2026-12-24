@@ -22,9 +22,9 @@ import { PluginPanel } from './PluginPanel';
 import { pluginOps, PluginSel } from './pluginRun';
 import { addCurvesToDraft, draftCurves, draftPicked, previewShapes } from './sketchPluginBridge';
 import { checkParams, contextOf, defaultsOf, ReadResult, Values } from '@kit/plugin';
-import { DEFAULT_CASE, caseIssue, caseOps, type CaseParams } from './case';
+import { caseFor, caseIssue, caseOps, type CaseParams } from './case';
 import { TrayWizard } from './TrayWizard';
-import { DEFAULT_TRAY, trayIssue, trayOps, type TrayParams } from './tray';
+import { DEFAULT_TRAY, trayIssue, trayOps, type TrayParams, trayOverlapHint } from './tray';
 import { DEFAULT_SPRING, springIssue, springOps, type SpringParams } from './spring';
 import { InsertWizard, NutWizard, StandoffWizard } from './FastenerWizards';
 import { seatParams } from './heatSetSeat';
@@ -73,6 +73,7 @@ import { DEFAULT_PROP, PropError, freePrefix, propErrors, propOps, propPlan, Pro
 import { readVars } from './variables';
 import { cylinderOfFace, isHoleWall } from './threadData';
 import { pluginDocContext, selectionItems } from './pluginDoc';
+import { defaultPlace, previewOverlapKeys, rememberPlace, withPlaceAnchor } from './pluginPlace';
 import { addPick, clearPicks, designChanged, docSketches, mergeViewPicks, pickHighlightKeys, pickPlan, profileItem, sketchItem, toggleViewPicks, type DesignRev } from './pluginPicks';
 import { readout } from './sketchReadout';
 import { t } from './i18n';
@@ -488,7 +489,7 @@ export function useWizards(deps: WizardsDeps) {
     // a sketch the user has open is offered to the plugin: it reads its curves and draws into it
     const draftNow = sketching ? controller.sketchDraft() : null;
     const openSketchIn = draftNow ? { name: String(draftNow.name ?? sketching?.name ?? 'Sketch'), curves: draftCurves(draftNow as never), picked: draftPicked(draftNow as never, [...selectedEntityIds(), ...(selEntityRef.current?.kind === 'point' ? [selEntityRef.current.id] : [])]) } : null;
-    return pluginOps(pluginRegistry, doc as never, sel, scriptHostFor(async () => {}) as never, docUpAxis(doc) ?? loadNavPrefs().upAxis, pluginDocContext((app.pluginDocBase ?? { rows: bodyRowsFor(true), mesh: controller.bodyFaces() }).rows, (app.pluginDocBase ?? { rows: [], mesh: controller.bodyFaces() }).mesh, [...store.selection.value], (doc as unknown as { variables?: Array<{ name?: unknown; expr?: unknown }> }).variables ?? [], (doc as unknown as { pluginRuns?: Record<string, { meta?: Record<string, unknown> }> }).pluginRuns ?? {}, modelReadOpts()), { preview, full, ...(openSketchIn ? { openSketch: openSketchIn } : {}) });
+    return pluginOps(pluginRegistry, doc as never, sel, scriptHostFor(async () => {}) as never, docUpAxis(doc) ?? loadNavPrefs().upAxis, withPlaceAnchor(sel.edit ? [] : found.decl.params, sel.values, pluginDocContext((app.pluginDocBase ?? { rows: bodyRowsFor(true), mesh: controller.bodyFaces() }).rows, (app.pluginDocBase ?? { rows: [], mesh: controller.bodyFaces() }).mesh, [...store.selection.value], (doc as unknown as { variables?: Array<{ name?: unknown; expr?: unknown }> }).variables ?? [], (doc as unknown as { pluginRuns?: Record<string, { meta?: Record<string, unknown> }> }).pluginRuns ?? {}, modelReadOpts())), { preview, full, ...(openSketchIn ? { openSketch: openSketchIn } : {}) });
   };
   const pluginPreview = (sel: PluginSel, delay = 400) => {
     if (pluginTimer.current) clearTimeout(pluginTimer.current);
@@ -508,7 +509,7 @@ export function useWizards(deps: WizardsDeps) {
       // and, when the geometry is the same as the preview already on screen, without building it again.
       const key = JSON.stringify(r.ops);
       const same = app.pluginLook?.ops === key;
-      app.pluginLook = { ...(r.extras.appearance ? { appearance: r.extras.appearance as Record<string, unknown> } : {}), ...(r.extras.bodyNames ? { bodyNames: r.extras.bodyNames as Record<string, unknown> } : {}), ops: key };
+      app.pluginLook = { ...(r.extras.appearance ? { appearance: r.extras.appearance as Record<string, unknown> } : {}), ...(r.extras.bodyNames ? { bodyNames: r.extras.bodyNames as Record<string, unknown> } : {}), ops: key, ...(same ? { overlap: app.pluginLook?.overlap } : {}) };
       if (same) { app.viewport?.setBodyView(bodyViewNow()); redraw((k) => k + 1); return; }
       let pr = await controller.preview(r.ops, 0);
       // the preview left slow detail out and still did not build: try once with everything in it (the same as Add would build)
@@ -517,7 +518,11 @@ export function useWizards(deps: WizardsDeps) {
         if (n !== pluginSeq.current) return;
         if (f && f.ok) { setPluginNote(f.previewSkipped?.length ? t('plugin.previewSkipped', { what: f.previewSkipped.join(', ') }) : null); app.pluginLook = { ...(f.extras.appearance ? { appearance: f.extras.appearance as Record<string, unknown> } : {}), ...(f.extras.bodyNames ? { bodyNames: f.extras.bodyNames as Record<string, unknown> } : {}), ops: JSON.stringify(f.ops) }; pr = await controller.preview(f.ops, 0); }
       }
-      if (n === pluginSeq.current) { onPreviewResult(pr); app.viewport?.setBodyView(bodyViewNow()); }
+      if (n !== pluginSeq.current) return;
+      onPreviewResult(pr);
+      // new bodies that land on the document's (a second cabinet at the origin) are drawn see-through, and the panel says so
+      if (pr.ok && app.pluginLook && !sel.edit) app.pluginLook.overlap = previewOverlapKeys(app.pluginDocBase, bodyRowsFor(false), controller.previewModel()?.data.mesh);
+      app.viewport?.setBodyView(bodyViewNow()); redraw((k) => k + 1);
     }, delay);
   };
   const openPlugins = () => {
@@ -542,6 +547,9 @@ export function useWizards(deps: WizardsDeps) {
       pluginPickSeen.current = { field: first.name, key: JSON.stringify([...store.selection.value]) };
       setPluginPick(first.name);
     } else setPluginPick(null);
+    // with cabinets in the document, Place starts next to the row (a preview at the origin lands on them)
+    const place = defaultPlace(`${pluginId}/${generatorId}`, found.decl.params, pluginDocContext(app.pluginDocBase.rows, app.pluginDocBase.mesh, [...store.selection.value]));
+    if (place !== null) values.place = place;
     const sel = { pluginId, generatorId, values };
     setPluginWiz({ sel }); setPreviewHint(null);
     pluginPreview(sel, 0);
@@ -549,6 +557,7 @@ export function useWizards(deps: WizardsDeps) {
   const onPluginChange = (values: Values) => {
     if (!pluginWiz?.sel) return;
     const sel = { ...pluginWiz.sel, values };
+    if (values.place !== pluginWiz.sel.values.place) rememberPlace(`${sel.pluginId}/${sel.generatorId}`, values.place as string);
     setPluginWiz({ sel }); setPluginRead(null);
     pluginPreview(sel);
   };
@@ -713,7 +722,7 @@ export function useWizards(deps: WizardsDeps) {
   // The Tray wizard: every change previews the tray (the same features the Script tab's gridTray() makes); Add tray commits them as one folder, one undo step.
   const onTrayDraft = (next: TrayParams) => {
     if (!doc || trayIssue(next)) return;
-    void controller.preview(trayOps(doc as never, next), 700).then(onPreviewResult);
+    void controller.preview(trayOps(doc as never, next), 700).then((r) => { const h = trayOverlapHint(r as never, next); onPreviewResult(h ? { ...r, hint: h } : r); });
   };
   const onTrayCancel = async () => {
     await controller.cancelPreview();
@@ -726,7 +735,7 @@ export function useWizards(deps: WizardsDeps) {
     try { ops = trayOps(doc as never, next); } catch (e) { setPreviewHint((e as Error).message); return; }
     await controller.cancelPreview();
     const r = await timed(() => controller.commit(ops, "tray"));
-    if (!r.ok) { setPreviewHint(t("tray.failed", { reason: r.hints?.map((h) => h.hint).join("; ") || (r as { schemaError?: string }).schemaError || "edit failed" })); return; }
+    if (!r.ok) { setPreviewHint(trayOverlapHint(r as never, next) ?? t("tray.failed", { reason: r.hints?.map((h) => h.hint).join("; ") || (r as { schemaError?: string }).schemaError || "edit failed" })); return; }
     store.notify(t("tray.created"), 'success');
     setTrayWiz(null); setPreviewHint(null); setLeftTab("Features");
     redraw((n) => n + 1);
@@ -895,7 +904,7 @@ export function useWizards(deps: WizardsDeps) {
     if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true });
     revealLeft();
     setEditingId(null); setEditingMaterial(false); setDraft({}); setPreviewHint(null); setPropWiz(null); setImpWiz(null); setKnurlWiz(null); setBearingWiz(null); setBikeWiz(null); setScrewWiz(null); setWasherWiz(null); setSpringWiz(null); setFastenerWiz(null); setFastenWiz(null); setTrayWiz(null);
-    setCaseWiz({ params: { ...DEFAULT_CASE } });
+    setCaseWiz({ params: caseFor(docUpAxis(doc) ?? loadNavPrefs().upAxis) });
     setLeftTab("Editor");
   };
   const openSpring = () => {
@@ -1261,7 +1270,7 @@ export function useWizards(deps: WizardsDeps) {
     <CaseWizard key="case" params={caseWiz.params} hasOthers={doc.features.length > 0} onDraft={onCaseDraft} onApply={onCaseApply} onCancel={onCaseCancel} hint={previewHint} />
   ) : null;
   const pluginEditor = pluginWiz && doc ? (
-    <PluginPanel key="plugins" registry={pluginRegistry} manager={pluginManager} onInstalled={() => setPluginTick((n) => n + 1)} onOpenHub={() => setHubOpen(true)} sel={pluginWiz.sel} onPick={onPluginPick} onChange={onPluginChange} onApply={onPluginApply} onRun={onPluginRun} readResult={pluginRead} readBusy={pluginReadBusy} pickField={pluginPick} onPickField={setPluginPick} onBack={onPluginBack} onCancel={onPluginCancel} hint={previewHint} note={pluginNote} busy={pluginBusy} sketches={pluginWiz.sel && pluginRegistry.find(pluginWiz.sel.pluginId, pluginWiz.sel.generatorId)?.decl.params.some((x) => x.accept?.includes('sketch') || x.accept?.includes('profile')) ? docSketches(doc?.features ?? [], sketchShapes as never) : undefined} />
+    <PluginPanel key="plugins" registry={pluginRegistry} manager={pluginManager} onInstalled={() => setPluginTick((n) => n + 1)} onOpenHub={() => setHubOpen(true)} sel={pluginWiz.sel} onPick={onPluginPick} onChange={onPluginChange} onApply={onPluginApply} onRun={onPluginRun} readResult={pluginRead} readBusy={pluginReadBusy} pickField={pluginPick} onPickField={setPluginPick} onBack={onPluginBack} onCancel={onPluginCancel} hint={previewHint} note={pluginNote} busy={pluginBusy} overlap={!!app.pluginLook?.overlap?.length} sketches={pluginWiz.sel && pluginRegistry.find(pluginWiz.sel.pluginId, pluginWiz.sel.generatorId)?.decl.params.some((x) => x.accept?.includes('sketch') || x.accept?.includes('profile')) ? docSketches(doc?.features ?? [], sketchShapes as never) : undefined} />
   ) : null;
   const trayEditor = trayWiz && doc ? (
     <TrayWizard key="tray" params={trayWiz.params} hasOthers={doc.features.length > 0} onDraft={onTrayDraft} onApply={onTrayApply} onCancel={onTrayCancel} hint={previewHint} />

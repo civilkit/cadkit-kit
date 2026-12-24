@@ -9,6 +9,7 @@ All of these are about geometry only. The app does not calculate strength, lubri
 - They live on the **Features** tab, **Create** group. The Gear button is a family: **Gear** (default, shortcut **Shift+Y**), **Gear pair**, **Propeller**, **Impeller**, **Knurl**, **Screw**, **Washer**, **Nut**, **Standoff**, **Heat-set insert**, **Spring**, **Case**, **Tray** and **Bearing** share one ribbon button, and the button shows the one you used last. You can also search for them with command search (**F**).
 - You need an open document. The commands are greyed out without one.
 - A live preview shows in the viewport while you change values.
+- Every wizard has the same panel as the feature editors: the green tick in the header (or **Enter**) adds the part, the cross (or **Escape**) cancels. The fields are in sections you can fold; a folded section shows a one-line summary, and the **?** on a section header explains it. **Placement** holds X, Y and Z of the part's reference point and the direction it extends.
 - A readout and checks show the derived numbers. Errors stop the build. Warnings do not.
 - The settings are stored on the part, so you can reopen the wizard later and change them. The features are regenerated from the settings, keeping their ids, so later features that refer to them keep working.
 
@@ -112,7 +113,7 @@ On the **Size** step, **Family** selects what kind of propeller you make. You ch
 | **Airfoil** | Fans, drones and aircraft: airfoil sections lofted into a blade. |
 | **Marine** | Boat propellers: the blade face lies on a helicoid, with the thickness on the back. |
 
-On the **Review** step, **Create** adds the propeller as one undo step. When you reopen a built propeller, the button says **Apply** and regenerates it.
+The green tick in the header adds the propeller as one undo step, from any step; **Back** and **Next** move between the steps. When you reopen a built propeller, the tick applies the change and regenerates it.
 
 The shaft axis is Z, the thrust is toward +Z, and the first blade lies along +X.
 
@@ -155,7 +156,7 @@ Drag a point on a graph up or down, or focus a point and use the arrow keys (hol
 
 #### Review step
 
-The readout gives the diameter, blade count, pitch, pitch-to-diameter ratio, section angles at the root, at 0.7 R and at the tip, and the blade area ratio. Checks list errors (these disable **Create**) and warnings, for example blades that overlap at the hub, a root deeper than the hub, or a tip too thin to print.
+The readout gives the diameter, blade count, pitch, pitch-to-diameter ratio, section angles at the root, at 0.7 R and at the tip, and the blade area ratio. Checks list errors (these grey out the tick) and warnings, for example blades that overlap at the hub, a root deeper than the hub, or a tip too thin to print.
 
 #### What is built, and how to edit it
 
@@ -276,7 +277,7 @@ The skeleton is a normal 3D sketch: drag its points, or edit them in the 3D Sket
 
 ## Bearings
 
-**Bearing** adds a ball bearing as ordinary features: an inner ring, an outer ring and, for an open bearing, the balls. Start it from **Features > Create**, command search, or the Catalog: **Primitives** tab, **Generators**, **Bearing**. The live preview shows the bearing before **Add bearing** keeps it as one undo step.
+**Bearing** adds a ball bearing as ordinary features: an inner ring, an outer ring and, for an open bearing, the balls. Start it from **Features > Create**, command search, or the Catalog: **Primitives** tab, **Generators**, **Bearing**. The live preview shows the bearing before the tick (or **Enter**) keeps it as one undo step.
 
 The **Size** list holds the nominal ISO 15 dimensions (bore x outer diameter x width) of the miniature 6xx series (602 to 629), the MR miniature series (MR52 to MR149), the 60xx, 62xx and 63xx series (bores 10 to 60 mm) and some inch sizes (R2 with its 1/8 inch bore, R3, R4, R6, R8, R10, R12). Type in **Search** to narrow the list: `620` lists 6200 to 6209, `8x22` finds the 608, and a whole designation such as `6204-2RS` or `MR63ZZ` picks that size and its sides. Typing a bore, outer diameter or width by hand makes it a custom size.
 
@@ -303,7 +304,7 @@ In the Script tab: `part('Housing').bearing({ designation: '608', seal: '2RS', o
 
 ## Screws
 
-**Screw** adds a screw or bolt as ordinary features: one body for the head and shank, then cuts for the drive. Start it from **Features > Create**, command search, or the Catalog: **Primitives** tab, **Generators**, **Screw**. The preview shows the screw as you change the fields; **Add screw** keeps it as one undo step, and **Escape** or the cross cancels. It needs an open document, but no solid: the screw is placed at the numbers you give.
+**Screw** adds a screw or bolt as ordinary features: one body for the head and shank, then cuts for the drive. Start it from **Features > Create**, command search, or the Catalog: **Primitives** tab, **Generators**, **Screw**. The preview shows the screw as you change the fields; the tick (or **Enter**) keeps it as one undo step, and **Escape** or the cross cancels. It needs an open document, but no solid: the screw is placed at the numbers you give.
 
 ![The Screw wizard open in the left panel with an M3 pan-head screw previewed on the top plane, showing Size, Length, Head, Drive, Bearing face centre and Shank points.](../img/wizard-screw.png)
 
@@ -338,7 +339,7 @@ In the Script tab: `screw({ size: 'M5', length: 12, head: 'countersunk', origin:
 
 ## Washers
 
-**Washer** adds a flat or a spring (split) washer as ordinary features: one sketch and one extrude, a separate body, all in one tree folder named *Washer* (the next one *Washer 2*). Start it from **Features > Create**, command search, or the Catalog: **Primitives** tab, **Generators**, **Washer**. The preview shows the washer as you change the fields; **Add washer** keeps it as one undo step, and **Escape** or the cross cancels. It needs an open document, but no solid.
+**Washer** adds a flat or a spring (split) washer as ordinary features: one sketch and one extrude, a separate body, all in one tree folder named *Washer* (the next one *Washer 2*). Start it from **Features > Create**, command search, or the Catalog: **Primitives** tab, **Generators**, **Washer**. The preview shows the washer as you change the fields; the tick (or **Enter**) keeps it as one undo step, and **Escape** or the cross cancels. It needs an open document, but no solid.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -373,7 +374,7 @@ In the Script tab: `washer({ inner: 8.4, outer: 16, thickness: 1.6, origin: [0, 
 
 ## Nuts
 
-**Nut** adds a hexagon nut as ordinary features: a hexagonal prism as a separate body, the bore cut through it, and a revolve cut that chamfers the corners at 30 degrees on both faces. Start it from **Features > Create**, command search, or the Catalog: **Primitives** tab, **Generators**, **Nut**. The preview shows the nut as you change the fields; **Add nut** keeps it as one undo step, and **Escape** or the cross cancels. Everything goes into one tree folder named *Nut* (the next one *Nut 2*), and the body has the same name.
+**Nut** adds a hexagon nut as ordinary features: a hexagonal prism as a separate body, the bore cut through it, and a revolve cut that chamfers the corners at 30 degrees on both faces. Start it from **Features > Create**, command search, or the Catalog: **Primitives** tab, **Generators**, **Nut**. The preview shows the nut as you change the fields; the tick (or **Enter**) keeps it as one undo step, and **Escape** or the cross cancels. Everything goes into one tree folder named *Nut* (the next one *Nut 2*), and the body has the same name.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -408,7 +409,7 @@ In the Script tab: `nut({ size: 'M5', type: 'thin', thread: 'modeled', clearance
 | Thread, Print clearance | As for the nut. On a stud a positive clearance makes the stud thinner. | Plain bore |
 | First end centre X, Y, Z, Standoff extends | Where the first end sits and which way the standoff extends from it. | 0, 0, 0, Up (+Z) |
 
-The wizard checks what it can without the kernel: the threads must not meet (twice the thread length less than the length for female-female, the thread length less than the length for male-female), and the wall must be at least 0.5 mm, so the outside size is at least the nominal diameter plus 1 mm. A problem blocks **Add standoff** and says what to change. The outside sizes are typical catalogue values, not a standard: round standoffs of one thread size are sold in several diameters, so enter the one you buy. The ends are square (no chamfers) and the stud is a plain cylinder at the nominal diameter.
+The wizard checks what it can without the kernel: the threads must not meet (twice the thread length less than the length for female-female, the thread length less than the length for male-female), and the wall must be at least 0.5 mm, so the outside size is at least the nominal diameter plus 1 mm. A problem blocks the tick and says what to change. The outside sizes are typical catalogue values, not a standard: round standoffs of one thread size are sold in several diameters, so enter the one you buy. The ends are square (no chamfers) and the stud is a plain cylinder at the nominal diameter.
 
 In the Script tab: `standoff({ size: 'M3', length: 12, kind: 'hex', ends: 'male-female', threadLength: 6, origin: [20, 10, 1.6] })`.
 
@@ -455,11 +456,11 @@ These three wizards always start from the defaults and do not reopen from the tr
 
 ## Springs
 
-**Spring** adds a coil spring as ordinary features: one wire swept along a helix, as a separate body in one tree folder named *Spring* (the next one *Spring 2*). Start it from **Features > Create**, command search, or the Catalog. The preview shows the spring as you change the fields; **Add spring** keeps it as one undo step, and **Escape** or the cross cancels. The wizard shows the geometry it derives (the pitch, the gap between turns, the mean diameter and the length of wire for a compression spring; the overall length for an extension spring; the angle between the legs for a torsion spring) and refuses values that would make the turns touch.
+**Spring** adds a coil spring as ordinary features: one wire swept along a helix, as a separate body in one tree folder named *Spring* (the next one *Spring 2*). Start it from **Features > Create**, command search, or the Catalog. The preview shows the spring as you change the fields; the tick (or **Enter**) keeps it as one undo step, and **Escape** or the cross cancels. The wizard shows the geometry it derives (the pitch, the gap between turns, the mean diameter and the length of wire for a compression spring; the overall length for an extension spring; the angle between the legs for a torsion spring) and refuses values that would make the turns touch.
 
 | Field | What it does | Default |
 | --- | --- | --- |
-| Type | **Compression**, **Extension (hooks)** or **Torsion (legs)**. | Compression |
+| Type | **Compression**, **Extension** (a hook at each end) or **Torsion** (a leg at each end). | Compression |
 | Outer diameter | The outside diameter of the coil, measured over the wire. An extension spring needs more than three times the wire diameter, for the hook bends. | |
 | Wire diameter | The diameter of the wire. | |
 | Free length | Compression only: the length with no load, end to end, wire included. | |
@@ -498,9 +499,9 @@ In the Script tab: `spring({ outer: 12, wire: 1, length: 30, coils: 8, ends: 'gr
 | Drawer width, depth, height | The inside size of your drawer in mm (0 = skip). The panel shows how many units it takes across and along, the height in units, and the space left over; **Fill the drawer length** sets the length (and the height) to it. A part of n units is *n x 42 - 0.5* mm, so a 480 mm drawer takes 11 units and leaves 18.5 mm. Tick **half units** to fill more of it. | Not given |
 | Printer, Bed | Bambu X1 Carbon (256 mm), Creality K1 Max (300 mm) or Custom. The panel warns when the longest side is longer than the bed. | 256 mm |
 | Grid unit, Height unit, Tolerance | The sizes of the grid, so other grids work too. | 42, 7, 0.5 mm |
-| Name, Bottom face centre X, Y, Z | The body name and where the tray stands; it rises along +Z. | Tray, 0, 0, 0 |
+| Name, Placement X, Y, Z | The body name and where the tray stands (the centre of its bottom face); it rises along +Z. | Tray, 0, 0, 0 |
 
-Checks in plain words block the preview and **Add tray** until the numbers work: a half unit that is not a half, a wall under 0.4 mm, a scoop that is wider than the cavity or deeper than it, a floor too thin for the magnet holes. The tray is its own body and leaves the bodies already in the document alone.
+Checks in plain words block the preview and the tick until the numbers work: a half unit that is not a half, a wall under 0.4 mm, a scoop that is wider than the cavity or deeper than it, a floor too thin for the magnet holes. The tray is its own body and leaves the bodies already in the document alone.
 
 Not included yet: a stacking flange, dividers and labels, several narrow trays in one module, and splitting a tray longer than the bed into pieces that join.
 
@@ -508,7 +509,7 @@ In the Script tab: `gridTray({ widthUnits: 1, lengthUnits: 4, heightUnits: 4, sc
 
 ## Make a case
 
-**Case** makes a closed box with a lipped lid in one step: the outside size, the wall, where the lid starts and the lip, and you get two bodies, a base and a lid, in one tree folder named *Case* (the next one *Case 2*, with its bodies named *Base 2* and *Lid 2* when a Base and a Lid already exist). It does what takes several steps by hand and needs no selected face, which the **Shell** command does: two cups, each an outline extruded as its own body and shelled open on one face, a ring-shaped tongue on the rim of one and a matching groove in the rim of the other, and the lid placed on top of the base. Start it from **Features > Create**, command search, or the Catalog. The preview shows the base and the lid as you change the fields; **Add case** keeps them as one undo step, and **Escape** or the cross cancels.
+**Case** makes a closed box with a lipped lid in one step: the outside size, the wall, where the lid starts and the lip, and you get two bodies, a base and a lid, in one tree folder named *Case* (the next one *Case 2*, with its bodies named *Base 2* and *Lid 2* when a Base and a Lid already exist). It does what takes several steps by hand and needs no selected face, which the **Shell** command does: two cups, each an outline extruded as its own body and shelled open on one face, a ring-shaped tongue on the rim of one and a matching groove in the rim of the other, and the lid placed on top of the base. Start it from **Features > Create**, command search, or the Catalog. The preview shows the base and the lid as you change the fields; the tick keeps them as one undo step, and **Escape** or the cross cancels.
 
 | Field | What it does | Default |
 | --- | --- | --- |
@@ -523,9 +524,9 @@ In the Script tab: `gridTray({ widthUnits: 1, lengthUnits: 4, heightUnits: 4, sc
 | Clearance | The gap between tongue and groove on each side and at the top, in mm. 0.2 suits an FDM printer. | 0.2 |
 | Tongue on | **Lid** (the tongue stands out of the lid and the groove is in the base) or **Base**. | Lid |
 | Name of the base, Name of the lid | The names of the two bodies. | Base, Lid |
-| Bottom face centre X, Y, Z | Where the case stands: the centre of its bottom face. It rises along +Y from there: the floor is on the Top plane and the lid on top. | 0, 0, 0 |
+| Placement X, Y, Z | Where the case stands: the centre of its bottom face. It rises along the document's up axis (+Z in a Z-up part, +Y in a Y-up part), so the lid is on top. | 0, 0, 0 |
 
-The panel shows the heights of the two halves, where the cut is and the tongue and groove sizes. Checks in plain words block the preview and **Add case** until the numbers work: a wall under 0.4 mm, a side edge radius that is not more than the wall, a top edge radius above any of the limits in the table, a lid or a base not taller than the wall, a groove that would leave less than a wall under it, a tongue and its clearance on both sides as wide as the wall, or two halves with the same name.
+The panel shows the heights of the two halves, where the cut is and the tongue and groove sizes. Checks in plain words block the preview and the tick until the numbers work: a wall under 0.4 mm, a side edge radius that is not more than the wall, a top edge radius above any of the limits in the table, a lid or a base not taller than the wall, a groove that would leave less than a wall under it, a tongue and its clearance on both sides as wide as the wall, or two halves with the same name.
 
 With the defaults and a lid height of 15 mm, the case is the one built in [Cases and moulds](../modelling/cases-and-moulds.md): two valid bodies of 28 882.24 mm³ together. The case is its own pair of bodies and leaves the bodies already in the document alone, including an earlier case closed at the same height. The tongue is centred in the wall, with the clearance on both sides and above it: the nearest the two halves come to each other, apart from where the rims rest on each other, is the clearance (checked with **Evaluate > Overlap** and the clearance measurement).
 
@@ -550,7 +551,7 @@ In the Script tab: `caseBox({ width: 80, depth: 50, height: 30, wall: 2, lidHeig
    - **Use a heat-set insert instead**: shown for a blind hole. A blind hole in plastic wears when a screw is cut into it; this opens the **Heat-set insert** panel on the hole, with the nearest insert size picked. It only opens the panel: nothing is changed until you add the insert there. Tick **Also add the bolt** in that panel to get a bolt of the same size screwed into the insert.
    - **Head on the other end**: shown for a plain through hole, which opens on both sides.
    - **Holes**: the other holes to fasten in the same step. **N more identical holes on this plane** counts the holes with the same diameter, type (plain, counterbored, countersunk) and depth that open on the same plane, however they were made (a Hole feature, a pattern of it, a cut); it is on by default when there are any. Other selected holes, and the other holes of the pattern a hole belongs to, have boxes of their own and get their own size and length.
-3. **Add fasteners** (or **Enter**) adds everything as one undo step; **Escape** cancels.
+3. The tick (or **Enter**) adds everything as one undo step; **Escape** cancels.
 
 Each fastener is its own body in one tree folder named *Fasteners*: *Bolt*, *Washer*, *Washer (nut)* and *Nut*, numbered (*Bolt 1*, *Bolt 2* ...) when there are several holes. They sit on the hole axis with the head outside and the shank pointing into the part, and none of them cuts or fuses with the part, so the hole stays as it was. A hex head is built as a second body and united with the shank by name, which keeps it from fusing with the plate it sits on.
 

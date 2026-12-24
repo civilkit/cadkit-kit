@@ -8,13 +8,13 @@
 .mesh-import-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-4); }
 .mesh-import-checks li.ok { color: var(--ok, #2e8b57); }
 .mesh-import-check { display: flex; align-items: center; gap: 8px; }
-.mesh-panel .fedit-fld.sk3d-add { flex-direction: column; align-items: stretch; gap: 4px; }
-.mesh-panel .mesh-xyz { display: flex; gap: 4px; flex-wrap: wrap; }
-.mesh-panel .mesh-xyz input { width: 64px; min-width: 0; padding-inline: 4px; font-variant-numeric: tabular-nums; }
+.mesh-panel .mesh-xyz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.mesh-panel .mesh-xyz input { min-width: 0; padding-inline: 4px 18px; font-variant-numeric: tabular-nums; }
+.mesh-panel .mesh-xyz .fedit-unit { right: 5px; font-size: var(--fs-2); }
 .mesh-panel input[type="range"] { flex: 1; min-width: 80px; }
-.mesh-panel .mesh-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.mesh-panel .mesh-actions .fedit-card-btn { flex: 1 1 auto; min-height: 32px; }
-.mesh-panel .mesh-danger { color: var(--err, #c84b4b); }
+.mesh-panel .mesh-sub { padding-left: 10px; border-left: 2px solid var(--line); }
+.mesh-panel .mesh-footer { justify-content: flex-start; }
+.mesh-panel .mesh-footer-gap { flex: 1; }
 .mesh-pick-chip { position: absolute; left: 50%; transform: translateX(-50%); bottom: 64px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; max-width: min(560px, 94vw); padding: 8px 10px; border-radius: var(--r-3); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--e-2); }
 .mesh-pick-chip .mesh-pick-text { flex: 1 1 100%; text-align: center; font-size: var(--fs-4); }
 .ref-eye { background: none; border: 0; padding: 2px 4px; color: var(--muted, inherit); cursor: pointer; border-radius: var(--r-1); margin-left: auto; display: inline-flex; }
@@ -24,7 +24,6 @@
 @media (max-width: 600px) {
   .mesh-import-row { flex-direction: column; align-items: stretch; }
   .mesh-import-row select { width: 100%; }
-  .mesh-panel .mesh-xyz input { width: calc(33% - 4px); }
   .mesh-pick-chip { bottom: 84px; }
 }
 /* Convert mesh to solid: 13 px body in the app's secondary colour for notes, a result card first, the actions in a sticky footer */
@@ -90,3 +89,8 @@
 .m2s-panel .m2s-nav-right { display: flex; gap: 8px; }
 .m2s-panel .m2s-nav .m2s-accept:disabled { opacity: 1; color: var(--text-2); background: transparent; border-style: dashed; cursor: not-allowed; }
 .m2s-panel .m2s-accept-note { font-size: var(--fs-3); text-align: right; }
+.dlg.mesh-import { height: auto; }   /* the dvh rule of app.css would make it 560 px tall */
+.mesh-import-body.fedit { gap: 6px; }
+.mesh-panel .fedit-fld.bool { grid-template-columns: auto minmax(0, 1fr); }   /* the editor card's two-column grid would put the box in the label column */
+.mesh-panel .fedit-inline, .mesh-import .fedit-inline { display: flex; align-items: center; min-width: 0; }
+.mesh-panel .fedit-inline input, .mesh-import .fedit-inline input { flex: 1 1 auto; min-width: 0; }

@@ -15,9 +15,11 @@ function mount(params: WasherParams = DEFAULT_WASHER, hint?: string) {
   const q = (sel: string) => r.container.querySelector(sel) as HTMLElement;
   const input = (path: string) => r.container.querySelector(`[data-path="${path}"] input`) as HTMLInputElement;
   const select = (path: string) => r.container.querySelector(`[data-path="${path}"] select`) as HTMLSelectElement;
+  const seg = (path: string, v: string) => r.container.querySelector(`[data-path="${path}"] [data-value="${v}"]`) as HTMLButtonElement;
+  const segValue = (path: string) => r.container.querySelector(`[data-path="${path}"] [aria-checked="true"]`)?.getAttribute('data-value') ?? null;
   const rows = () => Array.from(r.container.querySelectorAll('[data-row]')).map((e) => e.getAttribute('data-row'));
   const filter = (v: string) => fireEvent.input(q('[data-testid="washer-size-filter"]'), { target: { value: v } });
-  return { r, drafts, applies, cancelled: () => cancelled, q, input, select, rows, filter };
+  return { r, drafts, applies, cancelled: () => cancelled, q, input, select, rows, filter , seg, segValue };
 }
 
 describe('SizePicker filter', () => {
@@ -45,7 +47,7 @@ describe('WasherWizard', () => {
     m.filter('zzz');
     expect(m.q('.size-picker-empty')).not.toBeNull();
     m.filter('');
-    fireEvent.change(m.select('kind'), { target: { value: 'spring' } });
+    fireEvent.click(m.seg('kind', 'spring'));
     expect(m.rows().every((id) => id!.startsWith('din127b'))).toBe(true);
     expect(m.drafts.at(-1)).toMatchObject({ kind: 'spring', inner: 8.1, outer: 14.8, thickness: 2, gap: 2 });
   });
@@ -71,11 +73,11 @@ describe('WasherWizard', () => {
   it('a gap field only for a spring washer, with the no-lift note', () => {
     const m = mount();
     expect(m.q('[data-path="gap"]')).toBeNull();
-    fireEvent.change(m.select('kind'), { target: { value: 'spring' } });
+    fireEvent.click(m.seg('kind', 'spring'));
     expect(m.q('[data-path="gap"]')).not.toBeNull();
     fireEvent.change(m.input('gap'), { target: { value: '3' } });
     expect(m.drafts.at(-1)?.gap).toBe(3);
-    expect(m.q('[data-testid="washer-flat-note"]').textContent).toMatch(/lift/);
+    expect(m.q('[data-testid="washer-flat-note"]').getAttribute('title')).toMatch(/lift/);
   });
   it('position and axis go into the draft', () => {
     const m = mount();
@@ -127,7 +129,7 @@ describe('WasherWizard: washer on a hole', () => {
     expect(m.drafts.at(-1)).toMatchObject({ inner: 8.4, outer: 16, thickness: 1.6, origin: [20, 15, 8], axis: 'pz', offset: 0 });
     expect(m.q('[data-row="iso7089-M8"]').getAttribute('aria-selected')).toBe('true');
     expect(m.q('[data-testid="washer-hole-size"]').getAttribute('data-fit')).toBe('contains');
-    expect(m.q('[data-testid="washer-hole-read"]').textContent).toMatch(/Hole 9 mm/);
+    expect(m.q('[data-testid="washer-hole"]').textContent).toMatch(/Hole 9 mm/);
   });
   it('a hole smaller than any clearance hole says the nearest size is used', () => {
     const m = mountPick();
@@ -144,7 +146,7 @@ describe('WasherWizard: washer on a hole', () => {
     expect(m.drafts.at(-1)).toMatchObject({ inner: 13, origin: [20, 15, 8] });   // still on the hole
     fireEvent.change(m.r.container.querySelector('[data-path="offset"] input') as HTMLInputElement, { target: { value: '0.5' } });
     expect(m.drafts.at(-1)).toMatchObject({ origin: [20, 15, 8.5], offset: 0.5 });
-    fireEvent.change(m.r.container.querySelector('[data-path="kind"] select') as HTMLSelectElement, { target: { value: 'spring' } });
+    fireEvent.click(m.r.container.querySelector('[data-path="kind"] [data-value="spring"]') as HTMLButtonElement);
     expect(m.drafts.at(-1)).toMatchObject({ kind: 'spring', inner: 10.2, origin: [20, 15, 8.5] });   // DIN 127 B M10
   });
   it('a through hole offers the other end', () => {

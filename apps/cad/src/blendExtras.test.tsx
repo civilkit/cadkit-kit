@@ -6,12 +6,15 @@ import type { PartDoc } from '@ck/part-model';
 import { optionsFor } from './FeatureOptions';
 import './i18n';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); try { localStorage.removeItem('kit.editor.collapsed'); } catch { /* */ } });
 type Wire = Record<string, unknown>;
 const doc = { features: [] } as unknown as PartDoc;
 function mount(feature: Wire) {
   const drafts: Wire[] = [];
   const r = render(<FeatureEditor feature={feature} onDraft={(d) => drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, doc)} />);
+  // the offsets and the setback sit in a section that starts closed: open it
+  const head = r.container.querySelector('[data-section="fillet.corners"] .fedit-sec-head, [data-section="chamfer.ends"] .fedit-sec-head');
+  if (head && head.getAttribute('aria-expanded') === 'false') fireEvent.click(head);
   const input = (path: string) => r.container.querySelector(`[data-path="${path}"] input`) as HTMLInputElement | null;
   const set = (path: string, v: string) => { const i = input(path)!; fireEvent.input(i, { target: { value: v } }); fireEvent.change(i, { target: { value: v } }); };
   return { ...r, drafts, input, set };

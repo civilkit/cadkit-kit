@@ -7,9 +7,9 @@
  *
  * Built from N lines sharing N vertex points (a closed profile), plus the centre as a free point. Constraints:
  * `equal refs=[lineA,lineB]` between consecutive sides (verified in solver.rs: for lines it equates lengths; N-1 of
- * them, so none is redundant) and, for an inscribed polygon with a committed radius, `distance refs=[centre,vertex0]`.
- * A committed radius on a circumscribed polygon, and any typed angle, pin the geometry only (no kernel constraint
- * expresses an apothem). With four or more sides a construction circle about the centre is added with every vertex
+ * them, so none is redundant) and, for a committed radius, `distance refs=[centre,vertex0]` (inscribed) or
+ * `pldist refs=[centre,side0]` (circumscribed: the apothem). A typed angle pins the geometry only. The mode is also a
+ * switch on the radius box (`toggle` id `mode`, a `field` event 1 = circumscribed, 0 = inscribed). With four or more sides a construction circle about the centre is added with every vertex
  * `pointOnCircle` on it (refs `[vertex, circle]`), so equal sides plus a common circle keep the polygon regular when
  * dragged (inscribed or circumscribed alike: the vertices of both lie on a circle). Sides < 3 or a zero radius is
  * refused with a hint.
@@ -58,18 +58,20 @@ function measure(s: PolygonState, settings: ToolSettings) {
 function view(state: PolygonState, draft: SketchDraft, settings: ToolSettings, hint?: string): ToolOutput<PolygonState> {
   if (!validSides(state.sides)) return { state, draft, preview: [], fields: [], hint: 'app.sketch.hint.sides' };
   const sidesField: FieldSpec = { id: 'sides', label: 'app.sketch.field.sides', value: state.sides, locked: false, unit: 'count' };
-  if (!state.centre || !state.cursor) return { state, draft, preview: [], fields: settings.onViewValues === 'off' ? [] : [sidesField], hint };
+  const h = hint ?? 'app.sketch.hint.polygon';
+  if (!state.centre || !state.cursor) return { state, draft, preview: [], fields: settings.onViewValues === 'off' ? [] : [sidesField], hint: h };
   const r = measure(state, settings);
   const c = state.centre.at;
   const v = r.len > 1e-9 ? polygonVertices(c, r.len, r.ang, state.sides, state.mode) : [];
   const edges = v.map((a, i) => ({ kind: 'line' as const, a, b: v[(i + 1) % v.length] }));
   const shapes = r.len > 1e-9 ? [{ kind: 'circle' as const, c, r: r.len }, ...edges] : edges;
   const fields: FieldSpec[] = settings.onViewValues === 'off' ? [] : [
-    { id: 'r', label: state.mode === 'inscribed' ? 'app.sketch.field.circumradius' : 'app.sketch.field.apothem', value: r.len, locked: state.locked.r !== undefined, unit: 'length' },
+    { id: 'r', label: state.mode === 'inscribed' ? 'app.sketch.field.circumradius' : 'app.sketch.field.apothem', value: r.len, locked: state.locked.r !== undefined, unit: 'length',
+      toggle: { id: 'mode', on: state.mode === 'circumscribed', label: 'app.sketch.field.polyMode', tip: state.mode === 'inscribed' ? 'app.sketch.field.polyMode.tipOff' : 'app.sketch.field.polyMode.tipOn' } },
     { id: 'ang', label: 'app.sketch.field.angle', value: r.ang, locked: state.locked.ang !== undefined, unit: 'angle' },
     sidesField,
   ];
-  return { state, draft, preview: shapes, fields, hint };
+  return { state, draft, preview: shapes, fields, hint: h };
 }
 
 function commit(state: PolygonState, draft: SketchDraft, settings: ToolSettings): ToolOutput<PolygonState> {
@@ -90,7 +92,7 @@ function commit(state: PolygonState, draft: SketchDraft, settings: ToolSettings)
     d = { ...circle.draft, entities: circle.draft.entities.map((e) => (e.id === circle.id ? { ...e, construction: true } : e)) };
     for (const v of ids) d = addConstraintOf(d, 'pointOnCircle', [v, circle.id]);
   }
-  if (state.mode === 'inscribed' && state.locked.r !== undefined) d = addConstraintOf(d, 'distance', [c, ids[0]], state.locked.r);
+  if (state.locked.r !== undefined) d = state.mode === 'inscribed' ? addConstraintOf(d, 'distance', [c, ids[0]], state.locked.r) : addConstraintOf(d, 'pldist', [c, lines[0]], state.locked.r);
   return view(reset(state), d, settings);
 }
 
@@ -106,6 +108,7 @@ export const polygonTool: Tool<PolygonState> = {
         return commit(w, draft, settings);
       }
       case 'field': {
+        if (ev.id === 'mode') return view({ ...state, mode: ev.value ? 'circumscribed' : 'inscribed' }, draft, settings);
         if (ev.id === 'sides') {
           if (ev.value === null || !Number.isFinite(ev.value)) return view(state, draft, settings);
           return view({ ...state, sides: Math.round(ev.value) }, draft, settings);

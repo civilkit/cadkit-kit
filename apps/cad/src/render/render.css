@@ -6,6 +6,11 @@
 .render-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .render-row select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--r-2); min-width: 190px; }
 .render-note { color: var(--text-2); display: block; margin: 8px 0 0; }
+.render-row select { background: var(--panel); color: var(--text); min-height: 28px; }
+.render-more { margin-top: 4px; color: var(--text-2); }
+.render-more > summary { cursor: pointer; font-size: var(--fs-3); padding: 4px 0; list-style-position: inside; }
+.render-more > summary:hover { color: var(--text); }
+.render-more .render-note { margin-top: 6px; }
 .render-warn { color: var(--err); margin: 8px 0 0; }
 .render-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .render-progress progress { width: 100%; }

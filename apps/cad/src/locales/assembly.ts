@@ -6,6 +6,7 @@ export const assemblyStrings: Record<string, string> = {
   'asm.sec.parts': 'Parts', 'asm.sec.mates': 'Mates', 'asm.sec.interference': 'Interference', 'asm.sec.bom': 'BOM', 'asm.sec.explode': 'Explode',
   'asm.noDoc': 'Open or start a part first.',
   // parts
+  'asm.part.editPartShort': 'Edit part', 'asm.refresh.oneShort': 'Refresh', 'asm.insert.fixedShort': 'Fixed', 'asm.insert.fixedSub': 'Stays put; mated parts move to it',
   'asm.insert.title': 'Insert part', 'asm.insert.sample': 'Sample part', 'asm.insert.choose': 'Choose a part...', 'asm.insert.file': 'Open a .ckpart file...',
   'asm.insert.go': 'Insert', 'asm.insert.fixed': 'Fixed (does not move when mated)', 'asm.insert.loading': 'Reading the part...',
   'asm.insert.failed': 'Could not read that part: {message}', 'asm.insert.notPart': 'That file is not a part file.', 'asm.insert.inserted': 'Inserted {name}.',
@@ -35,7 +36,7 @@ export const assemblyStrings: Record<string, string> = {
   // mates
   'asm.mate.title': 'Mates', 'asm.mate.new': 'New mate', 'asm.mate.edit': 'Edit', 'asm.mate.delete': 'Delete', 'asm.mate.empty': 'No mates. Add one to place a component against another.',
   'asm.mate.kind': 'Kind', 'asm.mate.apply': 'Apply', 'asm.mate.update': 'Update', 'asm.mate.cancel': 'Cancel', 'asm.mate.preview': 'Preview', 'asm.mate.flip': 'Flip',
-  'asm.mate.name': 'Name', 'asm.mate.pick': 'Pick', 'asm.mate.picking': 'Picking... click in the model', 'asm.mate.unpicked': 'not picked', 'asm.mate.pickWrong.round': 'Pick a round face, or the rim of one.', 'asm.mate.pickWrong.face': 'Pick a face.',
+  'asm.mate.name': 'Name', 'asm.mate.pick': 'Pick', 'asm.mate.picking': 'Picking...', 'asm.mate.testDriveTip': 'Drag to try the drive: the model previews the motion. Apply keeps the value.', 'asm.mate.unpicked': 'not picked', 'asm.mate.pickWrong.round': 'Pick a round face, or the rim of one.', 'asm.mate.pickWrong.face': 'Pick a face.',
   'asm.mate.ref.face': 'Face', 'asm.mate.ref.axis': 'Round face (axis)', 'asm.mate.ref.plane': 'Plane', 'asm.mate.ref.a': 'First', 'asm.mate.ref.b': 'Second', 'asm.mate.ref.c': 'Third',
   'asm.mate.param.distance': 'Distance', 'asm.mate.param.angle': 'Angle', 'asm.mate.param.min': 'Minimum', 'asm.mate.param.max': 'Maximum', 'asm.mate.param.pitch': 'Pitch', 'asm.mate.param.ratio': 'Ratio',
   'asm.mate.group.connector': 'Connector joints',
@@ -50,7 +51,7 @@ export const assemblyStrings: Record<string, string> = {
   'asm.mate.chooseConnector': 'Choose a connector...',
   'asm.mate.noConnectors': 'No mate connectors found. Add a Mate connector feature to a part first.',
   'asm.mate.connectorHint': 'Choose one mate connector on each component. Offset and Rotate Z adjust the joint in the first connector frame.',
-  'asm.mate.param.offset': 'Offset (mm)',
+  'asm.mate.param.offset': 'Offset',
   'asm.mate.ptip.offset': 'Local translation [X, Y, Z] in the first connector frame (mm).',
   'asm.mate.param.rotateZ': 'Rotate Z',
   'asm.mate.ptip.rotateZ': 'Rotation about the connector Z axis (degrees).',
@@ -60,6 +61,8 @@ export const assemblyStrings: Record<string, string> = {
   'asm.mate.blocked.same': 'These two faces already have a mate between them. Edit or remove that mate first.',
   'asm.mate.blocked.locked': 'These two parts are already locked together. Remove the lock mate first.',
   'asm.mate.suggest': 'Mate: {kind}',
+  'asm.mate.titleNew': 'New mate', 'asm.mate.titleEdit': 'Edit mate', 'asm.mate.sec.refs': 'References', 'asm.mate.sec.values': 'Values',
+  'asm.mate.noConnectorsShort': 'No part in this assembly has a mate connector. Add one to a part first.', 'asm.mate.needsConnectors': 'needs connectors',
   'asm.mate.kind.unknown': 'Unknown kind {kind}',
   'asm.mate.err.kind': 'Choose a mate kind.', 'asm.mate.err.pending': 'The kernel does not solve this kind yet.', 'asm.mate.err.refs': 'Pick every reference first.',
   'asm.mate.err.same': 'Pick different faces.', 'asm.mate.err.value': 'Enter a number.',
@@ -101,14 +104,17 @@ export const assemblyStrings: Record<string, string> = {
   // interference
   'asm.int.title': 'Interference check', 'asm.int.run': 'Check', 'asm.int.running': 'Checking...', 'asm.int.clean': 'No interference between the {n} bodies.',
   'asm.int.single': 'Only one body: nothing to compare.', 'asm.int.none': 'Not checked yet.', 'asm.int.stale': 'Out of date: the assembly changed.', 'asm.int.volume': '{v} mm³', 'asm.int.intended': '{v} mm³, intended',
+  'asm.int.help': 'Finds the parts that overlap in the assembled position and the volume they share. Mark a pair as intended (a press fit) to keep it out of the count.',
   'asm.int.count': '{n} pair(s) interfere', 'asm.int.pair': '{a} ∩ {b}', 'asm.int.failed': 'could not be checked ({code})',
   // bom
   'asm.bom.title': 'Bill of materials', 'asm.bom.empty': 'No components to list.', 'asm.bom.no': 'No.', 'asm.bom.part': 'Part', 'asm.bom.qty': 'Qty', 'asm.bom.material': 'Material',
   'asm.bom.massEach': 'Mass each', 'asm.bom.massTotal': 'Mass total', 'asm.bom.total': 'Total', 'asm.bom.csv': 'Save CSV', 'asm.bom.copyText': 'Copy text', 'asm.bom.saveText': 'Save text', 'asm.bom.copied': 'Copied the bill of materials as text.', 'asm.bom.copyFailed': 'Could not copy.', 'asm.bom.fileText': 'bom.txt', 'asm.bom.saved': 'Saved {name}.', 'asm.bom.measuring': 'Measuring parts...',
+  'asm.bom.summary': '{n} items', 'asm.bom.export': 'Export',
   'asm.bom.noMass': 'No density known for the part material: mass is not shown.', 'asm.bom.file': 'bom.csv',
   'asm.bom.partial': 'Not every part builds ({names}): the masses and the total leave out what does not build.',
   // explode
   'asm.exp.title': 'Exploded view', 'asm.exp.spread': 'Spread', 'asm.exp.dir': 'Direction', 'asm.exp.auto': 'Away from the middle', 'asm.exp.x': 'X axis', 'asm.exp.y': 'Y axis', 'asm.exp.z': 'Z axis',
-  'asm.exp.reset': 'Reset', 'asm.exp.drag': 'Move a component along an axis', 'asm.exp.comp': 'Component', 'asm.exp.axis': 'Axis', 'asm.exp.offset': 'Offset (mm)',
+  'asm.exp.reset': 'Reset', 'asm.exp.drag': 'Move a component along an axis', 'asm.exp.comp': 'Component', 'asm.exp.axis': 'Axis', 'asm.exp.offset': 'Offset',
+  'asm.exp.offsetSlider': 'Drag the offset',
   'asm.exp.note': 'Display only. The arrangement is saved with the file; measuring, mass and export use the assembled positions.',
 };

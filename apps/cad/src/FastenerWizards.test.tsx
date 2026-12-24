@@ -14,7 +14,9 @@ function mount<P>(C: (p: never) => unknown, params: P, extra: Record<string, unk
   const q = (sel: string) => r.container.querySelector(sel) as HTMLElement;
   const input = (path: string) => r.container.querySelector(`[data-path="${path}"] input`) as HTMLInputElement;
   const select = (path: string) => r.container.querySelector(`[data-path="${path}"] select`) as HTMLSelectElement;
-  return { r, drafts, applies, cancelled: () => cancelled, q, input, select };
+  const seg = (path: string, v: string) => r.container.querySelector(`[data-path="${path}"] [data-value="${v}"]`) as HTMLButtonElement;
+  const segValue = (path: string) => r.container.querySelector(`[data-path="${path}"] [aria-checked="true"]`)?.getAttribute('data-value') ?? null;
+  return { r, drafts, applies, cancelled: () => cancelled, q, input, select , seg, segValue };
 }
 
 describe('NutWizard', () => {
@@ -22,8 +24,8 @@ describe('NutWizard', () => {
     const m = mount<NutParams>(NutWizard, DEFAULT_NUT);
     expect(m.drafts).toHaveLength(1);
     expect(m.q('[data-testid="nut-summary"]').textContent).toContain('ISO 4032');
-    expect(m.q('[data-testid="nut-summary"]').textContent).toContain('13 mm across flats');
-    expect(m.q('[data-testid="nut-unverified"]').textContent).toMatch(/not yet checked/);
+    expect(m.q('[data-testid="nut-summary"]').textContent).toContain('Across flats13 mm');
+    expect(m.q('[data-testid="nut-unverified"]').getAttribute('title')).toMatch(/not yet checked/);
     expect(m.input('clearance')).toBeNull();   // only a modelled thread has a print clearance
   });
   it('every valid change drafts the whole record; style 2 drops the sizes below M5', () => {
@@ -70,7 +72,7 @@ describe('StandoffWizard', () => {
   it('takes the table values of a size and of a shape', () => {
     const m = mount<StandoffParams>(StandoffWizard, DEFAULT_STANDOFF);
     expect(m.input('outer').value).toBe('6');
-    fireEvent.change(m.select('kind'), { target: { value: 'hex' } });
+    fireEvent.click(m.seg('kind', 'hex'));
     expect(m.drafts.at(-1)).toMatchObject({ kind: 'hex', outer: 5.5 });
     fireEvent.change(m.input('length'), { target: { value: '30' } });
     fireEvent.change(m.select('size'), { target: { value: 'M5' } });
@@ -83,10 +85,10 @@ describe('StandoffWizard', () => {
     expect(m.drafts.length).toBe(before);
     expect(m.q('[data-issue="threadMeet"]').textContent).toMatch(/at most 5 mm/);
     expect((m.q('[data-testid="standoff-apply"]') as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(m.select('ends'), { target: { value: 'male-female' } });   // one thread: 6 mm in 10 mm is fine
+    fireEvent.click(m.seg('ends', 'male-female'));   // one thread: 6 mm in 10 mm is fine
     expect(m.q('[data-issue]')).toBeNull();
     expect(m.drafts.at(-1)).toMatchObject({ ends: 'male-female', length: 10 });
-    expect(m.q('[data-testid="standoff-summary"]').textContent).toContain('Overall length 16 mm');
+    expect(m.q('[data-testid="standoff-summary"]').textContent).toContain('Overall length16 mm');
   });
   it('Add applies; Escape cancels', () => {
     const m = mount<StandoffParams>(StandoffWizard, DEFAULT_STANDOFF);
@@ -101,8 +103,8 @@ describe('InsertWizard', () => {
   it('shows the table row of a size and the press fit', () => {
     const m = mount<InsertParams>(InsertWizard, DEFAULT_INSERT);
     expect(m.input('holeDiameter').value).toBe('4');
-    expect(m.q('[data-testid="insert-summary"]').textContent).toContain('0.3 mm bigger');
-    expect(m.q('[data-testid="insert-unverified"]').textContent).toMatch(/typical catalogue values/);
+    expect(m.q('[data-testid="insert-summary"]').textContent).toContain('Press fit, each side0.3 mm');
+    expect(m.q('[data-testid="insert-unverified"]').getAttribute('title')).toMatch(/typical catalogue values/);
     fireEvent.change(m.select('size'), { target: { value: 'M5' } });
     expect(m.drafts.at(-1)).toMatchObject({ size: 'M5', outer: 6.4, length: 9.5, holeDiameter: 5.8, holeDepth: 11 });
   });

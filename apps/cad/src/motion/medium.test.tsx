@@ -34,7 +34,8 @@ describe('a driver starts at the mate\'s own value (M1)', () => {
     const { store } = await ready({ solve: at3() });
     const host = await mount(<MotionPanel store={store} />);
     expect((host.querySelector('[data-driver="F3"] input[type=range]') as HTMLInputElement).value).toBe('3');
-    expect(host.querySelector('[data-driver="F3"] .mtl-num')!.textContent).toContain('3.00 mm');
+    expect((host.querySelector('[data-driver="F3"] input[type=number]') as HTMLInputElement).value).toBe('3');
+    expect(host.querySelector('[data-driver="F3"] .fedit-unit')!.textContent).toBe('mm');
   });
   it('Find limits sweeps from 3, and a first key at a later time starts at 3', async () => {
     const { store, calls } = await ready({ solve: at3() });

@@ -39,7 +39,7 @@ describe('ScrewWizard', () => {
   });
   it('says the cross and Torx drives are approximations, and offers no thread option', () => {
     const m = mount();
-    expect(m.q('[data-testid="screw-approx"]').textContent).toMatch(/approximation/);
+    expect(m.q('[data-testid="screw-approx"]').textContent).toMatch(/approximate/);
     fireEvent.change(m.select('drive'), { target: { value: 'hex' } });
     expect(m.q('[data-testid="screw-approx"]')).toBeNull();
     expect(m.q('[data-path="thread"]')).toBeNull();

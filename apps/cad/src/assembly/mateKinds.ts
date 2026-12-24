@@ -66,7 +66,8 @@ export const MATE_KINDS: MateKindDef[] = [
   row('planar', 'connector', '\u25A1', { refs: CONN_AB(), params: [...CONN_MODS] }),
   row('coincident', 'standard', '\u2550'),
   row('parallel', 'standard', '\u2225'),
-  row('concentric', 'standard', '\u25CE', { refs: AB('axis') }),
+  // no Flip: the kernel keeps the alignment the part starts in and ignores flip on a concentric mate
+  row('concentric', 'standard', '\u25CE', { refs: AB('axis'), flip: false }),
   row('distance', 'standard', '\u2194', { params: [P('distance', 'length', 0)] }),
   row('angle', 'standard', '\u2220', { params: [P('angle', 'angle', 90)], flipLabel: true }),
   row('perpendicular', 'standard', '\u27C2', { flip: false }),
@@ -105,10 +106,14 @@ export const MATE_KINDS: MateKindDef[] = [
 export const mateKind = (id: string): MateKindDef | undefined => MATE_KINDS.find((k) => k.id === id);
 export const isConnectorMateKind = (id: string): boolean => mateKind(id)?.group === 'connector';
 export const offeredKinds = (): MateKindDef[] => MATE_KINDS.filter((k) => !k.pending);
-export const KIND_GROUPS: MateKindDef['group'][] = ['connector', 'standard', 'advanced', 'mechanical'];
+// menu order: face mates first (they work on any part); connector joints last, they need mate connectors on the parts
+export const KIND_GROUPS: MateKindDef['group'][] = ['standard', 'advanced', 'mechanical', 'connector'];
 
-/** What the editor holds while a mate is made or edited. */
-export interface MateDraft { kind: string; refs: Partial<Record<RefKey, string>>; flip: boolean; params: Record<string, number>; choice: string; name: string }
+/** What the editor holds while a mate is made or edited. A value is a number or an expression (`=pitch*2`), which the kernel evaluates. */
+export interface MateDraft { kind: string; refs: Partial<Record<RefKey, string>>; flip: boolean; params: Record<string, number | string>; choice: string; name: string }
+/** The value is set: a finite number, or an expression string. */
+export const hasValue = (x: unknown): boolean => (typeof x === 'number' ? Number.isFinite(x) : typeof x === 'string' && /^=.+/.test(x.trim()));
+const num = (x: unknown): number => (typeof x === 'number' ? x : NaN);
 
 export function newDraft(kind = 'coincident'): MateDraft {
   const k = mateKind(kind) ?? MATE_KINDS[0];
@@ -129,7 +134,7 @@ export function draftOf(f: Record<string, unknown>): MateDraft {
       const v = f[p.vec.key];
       if (Array.isArray(v) && typeof v[p.vec.i] === 'number') d.params[p.key] = v[p.vec.i] as number;
       else if (p.vec.allowZero && typeof v === 'number' && Number.isFinite(v)) d.params[p.key] = p.vec.i === 2 ? v : 0;
-    } else if (typeof f[p.key] === 'number') d.params[p.key] = f[p.key] as number;
+    } else if (typeof f[p.key] === 'number' || (typeof f[p.key] === 'string' && hasValue(f[p.key]))) d.params[p.key] = f[p.key] as number | string;
   }
   if (k?.choice && typeof f[k.choice.key] === 'string') d.choice = f[k.choice.key] as string;
   d.name = typeof f.name === 'string' ? f.name : '';
@@ -141,10 +146,10 @@ const vecSet = (d: MateDraft, key: string): number[] | null => {
   const ps = (k?.params ?? []).filter((p) => p.vec?.key === key).sort((p, q) => p.vec!.i - q.vec!.i);
   if (ps.length !== 3) return null;
   if (ps[0].vec?.allowZero) {
-    const vals = ps.map((p) => (Number.isFinite(d.params[p.key]) ? d.params[p.key] : 0));
+    const vals = ps.map((p) => (Number.isFinite(num(d.params[p.key])) ? num(d.params[p.key]) : 0));
     return vals.some((x) => x !== 0) ? vals : null;
   }
-  const comps = ps.map((p) => d.params[p.key]);
+  const comps = ps.map((p) => num(d.params[p.key]));
   return comps.every((x) => Number.isFinite(x)) ? comps : null;
 };
 
@@ -156,14 +161,14 @@ export function draftProblem(d: MateDraft): string | null {
   for (const r of k.refs) if (!r.optional && !d.refs[r.key]) return 'asm.mate.err.refs';
   const vals = k.refs.map((r) => d.refs[r.key]).filter((x): x is string => !!x);
   if (new Set(vals).size !== vals.length) return 'asm.mate.err.same';
-  for (const p of k.params) if (!p.optional && !Number.isFinite(d.params[p.key])) return 'asm.mate.err.value';
+  for (const p of k.params) if (!p.optional && !hasValue(d.params[p.key])) return 'asm.mate.err.value';
   const vecs = (k.params.filter((p) => p.vec && !p.vec.allowZero).map((p) => p.vec!.key));
   for (const key of new Set(vecs)) {
-    const given = k.params.filter((p) => p.vec?.key === key && Number.isFinite(d.params[p.key])).length;
+    const given = k.params.filter((p) => p.vec?.key === key && Number.isFinite(num(d.params[p.key]))).length;
     if (given !== 0 && given !== 3) return 'asm.mate.err.vec';
     if (given === 3 && !vecSet(d, key)!.some((x) => x !== 0)) return 'asm.mate.err.vec';
   }
-  const v = d.params;
+  const v = Object.fromEntries(Object.entries(d.params).map(([key, x]) => [key, num(x)]));   // the checks below are on plain numbers; an expression is the kernel's to check
   if (k.id === 'gear' && v.ratio === 0) return 'asm.mate.err.ratio';
   if (k.id === 'screw' && v.pitch === 0) return 'asm.mate.err.pitch';
   if (k.id === 'rackPinion' && !(v.radius > 0)) return 'asm.mate.err.radius';
@@ -185,7 +190,7 @@ export function mateFeature(d: MateDraft): Record<string, unknown> {
   if (k.choice) f[k.choice.key] = d.choice;
   for (const p of k.params) {
     if (p.vec) continue;
-    if (p.optional && !Number.isFinite(d.params[p.key])) continue;
+    if (p.optional && !hasValue(d.params[p.key])) continue;
     f[p.key] = d.params[p.key];
   }
   for (const key of new Set(k.params.filter((p) => p.vec).map((p) => p.vec!.key))) { const v = vecSet(d, key); if (v) f[key] = v; }

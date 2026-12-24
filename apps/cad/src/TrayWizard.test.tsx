@@ -13,7 +13,9 @@ function mount(params: TrayParams = DEFAULT_TRAY, extra: { hint?: string; hasOth
   const q = (sel: string) => r.container.querySelector(sel) as HTMLElement;
   const input = (path: string) => r.container.querySelector(`[data-path="${path}"] input`) as HTMLInputElement;
   const select = (path: string) => r.container.querySelector(`[data-path="${path}"] select`) as HTMLSelectElement;
-  return { r, drafts, applies, cancelled: () => cancelled, q, input, select };
+  const seg = (path: string, v: string) => r.container.querySelector(`[data-path="${path}"] [data-value="${v}"]`) as HTMLButtonElement;
+  const segValue = (path: string) => r.container.querySelector(`[data-path="${path}"] [aria-checked="true"]`)?.getAttribute('data-value') ?? null;
+  return { r, drafts, applies, cancelled: () => cancelled, q, input, select , seg, segValue };
 }
 
 describe('TrayWizard', () => {
@@ -27,7 +29,7 @@ describe('TrayWizard', () => {
     expect(m.select('endWalls').value).toBe('none');
     expect(m.select('printer').value).toBe('bambu-x1c');
     expect(m.input('bed').value).toBe('256');
-    expect(m.q('[data-testid="tray-summary"]').textContent).toContain('Outside 41.5 x 167.5 x 28 mm');
+    expect(m.q('[data-testid="tray-summary"]').textContent).toContain('Outside41.5 x 167.5 x 28 mm');
     expect(m.q('[data-testid="tray-not-included"]').textContent).toMatch(/stacking flange/);
     expect(m.q('[data-testid="tray-bed"]').textContent).toMatch(/fits the 256 mm bed/);
     expect(m.q('[data-testid="tray-fit"]')).toBeNull();
@@ -44,6 +46,7 @@ describe('TrayWizard', () => {
   });
   it('a drawer size shows what it takes, and Fill the length sets the length and height', () => {
     const m = mount();
+    if (!m.input('drawerWidth')) fireEvent.click(m.q('[data-section="wiz.tray.drawer"] .fedit-sec-head'));   // the drawer section starts closed
     fireEvent.change(m.input('drawerWidth'), { target: { value: '480' } });
     expect(m.q('[data-testid="tray-fit"]')).toBeNull();   // the depth is still missing
     fireEvent.change(m.input('drawerDepth'), { target: { value: '336' } });
@@ -92,13 +95,13 @@ describe('TrayWizard', () => {
   });
   it('Baseplate: tray-only fields go, the plate fields and summary show, and the draft carries the kind', () => {
     const m = mount();
-    fireEvent.change(m.select('kind'), { target: { value: 'baseplate' } });
+    fireEvent.click(m.seg('kind', 'baseplate'));
     expect(m.drafts.at(-1)?.kind).toBe('baseplate');
     expect(m.q('[data-path="heightUnits"]')).toBeNull();
     expect(m.q('[data-path="magnets"]')).toBeNull();
     expect(m.input('base').value).toBe('1.2');
     expect(m.input('clearance').value).toBe('0.1');
-    expect(m.q('[data-testid="tray-summary"]').textContent).toContain('Baseplate 42 x 168 x 5.95 mm');
+    expect(m.q('[data-testid="tray-summary"]').textContent).toContain('Outside42 x 168 x 5.95 mm');
     expect(m.q('[data-testid="tray-not-included"]')).toBeNull();
   });
 });

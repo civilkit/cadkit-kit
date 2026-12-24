@@ -4,6 +4,18 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.62 - 2026-12-24
+
+- **Every panel checked and tidied.** Feature editors, tool panels and dialogs share one card, one set of fields and buttons, and keep long explanations behind the "?".
+- Fillet has one Type control, and polygons show which way their radius is measured.
+- Fixed: options that did nothing or could not be reached, among them Symmetric's X and Y keys, the bridge curve's 1 and 2 keys, the Pipe path, surface Flip and Offset, Split's reverse, a circular pattern about a typed direction, and blank plane lists in Z-up parts.
+- Fixed: Front and Top section planes in Z-up parts, first-angle drawings, a new Case built on its side, and unreadable component names in the Assembly panel.
+- **The plane you point at lights up.** Choosing a plane in a feature editor shows the one under the pointer or keyboard in the view, even with planes hidden.
+- The rectangle tools say what to click in the status line, and that holding Alt makes a square.
+- Python import: a wire that follows an arc now starts and ends square to the arc, so it sits flush on the part it lands on.
+- Opening a FreeCAD file shows one notice instead of two, and the file name keeps its room in the tablet top bar.
+- A new cabinet from the Woodwork plugin starts beside the existing row, and a preview that overlaps what is there says so and shows see-through.
+
 ## 0.8.61 - 2026-12-23
 
 - **Wire frame.** Evaluate > Wire mesh can turn a skin into single wires (sections, square grid, triangles, hexagons or SubD cage edges), add them as a body, and save STL, centre lines as STEP, a cut list and full-size bending templates.

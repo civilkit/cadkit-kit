@@ -169,6 +169,14 @@ function nextSeq(doc: Doc): number {
   for (const f of doc.features) { const m = /^F(\d+)$/.exec(String(f.id ?? '')); if (m) n = Math.max(n, Number(m[1]) + 1); }
   return n;
 }
+/** A tray or baseplate placed where another body already is: the added foot or pocket solids join that body, the tray's own named body is
+ *  gone, and the kernel says a reference is missing. The plain sentence to show instead (null: some other failure, or none). */
+export function trayOverlapHint(r: { ok: boolean; errors?: ReadonlyArray<readonly [string, { code?: string; params?: Record<string, unknown> }]> }, p: TrayParams): string | null {
+  if (r.ok || !r.errors) return null;
+  const name = p.name.trim() || 'Tray';
+  return r.errors.some(([, e]) => e.code === 'missingReference' && typeof e.params?.name === 'string' && e.params.name.startsWith(name)) ? t('tray.overlap') : null;
+}
+
 /** The ops that append the tray to the document (one tree folder named after the wizard, see wizardGroup.ts), numbered from the document's next feature id. Throws with the helper's message. */
 export function trayOps(doc: Doc, p: TrayParams): EditOp[] {
   if (p.kind === 'baseplate') return groupOps(baseplateEditOps(plateOpts(p), nextSeq(doc)) as unknown as EditOp[], wizardGroupName(doc.features, t('tray.plateTitle')));

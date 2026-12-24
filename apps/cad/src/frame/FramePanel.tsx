@@ -3,7 +3,7 @@
 // replaces it when the panel reopened one), Escape / the cross cancels. Rules and the cut list: frameLib.ts.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { Icon, numberAttrs, textAttrs , ProblemSlot, PanelHint } from '@kit/ui';
+import { Icon, numberAttrs, textAttrs , ProblemSlot, PanelHint, EditorSection as Section } from '@kit/ui';
 import { t } from '../i18n';
 import { clearStoredLibrary, exampleLibrary, importLibraryText, storedLibrary } from './frameUserLib';
 import { CATALOGUE_REGIONS, FITTINGS, HW_PLACES, bom, defaultHardware, loadRegion, onRegionLoaded, profileById, profileGroups, profileMaterial, regionLoaded, regionOf, regionOfId, type Corner, type FrameParams, type JointCorner, type FrameReport, type HwPlace, type Region } from './frameLib';
@@ -129,8 +129,8 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
     if (!sk || used.length < 2) return null;
     const own = (k: string) => (draft.members ?? []).find((m) => m.segment === k);
     return (
-      <details class="frame-members" data-testid="frame-members" open={!!draft.members?.length}>
-        <summary>{t('frame.members.title', { n: draft.members?.length ?? 0 })}</summary>
+      <Section id="frame.members" title={t('frame.members.sectionTitle')} summary={String(draft.members?.length ?? 0)} defaultClosed>
+        <div class="frame-members" data-testid="frame-members">
         {used.map((k) => (
           <div key={k} class="frame-member" data-member={k}>
             <span class="frame-member-name">{k}{lenOf(k) ? ` · ${lenOf(k)} mm` : ''}</span>
@@ -142,7 +142,8 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
               onChange={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (Number.isFinite(v)) setMember(k, { rotate: v }); }} />
           </div>
         ))}
-      </details>
+        </div>
+      </Section>
     );
   };
   // joints of the skeleton: the angle the members make (typing one moves the end of the second member), the corner and which member runs through
@@ -189,8 +190,8 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
     if (!offered.length) return null;
     const label = (id: string): string => FITTINGS[id]?.label ?? id;
     return (
+      <Section id="frame.hw" title={t('frame.hw.title')}>
       <div class="frame-hw" data-testid="frame-hw">
-        <div class="fedit-fld-label frame-hw-title">{t('frame.hw.title')}</div>
         {offered.map((pl) => (
           <label key={pl} class="fedit-fld" data-path={'hw-' + pl}>
             <span class="fedit-fld-label">{t('frame.hw.' + pl)}</span>
@@ -234,6 +235,7 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
           {rows.length ? rows.map((b) => <div key={b.id} class="frame-bom-row"><span class="frame-bom-qty">{b.qty} x</span><span class="frame-bom-name">{b.label}</span></div>) : <div class="thread-hint">{t('frame.hw.bomEmpty')}</div>}
         </div>
       </div>
+      </Section>
     );
   };
   return (
@@ -243,11 +245,13 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
         <div class="fedit-title">{t(p.edit ? 'frame.titleEdit' : 'frame.title')}</div>
         <ProblemSlot />
         <HelpButton topic="feature:frame" />
+        <button type="button" class="fedit-confirm" data-testid="frame-confirm" disabled={blocked} onClick={apply} title={t(p.edit ? 'frame.update' : 'frame.apply')} aria-label={t(p.edit ? 'frame.update' : 'frame.apply')}><Icon name="check" size={20} /></button>
         <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
       <div class="fedit-sec-fields prop-body">
         {!p.skeletons.length ? <div class="thread-fit bad" role="alert" data-testid="frame-no-skeleton">{t('frame.noSkeleton')}</div> : (
           <>
+            <Section id="frame.skeleton" title={t('frame.section.skeleton')}>
             <label class="fedit-fld" data-path="sketch">
               <span class="fedit-fld-label">{t('frame.skeleton')}</span>
               <select value={draft.sketch ?? ''} aria-label={t('frame.skeleton')} onChange={(e) => change({ sketch: (e.currentTarget as HTMLSelectElement).value, segments: null })}>
@@ -264,6 +268,8 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
                 </span>
               </div>
             ) : null}
+            </Section>
+            <Section id="frame.profile" title={t('frame.section.profile')}>
             <label class="fedit-fld" data-path="profileFind">
               <span class="fedit-fld-label">{t('frame.profile.search')}</span>
               <input {...textAttrs} type="search" enterKeyHint="search" value={find} placeholder={t('frame.profile.searchHint')} aria-label={t('frame.profile.search')} data-testid="frame-profile-search"
@@ -300,6 +306,8 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
                 {prof.check_availability ? <div data-testid="frame-profile-availability">{t('frame.profile.availability')}</div> : null}
               </div>
             ) : null}
+            </Section>
+            <Section id="frame.corners" title={t('frame.section.corners')} help={t('frame.note')}>
             <label class="fedit-fld" data-path="corner">
               <span class="fedit-fld-label">{t('frame.corner')}</span>
               <select value={draft.corner} aria-label={t('frame.corner')} onChange={(e) => change({ corner: (e.currentTarget as HTMLSelectElement).value as Corner })}>
@@ -316,17 +324,16 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
                 <span class="fedit-unit">deg</span>
               </span>
             </label>
-            {membersBlock()}
             {jointsBlock()}
-            <div class="thread-hint" data-testid="frame-note">{t('frame.note')}</div>
+            </Section>
+            {membersBlock()}
             {hwBlock()}
             <PanelHint hint={p.hint} testid="frame-hint" />
           </>
         )}
       </div>
-      <details class="frame-lib" data-testid="frame-lib">
-        <summary>{t('frame.lib.title')}</summary>
-        <div class="thread-hint">{t('frame.lib.note')}</div>
+      <Section id="frame.lib" title={t('frame.lib.title')} help={t('frame.lib.note')} defaultClosed>
+        <div class="frame-lib" data-testid="frame-lib">
         <div class="frame-lib-actions">
           <label class="fedit-card-btn frame-lib-file">{t('frame.lib.import')}<input type="file" accept=".json,application/json" data-testid="frame-lib-file" onChange={libFile} /></label>
           <button type="button" class="fedit-card-btn" onClick={libExample}>{t('frame.lib.example')}</button>
@@ -336,7 +343,8 @@ export function FramePanel(p: FramePanelProps): JSX.Element {
         <button type="button" class="fedit-card-btn" data-testid="frame-lib-apply" disabled={!paste.trim()} onClick={() => libText(paste)}>{t('frame.lib.apply')}</button>
         {stored.profiles?.length || Object.keys(stored.fittings ?? {}).length ? <div class="thread-hint">{t('frame.lib.stored', { profiles: stored.profiles?.length ?? 0, fittings: Object.keys(stored.fittings ?? {}).length })}</div> : null}
         {libMsg ? <div class={libMsg.ok ? 'thread-hint frame-lib-ok' : 'fedit-hint frame-lib-err'} role={libMsg.ok ? 'status' : 'alert'} data-testid="frame-lib-msg">{libMsg.lines.map((l, i) => <div key={i}>{l}</div>)}</div> : null}
-      </details>
+        </div>
+      </Section>
       <div class="prop-nav">
         <button type="button" class="fedit-card-btn" data-testid="frame-cancel" onClick={p.onCancel}>{t('ui.cancel', undefined, 'Cancel')}</button>
         <button type="button" class="fedit-card-btn prop-create" data-testid="frame-apply" disabled={blocked} aria-disabled={blocked} onClick={apply}>{t(p.edit ? 'frame.update' : 'frame.apply')}</button>

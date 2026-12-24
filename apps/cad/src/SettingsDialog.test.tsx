@@ -289,3 +289,31 @@ describe('SettingsDialog, Update automatically', () => {
     expect(onChange).toHaveBeenCalledWith(false);
   });
 });
+
+describe('SettingsDialog, a modal like the other dialogs', () => {
+  const base = { workspace: WORKSPACE_PRESETS.plasticity, onChange: () => {}, onPreset: () => {} };
+  it('Escape closes it, and it says it is modal', () => {
+    const onClose = vi.fn();
+    render(<SettingsDialog {...base} onClose={onClose} />);
+    expect(screen.getByRole('dialog').getAttribute('aria-modal')).toBe('true');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+  it('an Escape another control already handled (an open dropdown) does not close it', () => {
+    const onClose = vi.fn();
+    render(<SettingsDialog {...base} onClose={onClose} />);
+    const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    ev.preventDefault();
+    window.dispatchEvent(ev);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+  it('another tab opens at its top, not where the last tab was scrolled to', () => {
+    render(<SettingsDialog {...base} onClose={() => {}} kernel={{ prefs: { mode: 'builtin', url: '', token: '' }, status: { state: 'builtin' }, onChange: vi.fn(), onTest: vi.fn(), onRetry: vi.fn() }} />);
+    const body = screen.getByRole('tabpanel');
+    body.scrollTop = 400;
+    const tabs = screen.getAllByRole('tab');
+    fireEvent.click(tabs.find((x) => x.getAttribute('aria-selected') !== 'true')!);
+    // a fresh panel element (jsdom keeps no real scroll offset, so the element itself is what is checked)
+    expect(screen.getByRole('tabpanel')).not.toBe(body);
+  });
+});
