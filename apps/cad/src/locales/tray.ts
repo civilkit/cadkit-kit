@@ -73,7 +73,6 @@ export const trayStrings: Record<string, string | Record<string, string>> = {
   'tray.fact.cavity': 'Cavity, mm',
   'tray.fact.plastic': 'Plastic',
   'tray.section.shape': 'Walls and floor',
-  'tray.overlap': 'The tray touches another body, so its foot joins that body. Move it clear (Placement), then add it.',
   'tray.notIncludedShort': 'No stacking flange, dividers or labels yet.',
   'tray.section.printer': 'Printer',
   'tray.drawerNone': 'not given',

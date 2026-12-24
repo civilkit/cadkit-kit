@@ -59,8 +59,8 @@ export const shapeFeatures = {
       if (cid) f.centreLine = { sketch: cid };
       if (o.startNormal !== undefined && o.startNormal !== false) f.startNormal = o.startNormal === true ? true : H.ref(o.startNormal);
       if (o.endNormal !== undefined && o.endNormal !== false) f.endNormal = o.endNormal === true ? true : H.ref(o.endNormal);
-      applyFrom(f, o.op ?? 'add', o.from, 'loft', line);
       applyNewBody(f, o.op ?? 'add', o.newBody, 'loft', line);
+      applyFrom(f, o.op ?? 'add', o.from, 'loft', line);
       ops.push({ op: 'add', feature: f });
       ctx.lastFeature = id; ctx.lastSketch = null;
       return ops;

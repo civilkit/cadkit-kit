@@ -100,9 +100,15 @@ describe('cut from named bodies', () => {
     expect(text).toMatch(/Cupp/);
     expect(text).toMatch(/the bodies in the part: A, B/);
   }, 120_000);
-  it('from on an add, an empty list or a blank name is refused before the build', async () => {
-    const add = await run(`part('X').sketch('front', (s) => s.rect(4, 4)).extrude(3, { from: 'A' });`);
-    expect(add.errors.map((e) => e.message).join('\n')).toMatch(/from applies to a cut/);
+  it('from on an add joins only the named body; the other body it touches stays apart', async () => {
+    // a 70 x 10 x 3 bar on top of both boxes (A x -20..20, B x 30..70, z 0..10), touching both: it all goes to A, B keeps its 16000
+    const bar = `.sketch(at('front', 10), (s) => s.rect(70, 10, [25, 0]))`;
+    const onlyA = await run(`${two}${bar}.extrude(3, { from: 'A' }).expectVolume(${16000 + 2100}, { tol: 1e-3, body: 'A' }).expectVolume(16000, { tol: 1e-3, body: 'B' });`);
+    expect(onlyA.errors.map((e) => e.message)).toEqual([]);
+    const both = await run(`${two}.sketch('front', (s) => s.rect(4, 4)).extrude(3, { newBody: 'C', from: 'A' });`);
+    expect(both.errors.map((e) => e.message).join('\n')).toMatch(/from and newBody/);
+  }, 120_000);
+  it('an empty list or a blank name is refused before the build', async () => {
     const empty = await run(`part('X').sketch('front', (s) => s.rect(4, 4)).extrude(3, { newBody: 'A' }).sketch('front', (s) => s.rect(2, 2)).cut(1, { from: [] });`);
     expect(empty.errors.map((e) => e.message).join('\n')).toMatch(/from is a body name or a list/);
   }, 120_000);

@@ -69,4 +69,10 @@ export const marineStrings: Record<string, string | Record<string, string>> = {
   'marine.issue.skew': 'A skew above 45 degrees is unusual.',
   'marine.created': 'Marine propeller added',
   'marine.respaced': 'The hub fuse failed at {from} degrees; built with a section spacing of {to} degrees.',
+  'marine.sec.place': 'Position',
+  'marine.sec.pitch': 'Pitch',
+  'marine.sec.outline': 'Blade outline',
+  'marine.sec.thick': 'Thickness',
+  'marine.sec.build': 'Build',
+  'marine.notes.summary': 'how it is built, limits',
 };

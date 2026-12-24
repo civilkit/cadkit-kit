@@ -26,9 +26,6 @@ import { RayzeePreview, type PreviewStatus } from './rayzeePreview';
 import { withPartTexture, withPreviewTextures } from './previewTextures';
 import { applyPartAppearance, viewFaceLooks } from './viewLooks';
 
-const barStyle: JSX.CSSProperties = { position: 'absolute', left: '50%', top: 12, transform: 'translateX(-50%)', zIndex: 'var(--z-hud)', display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap', pointerEvents: 'auto', padding: '4px 8px 4px 10px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', font: 'inherit', fontSize: 12 };
-const btnStyle: JSX.CSSProperties = { font: 'inherit', fontSize: 12, padding: '1px 6px', borderRadius: 5, border: '1px solid var(--line)', background: 'var(--panel)', color: 'var(--text)', cursor: 'pointer' };
-const selectStyle: JSX.CSSProperties = { font: 'inherit', fontSize: 12, padding: '1px 2px', background: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 5 };
 const sppText: Record<PhotoSpp, string> = { 8: 'photo.spp.fast', 16: 'photo.spp.standard', 32: 'photo.spp.high' };
 
 /** Rendered as the first child of the viewport host: nothing while off; while on, the overlay and its control bar. */
@@ -178,20 +175,20 @@ export function PhotoPreview(p: { host: { current: HTMLDivElement | null }; matC
   const sppNow = status?.phase === 'progress' || status?.phase === 'done' ? status.spp : 0;
   const countText = sppNow === 0 ? '' : sppNow === 1 ? t('photo.oneSample') : t('photo.done', { spp: sppNow });
   return (
-    <div data-testid="photo-preview-bar" style={barStyle}>
-      <span style={{ fontWeight: 600 }}>{t('cmd.photo-preview')}</span>
-      <span role="status" aria-live="polite" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, opacity: 0.85 }}>
+    <div class="photo-bar" data-testid="photo-preview-bar">
+      <span class="photo-bar-title">{t('cmd.photo-preview')}</span>
+      <span class="photo-bar-state" role="status" aria-live="polite">
         <span data-testid="photo-indicator" data-state={done ? 'ready' : 'busy'} class={'photo-ind ' + (done ? 'ready' : 'busy')} title={done ? t('photo.ready') : t('photo.working')}>{done ? <Icon name="check" size={12} /> : null}</span>
-        <span data-testid="photo-status" style={{ display: 'inline-block', width: '6em', fontVariantNumeric: 'tabular-nums' }}>{countText}</span>
+        <span class="photo-bar-count" data-testid="photo-status">{countText}</span>
       </span>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      <label class="photo-bar-quality">
         <span>{t('photo.quality')}</span>
-        <select data-testid="photo-spp" aria-label={t('photo.quality')} value={String(s.spp)} onChange={(e) => setPhotoSettings({ spp: Number((e.currentTarget as HTMLSelectElement).value) as PhotoSpp })} style={selectStyle}>
+        <select data-testid="photo-spp" aria-label={t('photo.quality')} value={String(s.spp)} onChange={(e) => setPhotoSettings({ spp: Number((e.currentTarget as HTMLSelectElement).value) as PhotoSpp })}>
           {PHOTO_SPP.map((n) => <option key={n} value={String(n)}>{t(sppText[n])}</option>)}
         </select>
       </label>
-      <button type="button" data-testid="photo-save" disabled={!done || saving} onClick={() => void save()} style={{ ...btnStyle, width: '5.7em', textAlign: 'center' }}>{saving ? t('photo.saving') : t('photo.save')}</button>
-      <button type="button" data-testid="photo-close" onClick={() => setPhotoPreview(false)} style={btnStyle}>{t('photo.close')}</button>
+      <button type="button" data-testid="photo-save" disabled={!done || saving} class="btn primary photo-bar-save" title={done ? undefined : t('photo.saveWhy')} onClick={() => void save()}>{saving ? t('photo.saving') : t('photo.save')}</button>
+      <button type="button" class="btn" data-testid="photo-close" onClick={() => setPhotoPreview(false)}>{t('photo.close')}</button>
     </div>
   );
 }

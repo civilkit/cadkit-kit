@@ -5,7 +5,7 @@
 // The geometry rules are in model.ts; the viewport is reached through `Sketch3dHost` so the panel is tested without WebGL.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { Icon, numberAttrs } from '@kit/ui';
+import { ButtonRow, CheckField, EditorSection, ExprInput, Icon, Note, Warn, evalExpr, parseFieldText, useScope, type Scope } from '@kit/ui';
 import type { HandleDragSink, HandleSpec } from '@kit/viewport';
 import { t } from '../i18n';
 import {
@@ -99,6 +99,14 @@ const fmt = (v: number): string => String(Math.round(v * 1000) / 1000);
 /** shown in the narrow Points table: two decimals (the full value is the field's tooltip and is kept until the field is edited) */
 const fmt2 = (v: number): string => String(Math.round(v * 100) / 100);
 const AXES: Array<['x' | 'y' | 'z', string]> = [['x', 'X'], ['y', 'Y'], ['z', 'Z']];
+/** A typed coordinate: a number (a comma counts as the point) or an expression / variable, evaluated now; null when it is neither. */
+export function coordOf(raw: string, scope: Scope): number | null {
+  const q = parseFieldText(raw);
+  if (q.kind === 'number') return q.value;
+  if (q.kind !== 'expr') return null;
+  const r = evalExpr(q.expr, scope.values);
+  return r.ok ? r.value : null;
+}
 
 interface Snapshot { draft: Draft3; stroke: Stroke | null }
 
@@ -181,6 +189,11 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
   const [typed, setTyped] = useState<{ x: string; y: string; z: string }>({ x: '0', y: '0', z: '0' });
   const [withPlane, setWithPlane] = useState(!p.edit);
   const [cursor, setCursor] = useState<Snap | null>(null);
+  const scope = useScope();
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const typedRef = useRef(typed);
+  typedRef.current = typed;
 
   // the current values for the handlers the viewport calls later
   const live = useRef({ draft, stroke, mode, degree, planeId, offset, snapOn, selected, withPlane, onMesh });
@@ -351,14 +364,15 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
   };
 
   const addTyped = (): void => {
-    const v = [typed.x, typed.y, typed.z].map((s) => Number(s));
-    if (v.some((n) => !Number.isFinite(n))) return;
+    const ty = typedRef.current;
+    const v = [ty.x, ty.y, ty.z].map((s) => coordOf(s, scopeRef.current));
+    if (v.some((n) => n === null)) return;
     place(v as P3);
   };
   const setCoord = (id: string, axis: 'x' | 'y' | 'z', raw: string): void => {
-    const n = Number(raw);
+    const n = coordOf(raw, scopeRef.current);
     const pt = live.current.draft.points.find((q) => q.id === id);
-    if (!pt || raw.trim() === '' || !Number.isFinite(n)) return;
+    if (!pt || n === null) return;
     setState(movePoint(live.current.draft, id, [axis === 'x' ? n : pt.x, axis === 'y' ? n : pt.y, axis === 'z' ? n : pt.z]), live.current.stroke);
   };
   const deletePoint = (id: string): void => {
@@ -403,135 +417,131 @@ export function Sketch3dPanel(p: Sketch3dPanelProps): JSX.Element {
   };
 
 
+  const where = `${PLANE_LABEL(planeId)}${offset ? `, ${fmt(offset)} mm` : ''}${snapOn ? '' : ', ' + t('sk3d.noSnap')}`;
+  const cell = (v: string, label: string, axis: string, on: (raw: string) => void, extra: Record<string, unknown> = {}): JSX.Element => (
+    <input type="text" inputMode="decimal" class="sk3d-cell" value={v} aria-label={label} data-axis={axis} spellcheck={false} autocomplete="off" {...extra}
+      onChange={(e) => on((e.currentTarget as HTMLInputElement).value)} />
+  );
   return (
-    <div class="fedit thread-editor prop-wizard sk3d-panel" tabIndex={0} data-testid="sk3d-panel">
+    <section class="fedit panel-card prop-wizard sk3d-panel" tabIndex={0} data-testid="sk3d-panel" data-panel="sk3d-panel" aria-label={t(p.edit ? 'sk3d.titleEdit' : 'sk3d.title')}>
       <div class="fedit-head">
         <Icon name="add-sketch3d" size={22} class="fedit-icon" />
         <div class="fedit-title">{t(p.edit ? 'sk3d.titleEdit' : 'sk3d.title')}</div>
         <HelpButton topic="sketch3d" />
-        <button type="button" class="fedit-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
+        <button type="button" class={'fedit-confirm' + (blocked ? ' blocked' : '')} data-testid="sk3d-apply" disabled={blocked} aria-disabled={blocked}
+          title={blocked ? t('sk3d.blocked') : t(p.edit ? 'sk3d.update' : 'sk3d.create')} aria-label={t(p.edit ? 'sk3d.update' : 'sk3d.create')} onClick={apply}><Icon name="check" size={20} /></button>
+        <button type="button" class="fedit-cancel" data-testid="sk3d-cancel" onClick={p.onCancel} title={t('ui.cancel', undefined, 'Cancel')} aria-label={t('ui.cancel', undefined, 'Cancel')}><Icon name="close" size={20} /></button>
       </div>
-      <div class="fedit-sec-fields prop-body sk3d-body">
-
-        <section class="sk3d-sec" data-sec="draw">
-          <h3 class="sk3d-h">{t('sk3d.mode')}</h3>
-          <div class="sk3d-modes" role="group" aria-label={t('sk3d.mode')} data-path="mode">
-            {MODES.map((m) => (
-              <button key={m} type="button" class="sk3d-mode" data-mode={m} aria-pressed={mode === m} title={MODE_LABEL(m)} onClick={() => changeMode(m)}>
-                <Icon name={MODE_ICON[m]} size={20} />
-                <span>{MODE_LABEL(m)}</span>
-              </button>
-            ))}
-          </div>
-          <div class="thread-hint sk3d-hint" data-testid="sk3d-hint">{MODE_HINT(mode)}</div>
-          {mode === 'cvspline' ? (
-            <label class="sk3d-fld sk3d-inline" data-path="degree">
-              <span class="sk3d-lbl">{t('sk3d.degree')}</span>
-              <input {...numberAttrs('integer')} type="number" min={1} max={9} step={1} value={String(degree)} aria-label={t('sk3d.degree')}
-                onChange={(e) => { const v = Math.round(Number((e.currentTarget as HTMLInputElement).value)); if (v >= 1 && v <= 9) { setDegree(v); live.current = { ...live.current, degree: v }; } }} />
-            </label>
-          ) : null}
-          {stroke ? (
-            <div class="sk3d-row">
-              <button type="button" class="fedit-card-btn" data-testid="sk3d-end" onClick={endStroke}>{t('sk3d.endChain')}</button>
-              <button type="button" class="fedit-card-btn" data-testid="sk3d-undo" onClick={() => { const s = live.current.stroke; if (s) deletePoint(s.ids[s.ids.length - 1]); }}>{t('sk3d.undoPoint')}</button>
+      <div class="sk3d-body">
+        <div class="fedit-sec wiz-mode" data-sec="draw">
+          <div class="fedit-sec-fields">
+            <div class="sk3d-modes" role="group" aria-label={t('sk3d.mode')} data-path="mode">
+              {MODES.map((m) => (
+                <button key={m} type="button" class={'fedit-seg-btn sk3d-mode' + (mode === m ? ' on' : '')} data-mode={m} aria-pressed={mode === m} title={MODE_LABEL(m)} onClick={() => changeMode(m)}>
+                  <Icon name={MODE_ICON[m]} size={20} />
+                  <span>{MODE_LABEL(m)}</span>
+                </button>
+              ))}
             </div>
-          ) : null}
-        </section>
-
-        <section class="sk3d-sec" data-sec="where">
-          <h3 class="sk3d-h">{t('sk3d.sec.where')}</h3>
-          <div class="sk3d-axes" role="radiogroup" aria-label={t('sk3d.axis')} data-path="axis">
-            {AXIS_IDS.map((a) => (
-              <button key={a} type="button" role="radio" class={'sk3d-pchip ' + a} aria-checked={axisOfNormal(plane().n) === a} data-axis={a} title={t('sk3d.axis.tip.' + a)} onClick={() => chooseAxis(a)}>{a.toUpperCase()}</button>
-            ))}
+            <div class="fedit-note sk3d-hint" data-testid="sk3d-hint">{MODE_HINT(mode)}</div>
+            {mode === 'cvspline' ? (
+              <label class="fedit-fld" data-path="degree">
+                <span class="fedit-fld-label">{t('sk3d.degree')}</span>
+                <span class="fedit-num"><ExprInput value={degree} label={t('sk3d.degree')} integer plain min={1} max={9}
+                  onValue={(v) => { const n = Math.round(Number(v)); if (n >= 1 && n <= 9) { setDegree(n); live.current = { ...live.current, degree: n }; } }} /></span>
+              </label>
+            ) : null}
+            {stroke ? (
+              <ButtonRow>
+                <button type="button" class="btn" data-testid="sk3d-end" onClick={endStroke}>{t('sk3d.endChain')}</button>
+                <button type="button" class="btn ghost" data-testid="sk3d-undo" onClick={() => { const s = live.current.stroke; if (s) deletePoint(s.ids[s.ids.length - 1]); }}>{t('sk3d.undoPoint')}</button>
+              </ButtonRow>
+            ) : null}
           </div>
-          <div class="sk3d-pair">
-            <label class="sk3d-fld" data-path="plane">
-              <span class="sk3d-lbl">{t('sk3d.plane')}</span>
+        </div>
+
+        <div data-sec="where">
+          <EditorSection id="sk3d.where" title={t('sk3d.sec.where')} summary={where} help={t('sk3d.help.where')}>
+            <div class="fedit-fld seg" data-path="axis">
+              <span class="fedit-fld-label">{t('sk3d.axisShort')}</span>
+              <span class="fedit-seg sk3d-axes" role="radiogroup" aria-label={t('sk3d.axis')}>
+                {AXIS_IDS.map((a) => (
+                  <button key={a} type="button" role="radio" class={'fedit-seg-btn sk3d-pchip ' + a + (axisOfNormal(plane().n) === a ? ' on' : '')} aria-checked={axisOfNormal(plane().n) === a} data-axis={a} title={t('sk3d.axis.tip.' + a)} onClick={() => chooseAxis(a)}>{a.toUpperCase()}</button>
+                ))}
+              </span>
+            </div>
+            <label class="fedit-fld" data-path="plane">
+              <span class="fedit-fld-label">{t('sk3d.plane')}</span>
               <select value={planeId} aria-label={t('sk3d.plane')} onChange={(e) => setPlaneId((e.currentTarget as HTMLSelectElement).value)}>
                 {planes.map((w) => <option key={w.id} value={w.id}>{PLANE_LABEL(w.id)}</option>)}
               </select>
             </label>
-            <label class="sk3d-fld" data-path="offset">
-              <span class="sk3d-lbl">{t('sk3d.offset')}</span>
-              <span class="sk3d-unit"><input {...numberAttrs('signed')} type="number" step="any" value={String(offset)} aria-label={t('sk3d.offset')}
-                onInput={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value); if (Number.isFinite(v)) setOffset(v); }} /><span class="fedit-unit">mm</span></span>
+            <label class="fedit-fld" data-path="offset" title={t('sk3d.offsetTip')}>
+              <span class="fedit-fld-label">{t('sk3d.offset')}</span>
+              <span class="fedit-num"><ExprInput value={offset} unit="mm" label={t('sk3d.offset')} onValue={(v) => { const n = typeof v === 'number' ? v : coordOf(v, scope); if (n !== null && Number.isFinite(n)) setOffset(n); }} /></span>
             </label>
-          </div>
-          <label class="sk3d-check" data-path="snap">
-            <input type="checkbox" checked={snapOn} onChange={(e) => setSnapOn((e.currentTarget as HTMLInputElement).checked)} aria-label={t('sk3d.snap')} />
-            <span>{t('sk3d.snap')}</span>
-          </label>
-        </section>
+            <CheckField name="snap" label={t('sk3d.snap')} value={snapOn} onChange={setSnapOn} />
+          </EditorSection>
+        </div>
 
         {mesh ? (
-          <section class="sk3d-sec" data-sec="mesh">
-            <h3 class="sk3d-h">{t('sk3d.sec.mesh')}</h3>
-            <label class="sk3d-check" data-path="onMesh">
-              <input type="checkbox" checked={onMesh} onChange={(e) => setOnMesh((e.currentTarget as HTMLInputElement).checked)} aria-label={t('sk3d.onMesh')} />
-              <span>{t('sk3d.onMesh')}</span>
-            </label>
-            <div class="sk3d-fld" data-path="fit">
-              <span class="sk3d-lbl">{t('sk3d.fit')}</span>
-              <span class="sk3d-fitrow">
+          <div data-sec="mesh">
+            <EditorSection id="sk3d.mesh" title={t('sk3d.sec.mesh')} summary={onMesh ? t('sk3d.onMeshShort') : ''} help={t('sk3d.fitHint')}>
+              <CheckField name="onMesh" label={t('sk3d.onMesh')} value={onMesh} onChange={setOnMesh} />
+              <label class="fedit-fld" data-path="fit">
+                <span class="fedit-fld-label">{t('sk3d.fit')}</span>
                 <select value={fitAlong} aria-label={t('sk3d.fitHow')} onChange={(e) => setFitAlong((e.currentTarget as HTMLSelectElement).value as 'nearest' | 'normal')}>
                   <option value="nearest">{t('sk3d.fit.nearest')}</option>
                   <option value="normal">{t('sk3d.fit.normal')}</option>
                 </select>
-                <button type="button" class="fedit-card-btn" data-testid="sk3d-fit" disabled={blocked} onClick={fit}>{t('sk3d.fitGo')}</button>
-              </span>
-            </div>
-            <div class="thread-hint" data-testid="sk3d-fit-note">{fitNote ?? t('sk3d.fitHint')}</div>
-          </section>
+              </label>
+              <ButtonRow end>
+                <button type="button" class="btn" data-testid="sk3d-fit" disabled={blocked} title={blocked ? t('sk3d.blocked') : undefined} onClick={fit}>{t('sk3d.fitGo')}</button>
+              </ButtonRow>
+              <div class="fedit-note" data-testid="sk3d-fit-note">{fitNote ?? t('sk3d.fitShort')}</div>
+            </EditorSection>
+          </div>
         ) : null}
 
-        <section class="sk3d-sec sk3d-add" data-sec="coords" data-sk3d-add data-path="add">
-          <h3 class="sk3d-h">{t('sk3d.sec.coords')}</h3>
-          <div class="sk3d-xyz">
-            {AXES.map(([k, label]) => (
-              <label key={k} class="sk3d-axis"><span>{label}</span>
-                <input {...numberAttrs('signed')} type="number" step="any" value={typed[k]} aria-label={label} data-axis={k} onInput={(e) => setTyped({ ...typed, [k]: (e.currentTarget as HTMLInputElement).value })} /></label>
-            ))}
-            <button type="button" class="fedit-card-btn" data-testid="sk3d-add" onClick={addTyped}>{t('sk3d.add')}</button>
-          </div>
-        </section>
-
-        <section class="sk3d-sec sk3d-points" data-sec="points" data-path="points">
-          <h3 class="sk3d-h">{t('sk3d.points', { n: draft.points.length })}</h3>
-          {draft.points.length ? (
-            <div class="sk3d-list" data-testid="sk3d-points">
-              <div class="sk3d-pt sk3d-pt-head" aria-hidden="true"><span /><span>X</span><span>Y</span><span>Z</span><span /></div>
-              {draft.points.map((q) => (
-                <div key={q.id} class={'sk3d-pt' + (q.id === selected ? ' sel' : '')} data-point={q.id} onClick={() => setSelected(q.id)}>
-                  <span class="sk3d-id">{q.id}</span>
-                  {AXES.map(([k, label]) => (
-                    <input {...numberAttrs('signed')} key={k} type="number" step="any" value={fmt2(q[k])} title={fmt(q[k])} aria-label={`${q.id} ${label}`} data-axis={k}
-                      onChange={(e) => setCoord(q.id, k, (e.currentTarget as HTMLInputElement).value)} onFocus={() => setSelected(q.id)} />
-                  ))}
-                  <button type="button" class="sk3d-del" data-act="delete" title={t('sk3d.delete', { id: q.id })} aria-label={t('sk3d.delete', { id: q.id })} onClick={(e) => { e.stopPropagation(); deletePoint(q.id); }}><Icon name="trash" size={15} /></button>
-                </div>
+        <div data-sec="coords" data-sk3d-add data-path="add">
+          <EditorSection id="sk3d.coords" title={t('sk3d.sec.coords')} help={t('sk3d.help.coords')}>
+            <div class="sk3d-xyz">
+              {AXES.map(([k, label]) => (
+                <label key={k} class="sk3d-axis"><span class="fedit-fld-label">{label} <span class="sk3d-unitlbl">mm</span></span>
+                  {cell(typed[k], label, k, () => {}, { onInput: (e: Event) => setTyped({ ...typedRef.current, [k]: (e.currentTarget as HTMLInputElement).value }) })}</label>
               ))}
+              <button type="button" class="btn" data-testid="sk3d-add" onClick={addTyped}>{t('sk3d.add')}</button>
             </div>
-          ) : <div class="sk3d-empty" data-testid="sk3d-empty">{t('sk3d.empty')}</div>}
-        </section>
+          </EditorSection>
+        </div>
+
+        <div class="sk3d-points" data-sec="points" data-path="points">
+          <EditorSection id="sk3d.points" title={t('sk3d.points', { n: draft.points.length })} summary={t('sk3d.status', { points: shown.points.length, curves })} help={t('sk3d.keys')}>
+            {draft.points.length ? (
+              <div class="sk3d-list" data-testid="sk3d-points">
+                <div class="sk3d-pt sk3d-pt-head" aria-hidden="true"><span /><span>X</span><span>Y</span><span>Z</span><span /></div>
+                {draft.points.map((q) => (
+                  <div key={q.id} class={'sk3d-pt' + (q.id === selected ? ' sel' : '')} data-point={q.id} onClick={() => setSelected(q.id)}>
+                    <span class="sk3d-id">{q.id}</span>
+                    {AXES.map(([k, label]) => <span key={k}>{cell(fmt2(q[k]), `${q.id} ${label}`, k, (raw) => setCoord(q.id, k, raw), { title: fmt(q[k]), onFocus: () => setSelected(q.id) })}</span>)}
+                    <button type="button" class="sk3d-del" data-act="delete" title={t('sk3d.delete', { id: q.id })} aria-label={t('sk3d.delete', { id: q.id })} onClick={(e) => { e.stopPropagation(); deletePoint(q.id); }}><Icon name="trash" size={15} /></button>
+                  </div>
+                ))}
+              </div>
+            ) : <div class="fedit-note" data-testid="sk3d-empty">{t('sk3d.empty')}</div>}
+            <div class="fedit-note" data-testid="sk3d-status">{t('sk3d.status', { points: shown.points.length, curves })}</div>
+          </EditorSection>
+        </div>
 
         {asPath ? (
-          <section class="sk3d-sec" data-sec="path">
-            <div class="thread-hint" data-testid="sk3d-path-note">{t('sk3d.pathNote')}</div>
-            <label class="sk3d-check" data-path="withPlane">
-              <input type="checkbox" checked={withPlane} onChange={(e) => setWithPlane((e.currentTarget as HTMLInputElement).checked)} aria-label={t('sk3d.pathPlane')} />
-              <span>{t('sk3d.pathPlane')}</span>
-            </label>
-          </section>
+          <div data-sec="path">
+            <EditorSection id="sk3d.path" title={t('sk3d.sec.path')} help={t('sk3d.pathNote')}>
+              <span data-testid="sk3d-path-note"><CheckField name="withPlane" label={t('sk3d.pathPlane')} value={withPlane} onChange={setWithPlane} /></span>
+            </EditorSection>
+          </div>
         ) : null}
-        <div class="thread-hint" data-testid="sk3d-status">{t('sk3d.status', { points: shown.points.length, curves })} {t('sk3d.keys')}</div>
-        {p.hint ? <div class="fedit-hint" role="alert" data-testid="sk3d-fail">{p.hint}</div> : null}
+        {p.hint ? <div data-testid="sk3d-fail"><Warn error>{p.hint}</Warn></div> : null}
       </div>
-      <div class="prop-nav sk3d-actions">
-        <button type="button" class="fedit-card-btn" data-testid="sk3d-cancel" onClick={p.onCancel}>{t('ui.cancel', undefined, 'Cancel')}</button>
-        <button type="button" class="fedit-card-btn prop-create" data-testid="sk3d-apply" disabled={blocked} aria-disabled={blocked} onClick={apply}>{t(p.edit ? 'sk3d.update' : 'sk3d.create')}</button>
-      </div>
-    </div>
+    </section>
   );
 }

@@ -131,4 +131,11 @@ export const bikeStrings: Record<string, string | Record<string, string>> = {
   'bikeframe.issue.fork': 'The fork is too short.',
   'bikeframe.issue.wheelbase': 'This wheelbase would put the head tube behind the bottom bracket: make it longer.',
   'bikeframe.issue.tube': 'The wall of the {name} tube must be positive and less than half its diameter.',
+  'bike.sec.chainSize': 'Chain size',
+  'bike.sec.bolts': 'Bolts',
+  'bike.sec.cassette': 'Cassette',
+  'bike.sec.place': 'Position',
+  'bike.sec.chain': 'Chain',
+  'bike.sec.result': 'Result',
+  'bike.off': 'off',
 };

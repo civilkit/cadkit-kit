@@ -21,7 +21,8 @@ import { massText } from '../inspect/mass';
 import { printSvg, tablesCsv, toDxf, toPdf } from './output';
 import { componentOfName, insertIds } from '../assembly/model';
 import { projectedFrame, type ViewFailure } from './model';
-import { numberAttrs, textAttrs } from '@kit/ui';
+import { numberAttrs, Ribbon, textAttrs, type Command, type RibbonLayout } from '@kit/ui';
+import './drawing.css';
 
 export interface DrawingHost {
   partName: string; material: string;
@@ -47,6 +48,26 @@ export interface DrawingHost {
 }
 
 type Tool = 'select' | 'dim' | 'proj' | 'section' | 'detail' | 'aux' | 'note' | 'balloon' | 'finish' | 'fcf';
+
+/** The Drawing ribbon's groups (Views, Annotate, Output, Edit), as the Part ribbon groups its tools. Commands a sheet does not have (no
+ *  bill of materials: no Auto balloons; no tables: no CSV) are simply left out by the ribbon. */
+/** The short name under a ribbon icon, where the full one is too long (the tooltip keeps the full name). */
+const caption = (id: string): string | undefined => ({
+  'dwg-back': t('drawing.rb.dwg-back'), 'dwg-standard': t('drawing.rb.dwg-standard'), 'dwg-projected': t('drawing.rb.dwg-projected'),
+  'dwg-section': t('drawing.rb.dwg-section'), 'dwg-detail': t('drawing.rb.dwg-detail'), 'dwg-aux': t('drawing.rb.dwg-aux'),
+  'dwg-auto-dim': t('drawing.rb.dwg-auto-dim'), 'dwg-auto-balloons': t('drawing.rb.dwg-auto-balloons'), 'dwg-finish': t('drawing.rb.dwg-finish'),
+  'dwg-fcf': t('drawing.rb.dwg-fcf'), 'dwg-csv': t('drawing.rb.dwg-csv'), 'dwg-fit': t('drawing.rb.dwg-fit'),
+} as Record<string, string>)[id];
+
+const DWG_LAYOUT: RibbonLayout = {
+  drawing: [
+    { id: 'dwgSheet', entries: ['dwg-back', 'dwg-select'], pinned: true },
+    { id: 'dwgViews', entries: ['dwg-standard', { slot: 'dwg-add-view', ids: STD_NAMES.map((n) => 'dwg-add-' + n), menu: true, icon: 'dwg-add-view', title: 'drawing.addView' }, 'dwg-projected', 'dwg-section', 'dwg-detail', 'dwg-aux', 'dwg-tidy'] },
+    { id: 'dwgAnnotate', entries: ['dwg-dim', 'dwg-auto-dim', 'dwg-note', 'dwg-balloon', 'dwg-auto-balloons', 'dwg-finish', 'dwg-fcf'] },
+    { id: 'dwgOutput', entries: ['dwg-pdf', 'dwg-svg', 'dwg-dxf', 'dwg-csv', 'dwg-print'] },
+    { id: 'dwgEdit', entries: ['dwg-undo', 'dwg-redo', 'dwg-delete', 'dwg-fit'] },
+  ],
+};
 type Sel = { kind: 'view' | 'dim' | 'note' | 'balloon' | 'title' | 'bom' | 'label' | 'table' | 'center'; id: string; /** center: the view it is on */ view?: string } | null;
 const PX = 3.7795;      // css pixels per mm at zoom 1
 
@@ -615,53 +636,58 @@ export function DrawingWorkspace(p: { host: DrawingHost }): JSX.Element {
     setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
   };
   const setView = (id: string, patch: Partial<DView>) => update((d) => ({ ...d, views: d.views.map((v) => (v.id === id ? { ...v, ...patch } : v)) }));
-  const tb = (id: Tool, label: string, tip: string, onPick?: () => void) => (
-    <button class={'dwg-btn' + (tool === id ? ' on' : '')} aria-pressed={tool === id} title={tip} onClick={() => { projParent.current = null; setPend(null); setGhost(null); setTool(id); onPick?.(); }}>{label}</button>
-  );
   const hv = hoverSel && tool === 'select' ? doc.views.find((v) => v.id === hoverSel.id) : undefined;
   const selectHint = !doc.views.length || tool !== 'select' ? '' : !hoverSel ? t('drawing.status.hint.select')
     : hoverSel.kind === 'view' ? (hv?.parent && hv.side && !hv.free && hv.kind !== 'detail' ? t('drawing.status.hint.viewAligned', { parent: doc.views.find((v) => v.id === hv.parent)?.label ?? '' }) : t('drawing.status.hint.view'))
     : hoverSel.kind === 'title' || hoverSel.kind === 'bom' ? t('drawing.status.hint.block') : t('drawing.status.hint.item');
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const hint = tool === 'dim' ? (pend?.picks.length ? t('drawing.status.hint.pickDimNext') : t(coarse ? 'drawing.status.hint.pickDimTouch' : 'drawing.status.hint.pickDim')) : tool === 'proj' ? t('drawing.status.hint.projected') : tool === 'section' ? t('drawing.status.hint.section') : tool === 'detail' ? t('drawing.status.hint.detail') : tool === 'aux' ? t('drawing.status.hint.aux') : tool === 'note' ? t('drawing.status.hint.note') : tool === 'balloon' ? t('drawing.status.hint.balloon') : tool === 'finish' ? t('drawing.finish.tip') : tool === 'fcf' ? t('drawing.fcf.tip') : selectHint;
-  const [addName, setAddName] = useState('left');
   useEffect(() => { setAlt(false); }, [tool]);
   const cancelTool = () => { setPend(null); projParent.current = null; setGhost(null); setAlt(false); setTool('select'); };
   const altLabel = tool === 'dim' ? t('drawing.chip.radius') : tool === 'section' ? t('drawing.chip.horizontal') : tool === 'note' ? t('drawing.chip.leader') : null;
 
+  // the Drawing ribbon: the same buttons, groups and overflow as the Part ribbon (icons with names; a narrow window drops the names, then folds groups away)
+  const why = (ok: boolean, key: string) => (ok ? undefined : t(key));
+  const pickTool = (id: Tool) => { projParent.current = null; setPend(null); setGhost(null); setTool(id); };
+  const toolCmd = (id: string, tl: Tool, label: string, tip: string, icon: string): Command => ({ id, tab: 'drawing', group: '', label, tip, icon, pressed: () => tool === tl, run: () => pickTool(tl) });
+  const act = (id: string, label: string, icon: string, run: () => void, o: { tip?: string; keys?: string; ok?: boolean; why?: string } = {}): Command => ({
+    id, tab: 'drawing', group: '', label, icon, run, ...(o.tip ? { tip: o.tip } : {}), ...(o.keys ? { keys: o.keys } : {}),
+    ...(o.ok === undefined ? {} : { enabled: () => !!o.ok, why: () => (o.ok ? undefined : o.why) }),
+  });
+  const hasViews = doc.views.length > 0;
+  const noBody = why(host.hasBody, 'drawing.why.noBody'), noViews = why(hasViews, 'drawing.why.noViews');
+  const ribbon: Command[] = [
+    act('dwg-back', t('drawing.back'), 'feature-part', host.close),
+    toolCmd('dwg-select', 'select', t('drawing.select'), t('drawing.select.tip'), 'select'),
+    act('dwg-standard', t('drawing.standard'), 'dwg-standard', () => { if (docRef.current.views.length) setAskStd(true); else void doStandard(); }, { tip: t('drawing.standard.tip'), ok: host.hasBody, why: noBody }),
+    ...STD_NAMES.map((n) => act('dwg-add-' + n, STD_FRAMES[n].label, 'view-' + n, () => void addStdView(n), { ok: host.hasBody, why: noBody })),
+    toolCmd('dwg-projected', 'proj', t('drawing.projected'), t('drawing.projected.tip'), 'dwg-projected'),
+    toolCmd('dwg-section', 'section', t('drawing.section'), t('drawing.section.tip'), 'section-view'),
+    toolCmd('dwg-detail', 'detail', t('drawing.detail'), t('drawing.detail.tip'), 'dwg-detail'),
+    toolCmd('dwg-aux', 'aux', t('drawing.aux'), t('drawing.aux.tip'), 'dwg-aux'),
+    act('dwg-tidy', t('drawing.tidy'), 'dwg-tidy', doTidy, { tip: t('drawing.tidy.tip'), ok: hasViews, why: noViews }),
+    toolCmd('dwg-dim', 'dim', t('drawing.dimension'), t('drawing.dimension.tip'), 'dimension'),
+    act('dwg-auto-dim', t('drawing.autoDim'), 'dwg-auto-dim', doAutoDim, { tip: t('drawing.autoDim.tip'), ok: hasViews, why: noViews }),
+    toolCmd('dwg-note', 'note', t('drawing.note'), t('drawing.note.tip'), 'dwg-note'),
+    toolCmd('dwg-balloon', 'balloon', t('drawing.balloon'), t('drawing.balloon.tip'), 'dwg-balloon'),
+    ...(bom.length ? [act('dwg-auto-balloons', t('drawing.autoBalloons'), 'dwg-auto-balloons', doAutoBalloons, { tip: t('drawing.autoBalloons.tip'), ok: hasViews, why: noViews })] : []),
+    toolCmd('dwg-finish', 'finish', t('drawing.finish'), t('drawing.finish.tip'), 'dwg-finish'),
+    toolCmd('dwg-fcf', 'fcf', t('drawing.fcf'), t('drawing.fcf.tip'), 'dwg-fcf'),
+    act('dwg-pdf', t('drawing.exportPdf'), 'dwg-pdf', out('pdf'), { tip: t('drawing.exportPdf.tip'), ok: hasViews, why: noViews }),
+    act('dwg-svg', t('drawing.exportSvg'), 'dwg-svg', out('svg'), { tip: t('drawing.exportSvg.tip'), ok: hasViews, why: noViews }),
+    act('dwg-dxf', t('drawing.exportDxf'), 'dwg-dxf', out('dxf'), { tip: t('drawing.exportDxf.tip'), ok: hasViews, why: noViews }),
+    ...(doc.tables?.length ? [act('dwg-csv', t('drawing.exportCsv'), 'dwg-csv', () => void files.csv().catch((e) => host.notify((e as Error).message, 'error')), { tip: t('drawing.exportCsv.tip') })] : []),
+    act('dwg-print', t('drawing.print'), 'dwg-print', out('print'), { tip: t('drawing.print.tip'), ok: hasViews, why: noViews }),
+    act('dwg-undo', t('drawing.undo'), 'undo', undo, { keys: 'Ctrl+Z' }),
+    act('dwg-redo', t('drawing.redo'), 'redo', redo, { keys: 'Ctrl+Y' }),
+    act('dwg-delete', t('drawing.delete'), 'trash', deleteSel, { ok: !!sel, why: t('drawing.why.noSel') }),
+    act('dwg-fit', t('drawing.fit'), 'fit', () => { userCam.current = false; fit(); }),
+  ];
+
   return (
     <div id="dwg" role="region" aria-label={t('drawing.title')}>
-      <div class="dwg-bar" role="toolbar">
-        <button class="dwg-btn" onClick={host.close}>{'← ' + t('drawing.back')}</button>
-        {tb('select', t('drawing.select'), t('drawing.select'))}
-        <span class="dwg-sep" />
-        <button class="dwg-btn" title={t('drawing.standard.tip')} onClick={() => { if (docRef.current.views.length) setAskStd(true); else void doStandard(); }} disabled={!host.hasBody}>{t('drawing.standard')}</button>
-        <select class="dwg-sel" aria-label={t('drawing.addView')} value={addName} onChange={(e) => setAddName((e.target as HTMLSelectElement).value)}>{STD_NAMES.map((n) => <option value={n} key={n}>{STD_FRAMES[n].label}</option>)}</select>
-        <button class="dwg-btn" onClick={() => addStdView(addName)} disabled={!host.hasBody}>{t('drawing.addView')}</button>
-        <button class="dwg-btn" title={t('drawing.tidy.tip')} onClick={doTidy} disabled={!doc.views.length}>{t('drawing.tidy')}</button>
-        {tb('proj', t('drawing.projected'), t('drawing.projected.tip'))}
-        {tb('section', t('drawing.section'), t('drawing.section.tip'))}
-        {tb('detail', t('drawing.detail'), t('drawing.detail.tip'))}
-        {tb('aux', t('drawing.aux'), t('drawing.aux.tip'))}
-        <span class="dwg-sep" />
-        {tb('dim', t('drawing.dimension'), t('drawing.dimension.tip'))}
-        <button class="dwg-btn" title={t('drawing.autoDim.tip')} onClick={doAutoDim}>{t('drawing.autoDim')}</button>
-        {tb('note', t('drawing.note'), t('drawing.note.tip'))}
-        {tb('balloon', t('drawing.balloon'), t('drawing.balloon.tip'))}
-        {tb('finish', t('drawing.finish'), t('drawing.finish.tip'))}
-        {tb('fcf', t('drawing.fcf'), t('drawing.fcf.tip'))}
-        {bom.length ? <button class="dwg-btn" title={t('drawing.autoBalloons.tip')} onClick={doAutoBalloons}>{t('drawing.autoBalloons')}</button> : null}
-        <span class="dwg-sep" />
-        <button class="dwg-btn" onClick={out('pdf')}>{t('drawing.exportPdf')}</button>
-        <button class="dwg-btn" onClick={out('svg')}>{t('drawing.exportSvg')}</button>
-        <button class="dwg-btn" onClick={out('dxf')}>{t('drawing.exportDxf')}</button>
-        {doc.tables?.length ? <button class="dwg-btn" title={t('drawing.exportCsv.tip')} onClick={() => void files.csv().catch((e) => host.notify((e as Error).message, 'error'))}>{t('drawing.exportCsv')}</button> : null}
-        <button class="dwg-btn" onClick={out('print')}>{t('drawing.print')}</button>
-        <span class="dwg-sep" />
-        <button class="dwg-btn" onClick={() => { userCam.current = false; fit(); }}>{t('drawing.fit')}</button>
-        <button class="dwg-btn" disabled={!sel} onClick={deleteSel}>{t('drawing.delete')}</button>
-        <button class="dwg-btn" title="Ctrl+Z" onClick={undo}>{t('drawing.undo')}</button>
-        <button class="dwg-btn" title="Ctrl+Y" onClick={redo}>{t('drawing.redo')}</button>
+      <div class="dwg-ribbon">
+        <Ribbon commands={ribbon} activeTab="drawing" onTab={() => {}} onlyTab="drawing" labels="icons-and-text" layout={DWG_LAYOUT} caption={(c) => caption(c.id) ?? c.label} />
       </div>
       <div class="dwg-stage" ref={stage} onPointerDown={onDown as never} onPointerMove={onMove as never} onPointerUp={onUp as never} onPointerCancel={onCancel as never} onDblClick={onDbl} onPointerLeave={() => setHoverSel(null)} onContextMenu={(e) => e.preventDefault()} data-tool={tool} data-hover={tool === 'select' && hoverSel ? (hoverSel.kind === 'view' ? 'view' : 'item') : ''}>
         <div class="dwg-sheet" ref={sheetEl} style={{ width: size[0] * PX + 'px', height: size[1] * PX + 'px', transform: `translate(${cam.x}px,${cam.y}px) scale(${cam.k})` }} dangerouslySetInnerHTML={{ __html: svg }} />

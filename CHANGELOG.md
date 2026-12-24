@@ -4,6 +4,14 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.63 - 2026-12-24
+
+- A fillet now rolls round the end of a sharp inside edge instead of mitring it. A later feature that used the old crease may need that edge picked again.
+- The Drawing tab has a ribbon with icons. Render, Print plate, the library, the trace image, 3D Sketch, Freeform, Convert mesh to solid and the gear wizards use the same controls as the other panels.
+- The polygon "to side" switch can now be clicked: it also sits in a tool options strip at the foot of the drawing.
+- A Tray can stand on, or in, another body.
+- Fixed: Escape and arrow keys in the chat menu, shortcut sheet and selection bar; Measure stayed on in the Drawing tab; the shortcut sheet shows the Command symbol on a Mac.
+
 ## 0.8.62 - 2026-12-24
 
 - **Every panel checked and tidied.** Feature editors, tool panels and dialogs share one card, one set of fields and buttons, and keep long explanations behind the "?".

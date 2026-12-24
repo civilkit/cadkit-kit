@@ -5,7 +5,7 @@ import { ago } from './files/strings';
 import type { RecentEntry } from './files/recent';
 import { CategoryIcon } from './library/CategoryIcon';
 import { AddLibrary, errText } from './library/AddLibrary';
-import { LibRow, Thumb } from './library/LibraryBrowser';
+import { LibRow, LicenceConfirm, Thumb } from './library/LibraryBrowser';
 import { entryKey, filterEntries, mapCategory, partEntries, sanitizeFilter, type LibEntry, type LibInfo, type WizardId } from './library/entries';
 import { FilterBar } from './library/FilterBar';
 import { effectiveLicence, type LibraryManifest } from './library/manifest';
@@ -173,11 +173,7 @@ export function LibraryDialog(p: LibraryDialogProps) {
             ) : null}
             {err ? <div class="lib-err" role="alert">{err}</div> : null}
             {ask ? (
-              <div class="lib-warn" role="alertdialog" data-testid="lib-confirm">
-                <div>{ask.licence ? t('library.licence.warn', { licence: ask.licence }) : t('library.licence.warnUnknown')}</div>
-                <button onClick={() => { reg!.confirm(ask.lib.id, ask.licence); if (ask.insert) insert(ask.insert, true); else void open(ask.lib, ask.part, ask.licence, true); }}>{t('library.confirm')}</button>
-                <button onClick={() => setAsk(null)}>{t('library.confirm.cancel')}</button>
-              </div>
+              <LicenceConfirm licence={ask.licence} onConfirm={() => { reg!.confirm(ask.lib.id, ask.licence); if (ask.insert) insert(ask.insert, true); else void open(ask.lib, ask.part, ask.licence, true); }} onCancel={() => setAsk(null)} />
             ) : null}
             {samplesOn && (shown.length > 0 || !filtering) ? (
               <section class="dlg-group" data-lib={SAMPLES_LIB_ID} aria-label={samplesName}>

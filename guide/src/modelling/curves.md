@@ -99,8 +99,8 @@ Freeform rebuilds a face as a net of control points and lets you push some of th
 | Option | What it does | Default |
 |---|---|---|
 | Face | The faces to rebuild. | The picked face |
-| Degree U, Degree V | How smooth the net is along each direction. | 3 and 3 |
-| Spans U, Spans V | How many pieces the net is cut into along each direction. | 2 and 2 |
+| Degree (U, V) | How smooth the net is along each direction. | 3 and 3 |
+| Spans (U, V) | How many pieces the net is cut into along each direction. | 2 and 2 |
 
 The note under the fields gives the size of the net: with the defaults the face is rebuilt as a 5 x 5 net of points, numbered from 0. Rebuilding alone does not change the shape.
 
@@ -110,9 +110,9 @@ The note under the fields gives the size of the net: with the defaults the face 
 
 With the editor open on one face, its net is drawn in the view: drag an inner point and the move is added to the list below (the same points moved again add to their row). Points on the outer ring stay put.
 
-- **Add move** adds a row. **Points (column,row)** names the points to shift: `2,2`, or `2,2; 2,3` for several, counted from 0 in the corner of the net.
-- **Offset X**, **Offset Y** and **Offset Z** move them by that many millimetres. **Offset along** chooses the frame: the world axes, the face (X and Y along it, Z out of it), or a plane with **Plane**.
-- **Spread to neighbours** shares the move with the points around it (0 is none). **Mirror about** repeats it across a plane. **Skip this edit** turns a row off without deleting it.
+- **Add move** adds a row. **Points** names the points to shift, as column,row: `2,2`, or `2,2; 2,3` for several, counted from 0 in the corner of the net.
+- **X**, **Y** and **Z** (one row, in mm, a number or an expression) move them by that much. **Offset along** chooses the frame: the world axes, the face (X and Y along it, Z out of it), or a plane with **Plane**.
+- **Spread** shares the move with that many rows of points around it, fading out (0 is none). **Mirror about** repeats it across a plane. **Skip this edit** turns a row off without deleting it.
 
 The outer ring of the net never moves, so the face keeps the border it shares with its neighbours. Moving points works on exactly one face: the editor says so when you have picked several. Several faces can be rebuilt at once, but their points cannot be moved by these edits.
 

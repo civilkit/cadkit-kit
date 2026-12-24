@@ -2,6 +2,7 @@
 // Two engines behind the same dialog: the GPU path (Rayzee over WebGPU — the engine and look of Photo preview) when this browser
 // offers WebGPU, and the CPU path (Jolteon wasm in a pool of workers) when it does not, or if the GPU renderer cannot start.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { CheckField, Icon, Note, SegField, Warn } from '@kit/ui';
 import { t } from '../i18n';
 import { HelpButton } from '../HelpButton';
 import { startRender, type RenderWorker } from './renderClient';
@@ -36,6 +37,9 @@ const defaultGpu = async (): Promise<GpuStill> => {
 class NoGpuError extends Error {}
 
 const QUALITY_KEY: Record<RenderSettings['quality'], string> = { preview: 'render.quality.preview', realtime: 'render.quality.realtime', draft: 'render.quality.draft', standard: 'render.quality.standard', high: 'render.quality.high' };
+const LOOKS = ['studio', 'dark'] as const;
+const ASPECTS: readonly RenderSettings['aspect'][] = ['4:3', 'view'];
+const BACKGROUNDS: readonly RenderSettings['background'][] = ['studio', 'transparent'];
 const GPU_QUALITY_KEY: Record<GpuQuality, string> = { draft: 'render.gpu.q.draft', standard: 'render.gpu.q.standard', high: 'render.gpu.q.high' };
 
 /** 45 -> '45 s', 130 -> '2 min 10 s' */
@@ -179,14 +183,25 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
   const run = () => { if (engine === 'gpu') void runGpu(); else runCpu(); };
   const cancel = () => { job.current?.cancel(); job.current = null; setGpuStep(null); setPhase({ kind: 'setup' }); };
 
-  const row = (label: string, control: preact.ComponentChildren, tip?: string) => <label class="render-row" title={tip}><span>{label}</span>{control}</label>;
+  /** A labelled dropdown in the panel kit's markup (SelectField's), keeping the test id the tests and clips drive. */
+  const pick = (name: string, testid: string, label: string, value: string, options: Array<[string, string]>, onChange: (v: string) => void, tip?: string) => (
+    <label class="fedit-fld" data-path={name} title={tip}>
+      <span class="fedit-fld-label">{label}</span>
+      <select data-testid={testid} value={value} onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value)}>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </label>
+  );
   const busy = phase.kind === 'running';
   const gpuBusy = busy && engine === 'gpu';
   const stepText = gpuStep === null || gpuStep === 'loading' ? t('render.gpu.loading') : t('render.gpu.running', { spp: gpuStep.spp, target: gpuStep.target });
+  const floorWhy = engine === 'cpu' && !QUALITY_MODE[s.quality].floor ? t('render.floor.why') : undefined;
   return (
     <div class="dlg-back" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) close(); }}>
       <div class="dlg discard-dlg render-dlg" role="dialog" aria-label={t('render.title')} data-testid="render-dlg">
-        <div class="dlg-head"><b>{t('render.title')}</b><HelpButton topic="wizard:render" /></div>
+        <div class="dlg-head"><b>{t('render.title')}</b><HelpButton topic="wizard:render" />
+          <button type="button" class="btn ghost dlg-x" data-testid="render-x" aria-label={t('ui.close')} title={t('ui.close')} onClick={close}><Icon name="close" size={16} /></button>
+        </div>
         <div class="discard-body render-body">
           {phase.kind === 'done' ? (
             <figure class="render-result">
@@ -194,41 +209,18 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
               <figcaption data-testid="render-done">{t('render.done', { width: phase.width, height: phase.height, seconds: phase.seconds })}</figcaption>
             </figure>
           ) : (
-            <fieldset class="render-form" disabled={busy}>
-              {row(t('render.quality'), (
-                <select data-testid="render-quality" value={quality} onChange={(e) => set('quality', (e.currentTarget as HTMLSelectElement).value as RenderSettings['quality'])}>
-                  {engine === 'gpu'
-                    ? GPU_QUALITIES.map((q) => <option key={q} value={q}>{t(GPU_QUALITY_KEY[q], { spp: GPU_SPP[q] })}</option>)
-                    : RENDER_QUALITIES.map((q) => <option key={q} value={q}>{t(QUALITY_KEY[q], { spp: sppFor(q) })}</option>)}
-                </select>
-              ), engine === 'gpu' ? t('render.gpu.tip') : t('render.quality.tip'))}
-              {engine === 'gpu' ? row(t('render.look'), (
-                <select data-testid="render-look" value={s.look} onChange={(e) => set('look', parseLook((e.currentTarget as HTMLSelectElement).value))}>
-                  <option value="studio">{t('render.look.studio')}</option>
-                  <option value="dark">{t('render.look.dark')}</option>
-                </select>
-              ), t('render.look.tip')) : null}
-              {row(t('render.size'), (
-                <select data-testid="render-size" value={String(s.size)} onChange={(e) => set('size', Number((e.currentTarget as HTMLSelectElement).value))}>
-                  {RENDER_SIZES.map((n) => <option key={n} value={String(n)}>{t('render.size.px', { size: n })}</option>)}
-                </select>
-              ))}
-              {row(t('render.aspect'), (
-                <select data-testid="render-aspect" value={s.aspect} onChange={(e) => set('aspect', (e.currentTarget as HTMLSelectElement).value as RenderSettings['aspect'])}>
-                  <option value="4:3">{t('render.aspect.43')}</option>
-                  <option value="view">{t('render.aspect.view')}</option>
-                </select>
-              ))}
-              {row(t('render.background'), (
-                <select data-testid="render-bg" value={s.background} onChange={(e) => set('background', (e.currentTarget as HTMLSelectElement).value as RenderSettings['background'])}>
-                  <option value="studio">{t('render.background.studio')}</option>
-                  <option value="transparent">{t('render.background.transparent')}</option>
-                </select>
-              ))}
-              {row(t('render.floor'), <input type="checkbox" data-testid="render-floor" disabled={engine === 'cpu' && !QUALITY_MODE[s.quality].floor} checked={s.floor} onChange={(e) => set('floor', (e.currentTarget as HTMLInputElement).checked)} />, t('render.floor.tip'))}
-              <p class="render-note" data-testid="render-estimate">{engine === 'gpu'
+            <fieldset class="render-form fedit" disabled={busy}>
+              {pick('quality', 'render-quality', t('render.quality'), quality,
+                engine === 'gpu' ? GPU_QUALITIES.map((q): [string, string] => [q, t(GPU_QUALITY_KEY[q], { spp: GPU_SPP[q] })]) : RENDER_QUALITIES.map((q): [string, string] => [q, t(QUALITY_KEY[q], { spp: sppFor(q) })]),
+                (v) => set('quality', v as RenderSettings['quality']), engine === 'gpu' ? t('render.gpu.tip') : t('render.quality.tip'))}
+              {engine === 'gpu' ? <div title={t('render.look.tip')}><SegField name="look" label={t('render.look')} value={s.look} choices={LOOKS} text={(v) => (v === 'dark' ? t('render.look.dark') : t('render.look.studio'))} onChange={(v) => set('look', parseLook(v))} /></div> : null}
+              {pick('size', 'render-size', t('render.size'), String(s.size), RENDER_SIZES.map((n): [string, string] => [String(n), t('render.size.px', { size: n })]), (v) => set('size', Number(v)))}
+              <SegField name="aspect" label={t('render.aspect')} value={s.aspect} choices={ASPECTS} text={(v) => t(v === '4:3' ? 'render.aspect.43' : 'render.aspect.view')} onChange={(v) => set('aspect', v)} />
+              <SegField name="background" label={t('render.background')} value={s.background} choices={BACKGROUNDS} text={(v) => (v === 'transparent' ? t('render.background.transparent') : t('render.background.studio'))} onChange={(v) => set('background', v)} />
+              <CheckField name="floor" label={t('render.floor')} value={s.floor} disabled={!!floorWhy} why={floorWhy ?? t('render.floor.tip')} onChange={(v) => set('floor', v)} />
+              <Note id="estimate"><span data-testid="render-estimate">{engine === 'gpu'
                 ? t('render.gpu.estimate', { width: res.width, height: res.height })
-                : t('render.estimate', { width: res.width, height: res.height, low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</p>
+                : t('render.estimate', { width: res.width, height: res.height, low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</span></Note>
               {/* the explanations are one click away, not a wall of text under the choices */}
               <details class="render-more" data-testid="render-more">
                 <summary>{t('render.more')}</summary>
@@ -240,8 +232,8 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
                 {engine === 'cpu' ? <p class="render-note">{t('render.estimate.more')}</p> : null}
                 <p class="render-note" data-testid="render-engine-note">{engine === 'gpu' ? t('render.gpu.note') : t('render.note')}</p>
               </details>
-              {gpuFailed ? <p class="render-warn" role="status" data-testid="render-gpu-fallback">{t('render.gpu.fallback')}</p> : null}
-              {p.input.triangles > TRIANGLE_WARN ? <p class="render-warn" role="alert" data-testid="render-tris">{t('render.manyTriangles', { count: p.input.triangles.toLocaleString() })}</p> : null}
+              {gpuFailed ? <Warn id="gpu-fallback"><span data-testid="render-gpu-fallback">{t('render.gpu.fallback')}</span></Warn> : null}
+              {p.input.triangles > TRIANGLE_WARN ? <Warn id="tris"><span data-testid="render-tris">{t('render.manyTriangles', { count: p.input.triangles.toLocaleString() })}</span></Warn> : null}
             </fieldset>
           )}
           {busy ? (
@@ -250,14 +242,14 @@ export function RenderDialog(p: { input: RenderInput; onSave(name: string, png: 
               <span data-testid="render-progress-text">{gpuBusy ? stepText : t('render.running', { seconds: Math.max(0, Math.round((now - phase.started) / 1000)), low: fmtSeconds(est.low), high: fmtSeconds(est.high) })}</span>
             </div>
           ) : null}
-          {phase.kind === 'error' ? <p class="render-warn" role="alert" data-testid="render-error">{t('render.failed', { message: phase.message })}</p> : null}
+          {phase.kind === 'error' ? <div class="fedit-err render-err" role="alert" data-testid="render-error">{t('render.failed', { message: phase.message })}</div> : null}
         </div>
         <div class="discard-actions">
-          {busy ? <button class="rb-btn" data-testid="render-cancel" onClick={cancel}>{t('ui.cancel')}</button> : <button class="rb-btn" data-testid="render-close" onClick={close}>{t('ui.close')}</button>}
-          {phase.kind === 'done' ? <button class="rb-btn" data-testid="render-again" onClick={() => setPhase({ kind: 'setup' })}>{t('render.again')}</button> : null}
+          {busy ? <button type="button" class="btn" data-testid="render-cancel" onClick={cancel}>{t('ui.cancel')}</button> : <button type="button" class="btn" data-testid="render-close" onClick={close}>{t('ui.close')}</button>}
+          {phase.kind === 'done' ? <button type="button" class="btn" data-testid="render-again" onClick={() => setPhase({ kind: 'setup' })}>{t('render.again')}</button> : null}
           {phase.kind === 'done'
-            ? <button class="rb-btn ok" data-testid="render-save" onClick={() => p.onSave(pngName(p.input.partName), phase.png)}>{t('render.save')}</button>
-            : <button class="rb-btn ok" data-testid="render-go" disabled={busy} onClick={run}>{t('render.go')}</button>}
+            ? <button type="button" class="btn primary" data-testid="render-save" onClick={() => p.onSave(pngName(p.input.partName), phase.png)}>{t('render.save')}</button>
+            : <button type="button" class="btn primary" data-testid="render-go" disabled={busy} onClick={run}>{t('render.go')}</button>}
         </div>
       </div>
     </div>

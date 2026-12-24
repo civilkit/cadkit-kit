@@ -79,3 +79,20 @@ describe('feature warnings', () => {
     expect(warningTips([])).toEqual({});
   });
 });
+
+describe('a chosen option the kernel could not use', () => {
+  it('says a fillet profile was not used, and what to do', () => {
+    const w = warningText({ code: 'filletProfileIgnored', hint: 'the conic profile was not used', params: { detail: 'the conic profile was not used: a two-distance fillet is always the ellipse arc' } });
+    expect(w.text).toBe("This fillet type has one fixed shape, so the chosen profile wasn't used.");
+    expect(w.advice).toContain('constant radius');
+  });
+  it('says a loft twist was changed, with the angles that do pair', () => {
+    const w = warningText({ code: 'loftTwistSnapped', hint: 'x', params: {
+      detail: 'the corners cannot pair at a twist of 45 degrees: the loft turns by 0 degrees (on average) instead',
+      hint: 'the corners pair at 0, 90 degrees (and whole turns more); use one of these, or "auto"' } });
+    expect(w.text).toContain("so the loft turns by a different angle");
+    expect(w.text).toContain('a twist of 45 degrees');
+    expect(w.advice).toContain('Set the twist to Auto');
+    expect(w.advice).toContain('0, 90 degrees');
+  });
+});

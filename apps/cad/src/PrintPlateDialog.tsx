@@ -1,7 +1,7 @@
 // Print Plate & Send to Slicer dialog: printer bed presets, 2D top-down bed preview with overflow
 // highlight, per-body include/exclude + lay-flat toggles, Export Plate (.3mf) and Direct Send to Slicer.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Icon } from '@kit/ui';
+import { CheckField, EditorSection, Icon, Note, NumField, Warn } from '@kit/ui';
 import type { SlicerInfo } from '@kit/platform';
 import { t } from './i18n';
 import './files/files.css';
@@ -32,21 +32,17 @@ export interface PrintPlateDialogProps {
 
 const DEFAULT_BODY_FILLS = ['#4c8bf5', '#3fb950', '#d29922', '#a371f7', '#f778ba', '#39c5cf'];
 
-function parsePositive(raw: string, fallback: number): number {
-  const v = Number(raw);
-  return raw.trim() !== '' && Number.isFinite(v) && v > 0 ? v : fallback;
-}
-
-function parseNonNegative(raw: string, fallback: number): number {
-  const v = Number(raw);
-  return raw.trim() !== '' && Number.isFinite(v) && v >= 0 ? v : fallback;
+/** A field's value as a number: NumField hands back a number, or text it could not read (kept as the fallback). */
+function positive(v: number | string, fallback: number, zeroOk = false): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) && (zeroOk ? n >= 0 : n > 0) ? n : fallback;
 }
 
 export function PrintPlateDialog(p: PrintPlateDialogProps) {
   const [presetId, setPresetId] = useState<string>('bambu-x1c');
-  const [bedWidth, setBedWidth] = useState<string>('256');
-  const [bedDepth, setBedDepth] = useState<string>('256');
-  const [spacing, setSpacing] = useState<string>('4');
+  const [bedWidth, setBedWidth] = useState<number>(256);
+  const [bedDepth, setBedDepth] = useState<number>(256);
+  const [spacing, setSpacing] = useState<number>(4);
   const [allowRotate90, setAllowRotate90] = useState<boolean>(true);
   const [included, setIncluded] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(p.bodies.map((b) => [b.id, b.included !== false])),
@@ -90,9 +86,9 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
   }, [p.detectSlicers]);
 
   const pad = 12;
-  const widthMm = parsePositive(bedWidth, 256);
-  const depthMm = parsePositive(bedDepth, 256);
-  const spacingMm = parseNonNegative(spacing, 4);
+  const widthMm = positive(bedWidth, 256);
+  const depthMm = positive(bedDepth, 256);
+  const spacingMm = positive(spacing, 4, true);
 
   const configuredBodies = useMemo<PlateBodyInput[]>(
     () =>
@@ -192,18 +188,18 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
     setPresetId(id);
     const preset = findBedPreset(id);
     if (preset && id !== 'custom') {
-      setBedWidth(String(preset.widthMm));
-      setBedDepth(String(preset.depthMm));
+      setBedWidth(preset.widthMm);
+      setBedDepth(preset.depthMm);
     }
   };
 
-  const onWidthInput = (val: string) => {
-    setBedWidth(val);
+  const onWidthInput = (val: number | string) => {
+    setBedWidth(positive(val, widthMm));
     setPresetId('custom');
   };
 
-  const onDepthInput = (val: string) => {
-    setBedDepth(val);
+  const onDepthInput = (val: number | string) => {
+    setBedDepth(positive(val, depthMm));
     setPresetId('custom');
   };
 
@@ -228,6 +224,8 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
     }
   };
 
+  /** A slicer to send to, or a share sheet: that is the main act, and Export Plate the second one. */
+  const sendable = slicers.length > 0 || canShareFile(null);
   const vbW = widthMm + pad * 2;
   const vbH = depthMm + pad * 2;
   const gridStep = widthMm >= 280 || depthMm >= 280 ? 50 : 25;
@@ -252,12 +250,7 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
         <div class="dlg-head print-plate-head">
           <Icon name="print-plate" size={18} />
           <b>{t('printPlate.title')}</b>
-          <button
-            type="button"
-            class="rb-btn"
-            aria-label={t('printPlate.close')}
-            onClick={p.onClose}
-          >
+          <button type="button" class="btn ghost dlg-x" data-testid="print-plate-x" aria-label={t('printPlate.close')} title={t('printPlate.close')} onClick={p.onClose}>
             <Icon name="close" size={16} />
           </button>
         </div>
@@ -382,52 +375,31 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
 
             <div class="print-plate-tools" data-testid="print-plate-tools">
               <span class="print-plate-tip">{sel && layout.placed.some((x) => x.id === sel) ? t('printPlate.selected', { name: p.bodies.find((x) => x.id === sel)?.name ?? '' }) : t('printPlate.tapHint')}</span>
-              <button type="button" class="rb-btn" data-testid="print-plate-turn" disabled={!sel || !layout.placed.some((x) => x.id === sel)} onClick={turnSel}>{t('printPlate.turn')}</button>
-              <button type="button" class="rb-btn" data-testid="print-plate-arrange" disabled={Object.keys(edits).length === 0} onClick={arrangeAgain}>{t('printPlate.arrange')}</button>
+              <button type="button" class="btn" data-testid="print-plate-turn" disabled={!sel || !layout.placed.some((x) => x.id === sel)} onClick={turnSel}><Icon name="rotate" size={14} />{t('printPlate.turn')}</button>
+              <button type="button" class="btn ghost" data-testid="print-plate-arrange" disabled={Object.keys(edits).length === 0} onClick={arrangeAgain}><Icon name="refresh" size={14} />{t('printPlate.arrange')}</button>
             </div>
 
-            <div class="print-plate-summary" data-testid="print-plate-summary">
-              <span>
-                {t('printPlate.summary', {
-                  fitted: layout.fittedCount,
-                  total: layout.totalIncluded,
-                  util: Math.round(layout.utilization * 100),
-                })}
+            <Note id="summary">
+              <span class="print-plate-summary" data-testid="print-plate-summary">
+                <span>{t('printPlate.summary', { fitted: layout.fittedCount, total: layout.totalIncluded, util: Math.round(layout.utilization * 100) })}</span>
+                {layout.usedBounds ? (
+                  <span>{t('printPlate.bounds', { width: Math.round(layout.usedBounds.width * 10) / 10, depth: Math.round(layout.usedBounds.depth * 10) / 10 })}</span>
+                ) : null}
               </span>
-              {layout.usedBounds ? (
-                <span>
-                  {t('printPlate.bounds', {
-                    width: Math.round(layout.usedBounds.width * 10) / 10,
-                    depth: Math.round(layout.usedBounds.depth * 10) / 10,
-                  })}
-                </span>
-              ) : null}
-            </div>
-
+            </Note>
             {overlapping.size > 0 ? (
-              <div class="print-plate-overflow" role="alert" data-testid="print-plate-overlap">{t('printPlate.overlapWarn', { count: overlapping.size })}</div>
+              <Warn id="overlap"><span data-testid="print-plate-overlap">{t('printPlate.overlapWarn', { count: overlapping.size })}</span></Warn>
             ) : null}
             {layout.overflowCount > 0 ? (
-              <div class="print-plate-overflow" role="alert" data-testid="print-plate-overflow">
-                {t('printPlate.overflowWarn', {
-                  count: layout.overflowCount,
-                  width: widthMm,
-                  depth: depthMm,
-                })}
-              </div>
+              <Warn error id="overflow"><span data-testid="print-plate-overflow">{t('printPlate.overflowWarn', { count: layout.overflowCount, width: widthMm, depth: depthMm })}</span></Warn>
             ) : null}
           </div>
 
-          <div class="print-plate-controls-col">
-            <div class="print-plate-grid">
-              <label class="print-plate-field full">
-                <span>{t('printPlate.preset')}</span>
-                <select
-                  data-testid="print-plate-preset"
-                  aria-label={t('printPlate.preset')}
-                  value={presetId}
-                  onChange={(e) => onPresetChange((e.currentTarget as HTMLSelectElement).value)}
-                >
+          <div class="print-plate-controls-col fedit">
+            <EditorSection id="printPlate.bed" title={t('printPlate.preset')} summary={`${widthMm} × ${depthMm} mm`}>
+              <label class="fedit-fld" data-path="preset">
+                <span class="fedit-fld-label">{t('printPlate.bedModel')}</span>
+                <select data-testid="print-plate-preset" value={presetId} onChange={(e) => onPresetChange((e.currentTarget as HTMLSelectElement).value)}>
                   {PRINTER_BED_PRESETS.map((pr) => (
                     <option key={pr.id} value={pr.id}>
                       {pr.id === 'custom' ? pr.name : `${pr.name} (${pr.widthMm} × ${pr.depthMm})`}
@@ -435,58 +407,13 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
                   ))}
                 </select>
               </label>
+              <NumField name="bed-width" label={t('printPlate.width')} unit="mm" plain min={20} value={bedWidth} onChange={onWidthInput} />
+              <NumField name="bed-depth" label={t('printPlate.depth')} unit="mm" plain min={20} value={bedDepth} onChange={onDepthInput} />
+              <NumField name="spacing" label={t('printPlate.spacing')} unit="mm" plain min={0} value={spacing} onChange={(v) => setSpacing(positive(v, spacingMm, true))} />
+              <CheckField name="rotate90" label={t('printPlate.rotate90')} value={allowRotate90} onChange={setAllowRotate90} />
+            </EditorSection>
 
-              <label class="print-plate-field">
-                <span>{t('printPlate.width')}</span>
-                <input
-                  type="number"
-                  min="20"
-                  step="5"
-                  data-testid="print-plate-width"
-                  aria-label={t('printPlate.width')}
-                  value={bedWidth}
-                  onInput={(e) => onWidthInput((e.currentTarget as HTMLInputElement).value)}
-                />
-              </label>
-
-              <label class="print-plate-field">
-                <span>{t('printPlate.depth')}</span>
-                <input
-                  type="number"
-                  min="20"
-                  step="5"
-                  data-testid="print-plate-depth"
-                  aria-label={t('printPlate.depth')}
-                  value={bedDepth}
-                  onInput={(e) => onDepthInput((e.currentTarget as HTMLInputElement).value)}
-                />
-              </label>
-
-              <label class="print-plate-field">
-                <span>{t('printPlate.spacing')}</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  data-testid="print-plate-spacing"
-                  aria-label={t('printPlate.spacing')}
-                  value={spacing}
-                  onInput={(e) => setSpacing((e.currentTarget as HTMLInputElement).value)}
-                />
-              </label>
-
-              <label class="print-plate-check" style="align-self: end; padding-bottom: 4px;">
-                <input
-                  type="checkbox"
-                  data-testid="print-plate-rotate90"
-                  checked={allowRotate90}
-                  onChange={(e) => setAllowRotate90((e.currentTarget as HTMLInputElement).checked)}
-                />
-                <span>{t('printPlate.rotate90')}</span>
-              </label>
-            </div>
-
-            <div class="print-plate-bodies-title">{t('printPlate.bodies')}</div>
+            <EditorSection id="printPlate.bodies" title={t('printPlate.bodies')} summary={t('printPlate.summary', { fitted: layout.fittedCount, total: layout.totalIncluded, util: Math.round(layout.utilization * 100) })}>
             <div class="print-plate-bodies" data-testid="print-plate-bodies">
               {p.bodies.map((b) => {
                 const isInc = included[b.id] ?? true;
@@ -521,7 +448,7 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
                         </span>
                       ) : null}
                     </div>
-                    <label class="print-plate-check">
+                    <label class="fedit-fld bool print-plate-flat" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         data-testid={`plate-layflat-${b.id}`}
@@ -534,7 +461,7 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
                           }))
                         }
                       />
-                      <span>{t('printPlate.layFlat')}</span>
+                      <span class="fedit-fld-label">{t('printPlate.layFlat')}</span>
                     </label>
                     {!isInc ? (
                       <span class="print-plate-badge excluded">{t('printPlate.excluded')}</span>
@@ -551,60 +478,34 @@ export function PrintPlateDialog(p: PrintPlateDialogProps) {
                 );
               })}
             </div>
+            </EditorSection>
           </div>
         </div>
 
         <div class="print-plate-actions">
-          <div class="print-plate-slicer-group">
-            {slicers.length > 0 ? (
-              <select
-                data-testid="print-plate-slicer-select"
-                aria-label={t('printPlate.slicer')}
-                value={selectedSlicer}
-                onChange={(e) => setSelectedSlicer((e.currentTarget as HTMLSelectElement).value)}
-              >
-                {slicers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            {slicers.length > 0 ? (
-              <button
-                type="button"
-                class="rb-btn ok"
-                data-testid="print-plate-send"
-                disabled={busy || layout.fittedCount === 0}
-                onClick={() => void handleSend()}
-              >
-                {t('printPlate.sendToSlicer')}
-              </button>
-            ) : canShareFile(null) ? (
-              <button
-                type="button"
-                class="rb-btn ok"
-                data-testid="print-plate-share"
-                disabled={busy || layout.fittedCount === 0 || !shareFile}
-                title={t('printPlate.shareTip')}
-                onClick={handleShare}
-              >
-                {t('printPlate.share')}
-              </button>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            class="rb-btn"
-            data-testid="print-plate-export"
-            disabled={busy || layout.fittedCount === 0}
-            onClick={() => void handleExport()}
-          >
+          {slicers.length > 0 ? (
+            <div class="print-plate-slicer-group fedit">
+              <label class="fedit-fld" data-path="slicer">
+                <span class="fedit-fld-label">{t('printPlate.slicer')}</span>
+                <select data-testid="print-plate-slicer-select" value={selectedSlicer} onChange={(e) => setSelectedSlicer((e.currentTarget as HTMLSelectElement).value)}>
+                  {slicers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </label>
+            </div>
+          ) : null}
+          <button type="button" class="btn" data-testid="print-plate-close" onClick={p.onClose}>{t('printPlate.close')}</button>
+          <button type="button" class={'btn' + (sendable ? '' : ' primary')} data-testid="print-plate-export" disabled={busy || layout.fittedCount === 0} onClick={() => void handleExport()}>
             {t('printPlate.exportPlate')}
           </button>
-          <button type="button" class="rb-btn" data-testid="print-plate-close" onClick={p.onClose}>
-            {t('printPlate.close')}
-          </button>
+          {slicers.length > 0 ? (
+            <button type="button" class="btn primary" data-testid="print-plate-send" disabled={busy || layout.fittedCount === 0} onClick={() => void handleSend()}>
+              {t('printPlate.sendToSlicer')}
+            </button>
+          ) : canShareFile(null) ? (
+            <button type="button" class="btn primary" data-testid="print-plate-share" disabled={busy || layout.fittedCount === 0 || !shareFile} title={t('printPlate.shareTip')} onClick={handleShare}>
+              {t('printPlate.share')}
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

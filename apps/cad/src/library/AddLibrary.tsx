@@ -40,15 +40,16 @@ export function AddLibrary({ registry, onDone }: { registry: LibraryRegistry; on
   };
   const lic = pv?.licence;
   return (
-    <div class="lib-add" data-testid="lib-add">
+    <div class="lib-add" data-testid="lib-add" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); onDone(null); } }}>
       <div class="cat-sub">{t('library.add.hint')}</div>
       <div class="lib-add-row">
         <input {...textAttrs} type="text" value={text} placeholder={t('library.add.placeholder')} aria-label={t('library.add.title')} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) void run(() => registry.preview(text)); }} />
-        <button disabled={busy || !text.trim()} onClick={() => void run(() => registry.preview(text))}>{t('library.add.fetch')}</button>
+        <button type="button" class="btn" disabled={busy || !text.trim()} title={text.trim() ? undefined : t('library.add.fetchWhy')} onClick={() => void run(() => registry.preview(text))}>{t('library.add.fetch')}</button>
       </div>
-      <label class="lib-folder">{t('library.add.folder')}
-        <input type="file" {...({ webkitdirectory: '' } as object)} onChange={(e) => void folder((e.currentTarget as HTMLInputElement).files)} />
+      {/* the folder picker drawn as a button (the native "Choose file / No file chosen" box hidden, still focusable) */}
+      <label class="btn lib-folder">{t('library.add.folder')}
+        <input class="lib-folder-input" type="file" {...({ webkitdirectory: '' } as object)} onChange={(e) => void folder((e.currentTarget as HTMLInputElement).files)} />
       </label>
       {err ? <div class="lib-err" role="alert">{err}</div> : null}
       {pv ? (
@@ -62,7 +63,7 @@ export function AddLibrary({ registry, onDone }: { registry: LibraryRegistry; on
               <label class="lib-accept"><input type="checkbox" checked={ok} onChange={(e) => setOk((e.currentTarget as HTMLInputElement).checked)} />{t('library.add.accept')}</label>
             </>
           ) : null}
-          <button disabled={busy || (pv.needsConfirm && !ok)} onClick={() => void add()}>{t('library.add.confirmAdd')}</button>
+          <button type="button" class="btn primary" disabled={busy || (pv.needsConfirm && !ok)} title={pv.needsConfirm && !ok ? t('library.add.acceptWhy') : undefined} onClick={() => void add()}>{t('library.add.confirmAdd')}</button>
         </div>
       ) : null}
       <button class="lib-link" onClick={() => onDone(null)}>{t('library.add.cancel')}</button>

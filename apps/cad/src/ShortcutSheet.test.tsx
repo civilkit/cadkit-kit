@@ -49,6 +49,19 @@ describe('ShortcutSheet editor', () => {
     fireEvent.click(screen.getByTestId('keymap-replace'));
     expect(getKeymapState().overrides).toEqual({ fit: 'E', 'sel-edge': null });
   });
+  it('Esc on the "already used" question cancels it and leaves the sheet open; the buttons are the shared ones', () => {
+    const onClose = vi.fn();
+    render(<ShortcutSheet commands={cmds()} onClose={onClose} />);
+    fireEvent.click(screen.getByTestId('rebind-fit'));
+    press('e');
+    expect(screen.getByTestId('keymap-replace').className).toBe('btn primary');
+    press('Escape');
+    expect(screen.queryByTestId('keymap-clash')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(getKeymapState().overrides).toEqual({});
+    press('Escape');
+    expect(onClose).toHaveBeenCalled();
+  });
   it('Esc while recording cancels the recording and leaves the sheet open', () => {
     const onClose = vi.fn();
     render(<ShortcutSheet commands={cmds()} onClose={onClose} />);
@@ -74,5 +87,22 @@ describe('ShortcutSheet editor', () => {
     expect(document.querySelector('[data-shortcut="fit"] kbd')?.textContent).toBe(screen.getByTestId('rebind-fit').textContent);
     expect(document.querySelector('[data-shortcut="fit"] kbd.none')).not.toBeNull();
     expect(document.querySelector('[data-shortcut="orbit"] button.kbd-btn')).toBeNull();
+  });
+});
+
+describe('ShortcutSheet on a Mac', () => {
+  beforeEach(() => resetKeymapForTests());
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+  const kbd = (id: string) => document.querySelector(`[data-shortcut="${id}"] kbd`)?.textContent;
+  it('shows the Command symbol for rebindable keys, and keeps the real Control key of the tab keys', () => {
+    vi.stubGlobal('navigator', { ...navigator, platform: 'MacIntel' });
+    render(<ShortcutSheet commands={cmds()} onClose={vi.fn()} />);
+    expect(kbd('undo')).toBe('⌘Z');
+    expect(kbd('tab-next')).toBe('Ctrl+Tab');
+  });
+  it('keeps Ctrl elsewhere', () => {
+    vi.stubGlobal('navigator', { ...navigator, platform: 'Win32' });
+    render(<ShortcutSheet commands={cmds()} onClose={vi.fn()} />);
+    expect(kbd('undo')).toBe('Ctrl+Z');
   });
 });

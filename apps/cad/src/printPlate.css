@@ -1,6 +1,7 @@
 /* Print Plate & Send to Slicer dialog */
-.print-plate-dlg {
+.dlg.print-plate-dlg {
   width: min(760px, 94vw);
+  height: auto;   /* .dlg's fixed height left a blank band under the buttons */
   max-height: 90vh;
   display: flex;
   flex-direction: column;
@@ -10,10 +11,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.print-plate-head b {
-  flex: 1;
 }
 
 .print-plate-body {
@@ -53,72 +50,16 @@
   display: block;
 }
 
-.print-plate-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: var(--fs-3);
-  color: var(--text-2);
-}
+.print-plate-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
 
-.print-plate-overflow {
-  font-size: var(--fs-3);
-  padding: 6px 9px;
-  border-radius: 5px;
-  background: rgba(220, 68, 55, 0.14);
-  border: 1px solid rgba(220, 68, 55, 0.45);
-  color: var(--err);
-}
-
-.print-plate-controls-col {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.print-plate-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.print-plate-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: var(--fs-3);
-}
-
-.print-plate-field.full {
-  grid-column: 1 / -1;
-}
-
-.print-plate-field input[type="number"],
-.print-plate-field select {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 4px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: inherit;
-  font-size: var(--fs-3);
-}
-
-.print-plate-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-3);
-  cursor: pointer;
-}
-
-.print-plate-bodies-title {
-  font-size: var(--fs-3);
-  font-weight: 600;
-  margin-top: 2px;
-}
+.print-plate-controls-col { min-width: 0; }
+.print-plate-controls-col .fedit-fld:not(.bool) { grid-template-columns: 88px minmax(0, 1fr); }
+.print-plate-controls-col > .fedit-sec:last-child { border-bottom: 0; }
+.print-plate-controls-col .fedit-sec { padding: 0 0 10px; }
+.print-plate-flat { flex: none; align-items: center; }
+.print-plate-flat input { margin: 0; }
+.print-plate-slicer-group .fedit-fld { grid-template-columns: auto minmax(140px, 1fr); }
+.dlg-head .dlg-x { padding: 4px; min-height: 0; }
 
 .print-plate-bodies {
   display: flex;
@@ -204,15 +145,6 @@
   margin-right: auto;
 }
 
-.print-plate-slicer-group select {
-  padding: 4px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: inherit;
-  font-size: var(--fs-3);
-}
-
 /* hand placement: the tools under the preview, the selected row */
 .print-plate-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .print-plate-tip { flex: 1 1 100%; font-size: var(--fs-3); color: var(--text-2); }
@@ -221,16 +153,16 @@
 
 /* a finger: every control 44 px, the checkboxes 24 px inside a 44 px row, 16 px text in the fields (iOS zooms the page into a smaller one), and the preview short enough that the parts list shows */
 @media (pointer: coarse), (max-width: 820px) {
-  .print-plate-field input[type="number"],
-  .print-plate-field select,
+  .print-plate-controls-col .fedit-fld input[type="text"],
+  .print-plate-controls-col select,
   .print-plate-slicer-group select { min-height: 44px; font-size: 16px; padding: 6px 10px; }
-  .print-plate-check { min-height: 44px; font-size: 14px; gap: 8px; padding: 0 4px; }
+  .print-plate-controls-col .fedit-fld.bool, .print-plate-flat { min-height: 44px; font-size: 14px; gap: 8px; align-items: center; }
   .print-plate-row { min-height: 52px; font-size: 14px; }
   .print-plate-row input[type="checkbox"],
-  .print-plate-check input[type="checkbox"] { width: 24px; height: 24px; flex: none; }
+  .print-plate-controls-col .fedit-fld.bool input[type="checkbox"] { width: 24px; height: 24px; flex: none; }
   .print-plate-row input[type="checkbox"] { margin: 10px; }   /* the tappable box is 44 px */
-  .print-plate-actions .rb-btn,
-  .print-plate-tools .rb-btn { min-height: 44px; min-width: 44px; padding: 0 16px; font-size: 14px; }
+  .print-plate-actions .btn,
+  .print-plate-tools .btn { min-height: 44px; min-width: 44px; padding: 0 16px; font-size: 14px; }
   .print-plate-tip { font-size: var(--fs-4); }
   .print-plate-badge { font-size: var(--fs-3); padding: 4px 8px; }
   .print-plate-bodies { max-height: none; }

@@ -1,6 +1,6 @@
 {
   "name": "kit",
-  "version": "0.8.62",
+  "version": "0.8.63",
   "private": true,
   "license": "MIT OR Apache-2.0",
   "type": "module",

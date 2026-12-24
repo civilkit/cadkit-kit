@@ -13,6 +13,7 @@ import { Fragment, type ComponentChildren, type JSX } from 'preact';
 import type { PartDoc } from '@ck/part-model';
 import { ChipList, RefHoverContext, EditorSection as Section, ExprInput, Icon, ListSelect, fmtNum, type ChipItem, type OptionsArgs, type OptionsResult, numberAttrs, textAttrs } from '@kit/ui';
 import { t } from './i18n';
+import { FreeformOptions } from './FreeformOptions';
 import { PlaneHoverContext, PlaneSelect, hoverRefOf, planeListOptions, type PlaneRefLike } from './PlaneSelect';
 import { FieldWarn, InfoTip, Readout } from './FieldNotes';
 import { featureMemory, remembersType } from './featureMemory';
@@ -45,9 +46,9 @@ import {
   type Axis, type DistanceType, type Sfx, type StartMode,
 } from './patternRules';
 import {
-  DEGREE_RANGE, EDIT_METHODS, FREEFORM_FRAMES, OFFSET_IN, PROJECT_ALONG, PROJECT_DIRECTIONS, addableCurves, alongPatch, projectAlongOf, distanceIsZero, hasCurveList, isVec3, normalPatch, offsetInOf, offsetNeedsFace, patchAlong, patchOffsetIn, proceduralNeedsOneFace, proceduralOn, proceduralPatch, curveRefLabel, curveRefs, curvesPatch, degreeOf, degreeOutOfRange, directionOf, edits as ffEdits, editsNeedOneFace,
-  entries as curveEntries, entriesPatch, entryFrameOf, faceList, frameOf, keepEndsOn, keepEndsPatch, methodOf, netSize, newEdit, newEntry, parsePoints, patchEntry, patchFrame, patchMethod,
-  loftCurveRails, planarOn, planarPatch, planeChoices, planeRef, planeValue, pointsText, retargetSketchCurve, sourceChoices, sourcePatch, sourceValue,
+  DEGREE_RANGE, EDIT_METHODS, OFFSET_IN, PROJECT_ALONG, PROJECT_DIRECTIONS, addableCurves, alongPatch, projectAlongOf, distanceIsZero, hasCurveList, isVec3, normalPatch, offsetInOf, offsetNeedsFace, patchAlong, patchOffsetIn, proceduralNeedsOneFace, proceduralOn, proceduralPatch, curveRefLabel, curveRefs, curvesPatch, degreeOf, degreeOutOfRange, directionOf, editsNeedOneFace,
+  entries as curveEntries, entriesPatch, entryFrameOf, faceList, keepEndsOn, keepEndsPatch, methodOf, newEntry, patchEntry, patchMethod,
+  loftCurveRails, planarOn, planarPatch, planeChoices, planeRef, planeValue, retargetSketchCurve, sourceChoices, sourcePatch, sourceValue,
 } from './curveRules';
 import {
   SPANS, SWEEP_FRAMES, UP_CHOICES, atOn, atPatch, autoSidesPatch, blendNeedsTwoFaces, blendSameFace, capsOffered, capsPatch, flipSide, inputChoices, inputId, inputIsCustom, inputMissing, inputSummary, radiusEnd, radiusEndPatch,
@@ -532,9 +533,9 @@ function ExtrudeOptions(p: { eff: Wire; change: Change; pickingPath?: string | n
         {p.actions?.cutProblem && eff.op === 'cut' ? (
           <div class="fedit-note fedit-warn" role="alert" data-note={'cut-' + p.actions.cutProblem}>
             {t(p.actions.cutProblem === 'nothing' ? 'opt.cut.nothing' : 'opt.cut.miss')}
-            {p.actions.cutProblem === 'miss' && miss.flip ? <button type="button" data-act="flip-cut" onClick={() => change({ flip: eff.flip === true ? null : true })}>{t('opt.flip')}</button> : null}
-            {p.actions.cutProblem === 'miss' && miss.both ? <button type="button" data-act="both-ways" onClick={() => change(patchBothWays(eff, true))}>{t('opt.bothWays')}</button> : null}
-            <button type="button" data-act="switch-add" onClick={() => change({ op: 'add', flip: null })}>{t('opt.cut.switchAdd')}</button>
+            {p.actions.cutProblem === 'miss' && miss.flip ? <button type="button" class="btn" data-act="flip-cut" onClick={() => change({ flip: eff.flip === true ? null : true })}>{t('opt.flip')}</button> : null}
+            {p.actions.cutProblem === 'miss' && miss.both ? <button type="button" class="btn" data-act="both-ways" onClick={() => change(patchBothWays(eff, true))}>{t('opt.bothWays')}</button> : null}
+            <button type="button" class="btn" data-act="switch-add" onClick={() => change({ op: 'add', flip: null })}>{t('opt.cut.switchAdd')}</button>
           </div>
         ) : null}
       </Section>
@@ -899,7 +900,7 @@ function LoftOptions(p: { eff: Wire; change: Change; doc: PartDoc | null; pickin
         {hasFaceSections ? <div class="fedit-note" data-note="loftFaces">{t('opt.loft.faceSections', { n: String((eff.sketches as unknown[]).length) })}</div> : null}
         {!surface && p.onPick ? <button type="button" class={'fedit-pick' + (p.pickingPath === 'sections' ? ' on' : '')} data-act="pick-faces" aria-pressed={p.pickingPath === 'sections'} title={t('opt.loft.pickFacesNote')} onClick={() => p.onPick!('sections')}>{p.pickingPath === 'sections' ? t('ui.editor.pickDone') : t('opt.loft.pickFaces')}</button> : null}
         {!hasFaceSections ? <SketchList name="sketches" label={t('opt.loft.profilesNote')} ids={profiles} list={profileChoices} min={2} addLabel={t('opt.loft.addProfile')} onChange={(ids) => change({ sketches: ids })} /> : null}
-        {!surface && autoOrder ? <div class="fedit-note fedit-warn" role="alert" data-note="loftOrder">{t('opt.loft.loftOrder')}<button type="button" data-act="auto-order" onClick={() => change({ sketches: autoOrder })}>{t('opt.loft.autoOrder')}</button></div> : null}
+        {!surface && autoOrder ? <div class="fedit-note fedit-warn" role="alert" data-note="loftOrder">{t('opt.loft.loftOrder')}<button type="button" class="btn" data-act="auto-order" onClick={() => change({ sketches: autoOrder })}>{t('opt.loft.autoOrder')}</button></div> : null}
         {issue ? <div class="fedit-note fedit-warn" role="alert" data-note={issue}>{t('opt.loft.' + issue)}</div> : null}
       </Section>
       <Section id="loftGuides" title={t('opt.loft.guides')}>
@@ -1718,55 +1719,6 @@ function BlendSurfaceOptions(p: { eff: Wire; change: Change; actions?: ThinActio
   );
 }
 
-function FreeformOptions(p: { eff: Wire; change: Change; doc: PartDoc | null } & PickArgs): JSX.Element {
-  const { eff, change, doc } = p;
-  const list = ffEdits(eff);
-  const [nu, nv] = netSize(eff);
-  const setEdits = (next: Wire[]) => change({ edits: next });
-  const patch = (i: number, q: Wire) => setEdits(patchEntry(list, i, q));
-  return (
-    <>
-      <Section id="freeformNet" title={t('opt.freeform.net')}>
-        <FacesField eff={eff} label={t('opt.freeform.faces')} pickingPath={p.pickingPath} onPick={p.onPick} />
-        <Num name="degreeU" label={t('opt.freeform.degreeU')} value={eff.degreeU ?? 3} unit="" plain onChange={(v) => change({ degreeU: v })} />
-        <Num name="degreeV" label={t('opt.freeform.degreeV')} value={eff.degreeV ?? 3} unit="" plain onChange={(v) => change({ degreeV: v })} />
-        <Num name="spansU" label={t('opt.freeform.spansU')} value={eff.spansU ?? 2} unit="" plain onChange={(v) => change({ spansU: v })} />
-        <Num name="spansV" label={t('opt.freeform.spansV')} value={eff.spansV ?? 2} unit="" plain onChange={(v) => change({ spansV: v })} />
-        <div class="fedit-hint-line" data-note="net">{t('opt.freeform.netNote', { nu: String(nu), nv: String(nv) })}</div>
-        {editsNeedOneFace(eff) ? <div class="fedit-note fedit-warn" role="alert" data-note="oneFace">{t('opt.freeform.oneFace')}</div> : null}
-      </Section>
-      <Section id="freeformEdits" title={t('opt.freeform.edits')}>
-        <div class="fedit-order" data-path="edits">
-          <div class="fedit-fld-label">{t('opt.freeform.editsNote')}</div>
-          {list.map((e, i) => {
-            const frame = frameOf(e);
-            const sym = planeValue(e.symmetric);
-            return (
-              <div class="fedit-edit" key={i} data-index={i}>
-                <div class="fedit-order-row">
-                  <span class="fedit-order-n">{i + 1}</span>
-                  <label class="fedit-fld" data-path={`edits.${i}.points`}>
-                    <span class="fedit-fld-label">{t('opt.freeform.points')}</span>
-                    <input {...textAttrs} type="text" value={pointsText(e.points)} placeholder="2,2; 2,3" onChange={(ev) => { const pts = parsePoints((ev.currentTarget as HTMLInputElement).value); if (pts) patch(i, { points: pts }); }} />
-                  </label>
-                  <button type="button" class="fedit-mini" data-act="remove" title={t('opt.order.remove')} aria-label={t('opt.order.remove')} onClick={() => setEdits(list.filter((_, k) => k !== i))}>×</button>
-                </div>
-                {(['dx', 'dy', 'dz'] as const).map((k) => <Num key={k} name={`edits.${i}.${k}`} label={t('opt.editCurve.' + k)} value={e[k] ?? 0} unit="mm" onChange={(v) => patch(i, { [k]: v })} />)}
-                <Select name={`edits.${i}.frame`} label={t('opt.freeform.frame')} value={frame} options={FREEFORM_FRAMES.map((f): [string, string] => [f, t('opt.freeform.frame.' + f)])} onChange={(v) => patch(i, patchFrame(e, v as 'world' | 'surface' | 'plane'))} />
-                {frame === 'plane' ? <PlaneSelect doc={doc} name={`edits.${i}.plane`} label={t('opt.freeform.plane')} value={planeValue(e.plane)} options={planeChoices(doc, String(eff.id ?? ''), e.plane)} onChange={(v) => patch(i, { plane: planeRef(v) })} /> : null}
-                <Num name={`edits.${i}.proportional`} label={t('opt.freeform.proportional')} value={e.proportional ?? 0} unit="" plain onChange={(v) => patch(i, { proportional: Number(v) > 0 ? v : null })} />
-                <PlaneSelect doc={doc} name={`edits.${i}.symmetric`} label={t('opt.freeform.symmetric')} value={sym} options={[['', t('opt.none')], ...planeChoices(doc, String(eff.id ?? ''), e.symmetric)]} onChange={(v) => patch(i, { symmetric: v ? planeRef(v) : null })} />
-                <Check name={`edits.${i}.disabled`} label={t('opt.editCurve.disabled')} value={e.disabled} onChange={(v) => patch(i, { disabled: v ? true : null })} />
-              </div>
-            );
-          })}
-          <button type="button" class="fedit-pick" data-act="add-edit" onClick={() => setEdits([...list, newEdit(eff)])}>{t('opt.freeform.addEdit')}</button>
-        </div>
-      </Section>
-    </>
-  );
-}
-
 /** The `options` prop of FeatureEditor: the form for the feature's type, or null (the generic fields stay). `doc` feeds the sketch and surface lists. */
 /** The panel's memory controls: what the next feature of this type starts with is what was accepted last; this link goes back to the built-in defaults (Extrude also has the Remember depth box). */
 export function MemoryFooter(p: { type: string }): JSX.Element {
@@ -1834,7 +1786,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'compositeCurve': return { hide, node: <CompositeCurveOptions {...common} doc={doc} /> };
     case 'sweepSurface': return { hide, node: <SweepSurfaceOptions {...common} doc={doc} /> };
     case 'blendSurface': return { hide, node: <BlendSurfaceOptions {...common} actions={actions} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
-    case 'freeform': return { hide, node: <FreeformOptions {...common} doc={doc} pickingPath={a.pickingPath} onPick={a.onPickRequest} /> };
+    case 'freeform': return { hide, node: <FreeformOptions {...common} doc={doc} faces={<FacesField eff={common.eff} label={t('opt.freeform.faces')} pickingPath={a.pickingPath} onPick={a.onPickRequest} />} /> };
     case 'surfaceExtrude': case 'surfaceRevolve': return { hide, node: <SurfaceSweepOptions {...common} revolve={type === 'surfaceRevolve'} /> };
     case 'surfaceOffset': return { hide, node: <OffsetSurfaceOptions {...common} doc={doc} /> };
     case 'matchSurface': return { hide, node: <MatchSurfaceOptions {...common} actions={actions} /> };

@@ -26,7 +26,7 @@ A **3D sketch** has no plane. Every point has three coordinates, **X**, **Y** an
 
 You will draw a curve that climbs in space, then sweep a circle along it.
 
-![The 3D Sketch panel open in the narrow left panel: the Draw buttons, Where you click, Add by coordinates, and the Points list, with Cancel and Create at the bottom.](../img/sk3d-panel.png)
+![The 3D Sketch panel open in the narrow left panel: the Draw buttons, Where you click, Add by coordinates, and the Points list, with Create (the green tick) and Cancel (the cross) in its header.](../img/sk3d-panel.png)
 
 **1. Open the tool.** On the **Home** tab, in the **Sketch** group, choose **3D Sketch**. The panel opens on the left. The **?** button in its header shows a short reminder and a link to this page.
 
@@ -34,13 +34,13 @@ You will draw a curve that climbs in space, then sweep a circle along it.
 
 **3. Click the first points on the ground.** Under **Where you click**, **Work plane** is **Ground** and **Height above plane** is 0. Click four points in the 3D view in a rough circle. Each click lands where your pointer meets the work plane. The **Points** list gains a row for each one, with its **X**, **Y** and **Z**. The up axis is **Y**.
 
-**4. Lift the curve.** Set **Height above plane** to 20 and click a fifth point, then set it to 40 and click a sixth. Each click now lands higher (the points get **Y** 20 and 40). You can also type a point exactly: under **Add by coordinates**, enter **X**, **Y** and **Z** and press **Add**.
+**4. Lift the curve.** Set **Height above plane** to 20 and click a fifth point, then set it to 40 and click a sixth. Each click now lands higher (the points get **Y** 20 and 40). You can also type a point exactly: under **Add by coordinates**, enter **X**, **Y** and **Z** (numbers, expressions or variables) and press **Add**.
 
 **5. Check the points.** Every point is a row in **Points** with its X, Y and Z. Type a new number to move a point. Drag a diamond in the view to move it in the work plane.
 
 ![A spline drawn through six points that climb in a loose spiral, with the diamond handles and the Points list.](../img/sk3d-spiral-path.png)
 
-**6. Finish.** Leave **Also add a plane normal to the start** ticked and press **Create** (or press Enter). The feature tree now has a **3D sketch** and a **Plane** at the start of the curve, square to it.
+**6. Finish.** Leave **Also add a plane normal to the start** (under **Sweep path**) ticked and press the green tick, **Create** (or press Enter). The feature tree now has a **3D sketch** and a **Plane** at the start of the curve, square to it.
 
 **7. Draw the pipe's cross-section.** Select that plane (**F2**) in the tree and choose **Sketch** on the **Home** tab. Choose **Circle**, click the origin, type 4 for the radius and press Enter. Press Esc, then the green tick to finish the sketch.
 
@@ -58,7 +58,7 @@ Use this to mark a seam or a groove on a scan or a SketchUp model.
 2. Choose **3D Sketch** and press **Spline**.
 3. Click across the surface. Under **Mesh**, **Draw on the imported mesh surface** is ticked, so each click that lands on the mesh sits on its surface. Click four or five points in a loose wave.
 4. Your clicks are far apart, so between them the spline can drift off the surface. Under **Mesh**, choose how to lay the curve (**To the nearest surface point**, or **Along the work plane normal**) and press **Fit curves**. The spline is resampled into many points and each one is placed on the surface.
-5. Press **Create**.
+5. Press the green tick (**Create**).
 
 ![A spline fitted to the surface of an imported mesh, the Mesh section of the panel open with Fit curves.](../img/sk3d-on-mesh.png)
 

@@ -45,7 +45,7 @@ import { dimTabOrder, nextDim } from './dimTab';
 import { applyExtrudeMemory, memoryOp, recallFor } from './featureMemory';
 import { planeRefOf, redefinePlaneOps, redefineSelf, type SketchPlaneRef } from './redefinePlane';
 import { addedSummary } from './fullyDefineMsg';
-import { nextSeed, seedsField, toolTakesKey, armKeyboardPrime, primeSketchKeyboard, tabIntoFields, seedFirstFieldNow } from './SketchFields';
+import { nextSeed, seedsField, toolTakesKey, armKeyboardPrime, primeSketchKeyboard, tabIntoFields, seedFirstFieldNow, dropFieldsUnlessHovered } from './SketchFields';
 import { markOffsetsOf, setMarkOffset, resetMarkOffset, withMarkOffsets, takesOffset } from '@kit/sketch';
 import { parseHandlePoint, isPathCurve, isText, patchText, textNotes, textOutlineOf, TextPatch } from '@kit/sketch';
 import { equationSpec, isEquation, patchEquation, EquationFields } from '@kit/sketch';
@@ -923,7 +923,9 @@ export function useSketchSession(deps: SketchDeps) {
     if (ev.type === 'leave') {
       // the pointer may leave the canvas while a value is being typed into the fields: they stay
       if (document.activeElement?.closest?.('.sketch-fields')) return;
-      app.viewport?.setSketchPreview([]); setToolOut(null); readout.snapAt.value = null; readout.snapName.value = null; return;
+      // or onto the value boxes, to click a switch there: they stay while it is over them
+      dropFieldsUnlessHovered(() => { app.viewport?.setSketchPreview([]); setToolOut(null); readout.snapAt.value = null; readout.snapName.value = null; });
+      return;
     }
     if (ev.type === 'press') { touchRef.current = { state: toolStateRef.current, out: lastOutRef.current, dragged: false }; return; }
     if (ev.type === 'cancel') {   // a second finger or a cancelled touch: what the finger began is dropped

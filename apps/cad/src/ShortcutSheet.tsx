@@ -9,6 +9,10 @@ import { getDefaults, getKeymapState, setKeymapState, subscribeKeymap } from './
 
 const presetName = (id: PresetId): string => t(id === 'default' ? 'shortcuts.preset.default' : id === 'solidworks' ? 'shortcuts.preset.solidworks' : id === 'fusion' ? 'shortcuts.preset.fusion' : 'shortcuts.preset.freecad');
 
+/** On a Mac the keymap's Ctrl is the Command key, so the rebindable keys show the Mac symbols. */
+const onMac = (): boolean => /^Mac|iP/.test(navigator.platform);
+const macKeys = (keys: string): string => keys.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧');
+
 /** A key waiting for the user's decision: the combo is already used by other commands. */
 interface Clash { id: string; combo: Combo; names: string[] }
 
@@ -25,6 +29,8 @@ export function ShortcutSheet(p: { commands: Command[]; onClose(): void }): JSX.
   const file = useRef<HTMLInputElement>(null);
   const recordingRef = useRef<string | null>(null);
   recordingRef.current = recording;
+  const clashRef = useRef<Clash | null>(null);
+  clashRef.current = clash;
   useEffect(() => input.current?.focus(), []);
   useEffect(() => subscribeKeymap(() => tick((n) => n + 1)), []);
   const rows = useMemo(() => shortcutRows(p.commands, { includeUnbound: unbound }), [p.commands, unbound, getKeymapState()]);
@@ -53,7 +59,8 @@ export function ShortcutSheet(p: { commands: Command[]; onClose(): void }): JSX.
         bind(rec, combo);
         return;
       }
-      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); p.onClose(); }
+      // Esc answers the "already used" question first (as Cancel), then closes the sheet
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (clashRef.current) setClash(null); else p.onClose(); }
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
@@ -77,7 +84,7 @@ export function ShortcutSheet(p: { commands: Command[]; onClose(): void }): JSX.
   const keyCell = (r: ShortcutRow): JSX.Element => {
     if (!r.rebindable) return <kbd title={t('shortcuts.fixed.tip')}>{r.keys}</kbd>;
     const rec = recording === r.id;
-    const shown = rec ? <span>{t('shortcuts.press')}</span> : <kbd class={r.keys ? undefined : 'none'}>{r.keys || t('shortcuts.unassigned')}</kbd>;
+    const shown = rec ? <span>{t('shortcuts.press')}</span> : <kbd class={r.keys ? undefined : 'none'}>{(onMac() ? macKeys(r.keys) : r.keys) || t('shortcuts.unassigned')}</kbd>;
     return (
       <button type="button" class={'kbd-btn' + (rec ? ' rec' : '')} data-testid={'rebind-' + r.id} title={t('shortcuts.rebind')} aria-label={t('shortcuts.rebindNamed', { name: r.label })}
         onClick={() => { setClash(null); setNote(''); setRecording(rec ? null : r.id); }}>
@@ -97,18 +104,18 @@ export function ShortcutSheet(p: { commands: Command[]; onClose(): void }): JSX.
               {PRESET_IDS.map((id) => <option key={id} value={id}>{presetName(id)}</option>)}
             </select>
           </label>
-          <button type="button" data-testid="keymap-reset" disabled={state.preset === 'default' && Object.keys(state.overrides).length === 0}
+          <button type="button" class="btn ghost" data-testid="keymap-reset" disabled={state.preset === 'default' && Object.keys(state.overrides).length === 0}
             onClick={() => { setKeymapState({ preset: 'default', overrides: {} }); setClash(null); setNote(''); }}>{t('shortcuts.resetAll')}</button>
-          <button type="button" data-testid="keymap-export" onClick={download}>{t('shortcuts.export')}</button>
-          <button type="button" data-testid="keymap-import" onClick={() => file.current?.click()}>{t('shortcuts.import')}</button>
+          <button type="button" class="btn" data-testid="keymap-export" onClick={download}>{t('shortcuts.export')}</button>
+          <button type="button" class="btn" data-testid="keymap-import" onClick={() => file.current?.click()}>{t('shortcuts.import')}</button>
           <input ref={file} type="file" accept="application/json,.json" hidden data-testid="keymap-file" onChange={(e) => { const el = e.currentTarget as HTMLInputElement; void upload(el.files?.[0]); el.value = ''; }} />
           <label class="kbd-unbound"><input type="checkbox" checked={unbound} onChange={(e) => setUnbound((e.currentTarget as HTMLInputElement).checked)} /> {t('shortcuts.showUnassigned')}</label>
         </div>
         {clash ? (
           <div class="kbd-clash" role="alert" data-testid="keymap-clash">
             <span>{t('shortcuts.conflict', { combo: clash.combo, names: clash.names.join(', ') })}</span>
-            <button type="button" data-testid="keymap-replace" onClick={() => bind(clash.id, clash.combo, true)}>{t('shortcuts.replace')}</button>
-            <button type="button" onClick={() => setClash(null)}>{t('shortcuts.cancel')}</button>
+            <button type="button" class="btn primary" data-testid="keymap-replace" onClick={() => bind(clash.id, clash.combo, true)}>{t('shortcuts.replace')}</button>
+            <button type="button" class="btn" onClick={() => setClash(null)}>{t('shortcuts.cancel')}</button>
           </div>
         ) : note ? <div class="kbd-clash" role="status">{note}</div> : null}
         <div class="plist">
@@ -127,7 +134,7 @@ export function ShortcutSheet(p: { commands: Command[]; onClose(): void }): JSX.
           ))}
           {sections.length === 0 ? <div class="empty">{t('shortcuts.none', { query: q })}</div> : null}
         </div>
-        <div class="kbd-note">{t('shortcuts.note')}</div>
+        <div class="kbd-note">{t(onMac() ? 'shortcuts.note.mac' : 'shortcuts.note')}</div>
       </div>
     </div>
   );

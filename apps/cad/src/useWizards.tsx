@@ -24,7 +24,7 @@ import { addCurvesToDraft, draftCurves, draftPicked, previewShapes } from './ske
 import { checkParams, contextOf, defaultsOf, ReadResult, Values } from '@kit/plugin';
 import { caseFor, caseIssue, caseOps, type CaseParams } from './case';
 import { TrayWizard } from './TrayWizard';
-import { DEFAULT_TRAY, trayIssue, trayOps, type TrayParams, trayOverlapHint } from './tray';
+import { DEFAULT_TRAY, trayIssue, trayOps, type TrayParams } from './tray';
 import { DEFAULT_SPRING, springIssue, springOps, type SpringParams } from './spring';
 import { InsertWizard, NutWizard, StandoffWizard } from './FastenerWizards';
 import { seatParams } from './heatSetSeat';
@@ -722,7 +722,7 @@ export function useWizards(deps: WizardsDeps) {
   // The Tray wizard: every change previews the tray (the same features the Script tab's gridTray() makes); Add tray commits them as one folder, one undo step.
   const onTrayDraft = (next: TrayParams) => {
     if (!doc || trayIssue(next)) return;
-    void controller.preview(trayOps(doc as never, next), 700).then((r) => { const h = trayOverlapHint(r as never, next); onPreviewResult(h ? { ...r, hint: h } : r); });
+    void controller.preview(trayOps(doc as never, next), 700).then(onPreviewResult);
   };
   const onTrayCancel = async () => {
     await controller.cancelPreview();
@@ -735,7 +735,7 @@ export function useWizards(deps: WizardsDeps) {
     try { ops = trayOps(doc as never, next); } catch (e) { setPreviewHint((e as Error).message); return; }
     await controller.cancelPreview();
     const r = await timed(() => controller.commit(ops, "tray"));
-    if (!r.ok) { setPreviewHint(trayOverlapHint(r as never, next) ?? t("tray.failed", { reason: r.hints?.map((h) => h.hint).join("; ") || (r as { schemaError?: string }).schemaError || "edit failed" })); return; }
+    if (!r.ok) { setPreviewHint(t("tray.failed", { reason: r.hints?.map((h) => h.hint).join("; ") || (r as { schemaError?: string }).schemaError || "edit failed" })); return; }
     store.notify(t("tray.created"), 'success');
     setTrayWiz(null); setPreviewHint(null); setLeftTab("Features");
     redraw((n) => n + 1);

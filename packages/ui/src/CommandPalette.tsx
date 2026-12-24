@@ -43,7 +43,12 @@ export function CommandPalette(p: { commands: Command[]; pinned?: string[]; onCl
         />
         {pinned.length ? (
           <div class="pgrid">
-            {pinned.map((c) => <button key={c.id} title={c.label} onClick={() => run(c)}>{c.icon ?? c.label}</button>)}
+            {pinned.map((c) => {
+              // a pinned command that cannot run now is greyed, with the reason in its tooltip (it used to do nothing on a click)
+              const off = !!c.enabled && !c.enabled();
+              const why = off ? c.why?.() : undefined;
+              return <button type="button" key={c.id} class="pgrid-btn" disabled={off} title={why ? `${c.label}: ${why}` : c.label} aria-label={c.label} onClick={() => run(c)}>{c.icon ?? c.label}</button>;
+            })}
           </div>
         ) : null}
         <div class="plbl">{t('ui.palette.heading')}</div>

@@ -3,9 +3,9 @@
 // back to the airfoil wizard. Reopening a built marine propeller (the record is kept on its hub sketch) works like the airfoil one. See docs/propellers.md.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { Icon, numberAttrs, ProblemSlot, PanelHint } from '@kit/ui';
+import { Icon, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
-import { WizNum } from './wizards/WizardKit';
+import { WizMode, WizNum, WizSection } from './wizards/WizardKit';
 import { MARINE_PRESETS, freeShaftZ, marineReadout, sameMarine, validateMarine, type MarineIssue, type MarineParams } from './marineData';
 import { Seg } from './ThreadEditor';
 import { HelpButton } from './HelpButton';
@@ -95,60 +95,71 @@ export function MarineWizard(p: MarineWizardProps): JSX.Element {
       </div>
 
       {step === 'size' ? (
-        <div class="fedit-sec-fields prop-body" data-section="size">
+        <div class="wiz-body" data-section="size">
           {p.edit ? null : (
-            <Seg name="family" label={t('prop.family')} value={'marine' as 'airfoil' | 'marine'}
-              options={[{ value: 'airfoil', text: t('prop.family.airfoil'), tip: t('prop.family.airfoilTip') }, { value: 'marine', text: t('prop.family.marine'), tip: t('prop.family.marineTip') }]}
-              onChange={(v) => { if (v === 'airfoil') p.onFamily?.('airfoil'); }} />
+            <WizMode>
+              <Seg name="family" label={t('prop.family')} value={'marine' as 'airfoil' | 'marine'}
+                options={[{ value: 'airfoil', text: t('prop.family.airfoil'), tip: t('prop.family.airfoilTip') }, { value: 'marine', text: t('prop.family.marine'), tip: t('prop.family.marineTip') }]}
+                onChange={(v) => { if (v === 'airfoil') p.onFamily?.('airfoil'); }} />
+            </WizMode>
           )}
-          <label class="fedit-fld" data-path="preset">
-            <span class="fedit-fld-label">{t('prop.preset')}</span>
-            <select value={preset} aria-label={t('prop.preset')} onChange={(e) => applyPreset((e.currentTarget as HTMLSelectElement).value)}>
-              <option value="none">{t('prop.preset.none')}</option>
-              {Object.keys(MARINE_PRESETS).map((k) => <option key={k} value={k}>{t('marine.preset.' + k)}</option>)}
-            </select>
-          </label>
-          {field('diameter', t('prop.diameter'), { unit: 'mm', min: 10, step: 1 })}
-          {field('hubDia', t('prop.hubDia'), { unit: 'mm', min: 1, step: 0.5 })}
-          {field('hubLength', t('prop.hubLength'), { unit: 'mm', min: 1, step: 0.5, tip: t('marine.hubLengthTip') })}
-          {field('boreDia', t('prop.boreDia'), { unit: 'mm', min: 0, step: 0.5 })}
-          {field('blades', t('prop.blades'), { min: 2, max: 6, step: 1, int: true })}
-          <label class="fedit-fld" data-path="shaftZ">
-            <span class="fedit-fld-label">{t('marine.shaftZ')}</span>
-            <span class="fedit-num">
-              <input {...numberAttrs('signed')} type="number" step={1} value={String(draft.shaftZ ?? 0)} aria-label={t('marine.shaftZ')} title={t('marine.shaftZTip')}
-                onChange={(e) => { const raw = (e.currentTarget as HTMLInputElement).value; const v = Number(raw); if (raw.trim() !== '' && Number.isFinite(v)) change({ shaftZ: v }); }} />
-              <span class="fedit-unit">mm</span>
-            </span>
-          </label>
-          {dup ? <div class="thread-fit warn" role="status" data-testid="marine-dup">{t('marine.duplicate')}{armed ? <button type="button" class="btn" data-testid="marine-insert-anyway" onClick={create}>{t('marine.insertAnyway')}</button> : null}</div> : null}
-          <Seg name="direction" label={t('prop.direction')} value={draft.direction} options={[{ value: 'rh', text: t('marine.direction.rh'), tip: t('marine.direction.rhTip') }, { value: 'lh', text: t('marine.direction.lh'), tip: t('marine.direction.lhTip') }]} onChange={(v) => change({ direction: v })} />
+          <WizSection id="marine.size" title={t('prop.section.size')} summary={`⌀${fmt(draft.diameter)} mm, ${draft.blades} ${t('prop.blades').toLowerCase()}, ${draft.direction === 'lh' ? t('marine.direction.lh') : t('marine.direction.rh')}`}>
+            <label class="fedit-fld" data-path="preset">
+              <span class="fedit-fld-label">{t('prop.preset')}</span>
+              <select value={preset} aria-label={t('prop.preset')} onChange={(e) => applyPreset((e.currentTarget as HTMLSelectElement).value)}>
+                <option value="none">{t('prop.preset.none')}</option>
+                {Object.keys(MARINE_PRESETS).map((k) => <option key={k} value={k}>{t('marine.preset.' + k)}</option>)}
+              </select>
+            </label>
+            {field('diameter', t('prop.diameter'), { unit: 'mm', min: 10, step: 1 })}
+            {field('blades', t('prop.blades'), { min: 2, max: 6, step: 1, int: true })}
+            <Seg name="direction" label={t('prop.direction')} value={draft.direction} options={[{ value: 'rh', text: t('marine.direction.rh'), tip: t('marine.direction.rhTip') }, { value: 'lh', text: t('marine.direction.lh'), tip: t('marine.direction.lhTip') }]} onChange={(v) => change({ direction: v })} />
+          </WizSection>
+          <WizSection id="marine.hub" title={t('prop.section.hub')} summary={`⌀${fmt(draft.hubDia)} x ${fmt(draft.hubLength)} mm, bore ${fmt(draft.boreDia)}`} help={t('marine.hubLengthTip')}>
+            {field('hubDia', t('prop.hubDia'), { unit: 'mm', min: 1, step: 0.5 })}
+            {field('hubLength', t('prop.hubLength'), { unit: 'mm', min: 1, step: 0.5, tip: t('marine.hubLengthTip') })}
+            {field('boreDia', t('prop.boreDia'), { unit: 'mm', min: 0, step: 0.5 })}
+          </WizSection>
+          <WizSection id="marine.place" title={t('marine.sec.place')} summary={`${fmt(draft.shaftZ ?? 0)} mm`} help={t('marine.shaftZTip')}>
+            <Num name="shaftZ" label={t('marine.shaftZ')} unit="mm" value={draft.shaftZ ?? 0} hintText={t('marine.shaftZTip')} onChange={(v) => change({ shaftZ: v })} />
+            {dup ? <div class="thread-fit warn" role="status" data-testid="marine-dup">{t('marine.duplicate')}{armed ? <button type="button" class="btn" data-testid="marine-insert-anyway" onClick={create}>{t('marine.insertAnyway')}</button> : null}</div> : null}
+          </WizSection>
         </div>
       ) : null}
 
       {step === 'blade' ? (
-        <div class="fedit-sec-fields prop-body" data-section="blade">
-          {field('pitchRatio', t('marine.pitchRatio'), { min: 0.4, max: 2, step: 0.05, tip: t('marine.pitchRatioTip') })}
-          {field('pitchProgress', t('marine.pitchProgress'), { min: -0.15, max: 0.5, step: 0.05, tip: t('marine.pitchProgressTip') })}
-          {field('rake', t('marine.rake'), { unit: 'deg', min: -20, max: 30, step: 1, tip: t('marine.rakeTip') })}
-          {field('ear', t('marine.ear'), { min: 0.25, max: 1.2, step: 0.05, tip: t('marine.earTip') })}
-          {field('peak', t('marine.peak'), { min: 0.05, max: 0.95, step: 0.05, tip: t('marine.peakTip') })}
-          {field('rootRatio', t('marine.rootRatio'), { min: 0.05, max: 1, step: 0.05, tip: t('marine.rootRatioTip') })}
-          {field('tipRatio', t('marine.tipRatio'), { min: 0.05, max: 1, step: 0.05 })}
-          {field('skew', t('marine.skew'), { unit: 'deg', min: -45, max: 45, step: 1, tip: t('marine.skewTip') })}
-          {field('thickRoot', t('marine.thickRoot'), { min: 0.005, max: 0.08, step: 0.005, tip: t('marine.thickTip') })}
-          {field('thickTip', t('marine.thickTipField'), { min: 0.001, max: 0.04, step: 0.001 })}
-          {field('maxThickAt', t('marine.maxThickAt'), { min: 0.2, max: 0.7, step: 0.05, tip: t('marine.maxThickAtTip') })}
-          {field('edgeThick', t('marine.edgeThick'), { min: 0.02, max: 0.5, step: 0.02, tip: t('marine.edgeThickTip') })}
-          {field('tipRounding', t('marine.tipRounding'), { min: 0, max: 0.4, step: 0.05, tip: t('marine.tipRoundingTip') })}
-          {field('rootEmbed', t('prop.rootEmbed'), { min: 0.35, max: 0.95, step: 0.05, tip: t('prop.rootEmbedTip') })}
-          {field('raySpacing', t('marine.raySpacing'), { unit: 'deg', min: 3, max: 10, step: 0.5, tip: t('marine.raySpacingTip') })}
+        <div class="wiz-body" data-section="blade">
+          <WizSection id="marine.pitch" title={t('marine.sec.pitch')} summary={`${fmt(draft.pitchRatio, 2)} P/D${draft.pitchProgress ? `, ${fmt(draft.pitchProgress, 2)}` : ''}`} help={t('marine.pitchRatioTip')}>
+            {field('pitchRatio', t('marine.pitchRatio'), { min: 0.4, max: 2, step: 0.05, tip: t('marine.pitchRatioTip') })}
+            {field('pitchProgress', t('marine.pitchProgress'), { min: -0.15, max: 0.5, step: 0.05, tip: t('marine.pitchProgressTip') })}
+          </WizSection>
+          <WizSection id="marine.outline" title={t('marine.sec.outline')} summary={`${t('marine.ear')} ${fmt(draft.ear, 2)}`} help={t('marine.earTip')}>
+            {field('ear', t('marine.ear'), { min: 0.25, max: 1.2, step: 0.05, tip: t('marine.earTip') })}
+            {field('peak', t('marine.peak'), { min: 0.05, max: 0.95, step: 0.05, tip: t('marine.peakTip') })}
+            {field('rootRatio', t('marine.rootRatio'), { min: 0.05, max: 1, step: 0.05, tip: t('marine.rootRatioTip') })}
+            {field('tipRatio', t('marine.tipRatio'), { min: 0.05, max: 1, step: 0.05 })}
+            {field('tipRounding', t('marine.tipRounding'), { min: 0, max: 0.4, step: 0.05, tip: t('marine.tipRoundingTip') })}
+          </WizSection>
+          <WizSection id="marine.thick" title={t('marine.sec.thick')} summary={`${fmt(draft.thickRoot)} / ${fmt(draft.thickTip)}`} help={t('marine.thickTip')}>
+            {field('thickRoot', t('marine.thickRoot'), { min: 0.005, max: 0.08, step: 0.005, tip: t('marine.thickTip') })}
+            {field('thickTip', t('marine.thickTipField'), { min: 0.001, max: 0.04, step: 0.001 })}
+            {field('maxThickAt', t('marine.maxThickAt'), { min: 0.2, max: 0.7, step: 0.05, tip: t('marine.maxThickAtTip') })}
+            {field('edgeThick', t('marine.edgeThick'), { min: 0.02, max: 0.5, step: 0.02, tip: t('marine.edgeThickTip') })}
+          </WizSection>
+          <WizSection id="marine.stack" title={t('prop.section.stack')} summary={`${t('marine.rake')} ${fmt(draft.rake)}°, ${t('marine.skew').toLowerCase()} ${fmt(draft.skew)}°`}>
+            {field('rake', t('marine.rake'), { unit: 'deg', min: -20, max: 30, step: 1, tip: t('marine.rakeTip') })}
+            {field('skew', t('marine.skew'), { unit: 'deg', min: -45, max: 45, step: 1, tip: t('marine.skewTip') })}
+            {field('rootEmbed', t('prop.rootEmbed'), { min: 0.35, max: 0.95, step: 0.05, tip: t('prop.rootEmbedTip') })}
+          </WizSection>
+          <WizSection id="marine.build" title={t('marine.sec.build')} summary={`${fmt(draft.raySpacing)}°`} help={t('marine.raySpacingTip')} defaultClosed>
+            {field('raySpacing', t('marine.raySpacing'), { unit: 'deg', min: 3, max: 10, step: 0.5, tip: t('marine.raySpacingTip') })}
+          </WizSection>
         </div>
       ) : null}
 
       {step === 'review' ? (
         <div class="fedit-sec-fields prop-body" data-section="review">
-          <dl class="thread-readout" data-testid="marine-readout">
+          <dl class="fedit-facts thread-readout" data-testid="marine-readout">
             <dt>{t('prop.diameter')}</dt><dd data-k="diameter">{fmt(draft.diameter)} mm</dd>
             <dt>{t('prop.r.blades')}</dt><dd data-k="blades">{draft.blades}</dd>
             <dt>{t('prop.r.pitch')}</dt><dd data-k="pitch">{fmt(ro.pitch, 1)} mm/rev</dd>
@@ -167,10 +178,11 @@ export function MarineWizard(p: MarineWizardProps): JSX.Element {
           </div>
           {dup ? <div class="thread-fit warn" role="status" data-testid="marine-dup">{t('marine.duplicate')}{armed ? <button type="button" class="btn" data-testid="marine-insert-anyway" onClick={create}>{t('marine.insertAnyway')}</button> : null}</div> : null}
           <PanelHint hint={p.hint} testid="marine-hint" />
-          <div class="thread-hint" data-testid="marine-notes">{t('marine.help.build')}</div>
-          <div class="thread-hint">{t('marine.help.limits')}</div>
-          <div class="thread-hint">{t('prop.help.geometry')}</div>
-          {p.edit ? <div class="thread-hint">{t('prop.help.edit')}</div> : null}
+          <div data-testid="marine-notes">
+            <WizSection id="marine.notes" title={t('prop.section.notes')} summary={t('marine.notes.summary')} defaultClosed>
+              {[t('marine.help.build'), t('marine.help.limits'), t('prop.help.geometry'), p.edit ? t('prop.help.edit') : ''].filter(Boolean).map((x) => <div class="fedit-note" key={x}>{x}</div>)}
+            </WizSection>
+          </div>
         </div>
       ) : null}
 

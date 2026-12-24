@@ -5,7 +5,7 @@
 // preview: Add to part is disabled (see meshSolidAccept.ts). Pure UI: the owner (useMeshSolid.ts) runs the kernel and draws the viewport.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { Icon, numberAttrs } from '@kit/ui';
+import { EditorSection, Icon, Note, Warn, numberAttrs } from '@kit/ui';
 import { t } from '../i18n';
 import { HelpButton } from '../HelpButton';
 import {
@@ -162,48 +162,54 @@ export function MeshSolidPanel(p: MeshSolidPanelProps): JSX.Element {
       </span>
     </label>
   );
+  /** an on / off row (the panel standard's checkbox row) */
+  const check = (path: string, label: string, value: boolean, set: (v: boolean) => void, disabled = false): JSX.Element => (
+    <label class="fedit-fld bool" data-path={path}>
+      <input type="checkbox" checked={value} aria-label={label} data-testid={'m2s-' + path} disabled={disabled} onChange={(e) => set((e.currentTarget as HTMLInputElement).checked)} />
+      <span class="fedit-fld-label">{label}</span>
+    </label>
+  );
   const unit = p.unit;
+  const srcName = src ? (src.fileUnit ? t('m2s.source.file', { name: src.name }) : src.name) : '';
+  const optSummary = [decimate ? t('m2s.sum.decimate') : '', close ? t('m2s.sum.close') : ''].filter(Boolean).join(', ') || t('m2s.sum.none');
+  const advSummary = [fields.planeTol, fields.angleTolDeg, fields.fitTol].some((v) => v) || !analytic || effort !== 'default' ? t('m2s.sum.custom') : t('m2s.auto');
   return (
-    <div class="fedit thread-editor prop-wizard mesh-panel m2s-panel" tabIndex={-1} data-testid="m2s-panel">
+    <section class="fedit panel-card mesh-panel m2s-panel" tabIndex={-1} data-testid="m2s-panel" data-panel="m2s-panel" aria-label={t('m2s.title')}>
       <div class="fedit-head">
         <Icon name="mesh-to-solid" size={22} class="fedit-icon" />
         <div class="fedit-title">{t('m2s.title')}</div>
         <HelpButton topic="wizard:meshSolid" />
-        <button type="button" class="fedit-cancel" onClick={p.onClose} title={t('m2s.close')} aria-label={t('m2s.close')}><Icon name="close" size={20} /></button>
+        <button type="button" class="fedit-cancel" data-act="close" onClick={p.onClose} title={t('m2s.close')} aria-label={t('m2s.close')}><Icon name="close" size={20} /></button>
       </div>
-      <div class="fedit-sec-fields prop-body">
-        {p.sources.length > 1 ? (
-          <label class="fedit-fld" data-path="source">
-            <span class="fedit-fld-label">{t('m2s.source')}</span>
-            <select value={src?.id} aria-label={t('m2s.source')} data-testid="m2s-source" disabled={p.busy} onChange={(e) => p.onSource((e.currentTarget as HTMLSelectElement).value)}>
-              {p.sources.map((s) => <option key={s.id} value={s.id}>{s.fileUnit ? t('m2s.source.file', { name: s.name }) : s.name}</option>)}
-            </select>
-          </label>
-        ) : src ? <div class="m2s-name" data-testid="m2s-name"><b>{src.fileUnit ? t('m2s.source.file', { name: src.name }) : src.name}</b></div> : <p class="m2s-note">{t('m2s.noMesh')}</p>}
-        {src ? <div class="m2s-note" data-testid="m2s-tris">{t('m2s.tris', { tris: src.tris.toLocaleString('en-US'), limit: MAX_TRIANGLES.toLocaleString('en-US') })}</div> : null}
-        {src?.fileUnit ? <div class="m2s-note">{t('m2s.fileUnit', { unit: src.fileUnit })}</div> : null}
-        {limit === 'warn' ? <p class="m2s-warn" data-testid="m2s-tris-warn">{t('m2s.tris.warn')}</p> : null}
-        {limit === 'over' ? <p class="m2s-err" data-testid="m2s-tris-over">{t('m2s.tris.over', { limit: (decimate ? MAX_DECIMATE_INPUT : MAX_TRIANGLES).toLocaleString('en-US') })}</p> : null}
-        {decimate && src && src.tris > MAX_TRIANGLES && limit !== 'over' ? <p class="m2s-note" data-testid="m2s-tris-thinned">{t('m2s.tris.thinned', { limit: MAX_TRIANGLES.toLocaleString('en-US') })}</p> : null}
+      <div class="m2s-body">
+        <EditorSection id="m2s.mesh" title={t('m2s.sec.mesh')} summary={src ? `${srcName}, ${src.tris.toLocaleString('en-US')}` : undefined} help={[t('m2s.intro'), src?.fileUnit ? t('m2s.fileUnit', { unit: src.fileUnit }) : ''].filter(Boolean).join(' ')}>
+          {p.sources.length > 1 ? (
+            <label class="fedit-fld" data-path="source">
+              <span class="fedit-fld-label">{t('m2s.source')}</span>
+              <select value={src?.id} aria-label={t('m2s.source')} data-testid="m2s-source" disabled={p.busy} onChange={(e) => p.onSource((e.currentTarget as HTMLSelectElement).value)}>
+                {p.sources.map((s) => <option key={s.id} value={s.id}>{s.fileUnit ? t('m2s.source.file', { name: s.name }) : s.name}</option>)}
+              </select>
+            </label>
+          ) : src ? <div class="m2s-name" data-testid="m2s-name" title={src.fileUnit ? t('m2s.fileUnit', { unit: src.fileUnit }) : undefined}>{srcName}</div> : <Note>{t('m2s.noMesh')}</Note>}
+          {src ? <div class="fedit-note" data-testid="m2s-tris" title={src.fileUnit ? t('m2s.fileUnit', { unit: src.fileUnit }) : undefined}>{t('m2s.tris', { tris: src.tris.toLocaleString('en-US'), limit: MAX_TRIANGLES.toLocaleString('en-US') })}</div> : null}
+          {limit === 'warn' ? <div data-testid="m2s-tris-warn"><Warn>{t('m2s.tris.warn')}</Warn></div> : null}
+          {limit === 'over' ? <div data-testid="m2s-tris-over"><Warn error>{t('m2s.tris.over', { limit: (decimate ? MAX_DECIMATE_INPUT : MAX_TRIANGLES).toLocaleString('en-US') })}</Warn></div> : null}
+          {decimate && src && src.tris > MAX_TRIANGLES && limit !== 'over' ? <div class="fedit-note" data-testid="m2s-tris-thinned">{t('m2s.tris.thinned', { limit: MAX_TRIANGLES.toLocaleString('en-US') })}</div> : null}
+        </EditorSection>
 
-        {p.busy && src ? (
-          <div class="m2s-busy" role="status" data-testid="m2s-busy">
-            <span class="m2s-spinner" aria-hidden="true" />{t('m2s.busy', { tris: src.tris.toLocaleString('en-US') })}
-            <p class="m2s-note">{t('m2s.busy.note')}</p>
-          </div>
-        ) : null}
-        {!p.busy && p.cancelled ? <p class="m2s-note" data-testid="m2s-cancelled">{t('m2s.cancelled')}</p> : null}
-        {!p.busy && !p.outcome && !p.cancelled ? (
-          <div class="m2s-intro" data-testid="m2s-intro"><p>{t('m2s.intro')}</p><p class="m2s-note">{t('m2s.previewNote')}</p></div>
-        ) : null}
-        {!p.busy && p.outcome ? <Outcome {...p} ran={ran} retryClosed={retryClosed} /> : null}
+        <div class="m2s-result">
+          {p.busy && src ? (
+            <div class="m2s-busy" role="status" data-testid="m2s-busy" title={t('m2s.busy.note')}>
+              <span class="m2s-spinner" aria-hidden="true" />{t('m2s.busy', { tris: src.tris.toLocaleString('en-US') })}
+            </div>
+          ) : null}
+          {!p.busy && p.cancelled ? <div class="fedit-note" data-testid="m2s-cancelled">{t('m2s.cancelled')}</div> : null}
+          {!p.busy && !p.outcome && !p.cancelled ? <div class="fedit-note" data-testid="m2s-intro">{t('m2s.previewNote')}</div> : null}
+          {!p.busy && p.outcome ? <Outcome {...p} ran={ran} retryClosed={retryClosed} /> : null}
+        </div>
 
-        <div class="m2s-options">
-          <label class="fedit-fld sk3d-check" data-path="decimate">
-            <input type="checkbox" checked={decimate} aria-label={t('m2s.decimate')} data-testid="m2s-decimate" disabled={p.busy} onChange={(e) => setDecimate((e.currentTarget as HTMLInputElement).checked)} />
-            <span>{t('m2s.decimate')}</span>
-          </label>
-          <p class="m2s-note">{t('m2s.decimate.note')}</p>
+        <EditorSection id="m2s.options" title={t('m2s.sec.options')} summary={optSummary} help={`${t('m2s.decimate.note')} ${t('m2s.closeGaps.note')}`}>
+          {check('decimate', t('m2s.decimate'), decimate, setDecimate, p.busy)}
           {decimate ? (
             <div class="m2s-sub" data-testid="m2s-decimate-options">
               {field('decimateTol', t('m2s.decimateTol'), 'mm', false, suggested !== null ? fmtLength(suggested).replace(/\s?mm$/, '') : undefined)}
@@ -211,30 +217,21 @@ export function MeshSolidPanel(p: MeshSolidPanelProps): JSX.Element {
               {field('decimateKeepAngle', t('m2s.decimateKeep'), '°')}
             </div>
           ) : null}
-          <label class="fedit-fld sk3d-check" data-path="close">
-            <input type="checkbox" checked={close} aria-label={t('m2s.closeGaps')} data-testid="m2s-close" disabled={p.busy} onChange={(e) => setClose((e.currentTarget as HTMLInputElement).checked)} />
-            <span>{t('m2s.closeGaps')}</span>
-          </label>
-          <p class="m2s-note">{t('m2s.closeGaps.note')}</p>
+          {check('close', t('m2s.closeGaps'), close, setClose, p.busy)}
           {close ? (
             <div class="m2s-sub" data-testid="m2s-close-options">
               {field('closeTolerance', t('m2s.closeTol'), 'mm')}
-              <label class="fedit-fld sk3d-check" data-path="fill">
-                <input type="checkbox" checked={fill} aria-label={t('m2s.fill')} data-testid="m2s-fill" onChange={(e) => setFill((e.currentTarget as HTMLInputElement).checked)} />
-                <span>{t('m2s.fill')}</span>
-              </label>
+              {check('fill', t('m2s.fill'), fill, setFill)}
               {fill ? field('maxHoleEdges', t('m2s.maxHoleEdges'), t('m2s.unit.edges'), true) : null}
             </div>
           ) : null}
-          <details class="m2s-advanced" data-testid="m2s-advanced">
-            <summary>{t('m2s.advanced')}</summary>
+        </EditorSection>
+        <div data-testid="m2s-advanced">
+          <EditorSection id="m2s.advanced" title={t('m2s.advanced')} summary={advSummary} defaultClosed help={t('m2s.advanced.note')}>
             {field('planeTol', t('m2s.planeTol'), 'mm')}
             {field('angleTolDeg', t('m2s.angleTol'), '°')}
             {field('fitTol', t('m2s.fitTol'), 'mm')}
-            <label class="fedit-fld sk3d-check" data-path="analytic">
-              <input type="checkbox" checked={analytic} aria-label={t('m2s.analytic')} data-testid="m2s-analytic" onChange={(e) => setAnalytic((e.currentTarget as HTMLInputElement).checked)} />
-              <span>{t('m2s.analytic')}</span>
-            </label>
+            {check('analytic', t('m2s.analytic'), analytic, setAnalytic)}
             {analytic ? (
               <label class="fedit-fld" data-path="effort">
                 <span class="fedit-fld-label">{t('m2s.effort')}</span>
@@ -243,27 +240,22 @@ export function MeshSolidPanel(p: MeshSolidPanelProps): JSX.Element {
                 </select>
               </label>
             ) : null}
-            {analytic && effort === 'unlimited' ? <p class="m2s-note" data-testid="m2s-effort-warn">{t('m2s.effort.warn')}</p> : null}
-            <p class="m2s-note">{t('m2s.advanced.note')}</p>
-          </details>
-          {invalid.length ? <p class="m2s-err" data-testid="m2s-invalid">{t('m2s.invalid')}</p> : null}
+            {analytic && effort === 'unlimited' ? <div data-testid="m2s-effort-warn"><Warn>{t('m2s.effort.warn')}</Warn></div> : null}
+          </EditorSection>
         </div>
+        {invalid.length ? <div class="m2s-invalid" data-testid="m2s-invalid"><Warn error>{t('m2s.invalid')}</Warn></div> : null}
       </div>
-      <div class="prop-nav m2s-nav">
-        <div class="m2s-nav-row">
-          <button type="button" class="fedit-card-btn" data-testid="m2s-close-panel" onClick={p.onClose}>{t('m2s.close')}</button>
-          <span class="m2s-nav-right">
-            <span title={MESH_SOLID_ACCEPT_READY ? undefined : t('m2s.accept.tip')}>
-              <button type="button" class="fedit-card-btn m2s-accept" data-testid="m2s-accept" disabled={!MESH_SOLID_ACCEPT_READY || !p.outcome?.ok || p.busy} aria-describedby="m2s-accept-note" onClick={p.onAccept}>{t('m2s.accept')}</button>
-            </span>
-            {p.busy
-              ? <button type="button" class="fedit-card-btn" data-testid="m2s-cancel-run" onClick={p.onCancelRun}>{t('m2s.cancelRun')}</button>
-              : <button ref={runBtn} type="button" class="fedit-card-btn prop-create" data-testid="m2s-run" disabled={!canRun} onClick={run}>{t(p.outcome ? 'm2s.runAgain' : 'm2s.run')}</button>}
-          </span>
-        </div>
-        {MESH_SOLID_ACCEPT_READY ? null : <p class="m2s-note m2s-accept-note" id="m2s-accept-note" data-testid="m2s-accept-note">{t('m2s.accept.note')}</p>}
+      <div class="fedit-footer m2s-nav">
+        <button type="button" class="btn ghost m2s-close-btn" data-testid="m2s-close-panel" onClick={p.onClose}>{t('m2s.close')}</button>
+        <span title={MESH_SOLID_ACCEPT_READY ? undefined : t('m2s.accept.tip')}>
+          <button type="button" class="btn m2s-accept" data-testid="m2s-accept" disabled={!MESH_SOLID_ACCEPT_READY || !p.outcome?.ok || p.busy} aria-describedby="m2s-accept-note" onClick={p.onAccept}>{t('m2s.accept')}</button>
+        </span>
+        {p.busy
+          ? <button type="button" class="btn" data-testid="m2s-cancel-run" onClick={p.onCancelRun}>{t('m2s.cancelRun')}</button>
+          : <button ref={runBtn} type="button" class="btn primary" data-testid="m2s-run" disabled={!canRun} onClick={run}>{t(p.outcome ? 'm2s.runAgain' : 'm2s.run')}</button>}
+        {MESH_SOLID_ACCEPT_READY ? null : <div class="fedit-note m2s-accept-note" id="m2s-accept-note" data-testid="m2s-accept-note">{t('m2s.accept.note')}</div>}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -274,7 +266,7 @@ function Outcome(p: MeshSolidPanelProps & { ran: MeshSolidOptions; retryClosed: 
   const o = p.outcome;
   if (!o) return null;
   if (o.ok) return <Report r={o.report} {...p} />;
-  if ('failed' in o) return <div class="m2s-card bad" role="alert"><p class="m2s-card-head" data-testid="m2s-failed"><Icon name="close" size={16} />{t('m2s.failed', { reason: o.failed })}</p></div>;
+  if ('failed' in o) return <div class="m2s-card bad" role="alert"><div class="m2s-card-head" data-testid="m2s-failed"><Icon name="close" size={16} />{t('m2s.failed', { reason: o.failed })}</div></div>;
   return <Refusal r={o.refusal} {...p} />;
 }
 
@@ -290,15 +282,17 @@ function PlaceRow(p: { i: number; focus: number | null; onFocus(i: number | null
   );
 }
 
-/** The Show control: a compact segmented choice of mesh and solid, solid, mesh. */
+/** The Show control: the panel standard's segmented choice of mesh and solid, solid, mesh. */
 function ShowSeg(p: { show: MeshSolidShow; onShow(s: MeshSolidShow): void }): JSX.Element {
   const label = (s: MeshSolidShow): string => (s === 'both' ? t('m2s.show.both') : s === 'solid' ? t('m2s.show.solid') : t('m2s.show.mesh'));
   return (
-    <div class="m2s-seg" role="radiogroup" aria-label={t('m2s.show')} data-testid="m2s-show">
-      <span class="m2s-seg-label">{t('m2s.show')}</span>
-      {(['both', 'solid', 'mesh'] as const).map((s) => (
-        <button key={s} type="button" role="radio" aria-checked={p.show === s} class={p.show === s ? 'on' : ''} data-show={s} onClick={() => p.onShow(s)}>{label(s)}</button>
-      ))}
+    <div class="fedit-fld seg m2s-show" data-testid="m2s-show" data-path="show" title={t('m2s.preview.label')}>
+      <span class="fedit-fld-label">{t('m2s.show')}</span>
+      <span class="fedit-seg" role="radiogroup" aria-label={t('m2s.show')}>
+        {(['both', 'solid', 'mesh'] as const).map((s) => (
+          <button key={s} type="button" role="radio" aria-checked={p.show === s} class={'fedit-seg-btn' + (p.show === s ? ' on' : '')} data-show={s} onClick={() => p.onShow(s)}>{label(s)}</button>
+        ))}
+      </span>
     </div>
   );
 }
@@ -314,33 +308,29 @@ function Report(p: MeshSolidPanelProps & { r: MeshSolidReport; ran: MeshSolidOpt
   return (
     <div class="m2s-outcome" data-testid="m2s-report">
       <div class="m2s-card ok" role="status">
-        <p class="m2s-card-head" data-testid="m2s-headline"><Icon name="check" size={16} />{t('m2s.result')}: {head}</p>
+        <div class="m2s-card-head" data-testid="m2s-headline"><Icon name="check" size={16} />{t('m2s.result')}: {head}</div>
         <div class="m2s-chip-row">
           <ul class="m2s-chips" data-testid="m2s-kinds">{faceChips(r).map((c) => <li key={c.kind} data-kind={c.kind}>{c.text}</li>)}</ul>
           <span class="m2s-took" data-testid="m2s-took">{fmtMs(r.ms)}</span>
         </div>
-        {r.decimation ? <p class="m2s-card-text" data-testid="m2s-decimated">{decimationLine(r.decimation, u)}</p> : null}
-        <p class="m2s-card-text" data-testid="m2s-faceted">{fitLine(r, p.ran.analytic)}</p>
-        {r.budgetExhausted ? <p class="m2s-card-text m2s-budget" data-testid="m2s-budget">{t('m2s.fit.budget')}</p> : null}
+        {r.decimation ? <div class="m2s-card-text" data-testid="m2s-decimated">{decimationLine(r.decimation, u)}</div> : null}
+        <div class="m2s-card-text" data-testid="m2s-faceted">{fitLine(r, p.ran.analytic)}</div>
+        {r.budgetExhausted ? <div class="m2s-card-text m2s-budget" data-testid="m2s-budget">{t('m2s.fit.budget')}</div> : null}
+        {r.closing ? <div class={'m2s-card-text' + (invented(r) ? ' m2s-invented-line' : '')} data-testid="m2s-invented-line" title={t('m2s.closeGaps.note')}>{t('m2s.invented')}: {inventedLine(r.closing, u)}</div> : null}
       </div>
+      {r.closing?.holes.length ? (
+        <div class="m2s-places-box m2s-invented" data-testid="m2s-invented">
+          <ul class="m2s-places">
+            {r.closing.holes.map((h, i) => {
+              const text = `${t('m2s.hole', { i: i + 1, edges: h.edges, area: fmtArea(h.area, u) })}, ${t(h.planar ? 'm2s.hole.planar' : 'm2s.hole.curved')}`;
+              return h.at ? <PlaceRow key={i} i={place++} focus={p.focus} onFocus={p.onFocus}>{text}</PlaceRow> : <li key={i}>{text}</li>;
+            })}
+          </ul>
+        </div>
+      ) : null}
       <ShowSeg show={p.show} onShow={p.onShow} />
-      <p class="m2s-preview-label" data-testid="m2s-preview-label">{t('m2s.preview.label')}</p>
-      <details class="m2s-details" data-testid="m2s-details" open={invented(r)}>
-        <summary>{t('m2s.details')}</summary>
-        {r.closing ? (
-          <div class="m2s-invented" data-testid="m2s-invented">
-            <h4 class="m2s-h">{t('m2s.invented')}</h4>
-            <p class="m2s-note" data-testid="m2s-invented-line">{inventedLine(r.closing, u)}</p>
-            {r.closing.holes.length ? (
-              <ul class="m2s-places">
-                {r.closing.holes.map((h, i) => {
-                  const text = `${t('m2s.hole', { i: i + 1, edges: h.edges, area: fmtArea(h.area, u) })}, ${t(h.planar ? 'm2s.hole.planar' : 'm2s.hole.curved')}`;
-                  return h.at ? <PlaceRow key={i} i={place++} focus={p.focus} onFocus={p.onFocus}>{text}</PlaceRow> : <li key={i}>{text}</li>;
-                })}
-              </ul>
-            ) : null}
-          </div>
-        ) : null}
+      <div class="m2s-details" data-testid="m2s-details">
+        <EditorSection id="m2s.details" title={t('m2s.details')} summary={[dev ? t('m2s.deviation.short', { max: dev }) : '', fmtMs(r.ms)].filter(Boolean).join(', ')} defaultClosed>
         <dl class="m2s-facts">
           {r.deviation ? <div><dt>{t('m2s.deviation')}</dt><dd data-testid="m2s-deviation">{dev ? t('m2s.deviation.value', { max: dev, rms: fmtDeviation(r.deviation.rms, u) ?? '0' }) : t('m2s.deviation.exact')}</dd></div> : null}
           {r.volume.body !== null ? (
@@ -354,8 +344,9 @@ function Report(p: MeshSolidPanelProps & { r: MeshSolidReport; ran: MeshSolidOpt
           ) : null}
           <div><dt>{t('m2s.time')}</dt><dd data-testid="m2s-time">{fmtMs(r.ms)}</dd></div>
         </dl>
-        {r.repairs.length ? <p class="m2s-note" data-testid="m2s-repairs">{t('m2s.repairs', { list: r.repairs.map((x) => t(repairKey(x.key), { count: x.n })).join(', ') })}</p> : null}
-      </details>
+        {r.repairs.length ? <div class="fedit-note" data-testid="m2s-repairs">{t('m2s.repairs', { list: r.repairs.map((x) => t(repairKey(x.key), { count: x.n })).join(', ') })}</div> : null}
+        </EditorSection>
+      </div>
     </div>
   );
 }
@@ -373,23 +364,25 @@ function Refusal(p: MeshSolidPanelProps & { r: MeshSolidRefusal; ran: MeshSolidO
   return (
     <div class="m2s-outcome" data-testid="m2s-refusal" data-code={r.code}>
       <div class="m2s-card bad" role="alert">
-        <p class="m2s-card-head"><Icon name="close" size={16} />{t('m2s.refused')}: {refusalTitle(r.code)}</p>
-        <p class="m2s-card-text" data-testid="m2s-advice">{refusalAdvice(r.code, p.ran.close)}</p>
-        {n ? <p class="m2s-card-text">{t('m2s.places', { count: n })}</p> : null}
+        <div class="m2s-card-head"><Icon name="close" size={16} />{t('m2s.refused')}: {refusalTitle(r.code)}</div>
+        <div class="m2s-card-text" data-testid="m2s-advice">{refusalAdvice(r.code, p.ran.close)}</div>
         {CLOSE_FIXES.has(r.code) && !p.ran.close && p.retryClosed
-          ? <button type="button" class="fedit-card-btn prop-create m2s-retry" data-testid="m2s-retry-closed" onClick={p.retryClosed}>{t('m2s.retryClosed')}</button> : null}
+          ? <button type="button" class="btn primary m2s-retry" data-testid="m2s-retry-closed" onClick={p.retryClosed}>{t('m2s.retryClosed')}</button> : null}
       </div>
-      <details class="m2s-details" data-testid="m2s-details" open>
-        <summary>{t('m2s.details')}</summary>
-        {n ? <ul class="m2s-places">{holeRows}{posRows}</ul> : null}
-        <details class="m2s-technical" data-testid="m2s-technical">
-          <summary>{t('m2s.technical')}</summary>
-          {r.message ? <p class="m2s-note" data-testid="m2s-message">{t('m2s.kernelMessage', { message: r.message })}</p> : null}
-          {r.hint ? <p class="m2s-note" data-testid="m2s-hint">{t('m2s.hint', { hint: r.hint })}</p> : null}
-          {r.reason ? <p class="m2s-note">{t('m2s.reason', { reason: r.reason })}</p> : null}
-          <p class="m2s-note">{r.code} · {fmtMs(r.ms)}</p>
-        </details>
-      </details>
+      {n ? (
+        <div class="m2s-places-box" data-testid="m2s-details">
+          <div class="fedit-note">{t('m2s.places', { count: n })}</div>
+          <ul class="m2s-places">{holeRows}{posRows}</ul>
+        </div>
+      ) : null}
+      <div data-testid="m2s-technical">
+        <EditorSection id="m2s.technical" title={t('m2s.technical')} summary={r.code} defaultClosed>
+          {r.message ? <div class="fedit-note" data-testid="m2s-message">{t('m2s.kernelMessage', { message: r.message })}</div> : null}
+          {r.hint ? <div class="fedit-note" data-testid="m2s-hint">{t('m2s.hint', { hint: r.hint })}</div> : null}
+          {r.reason ? <div class="fedit-note">{t('m2s.reason', { reason: r.reason })}</div> : null}
+          <div class="fedit-note">{r.code} · {fmtMs(r.ms)}</div>
+        </EditorSection>
+      </div>
     </div>
   );
 }

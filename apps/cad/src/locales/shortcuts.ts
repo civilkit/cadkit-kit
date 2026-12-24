@@ -6,6 +6,7 @@ export const shortcutStrings: Record<string, string> = {
   'shortcuts.search': 'Search shortcuts',
   'shortcuts.none': 'No shortcut matches "{query}".',
   'shortcuts.note': 'Ctrl means Cmd on a Mac. Click a key to change it. Press Esc to close.',
+  'shortcuts.note.mac': 'Click a key to change it. Press Esc to close.',
   'shortcuts.preset': 'Key set',
   'shortcuts.preset.default': 'CadKit',
   'shortcuts.preset.solidworks': 'SolidWorks-style',

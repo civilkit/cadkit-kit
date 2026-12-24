@@ -56,7 +56,7 @@ export default {
     await k.snap('d4-moved');
     await hold(2000);
     await cap('Undo (acts on the sheet): the view goes back', 4);
-    await tapEl(`[...document.querySelectorAll('#dwg .dwg-bar .dwg-btn')].find((b) => /^undo$/i.test(b.textContent.trim()))`, 900);
+    await tapEl(`document.querySelector('#dwg [data-testid="cmd-dwg-undo"]')`, 900);
     await k.snap('d5-undone');
     await hold(1300);
     if (process.env.CLIP_DRY) return { id: 'drawing-tablet-drag-cancel', dry: true };

@@ -165,6 +165,23 @@ describe('connected header, Test connection and Disconnect', () => {
     await waitFor(() => expect(r.getByTestId('chat-setup')).toBeTruthy());
     expect(r.getByTestId('chat-status').getAttribute('data-view')).toBe('waiting');   // it was paired: no install again
   });
+  it('the menu is keyboard-operable: focus on its first item, arrows move, Esc closes back to the button, a click outside closes', () => {
+    const r = render(<ChatPanel session={sess()} link={mkLink()} origin="http://localhost:5173" />);
+    fireEvent.click(r.getByTestId('chat-menu'));
+    const items = r.getAllByRole('menuitem');
+    expect(items.every((b) => b.className === 'chat-menu-item')).toBe(true);
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[0]);   // wraps
+    fireEvent.keyDown(items[0], { key: 'Escape' });
+    expect(r.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(r.getByTestId('chat-menu'));
+    fireEvent.click(r.getByTestId('chat-menu'));
+    fireEvent.mouseDown(document.body);
+    expect(r.queryByRole('menu')).toBeNull();
+  });
   it('a failed test says what to do', async () => {
     const l = mkLink({ state: 'connected', since: 0, calls: 0 });
     l.test = vi.fn(async () => ({ ok: false as const, code: 'unreachable' }));

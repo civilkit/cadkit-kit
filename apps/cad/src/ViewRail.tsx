@@ -109,7 +109,7 @@ export function ViewRail(p: ViewRailProps): JSX.Element {
       {undo ? (
         <div class="rail-undo glass" role="status" data-testid="view-undo">
           <span>{t('vmenu.deleted', { name: undo.v.name })}</span>
-          <button type="button" onClick={() => { p.menu.onRestore(undo.v, undo.i); setUndo(null); }}>{t('vmenu.undo')}</button>
+          <button type="button" class="btn" onClick={() => { p.menu.onRestore(undo.v, undo.i); setUndo(null); }}>{t('vmenu.undo')}</button>
         </div>
       ) : null}
     </div>

@@ -6,6 +6,10 @@ import type { PreviewSnapshot, PreviewStatus } from './rayzeePreview';
 import '../i18n';
 
 afterEach(cleanup);
+
+/** The panel kit's fields: a segmented choice (click a value, read the one that is on) and the Floor shadow checkbox. */
+const seg = (name: string) => ({ pick: (v: string) => fireEvent.click(document.querySelector(`[data-path="${name}"] [data-value="${v}"]`)!), get value() { return document.querySelector(`[data-path="${name}"] .fedit-seg-btn.on`)?.getAttribute('data-value'); } });
+const floor = () => document.querySelector('[data-path="floor"] input') as HTMLInputElement;
 beforeEach(() => { localStorage.clear(); URL.createObjectURL = vi.fn(() => 'blob:render'); URL.revokeObjectURL = vi.fn(); });
 
 const input = {
@@ -61,7 +65,7 @@ describe('RenderDialog', () => {
     render(<RenderDialog input={input} onSave={onSave} onClose={vi.fn()} spawn={() => w} />);
     expect(screen.getByTestId('render-estimate').textContent).toMatch(/1600 × 1200 px · roughly 3 s to 6 s$/);
     fireEvent.change(screen.getByTestId('render-quality'), { target: { value: 'draft' } });
-    fireEvent.change(screen.getByTestId('render-bg'), { target: { value: 'transparent' } });
+    seg('background').pick('transparent');
     fireEvent.click(screen.getByTestId('render-go'));
     expect(screen.getByTestId('render-progress')).toBeTruthy();
     expect(w.sent!.script).toContain('spp=4');
@@ -109,6 +113,23 @@ describe('RenderDialog', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByTestId('render-download')).toBeNull();
   });
+  it('is built from the panel kit: kit fields, the floor reason as its tooltip, and a close icon in the header that closes', () => {
+    const onClose = vi.fn();
+    render(<RenderDialog input={input} onSave={vi.fn()} onClose={onClose} spawn={() => fakeWorker()} isCached={async () => true} />);
+    const dlg = screen.getByTestId('render-dlg');
+    expect([...dlg.querySelectorAll('select')].filter((x) => !x.closest('.fedit-fld')).length).toBe(0);
+    expect([...dlg.querySelectorAll('button')].filter((b) => !b.className).length).toBe(0);
+    expect(seg('aspect').value).toBe('4:3');
+    expect(seg('background').value).toBe('studio');
+    // Realtime (the default) draws no floor: the box is greyed and says why
+    expect(floor().disabled).toBe(true);
+    expect(floor().closest('label')!.title).toMatch(/choose Draft or better/);
+    fireEvent.change(screen.getByTestId('render-quality'), { target: { value: 'draft' } });
+    expect(floor().disabled).toBe(false);
+    expect(floor().closest('label')!.title).toBe('A floor under the part that shows only its shadow.');
+    fireEvent.click(screen.getByTestId('render-x'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
   it('lists Preview first and says it is a quick look that ignores the floor setting', () => {
     render(<RenderDialog input={input} onSave={vi.fn()} onClose={vi.fn()} spawn={() => fakeWorker()} isCached={async () => true} />);
     const sel = screen.getByTestId('render-quality') as HTMLSelectElement;
@@ -117,7 +138,7 @@ describe('RenderDialog', () => {
     expect(screen.queryByTestId('render-preview')).toBeNull();
     fireEvent.change(sel, { target: { value: 'preview' } });
     expect(screen.getByTestId('render-preview').textContent).toMatch(/quick look, not a final render.*ignores Floor shadow/);
-    expect((screen.getByTestId('render-floor') as HTMLInputElement).disabled).toBe(true);
+    expect(floor().disabled).toBe(true);
     expect(screen.getByTestId('render-estimate').textContent).toMatch(/roughly 1 s to 2 s/);
   });
   it('Realtime has its own note, no floor and its estimate; the script asks for the realtime engine with 8 temporal samples', () => {
@@ -125,7 +146,7 @@ describe('RenderDialog', () => {
     render(<RenderDialog input={input} onSave={vi.fn()} onClose={vi.fn()} spawn={() => w} isCached={async () => true} />);
     fireEvent.change(screen.getByTestId('render-quality'), { target: { value: 'realtime' } });
     expect(screen.getByTestId('render-realtime').textContent).toMatch(/fast studio look.*no floor shadow/);
-    expect((screen.getByTestId('render-floor') as HTMLInputElement).disabled).toBe(true);
+    expect(floor().disabled).toBe(true);
     expect(screen.getByTestId('render-estimate').textContent).toMatch(/roughly 3 s to 6 s/);
     fireEvent.click(screen.getByTestId('render-go'));
     expect(w.sent!.script).toContain('render(engine="realtime", res=(1600, 1200), spp=1, taa=8,');
@@ -136,24 +157,24 @@ describe('RenderDialog', () => {
     render(<RenderDialog input={input} onSave={vi.fn()} onClose={vi.fn()} spawn={() => w} isCached={async () => true} />);
     fireEvent.change(screen.getByTestId('render-quality'), { target: { value: 'standard' } });
     fireEvent.change(screen.getByTestId('render-size'), { target: { value: '1024' } });
-    fireEvent.change(screen.getByTestId('render-aspect'), { target: { value: 'view' } });
-    fireEvent.change(screen.getByTestId('render-bg'), { target: { value: 'transparent' } });
-    fireEvent.click(screen.getByTestId('render-floor'));
+    seg('aspect').pick('view');
+    seg('background').pick('transparent');
+    fireEvent.click(floor());
     cleanup();
     render(<RenderDialog input={input} onSave={vi.fn()} onClose={vi.fn()} spawn={() => fakeWorker()} isCached={async () => true} />);
     expect((screen.getByTestId('render-quality') as HTMLSelectElement).value).toBe('standard');
     expect((screen.getByTestId('render-size') as HTMLSelectElement).value).toBe('1024');
-    expect((screen.getByTestId('render-aspect') as HTMLSelectElement).value).toBe('view');
-    expect((screen.getByTestId('render-bg') as HTMLSelectElement).value).toBe('transparent');
-    expect((screen.getByTestId('render-floor') as HTMLInputElement).checked).toBe(false);
+    expect(seg('aspect').value).toBe('view');
+    expect(seg('background').value).toBe('transparent');
+    expect(floor().checked).toBe(false);
     localStorage.setItem('cad.render.settings', JSON.stringify({ quality: 'huge', size: 9000, aspect: 'x', background: 'x', floor: 'yes' }));
     cleanup();
     render(<RenderDialog input={input} onSave={vi.fn()} onClose={vi.fn()} spawn={() => fakeWorker()} isCached={async () => true} />);
     expect((screen.getByTestId('render-quality') as HTMLSelectElement).value).toBe('realtime');
     expect((screen.getByTestId('render-size') as HTMLSelectElement).value).toBe('1600');
-    expect((screen.getByTestId('render-aspect') as HTMLSelectElement).value).toBe('4:3');
-    expect((screen.getByTestId('render-bg') as HTMLSelectElement).value).toBe('studio');
-    expect((screen.getByTestId('render-floor') as HTMLInputElement).checked).toBe(true);
+    expect(seg('aspect').value).toBe('4:3');
+    expect(seg('background').value).toBe('studio');
+    expect(floor().checked).toBe(true);
   });
 
   it('with WebGPU the Render dialog uses the GPU path tracer by default: GPU qualities, GPU note, renders the still and saves it', async () => {
@@ -166,9 +187,9 @@ describe('RenderDialog', () => {
     expect(screen.getByTestId('render-engine-note').textContent).toMatch(/graphics card.*WebGPU path tracing.*look as Photo preview/);
     expect(screen.queryByTestId('render-download')).toBeNull();
     expect(screen.queryByTestId('render-realtime')).toBeNull();
-    expect((screen.getByTestId('render-floor') as HTMLInputElement).disabled).toBe(false);
+    expect(floor().disabled).toBe(false);
     fireEvent.change(sel, { target: { value: 'high' } });
-    fireEvent.change(screen.getByTestId('render-bg'), { target: { value: 'transparent' } });
+    seg('background').pick('transparent');
     g.hold = true;
     fireEvent.click(screen.getByTestId('render-go'));
     await waitFor(() => expect(screen.getByTestId('render-progress-text').textContent).toMatch(/Rendering on the GPU… 1 of 32 samples/));
@@ -191,9 +212,10 @@ describe('RenderDialog', () => {
     const glb = miniGlb(), g = fakeGpu();
     render(<RenderDialog input={{ ...input, glb }} onSave={vi.fn()} onClose={vi.fn()} spawn={() => fakeWorker()} gpuSupported={async () => true} createGpu={async () => g} isCached={async () => true} />);
     await waitFor(() => expect((screen.getByTestId('render-quality') as HTMLSelectElement).value).toBe('standard'));
-    const look = screen.getByTestId('render-look') as HTMLSelectElement;
-    expect([...look.options].map((o) => [o.value, o.textContent])).toEqual([['studio', 'Studio'], ['dark', 'Dark studio']]);
-    fireEvent.change(look, { target: { value: 'dark' } });
+    expect([...document.querySelectorAll('[data-path="look"] .fedit-seg-btn')].map((o) => [o.getAttribute('data-value'), o.textContent])).toEqual([['studio', 'Studio'], ['dark', 'Dark studio']]);
+    expect(seg('look').value).toBe('studio');
+    seg('look').pick('dark');
+    expect(seg('look').value).toBe('dark');
     fireEvent.click(screen.getByTestId('render-go'));
     await waitFor(() => expect(screen.getByTestId('render-img')).toBeTruthy());
     const s = g.snaps[0];
@@ -212,10 +234,10 @@ describe('RenderDialog', () => {
     const viewInput = { ...input, view: { pos: [10, -12, 8] as [number, number, number], target: [1, 2, 3] as [number, number, number], up: 'y' as const, ortho: true, zoom: 2.5 } };
     render(<RenderDialog input={viewInput} onSave={onSave} onClose={vi.fn()} spawn={() => fakeWorker()} gpuSupported={async () => true} createGpu={async () => g} isCached={async () => true} />);
     await waitFor(() => expect(screen.queryByTestId('render-realtime')).toBeNull());
-    fireEvent.change(screen.getByTestId('render-aspect'), { target: { value: 'view' } });
+    seg('aspect').pick('view');
     fireEvent.change(screen.getByTestId('render-size'), { target: { value: '1024' } });
     fireEvent.change(screen.getByTestId('render-quality'), { target: { value: 'draft' } });
-    fireEvent.click(screen.getByTestId('render-floor'));
+    fireEvent.click(floor());
     fireEvent.click(screen.getByTestId('render-go'));
     await waitFor(() => expect(screen.getByTestId('render-img')).toBeTruthy());
     expect(g.started).toEqual([1024, 768]);   // the view's shape 800 x 600, 1024 on the long side

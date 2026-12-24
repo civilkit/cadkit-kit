@@ -54,6 +54,9 @@ describe('ImpellerWizard', () => {
   it('blade step: the wrap, thicknesses, splitter start, span, embed and station fields are there and drive the record', () => {
     const m = mount();
     m.go('blade');
+    expect([...m.r.container.querySelectorAll('[data-section^="wiz.impeller."]')].map((e) => e.getAttribute('data-section'))).toEqual(['wiz.impeller.shape', 'wiz.impeller.thick', 'wiz.impeller.build']);
+    expect(m.input('stations')).toBeNull();   // the build settings are folded away until opened
+    fireEvent.click(m.r.container.querySelector('[data-section="wiz.impeller.build"] .fedit-sec-head')!);
     for (const k of ['wrapDeg', 'bladeThickness', 'tipThickness', 'splitterStart', 'spanZ', 'spanR', 'rootEmbed', 'stations']) expect(m.input(k), k).toBeTruthy();
     m.set('wrapDeg', '90');
     m.set('stations', '14');

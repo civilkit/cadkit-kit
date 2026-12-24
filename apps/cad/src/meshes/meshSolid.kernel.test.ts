@@ -26,6 +26,20 @@ const opts = (o: Partial<MeshSolidOptions> = {}): MeshSolidOptions => ({ ...DEFA
 const openCube = () => cube(10).slice(0, 10 * 9);
 /** the 10 mm cube without one triangle of its +X face */
 const holedCube = () => cube(10).slice(0, 11 * 9);
+type V = [number, number, number];
+/** a closed polyhedron from outward counter-clockwise polygons, fanned into triangles */
+const poly = (faces: V[][]): Float32Array => { const out: number[] = []; for (const f of faces) for (let i = 1; i + 1 < f.length; i++) out.push(...f[0], ...f[i], ...f[i + 1]); return Float32Array.from(out); };
+/** a 10 mm box whose top is a shallow roof: the ridge (along Y at x = 5) is `h` above the eaves, so the two halves meet at about 2.3 degrees for h = 0.2 */
+const roof = (h: number) => {
+  const A: V = [0, 0, 0], B: V = [10, 0, 0], C: V = [10, 10, 0], D: V = [0, 10, 0], E: V = [0, 0, 10], F: V = [10, 0, 10], G: V = [10, 10, 10], H: V = [0, 10, 10], R0: V = [5, 0, 10 + h], R1: V = [5, 10, 10 + h];
+  return poly([[A, D, C, B], [A, B, F, R0, E], [D, H, R1, G, C], [A, E, H, D], [B, C, G, F], [E, R0, R1, H], [R0, F, G, R1]]);
+};
+/** a 5 mm cylinder of `n` sides whose side points are moved in and out by up to `j` mm (the same move for the same point, so it stays closed): a scanned cylinder */
+const roughCylinder = (j: number, n: number) => {
+  const c = cylinder(5, 10, n);
+  for (let i = 0; i < c.length; i += 3) { if (Math.hypot(c[i], c[i + 1]) > 4) { const s = 1 + (j / 5) * Math.sin(c[i] * 12.9898 + c[i + 1] * 78.233 + c[i + 2] * 3.7); c[i] *= s; c[i + 1] *= s; } }
+  return c;
+};
 
 describe('Convert mesh to solid, real kernel', { skip: !process.env.CK_WASM }, () => {
   it('a closed cube: six planar faces, the volume of the mesh, no closing, and the document untouched', async () => {
@@ -122,4 +136,39 @@ describe('Convert mesh to solid, real kernel', { skip: !process.env.CK_WASM }, (
     expect(o.refusal.holes[0].edges).toBe(4);
     expect(marksOf(o).length).toBeGreaterThan(0);
   });
+
+  // the Advanced options of the panel: each one changes the solid (pass-2 audit; the panel offers nothing that does nothing)
+  it('Plane and Angle tolerance: a roof 2.3 degrees off flat becomes one top face only when both allow it', async () => {
+    const { k } = await opened();
+    const kinds = async (o: Partial<MeshSolidOptions>) => { const r = await runMeshToSolid(k, worldMesh(rec(roof(0.2))), opts(o), { name: 'roof' }); if (!r.ok) throw new Error('refused'); return r.report; };
+    const both = await kinds({ planeTol: 1, angleTolDeg: 10 });
+    expect(both.faces).toBe(6);
+    expect(both.kinds.planar).toBe(6);
+    const tightAngle = await kinds({ planeTol: 1, angleTolDeg: 0.5 });
+    expect(tightAngle.faces).toBe(7);
+    const tightPlane = await kinds({ planeTol: 0.01, angleTolDeg: 10 });
+    expect(tightPlane.faces).toBe(7);
+  }, 120000);
+  it('Fit tolerance: a cylinder scanned with 0.05 mm of noise is one cylinder face at 0.2 mm, facets at 0.001 mm', async () => {
+    const { k } = await opened();
+    const at = async (fitTol: number) => { const r = await runMeshToSolid(k, worldMesh(rec(roughCylinder(0.05, 48))), opts({ fitTol }), { name: 'scan' }); if (!r.ok) throw new Error('refused'); return r.report; };
+    const loose = await at(0.2);
+    expect(loose.kinds).toMatchObject({ planar: 2, cylinder: 1, faceted: 0 });
+    const tight = await at(0.001);
+    expect(tight.kinds.cylinder).toBe(0);
+    expect(tight.kinds.faceted).toBeGreaterThan(40);
+  }, 120000);
+  it('Analytic fit effort: on a dense scanned cylinder the default budget runs out with nothing fitted; a much larger one finishes and fits cylinder patches', async () => {
+    const { k } = await opened();
+    const mesh = worldMesh(rec(roughCylinder(0.002, 6000)));
+    // the budgets are wall-clock: the larger one is generous so a loaded machine still finishes
+
+    const normal = await runMeshToSolid(k, mesh, opts(), { name: 'dense' });
+    const most = await runMeshToSolid(k, mesh, opts({ maxSeconds: 240 }), { name: 'dense' });
+    if (!normal.ok || !most.ok) throw new Error('refused');
+    expect(normal.report.budgetExhausted).toBe(true);
+    expect(normal.report.kinds.cylinder).toBe(0);
+    expect(most.report.budgetExhausted).toBe(false);
+    expect(most.report.kinds.cylinder).toBeGreaterThan(0);
+  }, 300000);
 });

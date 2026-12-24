@@ -82,7 +82,7 @@ export function MoveFields(p: { info: MoveInfo; values: Values; onApply(du: numb
         </label>
       ) : null}
       {bad ? <div class="sizebox-moveto-bad" role="alert">{t('sizebox.moveto.bad')}</div> : <div class="sizebox-moveto-hint">{t('sizebox.moveto.hint')}</div>}
-      <div class="sizebox-moveto-btns"><button type="button" onClick={apply}>{t('sizebox.moveto.apply')}</button><button type="button" onClick={p.onClose}>{t('sizebox.shared.cancel')}</button></div>
+      <div class="sizebox-moveto-btns"><button type="button" class="btn" onClick={p.onClose}>{t('sizebox.shared.cancel')}</button><button type="button" class="btn primary" onClick={apply}>{t('sizebox.moveto.apply')}</button></div>
     </div>
   );
 }

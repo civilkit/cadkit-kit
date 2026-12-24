@@ -60,6 +60,7 @@ import { RenderPanel } from './render/RenderPanel';
 import { EXPORT_KINDS } from './commands';
 import { CheckPanel } from './CheckPanel';
 import { InspectPanel } from './inspect/InspectPanel';
+import { useDrawingStopsMeasure } from './useDrawingStopsMeasure';
 import { browserKV } from './files/storage';
 import { packDocCached, assetSize } from './files/assets';
 import { AUTOSAVE_ASSET_BUDGET, readAutosave, touchBeat, dropBeat, slotKey, BEAT_EVERY, isTabs, AutosaveTabs } from './files/autosave';
@@ -226,6 +227,7 @@ export interface ShellLayoutDeps {
 
 export function useShellLayout(deps: ShellLayoutDeps) {
   const { addTab, anyDirty, anyDirtyRef, bearingWiz, bikeWiz, blankPart, bodiesPanel, bodyRows, cancelSketch, caseWiz, catalogPanel, chatPanel, check, closeTab, codeMode, commands, confirmSketch, constructionMode, doc, docList, drawerTab, drawingOpen, dropFilesRef, editingId, editingNow, editor, editorCard, editorProblems, entries, failures, fastenWiz, fastenerWiz, feature, frameWiz, fullyDefineNow, gotoStep, guard, guardedAll, histFilter, holeSketchRef, impWiz, infoEntries, inspect, inspector, installEv, isDirty, kindDlg, knurlWiz, leftBody, leftTab, load, lookNormal, markClean, markMode, meshDlg, meshPick, meshSolid, meshWiz, navPrefs, neutralHint, outliner, phone, planePick, pluginRegistry, pluginWiz, previewIsChecking, problemPoke, propWiz, records, redefinePlaneRef, redraw, refHover, refSel, repairImport, reportOpen, screwWiz, scriptPanel, selectFailed, selectTool, selectedFace, setAlertsOpen, setCodeMode, setConstructionMode, setDocList, setDragging, setDrawerTab, setDrawingOpen, setHistFilter, setImportReport, setInstallEv, setLeftTab, setPalette, setPlanePick, setReportOpen, setSettings, setSheet, setSheetSnap, setSketchPrefs, setTab, setUpdate, settings, sheet, sheetUi, showFree, sk3dWiz, sketchCommandsRef, sketchControls, sketchPrefs, sketchToolId, sketching, springWiz, startNewSketch, startRedefinePlane, switchTab, tab, tabDirty, ti, toggleDrawer, toggleFree, toggleSheet, toggleShowConstraints, trayWiz, tree, update, updateWatch, variablesPanel, viewOnlyImp, warnEntries, warnList, washerWiz, ws } = deps;
+  useDrawingStopsMeasure(drawingOpen, inspect.measuring, inspect.toggleMeasure);
 
   const left = ws.leftPanel === 'hidden' && !phone ? null : (
     <div class={'tree-wrap ' + (phone ? 'sheeted' : ws.leftPanel) + (ws.leftTabs ? ' tabbed' : '')} {...(!phone && ws.leftPanel === 'floating' ? { 'data-ovr-reserve': 'left' } : {})}>

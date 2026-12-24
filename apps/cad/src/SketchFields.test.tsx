@@ -349,3 +349,25 @@ describe('a field you did not type in stays free', () => {
     expect(onField).toHaveBeenLastCalledWith('len', null, false);
   });
 });
+
+describe('a switch of a value box (polygon to side, line turn) is also in a strip that holds still', () => {
+  const radius = { id: 'radius', label: 'app.sketch.field.radius', value: 20, locked: false, unit: 'length' as const, toggle: { id: 'mode', on: false, label: 'app.sketch.field.polyMode', tip: 'app.sketch.field.polyMode.tipOff' } };
+  it('the strip is outside the box that follows the pointer and does not move with it; a click flips the switch', () => {
+    const onField = vi.fn();
+    const r = render(<SketchFields fields={[radius]} x={100} y={100} onField={onField} />);
+    const strip = r.container.querySelector('.sketch-tool-strip') as HTMLElement;
+    expect(strip).toBeTruthy();
+    expect(r.container.querySelector('.sketch-fields')!.contains(strip)).toBe(false);
+    const where = strip.getAttribute('style');
+    r.rerender(<SketchFields fields={[radius]} x={400} y={300} onField={onField} />);
+    expect((r.container.querySelector('.sketch-tool-strip') as HTMLElement).getAttribute('style')).toBe(where);
+    const btn = strip.querySelector('[data-testid="strip-mode"]') as HTMLButtonElement;
+    expect(btn.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(btn);
+    expect(onField).toHaveBeenLastCalledWith('mode', 1, false);
+  });
+  it('no switch, no strip', () => {
+    const r = render(<SketchFields fields={[field]} x={0} y={0} onField={vi.fn()} />);
+    expect(r.container.querySelector('.sketch-tool-strip')).toBeNull();
+  });
+});

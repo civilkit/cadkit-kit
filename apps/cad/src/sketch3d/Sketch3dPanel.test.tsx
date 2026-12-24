@@ -1,3 +1,4 @@
+import { VarsContext, type Scope } from '@kit/ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, cleanup, act } from '@testing-library/preact';
 import type { HandleDragSink, HandleSpec } from '@kit/viewport';
@@ -26,11 +27,12 @@ function fakeHost(cands: SnapCandidate[] = []) {
   return h;
 }
 
-function mount(opts: { initial?: Draft3; edit?: boolean; cands?: SnapCandidate[] } = {}) {
+function mount(opts: { initial?: Draft3; edit?: boolean; cands?: SnapCandidate[]; scope?: Scope } = {}) {
   const host = fakeHost(opts.cands);
   const applied: Sketch3dResult[] = [];
   const cancels: number[] = [];
-  const r = render(<Sketch3dPanel host={host.api} initial={opts.initial ?? emptyDraft()} featureId="F1" edit={opts.edit} onApply={(x) => applied.push(x)} onCancel={() => cancels.push(1)} />);
+  const panel = <Sketch3dPanel host={host.api} initial={opts.initial ?? emptyDraft()} featureId="F1" edit={opts.edit} onApply={(x) => applied.push(x)} onCancel={() => cancels.push(1)} />;
+  const r = render(opts.scope ? <VarsContext.Provider value={opts.scope}>{panel}</VarsContext.Provider> : panel);
   const mode = (m: string) => fireEvent.click(r.container.querySelector(`[data-mode="${m}"]`)!);
   const tap = (x: number, y: number) => act(() => host.placement!.tap(x, y));
   const points = () => Array.from(r.container.querySelectorAll('[data-point]')).map((e) => e.getAttribute('data-point'));
@@ -327,7 +329,7 @@ describe('the axis panels', () => {
     expect(m.r.container.querySelector('.sk3d-pchip[data-axis="z"]')!.getAttribute('aria-checked')).toBe('true');
     fireEvent.keyDown(window, { key: 'x' });
     expect(m.r.container.querySelector('.sk3d-pchip[data-axis="x"]')!.getAttribute('aria-checked')).toBe('true');
-    const field = m.r.container.querySelector('input[type="number"]') as HTMLInputElement;
+    const field = m.r.container.querySelector('[data-path="offset"] input') as HTMLInputElement;
     fireEvent.keyDown(field, { key: 'y' });
     expect(m.r.container.querySelector('.sk3d-pchip[data-axis="x"]')!.getAttribute('aria-checked')).toBe('true');
   });
@@ -358,27 +360,39 @@ describe('handleSpecs', () => {
     expect(m.r.getByTestId('sk3d-hint').textContent).not.toBe(hint);
   });
 
-  it('groups the form in headed sections and keeps X, Y, Z and Add in one block', () => {
+  it('groups the form in panel sections (mode first, then collapsible sections) and keeps X, Y, Z and Add in one block', () => {
     const m = mount();
     const secs = Array.from(m.r.container.querySelectorAll('[data-sec]')).map((e) => e.getAttribute('data-sec'));
     expect(secs).toEqual(['draw', 'where', 'coords', 'points']);
-    expect(Array.from(m.r.container.querySelectorAll('.sk3d-h')).every((h) => h.textContent)).toBe(true);
+    expect(Array.from(m.r.container.querySelectorAll('.fedit-sec[data-section]')).map((e) => e.getAttribute('data-section'))).toEqual(['sk3d.where', 'sk3d.coords', 'sk3d.points']);
+    expect(m.r.container.querySelector('h3')).toBeNull();
     const xyz = m.r.container.querySelector('.sk3d-xyz')!;
     expect(xyz.querySelectorAll('input[data-axis]')).toHaveLength(3);
     expect(xyz.querySelector('[data-testid="sk3d-add"]')).toBeTruthy();
     expect(m.r.getByTestId('sk3d-empty')).toBeTruthy();
+    expect(m.r.container.querySelector('input[type="number"]')).toBeNull();   // every number box takes an expression
   });
 
-  it('keeps Cancel and Create in an action bar outside the scrolling body', () => {
+  it('Create and Cancel are the tick and the cross of the header; the tick is greyed until there is something to make', () => {
     const m = mount();
-    const bar = m.r.container.querySelector('.sk3d-actions')!;
-    expect(bar.parentElement).toBe(m.r.getByTestId('sk3d-panel'));
-    expect(bar.nextElementSibling).toBeNull();
-    expect(bar.contains(m.r.getByTestId('sk3d-apply'))).toBe(true);
-    expect(bar.contains(m.r.getByTestId('sk3d-cancel'))).toBe(true);
-    expect(m.r.container.querySelector('.sk3d-body')!.contains(m.r.getByTestId('sk3d-apply'))).toBe(false);
+    const head = m.r.container.querySelector('.fedit-head')!;
+    expect(head.contains(m.r.getByTestId('sk3d-apply'))).toBe(true);
+    expect(head.contains(m.r.getByTestId('sk3d-cancel'))).toBe(true);
+    expect((m.r.getByTestId('sk3d-apply') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(m.r.getByTestId('sk3d-cancel'));
     expect(m.cancels).toHaveLength(1);
+  });
+
+  it('a typed coordinate or height takes an expression or a variable', () => {
+    const m = mount({ scope: { vars: [], values: { h: 30 }, errors: {} } });
+    fireEvent.input(m.r.container.querySelector('[data-path="offset"] input')!, { target: { value: '=h/2' } });
+    m.tap(10, 10);
+    expect(m.input('p1', 'y').value).toBe('15');
+    const add = (axis: string, v: string) => fireEvent.input(m.r.container.querySelector(`[data-sk3d-add] [data-axis="${axis}"]`)!, { target: { value: v } });
+    add('x', '=h+1'); add('y', '2,5'); add('z', '0');
+    fireEvent.click(m.r.getByTestId('sk3d-add'));
+    expect(m.input('p2', 'x').value).toBe('31');
+    expect(m.input('p2', 'y').value).toBe('2.5');
   });
 
   it('has a help button for the 3D sketch topic in its header', () => {

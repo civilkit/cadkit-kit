@@ -103,22 +103,40 @@ const titleOf = (v: ConnectView, allowEdit: boolean): [string, string] => {
 export function StatusHeader(p: { c: Connect; link: ChatLink }): JSX.Element {
   const { c } = p;
   const [title, sub] = titleOf(c.view, c.allowEdit);
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (c.menu) first.current?.focus(); }, [c.menu]);
+  const menuRef = useRef<HTMLDivElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
+  // the menu takes the focus on its first item (whichever items it has); a click outside closes it
+  useEffect(() => {
+    if (!c.menu) return;
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const away = (e: MouseEvent) => { const n = e.target as Node; if (!menuRef.current?.contains(n) && !menuBtn.current?.contains(n)) c.setMenu(false); };
+    addEventListener('mousedown', away, true);
+    return () => removeEventListener('mousedown', away, true);
+  }, [c.menu]);
+  const menuKeys = (e: KeyboardEvent) => {
+    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); c.setMenu(false); menuBtn.current?.focus(); }
+    else if (e.key === 'Tab') c.setMenu(false);
+    else if (items.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault();
+      const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[n].focus();
+    }
+  };
   return (
     <div class="chat-status-wrap">
       <div class="chat-status" data-testid="chat-status" data-view={c.view} role="status">
         <span class="chat-dot" data-state={c.dot} aria-hidden="true" />
         <span class="chat-status-text"><b data-testid="chat-status-title">{title}</b>{sub ? <small>{sub}</small> : null}</span>
         {c.linked && p.link.test ? <button type="button" class="chat-mini" data-testid="chat-test" onClick={() => void c.test()}>{t('chat.test')}</button> : null}
-        <Tip label={t('chat.menu')} side="bottom"><button type="button" class="chat-mini chat-menu-btn" data-testid="chat-menu" aria-haspopup="menu" aria-expanded={c.menu} aria-label={t('chat.menu')} onClick={() => c.setMenu(!c.menu)}>{'⋯'}</button></Tip>
+        <Tip label={t('chat.menu')} side="bottom"><button type="button" ref={menuBtn} class="chat-mini chat-menu-btn" data-testid="chat-menu" aria-haspopup="menu" aria-expanded={c.menu} aria-label={t('chat.menu')} onClick={() => c.setMenu(!c.menu)}>{'⋯'}</button></Tip>
       </div>
       {c.menu ? (
-        <div class="chat-menu" role="menu" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); c.setMenu(false); } }}>
-          {c.linked && p.link.test ? <button ref={first} type="button" role="menuitem" onClick={() => void c.test()}>{t('chat.menu.test')}</button> : null}
-          {c.linked && p.link.disconnect ? <button type="button" role="menuitem" data-testid="chat-disconnect" onClick={() => void c.disconnect()}>{t('chat.menu.disconnect')}</button> : null}
-          <button type="button" role="menuitem" data-testid="chat-menu-setup" onClick={() => { c.setMenu(false); c.setForceSetup(true); }}>{t('chat.menu.setup')}</button>
-          <button type="button" role="menuitem" onClick={() => { c.setMenu(false); c.setHow(true); }}>{t('chat.menu.how')}</button>
+        <div class="chat-menu" role="menu" aria-label={t('chat.menu')} ref={menuRef} onKeyDown={menuKeys}>
+          {c.linked && p.link.test ? <button type="button" class="chat-menu-item" role="menuitem" onClick={() => void c.test()}>{t('chat.menu.test')}</button> : null}
+          {c.linked && p.link.disconnect ? <button type="button" class="chat-menu-item" role="menuitem" data-testid="chat-disconnect" onClick={() => void c.disconnect()}>{t('chat.menu.disconnect')}</button> : null}
+          <button type="button" class="chat-menu-item" role="menuitem" data-testid="chat-menu-setup" onClick={() => { c.setMenu(false); c.setForceSetup(true); }}>{t('chat.menu.setup')}</button>
+          <button type="button" class="chat-menu-item" role="menuitem" onClick={() => { c.setMenu(false); c.setHow(true); }}>{t('chat.menu.how')}</button>
         </div>
       ) : null}
       {c.testMsg ? <div class="chat-testmsg" role="status" data-testid="chat-testmsg">{c.testMsg}</div> : null}

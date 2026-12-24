@@ -1,13 +1,1 @@
-{
- "apps/cad/src/FeatureOptions.tsx": 4,
- "apps/cad/src/LibraryDialog.tsx": 2,
- "apps/cad/src/ShortcutSheet.tsx": 4,
- "apps/cad/src/ViewRail.tsx": 1,
- "apps/cad/src/ViewportArea.tsx": 3,
- "apps/cad/src/chat/Connect.tsx": 4,
- "apps/cad/src/handles/MoveFields.tsx": 2,
- "apps/cad/src/library/AddLibrary.tsx": 2,
- "apps/cad/src/library/LibraryBrowser.tsx": 9,
- "apps/cad/src/render/PhotoPreview.tsx": 1,
- "packages/ui/src/CommandPalette.tsx": 1
-}
+{}

@@ -32,7 +32,7 @@ describe('DrawingWorkspace', () => {
   it('Standard views fills the sheet and reports the drawing to the host', async () => {
     const onChange = vi.fn();
     render(<DrawingWorkspace host={host({ onChange })} />);
-    fireEvent.click(screen.getByText('Standard views'));
+    fireEvent.click(screen.getByTestId('cmd-dwg-standard'));
     await waitFor(() => expect(document.querySelector('.dwg-sheet svg')?.innerHTML).toContain('FRONT'));
     const last = onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrawingDoc;
     expect(last.views.map((v) => v.label)).toEqual(['Front', 'Top', 'Right', 'Isometric']);
@@ -43,9 +43,9 @@ describe('DrawingWorkspace', () => {
     render(<DrawingWorkspace host={host({ onChange })} />);
     const f = document.querySelector('input[data-field=author]') as HTMLInputElement;
     fireEvent.input(f, { target: { value: 'K' } }); fireEvent.input(f, { target: { value: 'Ki' } }); fireEvent.input(f, { target: { value: 'Kit' } });
-    fireEvent.click(screen.getByText('Undo'));
+    fireEvent.click(screen.getByTestId('cmd-dwg-undo'));
     expect((document.querySelector('input[data-field=author]') as HTMLInputElement).value).toBe('');
-    fireEvent.click(screen.getByText('Redo'));
+    fireEvent.click(screen.getByTestId('cmd-dwg-redo'));
     expect((document.querySelector('input[data-field=author]') as HTMLInputElement).value).toBe('Kit');
     expect((onChange.mock.calls[onChange.mock.calls.length - 1][0] as DrawingDoc).title.author).toBe('Kit');
   });
@@ -87,11 +87,32 @@ describe('DrawingWorkspace', () => {
     expect(d.sheet.size).toBe('A4');
     await waitFor(() => expect(document.querySelector('.dwg-sheet svg')?.getAttribute('viewBox')).toBe('0 0 297 210'));
   });
+  it('the tools are a ribbon like the Part one: icons with names in Views / Annotate / Output / Edit groups; greyed buttons say why', async () => {
+    const onChange = vi.fn();
+    render(<DrawingWorkspace host={host({ onChange })} />);
+    const bar = document.querySelector('.dwg-ribbon')!;
+    expect([...bar.querySelectorAll('.rb-gtitle')].map((g) => g.textContent)).toEqual(['Sheet', 'Views', 'Annotate', 'Output', 'Edit']);
+    const buttons = [...bar.querySelectorAll('.rb-groups button.slot-btn')];
+    expect(buttons.length).toBeGreaterThan(15);
+    expect(buttons.filter((b) => !b.querySelector('svg.icon') || b.querySelector('svg.icon')!.getAttribute('data-icon') === 'placeholder').map((b) => b.getAttribute('aria-label'))).toEqual([]);
+    // an empty sheet: nothing to tidy, dimension or save yet, and the tooltip says why
+    for (const id of ['dwg-tidy', 'dwg-auto-dim', 'dwg-pdf', 'dwg-svg', 'dwg-dxf', 'dwg-print', 'dwg-delete']) expect((screen.getByTestId('cmd-' + id) as HTMLButtonElement).disabled, id).toBe(true);
+    // Add view is a menu of the seven standard views; picking one puts that view on the sheet
+    fireEvent.click(screen.getByTestId('slot-dwg-add-view'));
+    expect([...document.querySelectorAll('.slot-flyout .slot-name')].map((e) => e.textContent)).toEqual(['Front', 'Back', 'Right', 'Left', 'Top', 'Bottom', 'Isometric']);
+    fireEvent.click(screen.getByTestId('cmd-dwg-add-left'));
+    await waitFor(() => expect((onChange.mock.calls.at(-1)?.[0] as DrawingDoc | undefined)?.views.map((v) => v.label)).toEqual(['Left']));
+    await waitFor(() => expect((screen.getByTestId('cmd-dwg-pdf') as HTMLButtonElement).disabled).toBe(false));
+    // a tool button shows it is on, as on the Part ribbon
+    fireEvent.click(screen.getByTestId('cmd-dwg-note'));
+    expect(screen.getByTestId('cmd-dwg-note').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('cmd-dwg-select').getAttribute('aria-pressed')).toBe('false');
+  });
   it('with no body the view tools say so instead of calling the kernel', async () => {
     const notify = vi.fn(); const query = vi.fn();
     render(<DrawingWorkspace host={host({ hasBody: false, notify, query })} />);
-    expect((screen.getByText('Standard views') as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByText('Auto dimension'));
+    expect((screen.getByTestId('cmd-dwg-standard') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('cmd-dwg-auto-dim'));
     expect(query).not.toHaveBeenCalled();
   });
 });
@@ -123,7 +144,7 @@ describe('drawing strings', () => {
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect as DOMRect);
       (Element.prototype as unknown as { setPointerCapture: () => void }).setPointerCapture = () => {};
       render(<DrawingWorkspace host={host({ onChange })} />);
-      fireEvent.click(screen.getByText('Standard views'));
+      fireEvent.click(screen.getByTestId('cmd-dwg-standard'));
       await waitFor(() => expect(document.querySelector('.dwg-sheet svg')?.innerHTML).toContain('FRONT'));
       return document.querySelector('.dwg-stage') as HTMLElement;
     };
@@ -216,7 +237,7 @@ describe('drawing strings', () => {
     it('a tool shows Stop tool and the option chip; Stop tool goes back to Select', () => {
       render(<DrawingWorkspace host={host()} />);
       expect(document.querySelector('.dwg-chips')).toBeNull();
-      fireEvent.click(screen.getByText('Dimension'));
+      fireEvent.click(screen.getByTestId('cmd-dwg-dim'));
       expect(screen.getByRole('toolbar', { name: 'Tool options' })).toBeTruthy();
       const radius = screen.getByText('Radius');
       expect(radius.getAttribute('aria-pressed')).toBe('false');
@@ -228,15 +249,15 @@ describe('drawing strings', () => {
     it('Standard views over a sheet that has views asks first: Keep leaves it, Replace goes on', async () => {
       const onChange = vi.fn();
       render(<DrawingWorkspace host={host({ onChange })} />);
-      fireEvent.click(screen.getByText('Standard views'));
+      fireEvent.click(screen.getByTestId('cmd-dwg-standard'));
       await waitFor(() => expect(document.querySelector('.dwg-sheet svg')?.innerHTML).toContain('FRONT'));
       const n = onChange.mock.calls.length;
-      fireEvent.click(screen.getByText('Standard views'));
+      fireEvent.click(screen.getByTestId('cmd-dwg-standard'));
       expect(screen.getByText('Replace all views and dimensions?')).toBeTruthy();
       fireEvent.click(screen.getByText('Keep'));
       expect(onChange.mock.calls.length).toBe(n);
       expect(document.querySelector('.dwg-chips')).toBeNull();
-      fireEvent.click(screen.getByText('Standard views'));
+      fireEvent.click(screen.getByTestId('cmd-dwg-standard'));
       fireEvent.click(screen.getByText('Replace'));
       await waitFor(() => expect(onChange.mock.calls.length).toBeGreaterThan(n));
     });

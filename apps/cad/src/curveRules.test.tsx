@@ -407,6 +407,19 @@ describe('Freeform form', () => {
     change(m2.container.querySelector('[data-path="edits.0.frame"] select')!, 'plane');
     expect(((m2.drafts.at(-1) as Wire).edits as Wire[])[0]).toMatchObject({ frame: 'plane', plane: { kind: 'std', id: 'front' } });
   });
+  it('degree and spans are U and V boxes on one row; a move offset is X / Y / Z in mm on one row and takes an expression', () => {
+    const m = mount({ ...feat, edits: [{ points: [[2, 2]] }] });
+    expect(m.container.querySelectorAll('[data-path="degree"] input')).toHaveLength(2);
+    change(m.container.querySelector('[data-path="degreeV"] input')!, '4');
+    expect((m.drafts.at(-1) as Wire).degreeV).toBe(4);
+    change(m.container.querySelector('[data-path="spansU"] input')!, '3');
+    expect((m.drafts.at(-1) as Wire).spansU).toBe(3);
+    const row = m.container.querySelector('.ff-move-xyz')!;
+    expect([...row.querySelectorAll('.fedit-fld-label')].map((l) => l.textContent)).toEqual(['X mm', 'Y mm', 'Z mm']);
+    change(row.querySelector('[data-path="edits.0.dz"] input')!, '=1+2');
+    expect(((m.drafts.at(-1) as Wire).edits as Wire[])[0]).toMatchObject({ dz: '=1+2' });
+    expect(m.q('[data-path="edits"] [data-act="add-edit"]')!.className).toBe('btn');
+  });
   it('warns when moves are set on more than one face', () => {
     const m = mount({ ...feat, faces: ['F2.C1', 'F2.C0'], edits: [{ points: [[2, 2]] }] });
     expect(m.q('[data-note="oneFace"]')).not.toBeNull();

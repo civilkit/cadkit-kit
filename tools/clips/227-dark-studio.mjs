@@ -82,7 +82,7 @@ export default {
     await k.clickEl(`[...document.querySelectorAll('.export-row')].find((b) => /Render image/.test(b.textContent))`, 'left', 450);
     await k.waitUi(`!!${TID('render-dlg')} && !!${TID('render-quality')}`, 'the Render dialog', 30000);
     await k.step(() => page.eval(setSelect(TID('render-quality'), 'standard')), 80);
-    await k.step(() => page.eval(setSelect(TID('render-look'), 'dark')), 100);
+    await k.step(() => page.eval(`document.querySelector('[data-testid="render-dlg"] [data-path="look"] [data-value="dark"]').click(); 1`), 100);
     await rec.skip(() => rec.paint());
     await hold(450);
     await k.clickEl(TID('render-go'), 'left', 450);

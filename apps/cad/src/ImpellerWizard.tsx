@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { Icon, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
-import { WizNum } from './wizards/WizardKit';
+import { WizNum, WizSection } from './wizards/WizardKit';
 import { IMPELLER_PRESETS, impellerReadout, validateImpeller, type ImpellerIssue, type ImpellerParams } from './impellerData';
 import { HelpButton } from './HelpButton';
 
@@ -85,39 +85,51 @@ export function ImpellerWizard(p: ImpellerWizardProps): JSX.Element {
       </div>
 
       {step === 'hub' ? (
-        <div class="fedit-sec-fields prop-body" data-section="hub">
-          <label class="fedit-fld" data-path="preset">
-            <span class="fedit-fld-label">{t('prop.preset')}</span>
-            <select value={preset} aria-label={t('prop.preset')} onChange={(e) => applyPreset((e.currentTarget as HTMLSelectElement).value)}>
-              <option value="none">{t('prop.preset.none')}</option>
-              {Object.keys(IMPELLER_PRESETS).map((k) => <option key={k} value={k}>{t('impeller.preset.' + k)}</option>)}
-            </select>
-          </label>
-          {field('exducerDiameter', t('impeller.exducerDiameter'), { unit: 'mm', min: 5, step: 1, tip: t('impeller.exducerDiameterTip') })}
-          {field('inducerDiameter', t('impeller.inducerDiameter'), { unit: 'mm', min: 2, step: 0.5, tip: t('impeller.inducerDiameterTip') })}
-          {field('hubLength', t('impeller.hubLength'), { unit: 'mm', min: 1, step: 0.5, tip: t('impeller.hubLengthTip') })}
-          {field('boreDiameter', t('impeller.boreDiameter'), { unit: 'mm', min: 0, step: 0.5, tip: t('impeller.boreDiameterTip') })}
-          {field('mainBlades', t('impeller.mainBlades'), { min: 3, max: 12, step: 1, int: true, tip: t('impeller.mainBladesTip') })}
-          {field('splitterBlades', t('impeller.splitterBlades'), { min: 0, max: 12, step: 1, int: true, tip: t('impeller.splitterBladesTip') })}
+        <div class="wiz-body" data-section="hub">
+          <WizSection id="impeller.size" title={t('impeller.sec.size')} summary={`⌀${fmt(draft.exducerDiameter)} / ⌀${fmt(draft.inducerDiameter)} mm`}>
+            <label class="fedit-fld" data-path="preset">
+              <span class="fedit-fld-label">{t('prop.preset')}</span>
+              <select value={preset} aria-label={t('prop.preset')} onChange={(e) => applyPreset((e.currentTarget as HTMLSelectElement).value)}>
+                <option value="none">{t('prop.preset.none')}</option>
+                {Object.keys(IMPELLER_PRESETS).map((k) => <option key={k} value={k}>{t('impeller.preset.' + k)}</option>)}
+              </select>
+            </label>
+            {field('exducerDiameter', t('impeller.exducerDiameter'), { unit: 'mm', min: 5, step: 1, tip: t('impeller.exducerDiameterTip') })}
+            {field('inducerDiameter', t('impeller.inducerDiameter'), { unit: 'mm', min: 2, step: 0.5, tip: t('impeller.inducerDiameterTip') })}
+          </WizSection>
+          <WizSection id="impeller.hub" title={t('prop.section.hub')} summary={`${fmt(draft.hubLength)} mm, bore ${fmt(draft.boreDiameter)}`}>
+            {field('hubLength', t('impeller.hubLength'), { unit: 'mm', min: 1, step: 0.5, tip: t('impeller.hubLengthTip') })}
+            {field('boreDiameter', t('impeller.boreDiameter'), { unit: 'mm', min: 0, step: 0.5, tip: t('impeller.boreDiameterTip') })}
+          </WizSection>
+          <WizSection id="impeller.blades" title={t('impeller.sec.blades')} summary={`${draft.mainBlades} + ${draft.splitterBlades}`} help={t('impeller.splitterBladesTip')}>
+            {field('mainBlades', t('impeller.mainBlades'), { min: 3, max: 12, step: 1, int: true, tip: t('impeller.mainBladesTip') })}
+            {field('splitterBlades', t('impeller.splitterBlades'), { min: 0, max: 12, step: 1, int: true, tip: t('impeller.splitterBladesTip') })}
+          </WizSection>
         </div>
       ) : null}
 
       {step === 'blade' ? (
-        <div class="fedit-sec-fields prop-body" data-section="blade">
-          {field('wrapDeg', t('impeller.wrapDeg'), { unit: 'deg', min: 20, max: 160, step: 1, tip: t('impeller.wrapDegTip') })}
-          {field('bladeThickness', t('impeller.bladeThickness'), { unit: 'mm', min: 0.3, step: 0.1, tip: t('impeller.bladeThicknessTip') })}
-          {field('tipThickness', t('impeller.tipThickness'), { unit: 'mm', min: 0.2, step: 0.1, tip: t('impeller.tipThicknessTip') })}
-          {field('splitterStart', t('impeller.splitterStart'), { min: 0.15, max: 0.85, step: 0.05, tip: t('impeller.splitterStartTip') })}
-          {field('spanZ', t('impeller.spanZ'), { unit: 'mm', min: 0.1, step: 0.1, tip: t('impeller.spanZTip') })}
-          {field('spanR', t('impeller.spanR'), { unit: 'mm', min: 0.1, step: 0.1, tip: t('impeller.spanRTip') })}
-          {field('rootEmbed', t('impeller.rootEmbed'), { unit: 'mm', min: 0.3, max: 3, step: 0.1, tip: t('impeller.rootEmbedTip') })}
-          {field('stations', t('impeller.stations'), { min: 8, max: 24, step: 1, int: true, tip: t('impeller.stationsTip') })}
+        <div class="wiz-body" data-section="blade">
+          <WizSection id="impeller.shape" title={t('impeller.sec.shape')} summary={`${fmt(draft.wrapDeg)}°, ${t('impeller.splitterStart').toLowerCase()} ${fmt(draft.splitterStart, 2)}`} help={t('impeller.wrapDegTip')}>
+            {field('wrapDeg', t('impeller.wrapDeg'), { unit: 'deg', min: 20, max: 160, step: 1, tip: t('impeller.wrapDegTip') })}
+            {field('splitterStart', t('impeller.splitterStart'), { min: 0.15, max: 0.85, step: 0.05, tip: t('impeller.splitterStartTip') })}
+          </WizSection>
+          <WizSection id="impeller.thick" title={t('impeller.sec.thick')} summary={`${fmt(draft.bladeThickness)} / ${fmt(draft.tipThickness)} mm`}>
+            {field('bladeThickness', t('impeller.bladeThickness'), { unit: 'mm', min: 0.3, step: 0.1, tip: t('impeller.bladeThicknessTip') })}
+            {field('tipThickness', t('impeller.tipThickness'), { unit: 'mm', min: 0.2, step: 0.1, tip: t('impeller.tipThicknessTip') })}
+          </WizSection>
+          <WizSection id="impeller.build" title={t('impeller.sec.build')} summary={`${draft.stations} ${t('impeller.sec.buildSum')}`} help={t('impeller.stationsTip')} defaultClosed>
+            {field('spanZ', t('impeller.spanZ'), { unit: 'mm', min: 0.1, step: 0.1, tip: t('impeller.spanZTip') })}
+            {field('spanR', t('impeller.spanR'), { unit: 'mm', min: 0.1, step: 0.1, tip: t('impeller.spanRTip') })}
+            {field('rootEmbed', t('impeller.rootEmbed'), { unit: 'mm', min: 0.3, max: 3, step: 0.1, tip: t('impeller.rootEmbedTip') })}
+            {field('stations', t('impeller.stations'), { min: 8, max: 24, step: 1, int: true, tip: t('impeller.stationsTip') })}
+          </WizSection>
         </div>
       ) : null}
 
       {step === 'review' ? (
         <div class="fedit-sec-fields prop-body" data-section="review">
-          <dl class="thread-readout" data-testid="impeller-readout">
+          <dl class="fedit-facts thread-readout" data-testid="impeller-readout">
             <dt>{t('impeller.r.exducer')}</dt><dd data-k="exducer">{fmt(ro.exducerRadius)} mm</dd>
             <dt>{t('impeller.r.inducer')}</dt><dd data-k="inducer">{fmt(ro.inducerRadius)} mm</dd>
             <dt>{t('impeller.r.mainBlades')}</dt><dd data-k="mainBlades">{ro.mainBlades}</dd>
@@ -132,9 +144,11 @@ export function ImpellerWizard(p: ImpellerWizardProps): JSX.Element {
             {issues.map((i, k) => <div key={i.code + k} class={'thread-fit ' + (i.level === 'error' ? 'bad' : 'warn')} role={i.level === 'error' ? 'alert' : 'status'} data-issue={i.code} data-severity={i.level}>{impellerIssueText(i)}</div>)}
           </div>
           <PanelHint hint={p.hint} testid="impeller-hint" />
-          <div class="thread-hint" data-testid="impeller-notes">{t('impeller.help.build')}</div>
-          <div class="thread-hint">{t('impeller.help.limits')}</div>
-          {p.edit ? <div class="thread-hint">{t('prop.help.edit')}</div> : null}
+          <div data-testid="impeller-notes">
+            <WizSection id="impeller.notes" title={t('prop.section.notes')} summary={t('impeller.notes.summary')} defaultClosed>
+              {[t('impeller.help.build'), t('impeller.help.limits'), p.edit ? t('prop.help.edit') : ''].filter(Boolean).map((x) => <div class="fedit-note" key={x}>{x}</div>)}
+            </WizSection>
+          </div>
         </div>
       ) : null}
 

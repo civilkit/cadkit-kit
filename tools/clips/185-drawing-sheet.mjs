@@ -48,7 +48,7 @@ export default {
     await hold(2200);
     await k.snap('c3-free');
     await k.caption('Tidy puts the views back in line and spaces them out', 5);
-    await k.clickEl(`[...document.querySelectorAll('#dwg .dwg-bar .dwg-btn')].find((b) => /^tidy$/i.test(b.textContent.trim()))`, 'left', 900);
+    await k.clickEl(`document.querySelector('#dwg [data-testid="cmd-dwg-tidy"]')`, 'left', 900);
     await hold(3200);
     await k.snap('c4-tidy');
     if (process.env.CLIP_DRY) return { id: 'drawing-sheet', dry: true };

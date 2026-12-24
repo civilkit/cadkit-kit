@@ -5,7 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { Icon, textAttrs, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
-import { WizNum } from './wizards/WizardKit';
+import { WizNum, WizSection } from './wizards/WizardKit';
 import { bikeIssue, bikeReadout, CASSETTE_PRESETS, LINKS_WARN, parseTeeth, type BikeParams, type ChainMode } from './bikeGear';
 import { HelpButton } from './HelpButton';
 
@@ -85,86 +85,98 @@ export function BikeWizard(p: BikeWizardProps): JSX.Element {
       </div>
 
       {step === 'ring' ? (
-        <div class="fedit-sec-fields prop-body" data-section="ring">
-          <Check name="ringOn" label={t('bike.ring.on')} checked={draft.ring.on} onChange={(v) => ring({ on: v })} />
-          <div class="thread-hint">{t('bike.chainSpec')}</div>
-          <Num name="pitch" label={t('bike.pitch')} unit="mm" min={1} step={0.1} value={draft.pitch} hintText={t('bike.pitchTip')} onChange={(v) => change({ pitch: v })} />
-          <Num name="roller" label={t('bike.roller')} unit="mm" min={0.5} step={0.05} value={draft.roller} hintText={t('bike.rollerTip')} onChange={(v) => change({ roller: v })} />
-          <Num name="innerWidth" label={t('bike.innerWidth')} unit="mm" min={0.5} step={0.01} value={draft.innerWidth} hintText={t('bike.innerWidthTip')} onChange={(v) => change({ innerWidth: v })} />
+        <div class="wiz-body" data-section="ring">
+          <WizSection id="bike.chainSize" title={t('bike.sec.chainSize')} summary={`${fmt(draft.pitch, 2)} x ${fmt(draft.innerWidth, 2)} mm`} help={t('bike.chainSpec')}>
+            <Num name="pitch" label={t('bike.pitch')} unit="mm" min={1} step={0.1} value={draft.pitch} hintText={t('bike.pitchTip')} onChange={(v) => change({ pitch: v })} />
+            <Num name="roller" label={t('bike.roller')} unit="mm" min={0.5} step={0.05} value={draft.roller} hintText={t('bike.rollerTip')} onChange={(v) => change({ roller: v })} />
+            <Num name="innerWidth" label={t('bike.innerWidth')} unit="mm" min={0.5} step={0.01} value={draft.innerWidth} hintText={t('bike.innerWidthTip')} onChange={(v) => change({ innerWidth: v })} />
+          </WizSection>
+          <WizSection id="bike.ring" title={t('bike.ring.title')} summary={draft.ring.on ? `${draft.ring.teeth}T, ${fmt(draft.ring.thickness)} mm` : t('bike.off')}>
+            <Check name="ringOn" label={t('bike.ring.on')} checked={draft.ring.on} onChange={(v) => ring({ on: v })} />
+            {draft.ring.on ? (
+              <>
+                <Num name="ringTeeth" label={t('bike.teeth')} min={6} max={120} step={1} value={draft.ring.teeth} onChange={(v) => ring({ teeth: Math.round(v) })} />
+                <Num name="ringThickness" label={t('bike.thickness')} unit="mm" min={0.2} step={0.1} value={draft.ring.thickness} hintText={t('bike.thicknessTip')} onChange={(v) => ring({ thickness: v })} />
+                <Num name="ringBore" label={t('bike.bore')} unit="mm" min={0} step={1} value={draft.ring.bore} onChange={(v) => ring({ bore: v })} />
+              </>
+            ) : null}
+          </WizSection>
           {draft.ring.on ? (
-            <>
-              <div class="thread-hint">{t('bike.ring.title')}</div>
-              <Num name="ringTeeth" label={t('bike.teeth')} min={6} max={120} step={1} value={draft.ring.teeth} onChange={(v) => ring({ teeth: Math.round(v) })} />
-              <Num name="ringThickness" label={t('bike.thickness')} unit="mm" min={0.2} step={0.1} value={draft.ring.thickness} hintText={t('bike.thicknessTip')} onChange={(v) => ring({ thickness: v })} />
-              <Num name="ringBore" label={t('bike.bore')} unit="mm" min={0} step={1} value={draft.ring.bore} onChange={(v) => ring({ bore: v })} />
+            <WizSection id="bike.bolts" title={t('bike.sec.bolts')} summary={draft.ring.bolts ? `${draft.ring.bolts} x ⌀${fmt(draft.ring.boltDia)}, BCD ${fmt(draft.ring.bcd)} mm` : t('bike.off')} help={t('bike.bcdTip')}>
               <Num name="ringBcd" label={t('bike.bcd')} unit="mm" min={0} step={1} value={draft.ring.bcd} hintText={t('bike.bcdTip')} onChange={(v) => ring({ bcd: v })} />
               <Num name="ringBolts" label={t('bike.bolts')} min={0} max={12} step={1} value={draft.ring.bolts} hintText={t('bike.boltsTip')} onChange={(v) => ring({ bolts: Math.round(v) })} />
               <Num name="ringBoltDia" label={t('bike.boltDia')} unit="mm" min={0.5} step={0.1} value={draft.ring.boltDia} onChange={(v) => ring({ boltDia: v })} />
-            </>
+            </WizSection>
           ) : null}
         </div>
       ) : null}
 
       {step === 'cassette' ? (
-        <div class="fedit-sec-fields prop-body" data-section="cassette">
-          <Check name="cassetteOn" label={t('bike.cassette.on')} checked={draft.cassette.on} onChange={(v) => cass({ on: v })} />
-          {draft.cassette.on ? (
-            <>
-              <label class="fedit-fld" data-path="cassettePreset">
-                <span class="fedit-fld-label">{t('bike.cassette.preset')}</span>
-                <select value="" aria-label={t('bike.cassette.preset')} onChange={(e) => { const pr = CASSETTE_PRESETS.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (pr) { setTeethText(pr.teeth.join(' ')); cass({ teeth: [...pr.teeth] }); } }}>
-                  <option value="">{t('bike.cassette.custom')}</option>
-                  {CASSETTE_PRESETS.map((x) => <option key={x.id} value={x.id}>{x.id} ({x.teeth.length})</option>)}
-                </select>
-              </label>
-              <label class="fedit-fld" data-path="cassetteTeeth">
-                <span class="fedit-fld-label">{t('bike.cassette.teeth')}</span>
-                <input {...textAttrs} type="text" value={teethText} aria-label={t('bike.cassette.teeth')} title={t('bike.cassette.teethTip')} onInput={(e) => setTeeth((e.currentTarget as HTMLInputElement).value)} />
-              </label>
-              <Num name="cassetteSpacing" label={t('bike.cassette.spacing')} unit="mm" min={0.5} step={0.05} value={draft.cassette.spacing} hintText={t('bike.cassette.spacingTip')} onChange={(v) => cass({ spacing: v })} />
-              <Num name="cassetteThickness" label={t('bike.thickness')} unit="mm" min={0.2} step={0.1} value={draft.cassette.thickness} hintText={t('bike.thicknessTip')} onChange={(v) => cass({ thickness: v })} />
-              <Num name="cassetteBore" label={t('bike.bore')} unit="mm" min={0} step={1} value={draft.cassette.bore} onChange={(v) => cass({ bore: v })} />
-            </>
-          ) : null}
-          <Num name="centre" label={t('bike.centre')} unit="mm" min={20} step={5} value={draft.centre} hintText={t('bike.centreTip')} onChange={(v) => change({ centre: v })} />
+        <div class="wiz-body" data-section="cassette">
+          <WizSection id="bike.cassette" title={t('bike.sec.cassette')} summary={draft.cassette.on ? `${draft.cassette.teeth.length}: ${draft.cassette.teeth[0]}–${draft.cassette.teeth[draft.cassette.teeth.length - 1]}T` : t('bike.off')} help={t('bike.cassette.teethTip')}>
+            <Check name="cassetteOn" label={t('bike.cassette.on')} checked={draft.cassette.on} onChange={(v) => cass({ on: v })} />
+            {draft.cassette.on ? (
+              <>
+                <label class="fedit-fld" data-path="cassettePreset">
+                  <span class="fedit-fld-label">{t('bike.cassette.preset')}</span>
+                  <select value="" aria-label={t('bike.cassette.preset')} onChange={(e) => { const pr = CASSETTE_PRESETS.find((x) => x.id === (e.currentTarget as HTMLSelectElement).value); if (pr) { setTeethText(pr.teeth.join(' ')); cass({ teeth: [...pr.teeth] }); } }}>
+                    <option value="">{t('bike.cassette.custom')}</option>
+                    {CASSETTE_PRESETS.map((x) => <option key={x.id} value={x.id}>{x.id} ({x.teeth.length})</option>)}
+                  </select>
+                </label>
+                <label class="fedit-fld" data-path="cassetteTeeth">
+                  <span class="fedit-fld-label">{t('bike.cassette.teeth')}</span>
+                  <input {...textAttrs} type="text" value={teethText} aria-label={t('bike.cassette.teeth')} title={t('bike.cassette.teethTip')} onInput={(e) => setTeeth((e.currentTarget as HTMLInputElement).value)} />
+                </label>
+                <Num name="cassetteSpacing" label={t('bike.cassette.spacing')} unit="mm" min={0.5} step={0.05} value={draft.cassette.spacing} hintText={t('bike.cassette.spacingTip')} onChange={(v) => cass({ spacing: v })} />
+                <Num name="cassetteThickness" label={t('bike.thickness')} unit="mm" min={0.2} step={0.1} value={draft.cassette.thickness} hintText={t('bike.thicknessTip')} onChange={(v) => cass({ thickness: v })} />
+                <Num name="cassetteBore" label={t('bike.bore')} unit="mm" min={0} step={1} value={draft.cassette.bore} onChange={(v) => cass({ bore: v })} />
+              </>
+            ) : null}
+          </WizSection>
+          <WizSection id="bike.place" title={t('bike.sec.place')} summary={`${fmt(draft.centre)} mm`} help={t('bike.centreTip')}>
+            <Num name="centre" label={t('bike.centre')} unit="mm" min={20} step={5} value={draft.centre} hintText={t('bike.centreTip')} onChange={(v) => change({ centre: v })} />
+          </WizSection>
         </div>
       ) : null}
 
       {step === 'chain' ? (
-        <div class="fedit-sec-fields prop-body" data-section="chain">
-          <label class="fedit-fld" data-path="chainMode">
-            <span class="fedit-fld-label">{t('bike.chain.mode')}</span>
-            <select value={draft.chain.mode} aria-label={t('bike.chain.mode')} onChange={(e) => chain({ mode: (e.currentTarget as HTMLSelectElement).value as ChainMode })}>
-              {(['off', 'simple', 'links'] as const).map((m) => <option key={m} value={m}>{t('bike.chain.mode.' + m)}</option>)}
-            </select>
-          </label>
-          {draft.chain.mode !== 'off' ? (
-            <>
-              <label class="fedit-fld" data-path="chainSprocket">
-                <span class="fedit-fld-label">{t('bike.chain.sprocket')}</span>
-                <select value={String(draft.chain.sprocket)} aria-label={t('bike.chain.sprocket')} onChange={(e) => chain({ sprocket: Number((e.currentTarget as HTMLSelectElement).value) })}>
-                  {draft.cassette.teeth.map((z, i) => <option key={i} value={String(i)}>{z}T</option>)}
-                </select>
-              </label>
-              <Num name="lineOffset" label={t('bike.chain.lineOffset')} unit="mm" step={0.5} value={draft.chain.lineOffset} hintText={t('bike.chain.lineOffsetTip')} onChange={(v) => chain({ lineOffset: v })} />
-              <div class="thread-hint">{t('bike.chain.' + draft.chain.mode + 'Note')}</div>
-            </>
-          ) : <div class="thread-hint">{t('bike.chain.offNote')}</div>}
-          <dl class="thread-readout" data-testid="bike-readout">
-            {ro.ring ? <><dt>{t('bike.r.ring')}</dt><dd data-k="ring">{fmt(ro.ring.pitchDia, 1)} / {fmt(ro.ring.tipDia, 1)} mm</dd></> : null}
-            {ro.cassette.length ? <><dt>{t('bike.r.cassette')}</dt><dd data-k="cassette">{ro.cassette.length} · {fmt(Math.min(...ro.cassette.map((c) => c.pitchDia)), 1)}–{fmt(Math.max(...ro.cassette.map((c) => c.pitchDia)), 1)} mm</dd></> : null}
-            {ro.chain ? (
+        <div class="wiz-body" data-section="chain">
+          <WizSection id="bike.chain" title={t('bike.sec.chain')} summary={t('bike.chain.mode.' + draft.chain.mode)} help={t('bike.chain.' + draft.chain.mode + 'Note')}>
+            <label class="fedit-fld" data-path="chainMode">
+              <span class="fedit-fld-label">{t('bike.chain.mode')}</span>
+              <select value={draft.chain.mode} aria-label={t('bike.chain.mode')} onChange={(e) => chain({ mode: (e.currentTarget as HTMLSelectElement).value as ChainMode })}>
+                {(['off', 'simple', 'links'] as const).map((m) => <option key={m} value={m}>{t('bike.chain.mode.' + m)}</option>)}
+              </select>
+            </label>
+            {draft.chain.mode !== 'off' ? (
               <>
-                <dt>{t('bike.r.ratio')}</dt><dd data-k="ratio">{fmt(ro.ratio ?? 0, 2)}</dd>
-                <dt>{t('bike.r.links')}</dt><dd data-k="links">{ro.chain.links}</dd>
-                <dt>{t('bike.r.length')}</dt><dd data-k="length">{fmt(ro.chain.length, 1)} mm</dd>
-                <dt>{t('bike.r.centre')}</dt><dd data-k="centre">{fmt(ro.chain.centre, 2)} mm</dd>
+                <label class="fedit-fld" data-path="chainSprocket">
+                  <span class="fedit-fld-label">{t('bike.chain.sprocket')}</span>
+                  <select value={String(draft.chain.sprocket)} aria-label={t('bike.chain.sprocket')} onChange={(e) => chain({ sprocket: Number((e.currentTarget as HTMLSelectElement).value) })}>
+                    {draft.cassette.teeth.map((z, i) => <option key={i} value={String(i)}>{z}T</option>)}
+                  </select>
+                </label>
+                <Num name="lineOffset" label={t('bike.chain.lineOffset')} unit="mm" step={0.5} value={draft.chain.lineOffset} hintText={t('bike.chain.lineOffsetTip')} onChange={(v) => chain({ lineOffset: v })} />
               </>
-            ) : null}
-          </dl>
-          {ro.chain && Math.abs(ro.chain.centre - draft.centre) > 0.05 ? <div class="thread-hint" data-testid="bike-centre-note">{t('bike.centreAdjusted', { from: fmt(draft.centre, 1), to: fmt(ro.chain.centre, 2) })}</div> : null}
-          {ro.warnings.includes('tooMany') ? <div class="thread-fit warn" role="status" data-issue="tooMany">{t('bike.tooMany', { links: ro.chain?.links ?? 0, max: LINKS_WARN })}</div> : null}
-          <div class="thread-hint" data-testid="bike-approx">{t('bike.approx')}</div>
+            ) : <div class="fedit-note">{t('bike.chain.offNote')}</div>}
+          </WizSection>
+          <WizSection id="bike.result" title={t('bike.sec.result')} summary={ro.chain ? `${ro.chain.links} ${t('bike.r.links').toLowerCase()}, ${fmt(ro.chain.length, 1)} mm` : undefined} help={t('bike.approx')}>
+            <dl class="fedit-facts thread-readout" data-testid="bike-readout">
+              {ro.ring ? <><dt>{t('bike.r.ring')}</dt><dd data-k="ring">{fmt(ro.ring.pitchDia, 1)} / {fmt(ro.ring.tipDia, 1)} mm</dd></> : null}
+              {ro.cassette.length ? <><dt>{t('bike.r.cassette')}</dt><dd data-k="cassette">{ro.cassette.length} · {fmt(Math.min(...ro.cassette.map((c) => c.pitchDia)), 1)}–{fmt(Math.max(...ro.cassette.map((c) => c.pitchDia)), 1)} mm</dd></> : null}
+              {ro.chain ? (
+                <>
+                  <dt>{t('bike.r.ratio')}</dt><dd data-k="ratio">{fmt(ro.ratio ?? 0, 2)}</dd>
+                  <dt>{t('bike.r.links')}</dt><dd data-k="links">{ro.chain.links}</dd>
+                  <dt>{t('bike.r.length')}</dt><dd data-k="length">{fmt(ro.chain.length, 1)} mm</dd>
+                  <dt>{t('bike.r.centre')}</dt><dd data-k="centre">{fmt(ro.chain.centre, 2)} mm</dd>
+                </>
+              ) : null}
+            </dl>
+            {ro.chain && Math.abs(ro.chain.centre - draft.centre) > 0.05 ? <div class="fedit-note" data-testid="bike-centre-note">{t('bike.centreAdjusted', { from: fmt(draft.centre, 1), to: fmt(ro.chain.centre, 2) })}</div> : null}
+            {ro.warnings.includes('tooMany') ? <div class="thread-fit warn" role="status" data-issue="tooMany">{t('bike.tooMany', { links: ro.chain?.links ?? 0, max: LINKS_WARN })}</div> : null}
+          </WizSection>
           <PanelHint hint={p.hint} testid="bike-hint" />
         </div>
       ) : null}

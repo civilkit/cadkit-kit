@@ -1,0 +1,6 @@
+/* Drawing workspace (drawing/DrawingWorkspace.tsx): the ribbon across the top, as the Part ribbon */
+.dwg-ribbon { grid-column: 1 / 3; min-width: 0; background: var(--panel); border-bottom: 1px solid var(--line); position: relative; z-index: var(--z-menu); contain: inline-size; }
+.dwg-ribbon .rb-tabs { display: none; }   /* one tab: the Part / Drawing switch in the top bar names it */
+@media (max-width: 899px) {
+  .dwg-ribbon { grid-column: 1; }
+}

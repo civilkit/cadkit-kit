@@ -1,4 +1,34 @@
 {
+ "0.8.63": [
+  {
+   "id": "drawing-ribbon",
+   "title": "A ribbon for drawings",
+   "blurb": "The Drawing tab has the same kind of ribbon as the part: views, notes and outputs, each with its icon, grouped and greyed with the reason when they cannot run.",
+   "guide": "/docs/cad/sketching/sketch-3d.html#drawing-one",
+   "guideText": "Drawing a 3D sketch"
+  },
+  {
+   "id": "plate-sections",
+   "title": "A clearer print plate",
+   "blurb": "Printer bed and bodies sit in sections, sizes are typed in mm, and there is one main button to send or export.",
+   "guide": "/docs/cad/",
+   "guideText": "Guide"
+  },
+  {
+   "id": "tray-on-body",
+   "title": "Stand a tray on another part",
+   "blurb": "The Tray wizard now works on top of, or sunk into, a body that is already there, and makes the tray as its own body.",
+   "guide": "/docs/cad/",
+   "guideText": "Guide"
+  },
+  {
+   "id": "polygon-strip",
+   "title": "Tool options that stay still",
+   "blurb": "While you draw, a tool's switches also sit at the foot of the drawing, so a mouse can click them. Here: polygon radius to a corner or to a side.",
+   "guide": "/docs/cad/sketching/constraints.html",
+   "guideText": "Sketching"
+  }
+ ],
  "0.8.62": [
   {
    "id": "match-surface",

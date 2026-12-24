@@ -63,6 +63,15 @@ describe('CommandPalette', () => {
     fireEvent.input(screen.getByLabelText('Search commands'), { target: { value: 'sh' } });
     expect(container.querySelectorAll('.pgrid button').length).toBe(0);
   });
+  it('a pinned command that cannot run now is greyed with its reason, and a click does nothing', () => {
+    const run = vi.fn();
+    const { container } = render(<CommandPalette commands={[mk({ id: 'a', label: 'Fillet', enabled: () => false, why: () => 'Open a part first', run })]} pinned={['a']} onClose={() => {}} />);
+    const b = container.querySelector('.pgrid-btn') as HTMLButtonElement;
+    expect(b.disabled).toBe(true);
+    expect(b.title).toBe('Fillet: Open a part first');
+    fireEvent.click(b);
+    expect(run).not.toHaveBeenCalled();
+  });
   it('a pinned command without an icon shows its full label, not a fragment', () => {
     const { container } = render(<CommandPalette commands={[mk({ id: 'a', label: 'Samples' })]} pinned={['a']} onClose={() => {}} />);
     expect(container.querySelector('.pgrid button')!.textContent).toBe('Samples');

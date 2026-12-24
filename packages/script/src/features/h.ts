@@ -64,12 +64,13 @@ export function sketchOps(ctx: Ctx, spec: SketchSpec, ops: EditOp[]): string {
   return id;
 }
 
-/** from: 'Name' | ['A', 'B'] on a cut: the kernel's `target` (a list of body selections); the cut then changes only those bodies. */
+/** from: 'Name' | ['A', 'B'] on a cut or an add: the kernel's `target` (a list of body selections); the feature then changes only those bodies
+ *  (an add joins only them, even where it touches another body). Not with newBody (call applyNewBody first). */
 export function applyFrom(f: Record<string, unknown>, op: 'add' | 'cut', from: string | string[] | undefined, label: string, line: number): void {
   if (from === undefined) return;
   const names = Array.isArray(from) ? from : [from];
   if (!names.length || names.some((n) => typeof n !== 'string' || !n.trim())) throw new H.SelectorError(`${label}(): from is a body name or a list of body names, e.g. from: 'Cup' (bodies are named by newBody: 'Name')`, line);
-  if (op !== 'cut') throw new H.SelectorError(`${label}(): from applies to a cut (it names the bodies the cut changes); an added solid joins what it touches, or use newBody`, line);
+  if (f.op === 'newBody') throw new H.SelectorError(`${label}(): from and newBody do not go together: newBody makes a body of its own, from names the bodies the feature joins or cuts`, line);
   f.target = names.map((n) => ({ body: n.trim() }));
 }
 

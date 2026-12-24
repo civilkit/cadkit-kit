@@ -62,6 +62,10 @@ describe('MarineWizard', () => {
   it('blade step: the pitch, area ratio, chord shape, skew, thickness, root embed and section spacing fields are there and drive the record', () => {
     const m = mount();
     m.go('blade');
+    // the fields stand in sections; the rarely changed section spacing is in Build, folded away until opened
+    expect([...m.r.container.querySelectorAll('[data-section^="wiz.marine."]')].map((e) => e.getAttribute('data-section'))).toEqual(['wiz.marine.pitch', 'wiz.marine.outline', 'wiz.marine.thick', 'wiz.marine.stack', 'wiz.marine.build']);
+    expect(m.input('raySpacing')).toBeNull();
+    fireEvent.click(m.q('[data-section="wiz.marine.build"] .fedit-sec-head'));
     for (const k of ['pitchRatio', 'ear', 'peak', 'rootRatio', 'tipRatio', 'skew', 'thickRoot', 'thickTip', 'rootEmbed', 'raySpacing']) expect(m.input(k), k).toBeTruthy();
     m.set('pitchRatio', '1.3');
     m.set('skew', '25');

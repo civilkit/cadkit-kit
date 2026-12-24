@@ -7,7 +7,13 @@ import { isFileCommand, notOnRail } from '../toolbarModel';
 import { t } from '../i18n';
 import '../i18n';
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); localStorage.clear(); });
+/** open a collapsible section of the panel (Advanced, Details, Technical detail start closed) */
+const openSec = (r: { container: Element }, id: string): void => {
+  const sec = r.container.querySelector(`.fedit-sec[data-section="${id}"]`)!;
+  if (sec.classList.contains('closed')) fireEvent.click(sec.querySelector('.fedit-sec-head')!);
+};
+const isClosed = (r: { container: Element }, id: string): boolean => r.container.querySelector(`.fedit-sec[data-section="${id}"]`)!.classList.contains('closed');
 
 const props = (o: Partial<MeshSolidPanelProps> = {}): MeshSolidPanelProps => ({
   sources: [{ id: 'mesh1', name: 'Bracket', tris: 1200 }], sourceId: 'mesh1', onSource: vi.fn(), busy: false, outcome: null, show: 'both', onShow: vi.fn(),
@@ -21,7 +27,8 @@ describe('MeshSolidPanel: options', () => {
     expect(r.getByTestId('m2s-name').textContent).toBe('Bracket');
     expect(r.getByTestId('m2s-tris').textContent).toBe('1,200 triangles (limit 200,000)');
     expect(r.getByText('Preview only: nothing is added to the part yet.')).toBeTruthy();
-    expect(r.getByTestId('m2s-intro').textContent).toMatch(/^Turns the mesh into a solid you can model on\./);
+    expect(r.container.querySelector('[data-help="m2s.mesh"]')).toBeTruthy();   // what it does is behind the Mesh section's "?", not a paragraph
+    expect(isClosed(r, 'm2s.advanced')).toBe(true);                             // Advanced starts folded away
     expect(document.activeElement).toBe(r.getByTestId('m2s-run'));   // focus on Convert when the panel opens
     expect((r.getByTestId('m2s-close') as HTMLInputElement).checked).toBe(false);
     expect(r.queryByTestId('m2s-close-options')).toBeNull();
@@ -34,6 +41,7 @@ describe('MeshSolidPanel: options', () => {
     fireEvent.click(r.getByTestId('m2s-close'));
     expect(r.getByTestId('m2s-close-options')).toBeTruthy();
     fireEvent.input(r.getByTestId('m2s-maxHoleEdges'), { target: { value: '40' } });
+    openSec(r, 'm2s.advanced');
     fireEvent.input(r.getByTestId('m2s-planeTol'), { target: { value: '0.01' } });
     fireEvent.click(r.getByTestId('m2s-analytic'));
     fireEvent.click(r.getByTestId('m2s-run'));
@@ -60,6 +68,7 @@ describe('MeshSolidPanel: options', () => {
   });
   it('a field that is not a number above 0 disables Convert and says so', () => {
     const r = render(<MeshSolidPanel {...props()} />);
+    openSec(r, 'm2s.advanced');
     fireEvent.input(r.getByTestId('m2s-fitTol'), { target: { value: '-2' } });
     expect((r.getByTestId('m2s-run') as HTMLButtonElement).disabled).toBe(true);
     expect(r.getByTestId('m2s-invalid')).toBeTruthy();
@@ -85,6 +94,7 @@ describe('MeshSolidPanel: options', () => {
     const r = render(<MeshSolidPanel {...p} />);
     const sel = r.getByTestId('m2s-source') as HTMLSelectElement;
     expect([...sel.options].map((o) => o.textContent)).toEqual(['A', 'b (file, not in the part)']);
+    fireEvent.click(r.container.querySelector('[data-help="m2s.mesh"]')!);
     expect(r.getByText(/Read as mm/)).toBeTruthy();
     fireEvent.change(sel, { target: { value: 'mesh1' } });
     expect(p.onSource).toHaveBeenCalledWith('mesh1');
@@ -127,24 +137,26 @@ describe('MeshSolidPanel: the result', () => {
   });
   it('the noise of an exact conversion reads as exact, an unchanged volume as the same', () => {
     const r = render(<MeshSolidPanel {...props({ outcome: CUBE })} />);
+    expect(isClosed(r, 'm2s.details')).toBe(true);   // the details start folded away
+    openSec(r, 'm2s.details');
     expect(r.getByTestId('m2s-deviation').textContent).toBe('Exact (no measurable deviation)');
     expect(nb(r.getByTestId('m2s-volume').textContent)).toBe('mesh 8 000 mm³solid 8 000 mm³same volume');
-    expect((r.getByTestId('m2s-details') as HTMLDetailsElement).open).toBe(false);   // nothing invented: the details stay shut
   });
   it('a real deviation in two figures without an exponent, the volume change in percent', () => {
     const r = render(<MeshSolidPanel {...props({ outcome: SOLID })} />);
     expect(nb(r.getByTestId('m2s-headline').textContent)).toBe('Solid made: 34 faces · 785 mm³');
     expect([...r.getByTestId('m2s-kinds').querySelectorAll('li')].map((x) => x.textContent)).toEqual(['3 planar', '1 cylinder', '30 small flat faces']);
     expect(r.getByTestId('m2s-faceted').textContent).toBe('30 small flat faces stayed on curved areas: they did not fit a cylinder, cone or sphere.');
+    openSec(r, 'm2s.details');
     expect(nb(r.getByTestId('m2s-deviation').textContent)).toBe('max 0.019 mm, rms 0.015 mm');
     expect(nb(r.getByTestId('m2s-volume').textContent)).toBe('mesh 780 mm³solid 785 mm³+0.65 % change');
     expect(nb(r.getByTestId('m2s-time').textContent)).toBe('2.4 s');
   });
-  it('invented geometry opens the details, says only what happened, and lists each hole; a click points the view at it', () => {
+  it('invented geometry is said in the result card, only what happened, and each hole is listed under it; a click points the view at it', () => {
     const p = props({ outcome: SOLID });
     const r = render(<MeshSolidPanel {...p} />);
-    expect((r.getByTestId('m2s-details') as HTMLDetailsElement).open).toBe(true);
-    expect(nb(r.getByTestId('m2s-invented-line').textContent)).toBe('Filled 1 hole (78.5 mm²); 32 open edges found');
+    expect(r.getByTestId('m2s-report').querySelector('.m2s-card')!.contains(r.getByTestId('m2s-invented-line'))).toBe(true);
+    expect(nb(r.getByTestId('m2s-invented-line').textContent)).toBe('Invented geometry: Filled 1 hole (78.5 mm²); 32 open edges found');
     expect(nb(r.getByTestId('m2s-place-0').textContent)).toBe('Hole 1: 32 edges, 78.5 mm², flat cap');
     fireEvent.click(r.getByTestId('m2s-place-0'));
     expect(p.onFocus).toHaveBeenCalledWith(0);
@@ -195,8 +207,8 @@ describe('MeshSolidPanel: refusals', () => {
     expect(r.getByText('Not converted: The mesh has gaps')).toBeTruthy();
     expect(r.getByTestId('m2s-advice').textContent).toBe('Tick Close gaps and holes to let the program weld cracks and fill small holes, or repair the mesh in a mesh tool.');
     expect(r.getByText('2 places are marked in the view.')).toBeTruthy();
-    expect((r.getByTestId('m2s-details') as HTMLDetailsElement).open).toBe(true);
-    expect((r.getByTestId('m2s-technical') as HTMLDetailsElement).open).toBe(false);
+    expect(isClosed(r, 'm2s.technical')).toBe(true);
+    openSec(r, 'm2s.technical');
     expect(r.getByTestId('m2s-message').textContent).toBe('Kernel: 4 open edges in 1 gap(s): the mesh does not enclose a volume');
     expect(r.getByTestId('m2s-hint').textContent).toBe('Kernel hint: ' + HINT);
     fireEvent.click(r.getByTestId('m2s-place-1'));

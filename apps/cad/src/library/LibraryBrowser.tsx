@@ -2,7 +2,7 @@
 // "Included", the libraries the user added (GitHub, web address, folder) are "Add-ons"; every card looks the same, with an image,
 // and every card can be dragged onto the model (see useCatalog) or clicked to select it. One search box covers all libraries.
 // All text that comes from a manifest is rendered as plain text (Preact escapes it); links are only made for https addresses.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { t } from '../i18n';
 import { BoslForm, boslItem } from '../catalog/bosl/BoslForm';
@@ -118,20 +118,32 @@ function Detail({ registry, entry, rec, manifest, hasDoc, actions, installed, as
       </div>
       <div class="cat-sub">{t('library.detail.drag')}</div>
       {ask ? (
-        <div class="lib-warn" role="alertdialog" data-testid="lib-confirm">
-          <div>{licence ? t('library.licence.warn', { licence }) : t('library.licence.warnUnknown')}</div>
-          <button onClick={() => { registry.confirm(rec.id, licence); void run(ask); }}>{t('library.confirm')}</button>
-          <button onClick={() => setAsk(null)}>{t('library.confirm.cancel')}</button>
-        </div>
+        <LicenceConfirm licence={licence} onConfirm={() => { registry.confirm(rec.id, licence); void run(ask); }} onCancel={() => setAsk(null)} />
       ) : null}
       <div class="lib-actions">
-        <button disabled={busy || !hasDoc} title={hasDoc ? t('library.insert.tip') : t('library.insert.needDoc')} onClick={() => void run('insert')}>{t('library.insert')}</button>
-        <button disabled={busy} onClick={() => void run('open')}>{t('library.open')}</button>
-        <button disabled={busy} onClick={() => void run('download')}>{t('library.download')}</button>
-        {!rec.builtin && !installed ? <button disabled={busy || installing} title={t('library.install.tip')} onClick={() => void run('install')}>{t('library.install')}</button> : null}
+        <button type="button" class="btn primary" disabled={busy || !hasDoc} title={hasDoc ? t('library.insert.tip') : t('library.insert.needDoc')} onClick={() => void run('insert')}>{t('library.insert')}</button>
+        <button type="button" class="btn" disabled={busy} onClick={() => void run('open')}>{t('library.open')}</button>
+        <button type="button" class="btn" disabled={busy} onClick={() => void run('download')}>{t('library.download')}</button>
+        {!rec.builtin && !installed ? <button type="button" class="btn" disabled={busy || installing} title={t('library.install.tip')} onClick={() => void run('install')}>{t('library.install')}</button> : null}
       </div>
       {busy || installing ? <div class="cat-sub" role="status">{t('library.working')}</div> : null}
       {err ? <div class="lib-err" role="alert">{err}</div> : null}
+    </div>
+  );
+}
+
+/** "This part's licence is X: continue?" with Continue / Cancel. It takes the focus when it appears; Escape cancels it (and only it). */
+export function LicenceConfirm(p: { licence: string | undefined; onConfirm(): void; onCancel(): void }): JSX.Element {
+  const ok = useRef<HTMLButtonElement>(null);
+  useEffect(() => { ok.current?.focus(); }, []);
+  return (
+    <div class="lib-warn" role="alertdialog" aria-modal="false" data-testid="lib-confirm"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); p.onCancel(); } }}>
+      <div>{p.licence ? t('library.licence.warn', { licence: p.licence }) : t('library.licence.warnUnknown')}</div>
+      <div class="fedit-actions end">
+        <button type="button" class="btn" onClick={p.onCancel}>{t('library.confirm.cancel')}</button>
+        <button type="button" class="btn primary" ref={ok} onClick={p.onConfirm}>{t('library.confirm')}</button>
+      </div>
     </div>
   );
 }
@@ -159,11 +171,11 @@ export function LibRow({ info, onRefresh, onRemove, onToggle }: { info: LibInfo;
       {info.error ? <div class="lib-err" role="alert">{info.error}</div> : null}
       <div class="lib-row-a">
         {home ? <a href={home} target="_blank" rel="noopener noreferrer nofollow">{t('library.homepage')}</a> : null}
-        {onToggle ? <button title={t(info.enabled === false ? 'library.enable.tip' : 'library.disable.tip')} aria-label={t(info.enabled === false ? 'library.enable' : 'library.disable') + ': ' + info.name} onClick={onToggle}>{t(info.enabled === false ? 'library.enable' : 'library.disable')}</button> : null}
+        {onToggle ? <button type="button" class="btn" title={t(info.enabled === false ? 'library.enable.tip' : 'library.disable.tip')} aria-label={t(info.enabled === false ? 'library.enable' : 'library.disable') + ': ' + info.name} onClick={onToggle}>{t(info.enabled === false ? 'library.enable' : 'library.disable')}</button> : null}
         {info.origin === 'addon' ? (
           <>
-            <button title={t('library.refresh.tip')} onClick={onRefresh}>{t('library.refresh')}</button>
-            <button title={t('library.remove.tip')} aria-label={t('library.remove') + ': ' + info.name} onClick={onRemove}>{t('library.remove')}</button>
+            <button type="button" class="btn" title={t('library.refresh.tip')} onClick={onRefresh}>{t('library.refresh')}</button>
+            <button type="button" class="btn danger" title={t('library.remove.tip')} aria-label={t('library.remove') + ': ' + info.name} onClick={onRemove}>{t('library.remove')}</button>
           </>
         ) : null}
       </div>

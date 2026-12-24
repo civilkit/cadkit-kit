@@ -3,6 +3,7 @@
 import { MODE_FILTER } from '@kit/store';
 import { SelectionList } from './select/SelectionList';
 import { FilterMenu } from './select/FilterMenu';
+import { toolbarArrows } from './toolbarArrows';
 import { placementsOf, deleteEntity, tooltipItems } from '@kit/sketch';
 import { BusyOverlay, Icon, Tip } from '@kit/ui';
 import { SignKey, OverlayHost } from '@kit/ui';
@@ -392,21 +393,25 @@ export function ViewportArea(props: ViewportAreaProps) {
             </div>
           ) : null}
         {ws.selectionBar && !sketching ? (
-          <div class="selmodes" role="toolbar" aria-label={t('app.selectionMode')}>
+          <div class="selmodes" role="toolbar" aria-label={t('app.selectionMode')} onKeyDown={toolbarArrows}>
             <Tip label={t('cmd.sel-auto-tip')}>
-              <button aria-pressed={autoPick} onClick={() => chooseAutoPick(!autoPick)}>{t('cmd.sel-auto')}</button>
+              <button type="button" class="sel-btn" aria-pressed={autoPick} onClick={() => chooseAutoPick(!autoPick)}>{t('cmd.sel-auto')}</button>
             </Tip>
-            {([['face', 'cmd.sel-face', 'Q'], ['edge', 'cmd.sel-edge', 'E'], ['vertex', 'cmd.sel-vertex', 'V'], ['body', 'cmd.sel-body', 'B']] as const).map(([m, l, k]) => (
-              <Tip key={m} label={t(l)} keys={k}>
-                <button aria-pressed={!autoPick && store.mode.value === m} disabled={!store.filters.value[MODE_FILTER[m]]} aria-label={selIcons ? t(l) : undefined} onClick={() => setMode(m)}>
+            {([['face', 'cmd.sel-face', 'Q'], ['edge', 'cmd.sel-edge', 'E'], ['vertex', 'cmd.sel-vertex', 'V'], ['body', 'cmd.sel-body', 'B']] as const).map(([m, l, k]) => {
+              // a mode the selection filter has switched off is greyed but stays hoverable and focusable, so its tip can say why
+              const off = !store.filters.value[MODE_FILTER[m]];
+              return (
+              <Tip key={m} label={t(l)} keys={k} hint={off ? t('app.selModeFiltered') : undefined}>
+                <button type="button" class="sel-btn" aria-pressed={!autoPick && store.mode.value === m} aria-disabled={off || undefined} aria-label={selIcons ? t(l) : undefined} onClick={() => { if (!off) setMode(m); }}>
                   <Icon name={'sel-' + m} size={selIcons ? 20 : 16} />
                   {selIcons ? null : <><kbd>{k}</kbd>{t(l)}</>}
                 </button>
               </Tip>
-            ))}
+              );
+            })}
             <span class="sel-sep" />
             <Tip label={t('cmd.select-box')} keys="X">
-              <button aria-pressed={boxOn} aria-label={t('cmd.select-box')} onClick={toggleBox}><Icon name="sel-box" size={selIcons ? 20 : 16} />{selIcons ? null : <kbd>X</kbd>}</button>
+              <button type="button" class="sel-btn" aria-pressed={boxOn} aria-label={t('cmd.select-box')} onClick={toggleBox}><Icon name="sel-box" size={selIcons ? 20 : 16} />{selIcons ? null : <kbd>X</kbd>}</button>
             </Tip>
             <FilterMenu filters={store.filters.value} onChange={setFilter} />
           </div>

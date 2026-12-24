@@ -23,6 +23,8 @@ export const libraryStrings: Record<string, string | Record<string, string>> = {
   'library.add.hint': 'Paste github:owner/repo (optionally @branch or tag) or the https address of a library.json, or pick a folder that holds one.',
   'library.add.placeholder': 'github:owner/repo',
   'library.add.fetch': 'Fetch',
+  'library.add.fetchWhy': 'Type a library address first',
+  'library.add.acceptWhy': 'Tick the licence box first',
   'library.add.folder': 'Pick a folder...',
   'library.add.confirmAdd': 'Add library',
   'library.add.cancel': 'Cancel',

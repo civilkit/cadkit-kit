@@ -51,6 +51,36 @@ describe('PrintPlateDialog', () => {
     expect(getByTestId('print-plate-summary').textContent).toContain('2 of 2');
   });
 
+  it('uses the panel kit (unit in the box, kit buttons) and the bed fields drive the plate: a typed width is a custom bed', () => {
+    const { getByTestId, queryByTestId } = render(
+      <PrintPlateDialog bodies={sampleBodies()} detectSlicers={async () => []} onExportPlate={vi.fn()} onSendToSlicer={vi.fn()} onClose={vi.fn()} />,
+    );
+    const dlg = getByTestId('print-plate-dialog');
+    expect([...dlg.querySelectorAll('button')].filter((b) => !b.className).length).toBe(0);
+    expect([...dlg.querySelectorAll('select')].filter((x) => !x.closest('.fedit-fld')).length).toBe(0);
+    expect(dlg.querySelector('[data-path="bed-width"] .expr-unit, [data-path="bed-width"] .fedit-unit')?.textContent ?? dlg.querySelector('[data-path="bed-width"]')!.textContent).toContain('mm');
+    // the main act in a browser is the download: Export Plate is the one primary button
+    expect(getByTestId('print-plate-export').className).toContain('primary');
+    expect(dlg.querySelectorAll('.btn.primary').length).toBe(1);
+    const width = dlg.querySelector('[data-path="bed-width"] input') as HTMLInputElement;
+    fireEvent.input(width, { target: { value: '80' } });   // 70 mm usable: neither 90 mm side fits
+    expect((getByTestId('print-plate-preset') as HTMLSelectElement).value).toBe('custom');
+    expect(getByTestId('print-plate-overflow').textContent).toContain('80 × 256 mm');
+    // spacing 0 is allowed; turning off the 90° turn still packs both 120 x 90 bodies on the 256 bed
+    fireEvent.input(width, { target: { value: '256' } });
+    fireEvent.input(dlg.querySelector('[data-path="spacing"] input') as HTMLInputElement, { target: { value: '0' } });
+    fireEvent.click(dlg.querySelector('[data-path="rotate90"] input') as HTMLInputElement);
+    expect((dlg.querySelector('[data-path="rotate90"] input') as HTMLInputElement).checked).toBe(false);
+    expect(queryByTestId('print-plate-overflow')).toBeNull();
+    expect(getByTestId('print-plate-summary').textContent).toContain('2 of 2');
+    // a typed width, then a printer picked: the box shows the printer's width once the field is left
+    fireEvent.input(width, { target: { value: '300' } });
+    fireEvent.blur(width);
+    fireEvent.change(getByTestId('print-plate-preset'), { target: { value: 'prusa-mk4' } });
+    expect((dlg.querySelector('[data-path="bed-width"] input') as HTMLInputElement).value).toBe('250');
+    expect((dlg.querySelector('[data-path="bed-depth"] input') as HTMLInputElement).value).toBe('210');
+  });
+
   it('highlights overflow when switching to a smaller bed preset', () => {
     const { getByTestId, queryByTestId } = render(
       <PrintPlateDialog
@@ -64,7 +94,7 @@ describe('PrintPlateDialog', () => {
     expect(queryByTestId('print-plate-overflow')).toBeNull();
     // Switch to Bambu A1 Mini (180x180, usable 170x170): two 120x90 bodies cannot both fit
     fireEvent.change(getByTestId('print-plate-preset'), { target: { value: 'bambu-a1-mini' } });
-    expect((getByTestId('print-plate-width') as HTMLInputElement).value).toBe('180');
+    expect((document.querySelector('[data-path="bed-width"] input') as HTMLInputElement).value).toBe('180');
     expect(getByTestId('print-plate-overflow')).toBeTruthy();
     expect(getByTestId('print-plate-summary').textContent).toContain('1 of 2');
   });

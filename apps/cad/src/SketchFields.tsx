@@ -223,20 +223,36 @@ function FieldInput(p: { f: FieldSpec; index: number; last: boolean; seed?: { n:
 /** The long name of a value box (its tooltip): the tool's own `tip`, else the label's `Tip` entry ('len' -> 'Length (mm)'). */
 export const fieldTip = (f: Pick<FieldSpec, 'label' | 'tip'>): string => t(f.tip ?? f.label + 'Tip');
 
+/** The pointer left the drawing: `drop` the tool's value boxes and preview, unless it went onto the boxes or the strip of their switches (to click
+ *  the polygon's "to side"): then they stay while it is over them, and go when it leaves them for anywhere but the drawing (where the next move takes over). */
+export function dropFieldsUnlessHovered(drop: () => void, doc: Document = document): void {
+  requestAnimationFrame(() => {
+    const box = doc.querySelector<HTMLElement>('.sketch-fields:hover, .sketch-tool-strip:hover');
+    if (!box) { drop(); return; }
+    const off = (e: PointerEvent): void => { box.removeEventListener('pointerleave', off); if ((e.relatedTarget as Element | null)?.tagName !== 'CANVAS') drop(); };
+    box.addEventListener('pointerleave', off);
+  });
+}
+
 /** The typed-value fields that follow the pointer while a tool draws (length, angle, radius ...).
  *  Typing changes a live preview; Tab or Enter locks the value as a driving dimension. */
 export function SketchFields(p: { fields: FieldSpec[]; x: number; y: number; cls?: string; /** typing that started with no field focused: the first field takes `text` (bump `n` for each new key) */ seed?: { n: number; text: string | null }; onField(id: string, value: number | null, commit: boolean, expr?: string): void; /** define the parameter a `name = value` entry names; resolves false when it was refused */ onDefine?(name: string, expr: string, unit?: string): Promise<boolean>; /** a command key pressed in an empty field (`FieldSpec.keys`) */ onKey?(key: string): void; /** Tab (+1) or Shift+Tab (-1) pressed in a box: called just before the value is committed */ onTab?(dir: 1 | -1): void; /** Enter pressed in a box: called after its value was committed */ onEnter?(): void }) {
   const box = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
   // the row follows the pointer; near the right or bottom edge of the drawing (a finger, a docked panel) it moves back inside, or its keys would be cut off
   useLayoutEffect(() => {
     const el = box.current, host = el?.offsetParent as HTMLElement | null;
     if (!el || !host || !host.clientWidth) return;
     const w = el.offsetWidth, h = el.offsetHeight;
+    // the strip of switches at the foot (when there is one) counts as the edge, so the row never covers it
+    const foot = 8 + (strip.current ? strip.current.offsetHeight + 14 + 6 : 0);
     if (p.x + 16 + w > host.clientWidth - 8) el.style.left = Math.max(8, host.clientWidth - w - 8) + 'px';
-    if (p.y + 16 + h > host.clientHeight - 8) el.style.top = Math.max(8, host.clientHeight - h - 8) + 'px';
+    if (p.y + 16 + h > host.clientHeight - foot) el.style.top = Math.max(8, host.clientHeight - h - foot) + 'px';
   });
   if (!p.fields.length) return null;
+  const toggles = p.fields.filter((f) => f.toggle);
   return (
+    <>
     <div ref={box} class={'sketch-fields ' + (p.cls ?? '')} style={{ left: p.x + 16 + 'px', top: p.y + 16 + 'px' }} onPointerDown={(e) => e.stopPropagation()}>
       {p.fields.map((f, i) => (
         <label key={f.id} class={f.locked ? 'locked' : ''} title={fieldTip(f)}>
@@ -247,5 +263,18 @@ export function SketchFields(p: { fields: FieldSpec[]; x: number; y: number; cls
         </label>
       ))}
     </div>
+    {toggles.length ? (
+      // the same switches in a strip that holds still at the foot of the drawing: the row above runs ahead of a mouse heading for its switch, this one can be clicked
+      <div ref={strip} class="sketch-tool-strip" role="group" aria-label={t('app.sketch.toolOptions')} style={{ left: '50%', bottom: '14px' }} onPointerDown={(e) => e.stopPropagation()}>
+        {toggles.map((f) => (
+          <span key={f.id} class="sketch-tool-opt">
+            <span class="fedit-fld-label">{t(f.label)}</span>
+            <button type="button" class={'fedit-seg-btn' + (f.toggle!.on ? ' on' : '')} data-testid={'strip-' + f.toggle!.id} aria-pressed={f.toggle!.on} title={t(f.toggle!.tip)}
+              onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.preventDefault(); p.onField(f.toggle!.id, f.toggle!.on ? 0 : 1, false); }}>{t(f.toggle!.label)}</button>
+          </span>
+        ))}
+      </div>
+    ) : null}
+    </>
   );
 }

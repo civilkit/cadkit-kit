@@ -10,7 +10,7 @@ import { washerOps, DEFAULT_WASHER, WASHER_KINDS, type WasherParams } from './wa
 import { springOps, DEFAULT_SPRING, SPRING_ENDS, type SpringParams } from './spring';
 import { nutOps, standoffOps, insertOps, DEFAULT_NUT, DEFAULT_STANDOFF, DEFAULT_INSERT, NUT_TYPES, STANDOFF_KINDS, STANDOFF_ENDS, type NutParams, type StandoffParams, type InsertParams } from './fasteners';
 import { bearingOps, DEFAULT_BEARING, type BearingParams } from './bearing';
-import { trayOps, trayOverlapHint, DEFAULT_TRAY, TRAY_ENDS, type TrayParams } from './tray';
+import { trayOps, DEFAULT_TRAY, TRAY_ENDS, type TrayParams } from './tray';
 import { caseOps, caseFor, DEFAULT_CASE, CASE_ROUNDS, type CaseParams } from './case';
 import { HOLE_KINDS, HOLE_FITS, HOLE_ENDS, patchKind, patchFit, patchEnd } from './holeData';
 
@@ -104,7 +104,7 @@ describe('wizard options against the kernel', { skip: !process.env.CK_WASM }, ()
     await each('tray foot', small, [['foot', {}], ['no foot', { foot: false }], ['magnets', { magnets: true }], ['no scoop', { scoopRadius: 0 }]], trayOps);
   }, 900000);
 
-  it('Tray beside another body: clear of it the tray is its own body; on top of it the panel says to move it, in words', async () => {
+  it('Tray on another body: the feet join the tray only, the plate stays as it was (targeted adds)', async () => {
     const plate = [
       { type: 'sketch', id: 'F1', plane: { kind: 'std', id: 'front' }, points: [{ id: 'a', x: -20, y: -20 }, { id: 'b', x: 20, y: -20 }, { id: 'c', x: 20, y: 20 }, { id: 'd', x: -20, y: 20 }],
         entities: [{ type: 'line', id: 'e1', p1: 'a', p2: 'b' }, { type: 'line', id: 'e2', p1: 'b', p2: 'c' }, { type: 'line', id: 'e3', p1: 'c', p2: 'd' }, { type: 'line', id: 'e4', p1: 'd', p2: 'a' }], constraints: [] },
@@ -116,12 +116,16 @@ describe('wizard options against the kernel', { skip: !process.env.CK_WASM }, ()
       const r = await s.edit(trayOps(s.document as never, p) as never, 'tray');
       return { r, f: r.ok ? await s.facts() : null };
     };
-    const on = await open(DEFAULT_TRAY);
-    expect(on.r.ok).toBe(false);
-    expect(trayOverlapHint(on.r as never, DEFAULT_TRAY)).toMatch(/touches another body/);
-    const clear = await open({ ...DEFAULT_TRAY, origin: [80, 0, 0] });
-    expect(clear.r.ok, JSON.stringify(clear.r.errors)).toBe(true);
-    expect(clear.f!.solids).toBe(2);
+    // standing on the plate's top face (feet touching it) and sunk into it: both build, two bodies, the plate keeps its 40 x 40 x 12
+    const vol: Record<string, number> = {};
+    for (const origin of [[0, 0, 12], [0, 0, 0], [80, 0, 0]] as Array<[number, number, number]>) {
+      const { r, f } = await open({ ...DEFAULT_TRAY, origin });
+      expect(r.ok, `${origin}: ${JSON.stringify(r.errors)}`).toBe(true);
+      expect(f!.solids, String(origin)).toBe(2);
+      vol[String(origin)] = f!.volume ?? 0;
+    }
+    // on top of the plate the tray (feet included) is the same solid as the one standing clear of it: nothing went into the plate
+    expect(Math.abs(vol['0,0,12'] - vol['80,0,0'])).toBeLessThan(1e-3 * vol['80,0,0']);
   }, 300000);
 
   it('Case: every rounding, tongue on lid or base', async () => {

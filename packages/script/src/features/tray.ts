@@ -2,7 +2,7 @@
 // Mixed into PartBuilder by features/index.ts. The wizard in the app (apps/cad/src/tray.ts) adds the drawer-fit calculation and the checks that need no kernel.
 //
 // The block is one extrude of the plan (a rounded rectangle) as its own body; the cavity is one cut of the cross-section (a rectangle whose lower corners are the scoop radius) along the
-// length; magnet holes are one cut of circles from the underside. Every step after the extrude is a cut limited to this body, so other bodies in the part stay as they are.
+// length; magnet holes are one cut of circles from the underside. Every step after the extrude (feet, cavity, magnet holes) is limited to this body (from), so other bodies in the part stay as they are.
 // foot: true adds the Gridfinity foot under every grid cell (three lofts per cell: a 0.8 mm chamfer, 1.8 mm straight, a 2.15 mm chamfer, 4.75 mm in all) so the part seats in a Gridfinity baseplate;
 // the foot is part of the height and the floor is then the thickness above it.
 // NOT modelled yet: a stacking flange, dividers and labels, several narrow trays in one module.
@@ -227,15 +227,15 @@ export const trayFeatures = {
     const zb = oz + g.footHeight;                           // the block stands on the foot (or on the origin without one)
     this.sketch(g.foot ? at('front', r6(zb)) : base, (s) => { s.rrect(g.width, g.length, g.corner, [ox, oy]); }, `${name} outline`).extrude(g.height - g.footHeight, { newBody: name, name });
     if (g.foot) {
-      // one foot under every grid cell, lofted from the top down so each piece lands on the one above: the upper chamfer, the straight part, the lower chamfer; the corner radius shrinks with the size
+      // one foot under every grid cell, lofted from the top down so each piece lands on the one above, joined to the tray only (from) so a tray standing on another body stays its own: the upper chamfer, the straight part, the lower chamfer; the corner radius shrinks with the size
       const [c1, st, c2] = FOOT_STEPS, tol = g.pitch * g.widthUnits - g.width;
       const loops = (d: number, cx: number, cy: number, w: number, l: number) => (s: { rrect(w: number, h: number, r: number, c: [number, number]): unknown }) => { s.rrect(r6(w - 2 * d), r6(l - 2 * d), r6(g.corner - d), [ox + cx, oy + cy]); };
       for (const cx of footCells(g.widthUnits, g.pitch)) for (const cy of footCells(g.lengthUnits, g.pitch)) {
         const w = cx.size - tol, l = cy.size - tol, f = loops;
         const z = [zb, zb - c2, zb - c2 - st, zb - c2 - st - c1].map((v) => at('front', r6(v)));
-        this.loft([{ on: z[1], draw: f(c2, cx.centre, cy.centre, w, l) }, { on: z[0], draw: f(0, cx.centre, cy.centre, w, l) }]);
-        this.loft([{ on: z[2], draw: f(c2, cx.centre, cy.centre, w, l) }, { on: z[1], draw: f(c2, cx.centre, cy.centre, w, l) }]);
-        this.loft([{ on: z[3], draw: f(c2 + c1, cx.centre, cy.centre, w, l) }, { on: z[2], draw: f(c2, cx.centre, cy.centre, w, l) }]);
+        this.loft([{ on: z[1], draw: f(c2, cx.centre, cy.centre, w, l) }, { on: z[0], draw: f(0, cx.centre, cy.centre, w, l) }], { from: name });
+        this.loft([{ on: z[2], draw: f(c2, cx.centre, cy.centre, w, l) }, { on: z[1], draw: f(c2, cx.centre, cy.centre, w, l) }], { from: name });
+        this.loft([{ on: z[3], draw: f(c2 + c1, cx.centre, cy.centre, w, l) }, { on: z[2], draw: f(c2, cx.centre, cy.centre, w, l) }], { from: name });
       }
     }
     // cavity: the cross-section sketched on a plane across the length ('top': sketch x = world X, sketch y = world -Z) and cut along +Y from the front end wall (or from outside the body) to the back
