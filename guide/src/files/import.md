@@ -121,6 +121,15 @@ SolidWorks part files (`.sldprt`) are read directly.
 
 If a file fails, save it as STEP from SolidWorks and import that instead. More detail: [SolidWorks](/docs/cad/kernel/io/sldprt.html).
 
+## SolidWorks assemblies
+
+Open or drop a `.sldasm` file, together with its part files if you have them to hand. A list shows which `.sldprt` files the assembly refers to and which are still missing; **Add part files...** takes the rest. The sub-assembly files are not needed.
+
+- **You get** a new document with each component placed where the assembly has it. Components that were hidden in SolidWorks open hidden; suppressed ones are left out.
+- **Missing parts** are placed as empty components, and the notice says which.
+- **Make mates into joints** (off by default) turns the mates that give an exact joint into joints. Each hinge gets a slider in the Motion tab, and a hinge further along a chain follows the one before it.
+- **Limits**: motors, travel limits and gear links are not imported. Not every mate becomes a joint (tangent mates, for one, have no counterpart), not every hinge solves, and a part that should ride on a moving one can stay put. A large assembly takes many seconds per move.
+
 ## SketchUp
 
 SketchUp files (`.skp`) are surface models made of flat faces, not solids.

@@ -259,6 +259,7 @@ export function useCommands(deps: CommandsDeps) {
     open: async () => {
       const picked = await platform.openFiles({ accept: OPEN_ACCEPT });
       if (picked.length === 1) { const f = picked[0]; openByKind(f.name, async () => f.text, dropKind(f.name), async () => f.bytes ?? new Uint8Array()); }
+      else if ((planDrop(picked.map((f) => f.name)) as { kind?: string }).kind === 'sldasm') { const plan = planDrop(picked.map((f) => f.name)) as unknown as { name: string; bins?: string[] }; openByKind(plan.name, async () => '', 'sldasm', async () => picked.find((f) => f.name === plan.name)?.bytes ?? new Uint8Array(), undefined, async () => Object.fromEntries(picked.filter((f) => plan.bins?.includes(f.name)).map((f) => [f.name, f.bytes ?? new Uint8Array()] as const))); }
       else if (planDrop(picked.map((f) => f.name)).action === 'many') await openSeveral(picked.map((f) => ({ name: f.name, text: async () => f.text, bytes: async () => f.bytes ?? new Uint8Array() })));
       else if (picked.length) store.notify(t('files.drop.one'), 'warn');
     },

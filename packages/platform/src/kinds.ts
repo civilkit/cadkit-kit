@@ -1,7 +1,7 @@
 // The one table of file kinds the app opens: which extensions are binary containers (read as bytes; text would corrupt them)
 // and which are text. The file picker, the drop path and the Open / Import menus all take their answers from here.
 
-export type FileKind = 'part' | 'step' | 'dxf' | 'svg' | 'stl' | 'sldprt' | 'skp' | 'fcstd' | 'f3d' | 'ipt' | 'solidcraft' | 'obj' | 'glb' | '3mf' | 'ifc' | '3dm' | 'dwg' | 'rvt';
+export type FileKind = 'part' | 'step' | 'dxf' | 'svg' | 'stl' | 'sldprt' | 'sldasm' | 'skp' | 'fcstd' | 'f3d' | 'ipt' | 'solidcraft' | 'obj' | 'glb' | '3mf' | 'ifc' | '3dm' | 'dwg' | 'rvt';
 
 export const FILE_KINDS: Record<FileKind, { exts: string[]; binary: boolean }> = {
   part: { exts: ['ckpart', 'ckpart', 'json', 'gz'], binary: false },   // JSON; a gzip stream is detected by its magic and unpacked to text
@@ -13,6 +13,7 @@ export const FILE_KINDS: Record<FileKind, { exts: string[]; binary: boolean }> =
   glb: { exts: ['glb', 'gltf'], binary: true },                          // a .gltf is JSON text, read as bytes like the GLB; its .bin files come with it
   '3mf': { exts: ['3mf'], binary: true },
   sldprt: { exts: ['sldprt'], binary: true },
+  sldasm: { exts: ['sldasm'], binary: true },
   skp: { exts: ['skp'], binary: true },
   fcstd: { exts: ['fcstd'], binary: true },
   f3d: { exts: ['f3d', 'f3z'], binary: true },

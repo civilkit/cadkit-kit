@@ -29,6 +29,7 @@ import { HelpButton, HelpHost } from './HelpButton';
 import { ShortcutSheet } from './ShortcutSheet';
 import { MeshImportDialog } from './meshes/MeshImportDialog';
 import { ImportKindDialog, readChoice } from './files/ImportKindDialog';
+import { SldasmHost } from './files/openAssembly';
 import { RecogniseDialog } from './recognise/RecogniseDialog';
 import { type PlaneKind } from './meshes/meshEdit';
 import { SKETCH_TAB, activeRibbonTab } from './toolbarModel';
@@ -386,6 +387,7 @@ export function WorkspaceDialogs(props: WorkspaceDialogsProps) {
         />
       ) : null}
       {recogOpen ? <RecogniseDialog name={lastStep.current?.name ?? ''} run={runRecognise} onOpen={openRecognised} onCopy={(code) => { void navigator.clipboard?.writeText(code); store.notify(t('recog.copied')); }} onClose={() => setRecogOpen(false)} /> : null}
+      <SldasmHost />
       {kindDlg ? <ImportKindDialog kind={kindDlg.kind} name={kindDlg.name} initial={readChoice(kindDlg.kind)} hidden={kindDlg.hidden} onCancel={() => setKindDlg(null)} onImport={(choice, hidden) => { const d = kindDlg; setKindDlg(null); if (d.kind === 'skp') { if (choice === 'saved') void importSkpMesh(d.bytes!, d.name, hidden); else importSkpBytes(d.bytes!, d.name, hidden); } else if (choice === 'saved') importStepFeature(d.text!, d.name); else importStepText(d.text!, d.name); }} /> : null}
       {meshDlg ? <MeshImportDialog name={meshDlg.name} kind={meshDlg.kind} probe={meshDlg.probe} unit={meshDlg.unit} onImport={commitMeshImport} onCancel={() => setMeshDlg(null)} onPickMtl={meshDlg.kind === 'obj' ? pickMtlForDialog : undefined} /> : null}
       {meshPick ? (

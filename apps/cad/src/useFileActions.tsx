@@ -59,7 +59,7 @@ import { cleanSigAfterSave, mayClearAutosave } from './files/saveState';
 import { PyImportNotes } from './files/PyImportNotesDialog';
 import { pyImportNotice } from './files/pycadNotice';
 import { allSolid, importSummary, parseRepairReport, repairOp, repairSummary, ImportPart } from './files/importReport';
-import { partOfStep, VOLUME_TOLERANCE } from './files/sldprtImport';
+import { partOfStep, VOLUME_TOLERANCE } from './files/sldprtImport'; import { openAssembly } from './files/openAssembly';
 import { stepExportColors, stepImportAppearance } from './files/stepAttrs';
 import { findView, keepSnapshot, embedSnapshot, checkEmbedded, takeEmbedded, shouldEmbed, readEmbedMode, capEmbedded, sayTooBigOnce, EmbedMode, ViewData, ViewRejection } from './files/viewCache';
 import { hiddenByDocument } from './sketchAutoHide';
@@ -1344,7 +1344,7 @@ export function useFileActions(deps: FileDeps) {
     if (kind === 'ipt') { if (bytes) void bytes().then((b) => importIptBytes(b, name)); return; }
     if (kind === 'solidcraft') { if (bytes) void bytes().then((b) => importSolidcraftBytes(b, name)); return; }
     if (kind === 'skp') { if (bytes) void bytes().then((b) => setKindDlg({ kind: 'skp', name, bytes: b, hidden: false })); return; }
-    if (kind === 'sldprt') { if (bytes) void bytes().then((b) => importSldprtBytes(b, name)); return; }
+    if (kind === 'sldprt') { if (bytes) void bytes().then((b) => importSldprtBytes(b, name)); return; } if (kind === 'sldasm') { if (bytes) openAssembly(name, bytes, buffers, { pick: () => platform.openFiles({ accept: ['.sldprt'] }), load: (text) => guarded(async () => { await load(text, { file: null, quiet: true }); app.viewport?.fit(); }), notify: (m, k) => store.notify(m, k) }); return; }
     if (kind === 'part') guarded(async () => { app.loadsRunning++; try { await load(await read(), { file: name }); } finally { app.loadsRunning--; } });   // the file is read inside the lock: a tab added while it is read would take the part
     else if (kind === 'step') void read().then((text) => setKindDlg({ kind: 'step', name, text, hidden: false }));
     else if (kind === 'dxf') void read().then((text) => { if (controller.sketchDraft()) void importDxfIntoSketch(controller, text).then((r) => { showNotices(r.notices); viewTick((n) => n + 1); if (r.ok) app.viewport?.fit(); }); else sketchFromDxfText(text); });

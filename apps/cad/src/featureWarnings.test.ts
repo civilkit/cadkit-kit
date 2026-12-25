@@ -96,3 +96,11 @@ describe('a chosen option the kernel could not use', () => {
     expect(w.advice).toContain('0, 90 degrees');
   });
 });
+
+describe('surface bodies in an inserted part', () => {
+  it('says they are not shown in the assembly, and what to do', () => {
+    const w = warningText({ code: 'insertPartSurfaces', hint: 'x', params: { detail: 'component Base-1' } });
+    expect(w.text).toBe("The inserted part's surface bodies aren't shown in the assembly.");
+    expect(w.advice).toContain('Repair');
+  });
+});

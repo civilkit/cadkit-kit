@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.65 - 2026-12-25
+
+- SolidWorks assemblies with mates can move: tick "Make mates into joints" and drive the hinges from the Motion tab.
+- Fixed: intersecting or dividing some drilled spline bodies gave a negative volume or was refused.
+- **SolidWorks assemblies.** Open or drop a `.sldasm` with its part files: the parts come in placed as in the assembly, and hidden ones stay hidden.
+
 ## 0.8.64 - 2026-12-24
 
 - Faster rebuilds for body offsets, fillets, and sketches with very many holes.

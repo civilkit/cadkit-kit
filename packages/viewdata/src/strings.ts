@@ -33,6 +33,8 @@ export const diagStrings: Catalog = {
   'diag.advice.filletProfileIgnored': 'Set the profile to Circular, or use a constant radius fillet to get that profile.',
   'diag.reason.loftTwistSnapped': "the corners can't pair at this twist, so the loft turns by a different angle ({detail})",
   'diag.advice.loftTwistSnapped': 'Set the twist to Auto, or use an angle at which the corners pair: {hint}.',
+  'diag.reason.insertPartSurfaces': "the inserted part's surface bodies aren't shown in the assembly",
+  'diag.advice.insertPartSurfaces': 'Open the part and make them solids, for example with Repair part.',
   'diag.advice.blendResultInvalid': 'Use a smaller radius, or round the sketch corner first.',
   'diag.advice.blendUnsupported': 'Use a chamfer on these edges instead.',
   'diag.advice.blendUnsupported.spline': 'Use a chamfer on this outline, or close the profile with a short straight line or an arc so the outline has a corner.',

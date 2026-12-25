@@ -1,4 +1,34 @@
 {
+ "0.8.65": [
+  {
+   "id": "asm-import",
+   "title": "Import SolidWorks assemblies",
+   "blurb": "Drop a .sldasm and its part files on the window. A list shows any part still missing, and the components come in where the assembly had them.",
+   "guide": "/docs/cad/files/import.html#solidworks-assemblies",
+   "guideText": "SolidWorks assemblies"
+  },
+  {
+   "id": "asm-hidden",
+   "title": "Hidden parts stay hidden",
+   "blurb": "Components hidden in SolidWorks, such as alternative variants, open hidden instead of overlapping. Show any of them from the assembly list.",
+   "guide": "/docs/cad/files/import.html#solidworks-assemblies",
+   "guideText": "SolidWorks assemblies"
+  },
+  {
+   "id": "asm-motion",
+   "title": "Hinges that move",
+   "blurb": "Tick \"Make mates into joints\" on import: hinges get a slider in the Motion tab, and a chain follows. Not every mate or hinge comes across yet.",
+   "guide": "/docs/cad/files/import.html#solidworks-assemblies",
+   "guideText": "SolidWorks assemblies"
+  },
+  {
+   "id": "pipe-volume",
+   "title": "Right volumes on cut spline bodies",
+   "blurb": "Intersecting or dividing a drilled spline pipe could give a negative volume, and Divide was refused. Both now come out right.",
+   "guide": "/docs/cad/",
+   "guideText": "Guide"
+  }
+ ],
  "0.8.64": [
   {
    "id": "twist-warning",
