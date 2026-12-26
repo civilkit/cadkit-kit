@@ -1,4 +1,34 @@
 {
+ "0.8.66": [
+  {
+   "id": "redraw-keeps",
+   "title": "Redraw a sketch, keep what was built on it",
+   "blurb": "Delete the lines and draw new ones: a later fillet picks its edges up again when only one can be meant, with one Undo to take it back. Where a match is not certain, a card previews it and asks.",
+   "guide": "/docs/cad/modelling/history.html#editing-an-earlier-feature",
+   "guideText": "Editing an earlier feature"
+  },
+  {
+   "id": "fillet-corner",
+   "title": "One corner, however you built it",
+   "blurb": "Round a box corner one feature at a time and it now comes out the same as rounding all three edges at once. Plain fillets on outside corners; some cases are unchanged.",
+   "guide": "/docs/cad/modelling/edges.html",
+   "guideText": "Fillets and chamfers"
+  },
+  {
+   "id": "step-cap",
+   "title": "STEP balls and drill points at the right size",
+   "blurb": "Some sphere and cone faces came in as the wrong side, with a wrong volume and no warning. A ball with its top sliced flat now imports whole.",
+   "guide": "/docs/cad/files/import.html#step",
+   "guideText": "Importing STEP"
+  },
+  {
+   "id": "two-hinges",
+   "title": "More hinges move",
+   "blurb": "A door held by two hinges now swings in the Motion tab, and so does a hinge picked carcass first. Both were refused before. Some layouts still do not move.",
+   "guide": "/docs/cad/assemblies/motion.html#move-the-mechanism-with-the-sliders",
+   "guideText": "Motion studies"
+  }
+ ],
  "0.8.65": [
   {
    "id": "asm-import",

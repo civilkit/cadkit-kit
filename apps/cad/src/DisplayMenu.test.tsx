@@ -133,6 +133,14 @@ describe('Appearance tab', () => {
     fireEvent.change(screen.getByLabelText('Material'), { target: { value: 'brushed' } });
     expect(look.onAppearance).toHaveBeenCalledWith({ material: 'brushed' });
   });
+  it('picks any colour for the whole part, and marks the picker when the colour is not one of the dots', () => {
+    const look = mk({ appearance: { color: '#123456', material: 'default' } }, {}, 'appearance');
+    const input = document.querySelector('[data-part-look="color"] input[type="color"]') as HTMLInputElement;
+    expect(input.value).toBe('#123456');
+    expect(input.classList.contains('on')).toBe(true);
+    fireEvent.input(input, { target: { value: '#abcdef' } });
+    expect(look.onAppearance).toHaveBeenCalledWith({ color: '#abcdef' });
+  });
   it('says what the appearance applies to: the whole part by default', () => {
     mk({}, {}, 'appearance');
     expect(document.querySelector('.applies-to')!.textContent).toBe('Applies to: Whole part (default)');

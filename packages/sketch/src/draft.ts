@@ -18,6 +18,8 @@ export function fromFeature(feature: Record<string, unknown>): SketchDraft {
     constraints: structuredClone((feature.constraints ?? []) as DraftConstraint[]),
     temp: [],
   };
+  const top = (list: Array<{ id: string }>, prefix: string) => list.reduce((n, it) => Math.max(n, Number(new RegExp(`^${prefix}(\\d+)$`).exec(it.id)?.[1] ?? 0)), 0);
+  draft.floor = { p: top(draft.points, 'p'), e: top(draft.entities, 'e') };
   if (feature.name !== undefined) draft.name = String(feature.name);
   if (Object.keys(extras).length) draft.extras = extras;
   return draft;

@@ -34,6 +34,8 @@ export interface SketchDraft {
   constraints: DraftConstraint[];
   /** Temporary constraints (drag fixes): previewed, never committed. */
   temp: DraftConstraint[];
+  /** The highest point and line numbers the sketch had when opened: not handed out again, even once deleted (not saved). */
+  floor?: { p: number; e: number };
   /** Top-level feature fields outside the known set (seq, visible, ...). */
   extras?: Record<string, unknown>;
 }

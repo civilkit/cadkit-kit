@@ -114,7 +114,7 @@ kbd { font: var(--fs-2) ui-monospace, monospace; border: 1px solid var(--line); 
 .plugin-panel .fedit-num .fedit-unit { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .plugin-panel .fedit-num input { padding-right: 36px; }
 .fedit-kicker { font-size: var(--fs-2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); line-height: 1.2; }
-.fedit-fld.ref { grid-template-columns: 1fr; gap: 4px; }
+.fedit-fld.ref { grid-template-columns: minmax(0, 1fr); gap: 4px; }   /* a bare 1fr grows to the longest edge name */
 .fedit-fld.bool { grid-template-columns: auto minmax(0, 1fr); justify-content: start; align-items: start; gap: 8px; }
 .fedit-fld.bool input { margin: 2px 0 0; }
 /* a checkbox is as big as its box in any row (a grid cell would stretch it, and its focus ring with it) */
@@ -138,6 +138,7 @@ kbd { font: var(--fs-2) ui-monospace, monospace; border: 1px solid var(--line); 
 .fedit-num { display: flex; align-items: center; gap: 6px; }
 .fedit-unit { color: var(--text-2); font-size: var(--fs-3); flex: none; }
 .fedit-ref { display: flex; gap: 6px; align-items: center; }
+.fedit-ref:has(> .fedit-chips) { flex-direction: column; align-items: stretch; }   /* the list takes the full width, its button sits under it */
 .lsel { position: relative; display: block; min-width: 0; flex: 1; }
 .lsel-btn { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--panel); color: inherit; box-sizing: border-box; text-align: left; cursor: pointer; min-width: 0; }
 .lsel-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
@@ -2248,7 +2249,7 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .editor-card .fedit-fld { grid-template-columns: minmax(64px, 36%) minmax(0, 1fr); gap: 6px; }
 .editor-card .fedit-fld-label { font-size: var(--fs-3); }
 .editor-card .fedit-fld input[type="text"], .editor-card .fedit-fld input[type="number"], .editor-card .fedit-fld select { padding: 3px 6px; font-size: var(--fs-4); border-radius: var(--r-2); }
-.editor-card .fedit-fld.ref { grid-template-columns: 1fr; gap: 2px; }
+.editor-card .fedit-fld.ref { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 /* the card's two-column grid must not catch the rows that lay out otherwise: a checkbox sits right before its label, a segmented choice goes under its label */
 .editor-card .fedit-fld.bool { grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
 .editor-card .fedit-fld.seg, .editor-card .fedit-fld.seg-wide { grid-template-columns: 1fr; gap: 4px; }
@@ -2776,6 +2777,13 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .dm-sw.wrap { flex-wrap: wrap; max-width: 100%; }
 .dm-swatch { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-text) 25%, transparent); }
 .dm-swatch.on { box-shadow: 0 0 0 2px var(--g-fill), 0 0 0 4px var(--g-accent); }
+/* any colour: a rainbow ring around the current one, the same size as the dots */
+.dm-sw input[type="color"] { width: 22px; height: 22px; flex: none; padding: 3px; border: 0; border-radius: 50%; cursor: pointer; background: conic-gradient(#e5484d, #f5a623, #46a758, #0091ff, #8e4ec6, #e5484d); }
+.dm-sw input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.dm-sw input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.dm-sw input[type="color"]::-moz-color-swatch { border: 0; border-radius: 50%; }
+.dm-sw input[type="color"].on { box-shadow: 0 0 0 2px var(--g-fill), 0 0 0 4px var(--g-accent); }
+.dm-sw input[type="color"]:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 1px; }
 .dm-swatch.none { background: linear-gradient(135deg, transparent 46%, var(--g-text-3) 46% 54%, transparent 54%); }
 .dm-switch { width: 34px; height: 20px; padding: 2px; border: 0; border-radius: var(--r-4); background: color-mix(in srgb, var(--g-text) 25%, transparent); cursor: pointer; display: flex; }
 .dm-switch span { width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform var(--g-speed) linear; }

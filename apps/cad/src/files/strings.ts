@@ -144,7 +144,7 @@ export const filesEn = {
   'files.aec.done': 'Imported {name} ({format}): {elements} element(s), {features} feature(s). {warnings} warning(s): {first}',
   'files.aec.failed': 'Could not import {name}: {message}',
   'files.f3d.done': 'Opened {name} (Fusion 360): {faces} faces, bodies: {solids} solid. Imported bodies are view only and are not saved with the part. The design history, sketches and parameters of the file are not read.',
-  'files.f3d.doneMixed': 'Opened {name} (Fusion 360): {solids} solid and {surfaces} surface bodies ({faces} faces). Imported bodies are view only and are not saved with the part. The design history, sketches and parameters of the file are not read.',
+  'files.f3d.doneMixed': 'Opened {name} (Fusion 360): solid bodies: {solids}, surface bodies: {surfaces} ({faces} faces). Imported bodies are view only and are not saved with the part. The design history, sketches and parameters of the file are not read.',
   'files.f3d.surfacesOnly': 'Opened {name} (Fusion 360): no closed solid in the file, only surface bodies: {surfaces} ({faces} faces).',
   'files.ipt.clean': 'Imported {name} from Inventor: all {total} features mapped.',
   'files.ipt.done': 'Imported {name} from Inventor: {features} of {total} features mapped. {summary}',

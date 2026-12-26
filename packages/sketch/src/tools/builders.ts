@@ -5,7 +5,7 @@ import type { Pt } from './types';
 export function nextId(draft: SketchDraft, prefix: 'p' | 'e' | 'k'): string {
   const rx = new RegExp(`^${prefix}(\\d+)$`);
   const pool: Array<{ id: string }> = prefix === 'p' ? draft.points : prefix === 'e' ? draft.entities : [...draft.constraints, ...draft.temp];
-  let max = 0;
+  let max = prefix === 'k' ? 0 : draft.floor?.[prefix] ?? 0;
   for (const it of pool) { const m = rx.exec(it.id); if (m) max = Math.max(max, Number(m[1])); }
   return `${prefix}${max + 1}`;
 }

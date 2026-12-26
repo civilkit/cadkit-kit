@@ -30,6 +30,9 @@ import type { DrawingQuery } from './drawing/layout';
 import type { KernelMeasure } from './inspect/measure';
 import type { MassRaw } from './inspect/mass';
 import { t } from './i18n';
+import { refWarner } from './refNotices';
+import { offerTies, tieOffer } from './refTieOffer';
+import { featureLabel } from './featureLabels';
 import { Profiler, lastProfile, profileLine, PROFILE_NOTE_MS, recipeStamp, rememberBuild, startProgress, typicalBuild } from './regenProfile';
 import { clampDepthOps, clampToTip, editsDraft, limitsOf, mayHaveTip, tipErrors, type Tip } from '@kit/viewdata';
 import { refLabel, syncNameOps } from './featureCreators';
@@ -794,7 +797,7 @@ export class Controller {
       const before = blocking ? await this.baselineFor(blocking) : null;
       try {
         result = await Promise.race([
-          this.ph('kernel', () => s.edit(ops, reason, { lean: true })),
+          this.ph('kernel', () => s.edit(ops, reason, { lean: true, repair: true })),
           new Promise<never>((_, reject) => {
             this.pendingCancel = () => reject(new Error('cancelled'));
           }),
@@ -839,10 +842,10 @@ export class Controller {
           // the open editor already shows this very refusal (red title, card): a toast saying it again is a triple-up
           if (this.refusalToastQuiet) return result;   // only an open editor shows the refusal itself (a ball or drag move has no editor: its toast is the message)
         }
-        this.store.notify(text, 'error');
+        if (!(await offerTies(this.transport(), this.sdoc(), ops, result.errors))) this.store.notify(text, 'error');
         return result;
       }
-      this.rejected = null;
+      this.rejected = tieOffer.value = null;
       this.redoStack = [];
       // the marker moves past what was just inserted
       if (at !== null && adds) this.rollbackAnchor = this.sdoc().features[at + adds - 1]?.id ?? this.rollbackAnchor;
@@ -858,13 +861,8 @@ export class Controller {
           return { ok: false, record: null, hints: [{ feature: '', code: 'designCheckBlocked', hint: blocked }] };
         }
       } else if (policy?.afterEdit) this.scheduleAfterEdit();
-      const warn = (ws: Array<{ code: string; feature?: string; reason?: string }>): void => {
-        for (const w of ws) {
-          // a mate follows the faces it names: when one only moved (a variable of the part inside the assembly changed the slot width) and the mate still solved, that is the point of the mate, not a warning
-          if (w.code === 'referenceChanged' && /^position /.test(w.reason ?? '') && quietMatePosition(this.sdoc().features as unknown as Array<{ id: string; type?: string }>, w.feature)) continue;
-          this.store.notify(`refDiff ${w.code}${w.feature ? ` on ${w.feature}` : ''}${w.reason ? `: ${w.reason}` : ''}`, 'warn');
-        }
-      };
+      // a mate follows the faces it names: when one only moved (a variable of the part inside the assembly changed the slot width) and the mate still solved, that is the point of the mate, not a warning
+      const warn = refWarner(this.store, () => this.sdoc(), result.repairs, (w) => w.code === 'referenceChanged' && /^position /.test(w.reason ?? '') && quietMatePosition(this.sdoc().features as unknown as Array<{ id: string; type?: string }>, w.feature));
       warn(result.refWarnings ?? []);
       // what the edit did to the features after it (History panel): from the body diff now, the reference warnings as they arrive
       const recId = result.record?.id;

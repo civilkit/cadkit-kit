@@ -1,0 +1,4 @@
+/* A question about the model: a card in the corner, so the preview it talks about stays in sight (no backdrop). */
+.ref-tie { position: fixed; right: 72px; bottom: 40px; z-index: var(--z-dialog); }
+.dlg.ref-tie-dlg { width: min(340px, calc(100vw - 88px)); height: auto; max-height: 60vh; box-shadow: 0 8px 32px #0a101744; border: 1px solid var(--line); }
+.ref-tie-dlg .set-body { overflow: auto; }

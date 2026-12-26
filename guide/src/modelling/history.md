@@ -131,11 +131,15 @@ If you open the feature's own sketch while its panel has changes you have not ye
 
 ![The Extrude editor with the depth reduced to 2 mm: a note says the edit would break the rim fillet that comes later, and the Confirm tick is greyed.](../img/edit-breaks-model.png)
 
+If you delete curves in a sketch and draw new ones, and a later feature's face or edge has a match that is not certain (a hole drawn somewhere else, say), the change is held and a card asks **Which one is it now?**. Choosing a match previews the part; **Use and apply** applies the sketch and the choice as one Undo step, and **Cancel** leaves the part as it was.
+
 What happens to later features:
 
 1. **The values still work.** Features keep referring to faces and edges by name (for example the top face of F2). Changing a depth, a radius or a sketch size keeps those names, so later features follow the change. A fillet on a box edge stays on that edge when the box grows.
 2. **A name disappears.** If the edit removes or reshapes what a later feature points at (for example you delete the feature that made the face, or change a sketch so that an edge no longer exists), that later feature fails with "a face or edge it uses no longer exists".
 3. **The app protects the model.** While you type, the preview shows the problem. If the draft would break the model, the tick is greyed out with "This change breaks the model (F5). Cancel or adjust." Holding Shift while you confirm tries it anyway. An edit that the kernel refuses is not applied at all: the model goes back to the last good result, the view returns to the model (also after a refused fillet or shell preview), and no History entry is left for a feature that only opened as a draft. You get "This edit was not applied; your model is unchanged", the cause and a list of things to try, and **Undo this change**, **Cancel edit** and **Select F5** buttons.
+
+If you delete a sketch's lines and draw new ones, the later features look for the faces and edges they used. When exactly one face or edge can be what a feature meant, it takes it, and a message says how many were picked up again. **Undo** takes back the whole edit. When there is more than one candidate, or none, the edit is not applied, as above.
 
 ### What an edit did to the later features
 

@@ -49,6 +49,9 @@ import { surfaceStrings } from './surfaces';
 
 /** English text of the CAD app (source of truth and fallback). Add a language by registering another catalogue. */
 export const en: Catalog = {
+  'refTie.title': 'Which one is it now?',
+  'refTie.text': 'The redrawn sketch is not applied yet. A later feature was built on a face or edge that is gone, and one of these may replace it. The view shows the choice.',
+  'refTie.option': 'Match {n}', 'refTie.use': 'Use and apply',
   'app.noPart': 'No part open', 'app.opening': 'Opening...',
   'app.sketch.editing': 'Editing {name}',
   'app.sketch.confirm': 'Confirm sketch',

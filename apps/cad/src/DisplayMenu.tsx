@@ -395,11 +395,12 @@ function AppearanceTab({ look }: { look: LookControls }) {
       {bodies ? <BodyAppearance look={look} tg={bodies} /> : (
         <>
           <Row label={t('display.color')} value={look.appearance.color}>
-            <div class="dm-sw wrap" role="group" aria-label={t('display.color')}>
+            <div class="dm-sw wrap" role="group" aria-label={t('display.color')} data-part-look="color">
               {PALETTE.map((c) => (
                 <Tip key={c} label={c} side="top"><button type="button" class={'dm-swatch swatch' + (look.appearance.color === c ? ' on' : '')} style={{ background: c }}
                   aria-label={c} aria-pressed={look.appearance.color === c} onClick={() => look.onAppearance({ color: c })} /></Tip>
               ))}
+              <input type="color" class={PALETTE.includes(look.appearance.color as never) ? undefined : 'on'} aria-label={t('bodies.color')} title={t('bodies.color')} value={look.appearance.color} onInput={(e) => look.onAppearance({ color: (e.currentTarget as HTMLInputElement).value })} />
             </div>
           </Row>
           {pick(t('display.material'), 'dm-material', MATERIAL_PRESETS as readonly MaterialPreset[], look.appearance.material, 'material.', (v) => look.onAppearance({ material: v }))}

@@ -4,6 +4,22 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.66 - 2026-12-26
+
+- With two hinges on one door, the second hinge's slider now moves the door after the first one has, where it was refused.
+- **More hinges move.** A door held by two hinges now swings in the Motion tab, and so does a hinge picked frame first.
+- Display > Appearance has a colour picker for the whole part, next to the preset dots, so any colour can be chosen.
+- A long edge or face name no longer pushes the Done button out of the Fillet panel: the button sits under the list.
+- **STEP imports get sphere and cone faces the right way round.** Balls with notched or sliced rims and drill-point cones now come in with the right volume.
+- **Redrawing a sketch keeps what was built on it.** Delete its lines and draw new ones, and later features pick up their faces and edges again when only one can be what they meant. One Undo takes it back.
+- **A corner rounded in separate features matches one rounded at once.** Plain fillets added one by one around an outside corner now give the same corner as a single fillet with all the edges. Concave corners, two-edge corners split across features and fillets with options are unchanged.
+- **Redrawn sketches ask when they cannot tell.** If a later feature's face or edge has a possible match that is not certain, a card offers it and previews the part before anything is applied.
+- Delete a sketch's lines and draw new ones, and the new lines no longer take over the old ones' identities, so features built on the sketch can pick up their faces again.
+- **SolidWorks part import reads more rounded blends,** and takes one only when it could be measured. Importing can be noticeably slower.
+- A badly built face read from a file can no longer make a later part report the wrong mass or volume.
+- SolidWorks part import no longer builds the wrong solid for some ball or ring shaped faces bounded only by holes. Some rarer cases remain.
+- Faster rebuilding in the kernel, mostly in classification, offsets and screw threads.
+
 ## 0.8.65 - 2026-12-25
 
 - SolidWorks assemblies with mates can move: tick "Make mates into joints" and drive the hinges from the Motion tab.

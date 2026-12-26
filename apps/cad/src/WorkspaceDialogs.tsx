@@ -24,6 +24,7 @@ import { embedModeAfterSaveAs } from './files/viewCache';
 import { cachedChip } from './files/cachedChip';
 import { pyPreview } from './files/pycadPreview';
 import { MoveGroupDialog } from './MoveGroupDialog';
+import { RefTieDialog } from './RefTieDialog';
 import { TeardropDialog } from './TeardropDialog';
 import { HelpButton, HelpHost } from './HelpButton';
 import { ShortcutSheet } from './ShortcutSheet';
@@ -356,6 +357,7 @@ export function WorkspaceDialogs(props: WorkspaceDialogsProps) {
         onPick={(s) => { setSamples(null); guarded(async () => { const r = await fetch(s.url); await load(await r.text(), { file: null }); files.noteSample(s.id, s.title, s.url); }); }} /> : null}
       {hubOpen ? <HubDialog store={hubStore} libraryRegistry={libraryRegistry()} pluginManager={pluginManager} onPluginInstalled={() => setPluginTick((n) => n + 1)} onClose={() => setHubOpen(false)} /> : null}
       {moveDlg ? <MoveGroupDialog name={moveDlg.name} count={moveDlg.refs.length} onChange={(v) => { if (v.every((x) => x === 0)) void controller.cancelPreview(); else void controller.preview(moveDelta(moveDlg.refs, v), 250).then(onPreviewResult); }} onCancel={() => { void controller.cancelPreview(); setMoveDlg(null); }} onMove={async (v) => { const d = moveDlg; await controller.cancelPreview(); const c = await timed(() => controller.commit(moveDelta(d.refs, v), 'move folder')); setMoveDlg(null); if (!c.ok) store.notify(c.hints?.map((h) => h.hint).join('; ') || 'move failed'); redraw((n) => n + 1); }} /> : null}
+      <RefTieDialog controller={controller} />
       {teardrop ? <TeardropDialog hole={teardrop.hole} others={teardrop.others} up={docUpAxis(doc as never) ?? loadNavPrefs().upAxis} onAdd={(c) => void addTeardrop(c)} onClose={() => setTeardrop(null)} /> : null}
       {renderDlg ? <RenderDialog input={renderDlg} onSave={(name, png) => { void platform.saveFile(name, png, 'image/png'); }} onClose={() => setRenderDlg(null)} /> : null}
       {printPlateDlg ? (

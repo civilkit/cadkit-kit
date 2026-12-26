@@ -53,6 +53,16 @@ export interface Found { min: SweepReply | null; max: SweepReply | null }
 
 const frameMoved = (a: Frame, b: Frame): boolean => [a.o, a.x, a.y, a.z].some((v, k) => v.some((x, i) => Math.abs(x - [b.o, b.x, b.y, b.z][k]![i]!) > 1e-7));
 
+/** The other joints of `mate`'s kind between the same two parts, whichever way round they were picked. */
+function pairedWith(mate: string, features: readonly unknown[]): string[] {
+  type Joint = { id: string; type?: string; kind?: string; a?: { component?: string }; b?: { component?: string } };
+  const pair = (m: Joint) => (m.type === 'mate' && (m.kind === 'revolute' || m.kind === 'slider') && m.a?.component && m.b?.component ? [m.kind, ...[m.a.component, m.b.component].sort()].join(' ') : null);
+  const joints = features as Joint[];
+  const me = joints.find((m) => m.id === mate);
+  const key = me ? pair(me) : null;
+  return key ? joints.filter((m) => m.id !== mate && pair(m) === key).map((m) => m.id) : [];
+}
+
 export function createMotionStore() {
   let deps: MotionDeps | null = null;
   let docKey = '';
@@ -425,6 +435,8 @@ export function createMotionStore() {
       const x = rg ? Math.min(rg.max, Math.max(rg.min, x0)) : x0;
       const before = values.value[mate] ?? home(mate);
       const next = { ...values.value, [mate]: x };
+      // the other joint between the same two parts (a second hinge) is the same motion: asking for both values at once is refused
+      for (const other of pairedWith(mate, deps?.features ?? [])) delete next[other];
       values.value = next;
       void store.drive(next);
       if (autoKey.value) store.keyFromSlider(mate, x, before);
