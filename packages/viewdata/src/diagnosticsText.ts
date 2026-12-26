@@ -18,7 +18,7 @@ const ROUNDING = /^(blend|chamfer)|^filletChamfer$/;
 const smoothRim = (r: DiagRoot): boolean => r.code === 'blendUnsupported' && !(typeof r.params?.cause === 'string' && r.params.cause.trim()) && /free-?form|spline/i.test(`${String(r.params?.detail ?? '')} ${String(r.params?.hint ?? '')}`);
 
 /** The kernel's catch-all sentences (one template for a whole family of refusals): when the error also carries a plain detail and hint that name the exact case, those are more useful. */
-const GENERIC_CAUSE = /^(the value for .{1,40} is out of range|these [a-z ]{1,30} settings can't be combined|straight press-pull needs flat faces|the gap can't be healed on these faces|this value is not allowed|something about this feature is not valid)\.?$/i;
+const GENERIC_CAUSE = /^(the value for .{1,40} is out of range|these [a-z ]{1,30} settings can't be combined|straight press-pull needs flat faces|the gap can't be healed on these faces|this value is not allowed|something about this feature is not valid|this fillet or chamfer can't be built on the selected edges)\.?$/i;
 const isGeneric = (c: string): boolean => GENERIC_CAUSE.test(c.trim());
 const hasSpecific = (r: DiagRoot): boolean => typeof r.params?.detail === 'string' && plainEnough(plainify(r.params.detail));
 
@@ -39,8 +39,11 @@ function insertPartReason(p: Record<string, unknown> | null | undefined): string
     const words = key ? t('diag.notPlaced.' + key) : plainEnough(why) ? trimDot(why) : '';   // a phrase newer than this table: the kernel's words when plain
     if (words) return t('diag.reason.insertPartErrors.notPlaced', { why: words });
   }
-  if (typeof p?.shownFaces === 'number') return t('diag.reason.insertPartErrors.shown');
-  return t('diag.reason.insertPartErrors');
+  const base = t(typeof p?.shownFaces === 'number' ? 'diag.reason.insertPartErrors.shown' : 'diag.reason.insertPartErrors');
+  // the first thing wrong inside it ("J1 > F10: blendFailed"): its code in words; the ids stay in Details
+  const code = /: (\w+)$/.exec(String(p?.innerDetail ?? p?.detail ?? ''))?.[1];
+  const inner = code && code !== 'insertPartErrors' ? t('diag.reason.' + code, undefined, '') : '';
+  return inner ? t('diag.reason.insertPartErrors.inner', { base, why: inner }) : base;
 }
 
 export function reasonOf(r: DiagRoot): string {

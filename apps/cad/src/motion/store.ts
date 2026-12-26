@@ -74,6 +74,8 @@ export function createMotionStore() {
   const pose = signal<ReadonlyMap<string, Rigid> | null>(null);
   const values = signal<Record<string, number>>({});
   const sliders = values;   // the slider values on screen (what Save pose keeps)
+  /** Where the kernel says each joint ended up: what an unset slider shows. Never sent back (a second hinge's value beside the first is refused). */
+  const reported = signal<Record<string, number>>({});
   const problem = signal<string | null>(null);
   const contact = signal<ContactReply | null>(null);
   const stopOnContact = signal(false);
@@ -206,7 +208,7 @@ export function createMotionStore() {
   /** The last slider values that solved, and why a later one was refused. */
   let solvedValues: Record<string, number> = {};
   const stuck = signal<{ by: string | null; mate: string; value: number } | null>(null);
-  const reset = () => { solvedValues = {}; stuck.value = null; pose.value = null; values.value = {}; problem.value = null; contact.value = null; activeContact.value = null; };
+  const reset = () => { solvedValues = {}; stuck.value = null; pose.value = null; values.value = {}; reported.value = {}; problem.value = null; contact.value = null; activeContact.value = null; };
 
   /** While a gesture (a key drag, a slider drag, typing in a box) is under way its edits are kept without a step; `endEdit` makes them one. */
   let gesture: { before: MotionDoc } | null = null;
@@ -225,7 +227,7 @@ export function createMotionStore() {
       save(after);
     },
     // state
-    autoKey, dragging, movable, probeStuck, pose, values, problem, stuck, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, cache, solvedChecked, computing, studyProblem, exporting, exported, selectedKey,
+    autoKey, dragging, movable, probeStuck, pose, values, reported, problem, stuck, contact, stopOnContact, activeContact, bodyMeshes, drivers, clearance, finding, found, motion, studyId, time, playing, speed, ease, solved, cache, solvedChecked, computing, studyProblem, exporting, exported, selectedKey,
     /** The saved motion record is the app's copy plus what was saved here since. */
     studies, study, contactSets, namedPoses, parts,
     trailTarget, trailPicking, trailShown, trailPath,
@@ -340,6 +342,8 @@ export function createMotionStore() {
     },
 
     // ---- sliders
+    /** The value on a driver's slider: what was set, else where the kernel says the joint is, else the mate's own value. */
+    shown(mate: string): number { return values.value[mate] ?? reported.value[mate] ?? home(mate); },
     drive: latestOnly(async (v: Record<string, number>) => {
       const d = need();
       const r = await d.solve([v], { clearance: clearance.value });
@@ -355,6 +359,7 @@ export function createMotionStore() {
       }
       problem.value = null; stuck.value = null; solvedValues = v;
 
+      reported.value = p.values ?? {};
       let nextDeltas = poseDeltas(d.components(), p);
       const meshes = bodyMeshes.value ?? d.bodyMeshes?.() ?? null;
       const enabledSets = contactSets().filter((s) => s.enabled && s.memberIds.length >= 2);
@@ -412,6 +417,7 @@ export function createMotionStore() {
                 values.value = { ...values.value, [mate]: sw.reached };
                 const clampedSolve = await d.solve([{ [mate]: sw.reached }], { clearance: clearance.value });
                 if (clampedSolve && 'poses' in clampedSolve && clampedSolve.poses[0]?.ok) {
+                  reported.value = clampedSolve.poses[0].values ?? {};
                   nextDeltas = poseDeltas(d.components(), clampedSolve.poses[0]);
                 }
               }
@@ -433,7 +439,7 @@ export function createMotionStore() {
       const dr = drivers.value?.find((d) => d.mate === mate);
       const rg = dr ? rangeOf(dr, motion.value.drivers) : null;
       const x = rg ? Math.min(rg.max, Math.max(rg.min, x0)) : x0;
-      const before = values.value[mate] ?? home(mate);
+      const before = store.shown(mate);
       const next = { ...values.value, [mate]: x };
       // the other joint between the same two parts (a second hinge) is the same motion: asking for both values at once is refused
       for (const other of pairedWith(mate, deps?.features ?? [])) delete next[other];
@@ -496,7 +502,7 @@ export function createMotionStore() {
           if (!dr) break;
           const cap = MAX_STEP[dr.kind];
           const r = rangeOf(dr, motion.value.drivers);
-          const from = values.value[st.mate] ?? dr.value;
+          const from = store.shown(st.mate);
           const step = Math.max(-cap, Math.min(cap, st.delta));
           // The step comes from a straight-line guess of how the point moves, which is wrong for a big turn: only take it if it really brings the point closer to the cursor, else try half of it (up to four times)
           let taken = false;
@@ -630,7 +636,7 @@ export function createMotionStore() {
     /** A key for `mate` at the scrub time, at the value its slider holds now. */
     addKey(mate: string) {
       const s = study();
-      if (s) store.editStudy(withKey(s, mate, time.value, values.value[mate] ?? home(mate), ease.value));
+      if (s) store.editStudy(withKey(s, mate, time.value, store.shown(mate), ease.value));
     },
     /** A key at time `t` (a click on the timeline), at the slider's value. */
     addKeyAt(mate: string, t: number) {
@@ -638,7 +644,7 @@ export function createMotionStore() {
       if (!s) return;
       const at = Math.max(0, Math.min(s.duration, t));
       // on a track with keys the new one takes the motion's value there, so adding it does not change the motion
-      store.editStudy(withKey(s, mate, at, poseRequestAt(resolveKeys(s, deps?.resolve), at)[mate] ?? values.value[mate] ?? home(mate), ease.value));
+      store.editStudy(withKey(s, mate, at, poseRequestAt(resolveKeys(s, deps?.resolve), at)[mate] ?? store.shown(mate), ease.value));
     },
     removeKey(mate: string, index: number) {
       const s = study();
@@ -760,6 +766,7 @@ export function createMotionStore() {
             showPose(lerpPose(sv.deltas[lo], sv.deltas[Math.min(lo + 1, sv.deltas.length - 1)], effPos - lo));
             time.value = +effTm.toFixed(3);
             // the sliders (and so the next Key) follow the playhead: what is shown is what gets keyed
+            reported.value = {};   // an earlier reading belongs to another pose
             values.value = { ...values.value, ...poseRequestAt(resolveKeys(s, deps?.resolve), effTm) };
           },
           onEnd: () => { playing.value = false; },

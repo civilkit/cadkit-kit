@@ -4,6 +4,18 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.67 - 2026-12-26
+
+- **Some SolidWorks parts come in as solids again.** A change in 0.8.66 left certain parts with rounded blends as surfaces only.
+- **A rounded outside corner no longer depends on the order.** Filleting its edges in separate features, two or three of them, gives the same corner as one fillet with all of them.
+- **Some inside step corners are fixed too.** Rounding the outside edge after both inside edges gives a clean corner; rounding it before them still does not.
+- **SolidWorks part import gets more ball, ring and hole faces right.** Some caps, bands and faces with a hole over a pole now come in the right way round.
+- A part with several shells picks the outer one by what it holds, not by the largest box.
+- When a part inside an assembly has a feature that does not build, the message now says what is wrong with it.
+- Motion: a joint that moves along with another (a second hinge on the same door) now shows its real angle on its slider.
+- A fillet or chamfer stopped by its time limit now says it ran out of time, and large blends get longer before they stop.
+- Cutting and joining works with more offset surfaces.
+
 ## 0.8.66 - 2026-12-26
 
 - With two hinges on one door, the second hinge's slider now moves the door after the first one has, where it was refused.

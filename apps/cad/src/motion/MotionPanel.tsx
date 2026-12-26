@@ -32,7 +32,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
     if (!ok) { const dr = store.drivers.value?.find((x) => x.mate === mate); if (dr) input.value = String(rangeOf(dr, store.motion.value.drivers)[key]); }
   };
   const s = useSig(() => ({
-    drivers: store.drivers.value, values: store.values.value, motion: store.motion.value, found: store.found.value, finding: store.finding.value, clearance: store.clearance.value,
+    drivers: store.drivers.value, values: store.values.value, reported: store.reported.value, motion: store.motion.value, found: store.found.value, finding: store.finding.value, clearance: store.clearance.value,
     problem: store.problem.value, stuck: store.stuck.value, contact: store.contact.value, posed: store.pose.value !== null, stretched: [...(store.pose.value?.values() ?? [])].some((m) => !!m.n),
     poses: store.namedPoses(), contactSets: store.contactSets(), parts: store.parts(), stopOnContact: store.stopOnContact.value, activeContact: store.activeContact.value,
     trailPicking: store.trailPicking.value, trail: store.trailTarget.value !== null, trailShown: store.trailShown.value,
@@ -52,7 +52,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
                 <span class="fedit-num"><input {...numberAttrs('positive')} type="number" min="0" step="any" value={s.clearance} aria-label={t('motion.clearance')} onChange={(ev) => store.setClearance(parseFloat((ev.target as HTMLInputElement).value))} /><span class="fedit-unit">mm</span></span></label>
               {s.drivers.map((d) => {
                 const r = rangeOf(d, s.motion.drivers);
-                const v = s.values[d.mate] ?? d.value;
+                const v = s.values[d.mate] ?? s.reported[d.mate] ?? d.value;
                 const u = d.unit === 'deg' ? '°' : ' mm';
                 const f = s.found[d.mate];
                 const fo = store.followerOf(d.mate);

@@ -31,6 +31,14 @@ describe('insertPartErrors wording', () => {
     }
   });
 
+  it('says what is wrong inside the inserted part, in words and without ids', () => {
+    expect(msg({ detail: 'F4: noClosedProfile', shownFaces: 12 }).cause).toMatch(/\(inside it, [a-z].*\)\.$/);
+    const nested = msg({ detail: 'J1: insertPartErrors', innerDetail: 'J1 > F10: blendFailed' }).cause;
+    expect(nested).toBe("The inserted part has features that don't build (inside it, the fillet could not be built here).");
+    // a code with no words of its own adds nothing
+    expect(msg({ detail: 'F2: missingSketch' }).cause).toBe("The inserted part has features that don't build.");
+  });
+
   it('keeps detail, innerDetail, notPlacedDetail and shownFaces out of the sentence', () => {
     for (const p of [
       { detail: 'J1: insertPartErrors', innerDetail: 'J1 > F4: missingSketch', shownFaces: 30 },

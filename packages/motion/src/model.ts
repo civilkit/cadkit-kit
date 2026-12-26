@@ -12,7 +12,7 @@ export interface PoseStretch { axis: number[]; about: number[]; s: number; freeL
 export interface KernelDriver { mate: string; kind: 'angle' | 'distance'; unit: 'deg' | 'mm'; value: number; /** gear, screw, rack and pinion: the two drivable mates it couples, leader first (left out when a side has none) */ couples?: [string, string]; /** the change of the second per change of the first, each in its own unit */ ratio?: number; /** screws: mm per turn, signed */ pitch?: number }
 /** The first thing a pose touches: two components (feature ids), `contact` when their surfaces cross, `near` when closer than the clearance. */
 export interface ContactReply { a: string; b: string; kind: 'contact' | 'near'; distance: number; at: number[] }
-export interface PoseReply { ok: boolean; places: Array<{ id: string; place: Frame; stretch?: PoseStretch }>; error?: string; mate?: string; contact?: ContactReply }
+export interface PoseReply { ok: boolean; places: Array<{ id: string; place: Frame; stretch?: PoseStretch }>; error?: string; mate?: string; contact?: ContactReply; values?: Record<string, number> }
 export interface SolveReply { drivers: KernelDriver[]; poses: PoseReply[] }
 
 const IDENTITY: Rigid = { r: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };

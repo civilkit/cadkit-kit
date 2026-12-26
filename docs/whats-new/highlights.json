@@ -8,13 +8,6 @@
    "guideText": "Editing an earlier feature"
   },
   {
-   "id": "fillet-corner",
-   "title": "One corner, however you built it",
-   "blurb": "Round a box corner one feature at a time and it now comes out the same as rounding all three edges at once. Plain fillets on outside corners; some cases are unchanged.",
-   "guide": "/docs/cad/modelling/edges.html",
-   "guideText": "Fillets and chamfers"
-  },
-  {
    "id": "step-cap",
    "title": "STEP balls and drill points at the right size",
    "blurb": "Some sphere and cone faces came in as the wrong side, with a wrong volume and no warning. A ball with its top sliced flat now imports whole.",

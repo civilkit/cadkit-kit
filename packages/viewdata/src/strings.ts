@@ -201,6 +201,7 @@ export const diagStrings: Catalog = {
   'diag.reason.unknown': "this feature can't be built with these settings",
   // an inserted part that fails to build: shown as far as it builds (shownFaces), or not shown and why (notPlaced, one of the kernel's five phrases)
   'diag.reason.insertPartErrors': "the inserted part has features that don't build",
+  'diag.reason.insertPartErrors.inner': '{base} (inside it, {why})',
   'diag.reason.insertPartErrors.shown': "the inserted part has features that don't build; it is shown as far as it builds",
   'diag.reason.insertPartErrors.notPlaced': "the inserted part has features that don't build, and it is not shown: {why}",
   'diag.advice.insertPartErrors': 'Open the part and fix its errors.',

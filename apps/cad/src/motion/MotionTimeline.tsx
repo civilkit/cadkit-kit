@@ -58,7 +58,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
   const s = useSig(() => {
     const study = store.study();
     return {
-      study, studies: store.studies(), drivers: store.drivers.value, values: store.values.value, time: store.time.value, playing: store.playing.value, speed: store.speed.value, ease: store.ease.value,
+      study, studies: store.studies(), drivers: store.drivers.value, values: store.values.value, reported: store.reported.value, time: store.time.value, playing: store.playing.value, speed: store.speed.value, ease: store.ease.value,
       cache: store.cache.value, checked: store.solvedChecked.value, collide: store.collides(), computing: store.computing.value, problem: store.studyProblem.value, exporting: store.exporting.value, exported: store.exported.value, issue: store.solved.value ? store.issue() : null, solved: store.solved.value !== null,
       fmt: fmtSig.value, folded: foldedSig.value, picked: store.selectedKey.value,
     };
@@ -172,7 +172,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
                 <div class="mtl-row" key={d.mate} data-track={d.mate}>
                   <span class="mtl-label">
                     <span class="mtl-name">{store.label(d.mate)}</span>
-                    <button class="btn mtl-key" onClick={() => store.addKey(d.mate)} title={t('motion.study.keyTip')}>{t('motion.study.key', { time: s.time.toFixed(2), value: (s.values[d.mate] ?? d.value).toFixed(1) + unit })}</button>
+                    <button class="btn mtl-key" onClick={() => store.addKey(d.mate)} title={t('motion.study.keyTip')}>{t('motion.study.key', { time: s.time.toFixed(2), value: (s.values[d.mate] ?? s.reported[d.mate] ?? d.value).toFixed(1) + unit })}</button>
                   </span>
                   <div class="mtl-lane" onDblClick={(ev) => { if ((ev.target as HTMLElement).closest('.mtl-hit')) return; store.addKeyAt(d.mate, timeAt(ev.currentTarget as HTMLElement, ev.clientX)); }}>
                     {track?.keys.map((k, i) => {
