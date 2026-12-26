@@ -4,6 +4,14 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.68 - 2026-12-26
+
+- **Inside step corners now round the same in any order.** Filleting all three edges in separate features gives the same corner as one fillet; with only two of them and the third left sharp, some orders still differ and now show a warning.
+- **More SolidWorks and STEP solids come in whole.** Some parts that arrived as surfaces in 0.8.66 are solids again, and one that came in with the wrong volume is fixed.
+- **Imports are quicker than in 0.8.66.** The check on each imported solid takes much less time, though it is still slower than before 0.8.66.
+- **STEP spheres import properly.** Sphere faces whose edges pass through a pole no longer come in empty or as surfaces only.
+- Measuring to some closed or wound curved surfaces, and telling whether a point is inside them, gives the right answer. Shelling such a surface with both ends open can still be wrong.
+
 ## 0.8.67 - 2026-12-26
 
 - **Some SolidWorks parts come in as solids again.** A change in 0.8.66 left certain parts with rounded blends as surfaces only.
