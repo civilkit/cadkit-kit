@@ -118,3 +118,34 @@ describe('texture picker', () => {
     expect(sanitizeLook(JSON.parse(JSON.stringify(l))).appearances.P?.texture?.id).toBe('oak_plank');
   });
 });
+
+describe('the user\'s own picture as a texture', () => {
+  const tex = { source: 'file' as const, id: 'own_a', name: 'My steel', scale: 400 };
+  const own = () => ({ list: () => [{ id: 'own_a', name: 'My steel', thumb: 'data:image/png;base64,AA', map: { mime: 'image/png', data: 'AA' } }], add: vi.fn(async () => tex), addMap: vi.fn(async () => {}), remove: vi.fn() });
+  const off = { enabled: false, onEnable: () => {}, list: async () => [] };
+
+  it('can be picked with the online library off', async () => {
+    const on = vi.fn(), o = own();
+    render(<SurfaceControls appearance={DEFAULT_APPEARANCE} onAppearance={on} library={{ ...off, own: o }} />);
+    fireEvent.click(screen.getByText(t('surface.texture.choose')));
+    fireEvent.click(screen.getByText(t('surface.texture.own')));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(o.add).toHaveBeenCalled();
+    expect(on).toHaveBeenCalledWith({ texture: tex });
+  });
+
+  it('is offered again from the file, takes a normal and a roughness map, and has no library credit', () => {
+    const on = vi.fn(), o = own();
+    const { container } = render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture: tex }} onAppearance={on} library={{ ...off, own: o }} />);
+    expect(container.querySelector('a[href*="polyhaven"]')).toBeNull();
+    fireEvent.click(screen.getByText(t('surface.texture.addNormal')));
+    fireEvent.click(screen.getByText(t('surface.texture.addRough')));
+    expect(o.addMap.mock.calls).toEqual([['own_a', 'normal'], ['own_a', 'rough']]);
+    fireEvent.click(screen.getByText(t('surface.texture.change')));
+    fireEvent.click(container.querySelector('[data-texture="own_a"]')!);
+    expect(on).toHaveBeenLastCalledWith({ texture: tex });
+    fireEvent.click(screen.getByText(t('surface.texture.delete')));
+    expect(o.remove).toHaveBeenCalledWith('own_a');
+    expect(on).toHaveBeenLastCalledWith({ texture: undefined });
+  });
+});

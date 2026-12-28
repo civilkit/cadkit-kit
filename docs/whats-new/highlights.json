@@ -1,4 +1,32 @@
 {
+  "0.8.69": [
+    {
+      "id": "own-texture",
+      "title": "Use your own picture as a texture",
+      "blurb": "Pick a body and give it a picture of your own, with a normal map and a roughness map if you have them. The pictures are saved in the part file, and it works with the online libraries off."
+    },
+    {
+      "id": "ball-flats",
+      "title": "Trimmed balls are drawn with every flat",
+      "blurb": "On a ball cut flat on more than one side, one flat could be drawn as round ball. They are all drawn now.",
+      "guide": "/docs/cad/modelling/solids.html#sphere",
+      "guideText": "Sphere"
+    },
+    {
+      "id": "turned-rim",
+      "title": "Turned rims the right way out",
+      "blurb": "A rim turned from an arc whose centre lies across the axis was drawn inside out, and its curvature colours read it as hollow. It now reads as bulging.",
+      "guide": "/docs/cad/analysis/measure.html#surface-analysis",
+      "guideText": "Surface analysis"
+    },
+    {
+      "id": "near-tangent",
+      "title": "Rounds on arcs slightly off tangent",
+      "blurb": "Some rounds on an arc a tenth of a degree off tangent to its line came out with a notch and no error. Those now run cleanly round.",
+      "guide": "/docs/cad/modelling/edges.html#fillet",
+      "guideText": "Fillet"
+    }
+  ],
  "0.8.66": [
   {
    "id": "redraw-keeps",

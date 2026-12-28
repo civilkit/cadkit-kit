@@ -4,6 +4,17 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.69 - 2026-12-28
+
+- **Fillets added one after another.** More corners now come out as when the edges are picked together, and a corner that does not finish cleanly shows a warning. This is not solved for every part: the 0.8.68 note said step corners round the same in any order, which was too broad.
+- **Rounds on arcs slightly off tangent.** Some fillets on an arc about a tenth of a degree off tangent to its line came out wrong with no error and now come out clean, and a blend that changes nothing is refused. Some chamfers there can still leave a very thin extra face.
+- **Sketch outlines that cross right beside a joint** keep all their regions.
+- **Trimmed balls and turned rims** are drawn correctly: every flat on a cut ball shows, and a rim turned from an arc centred across the axis is no longer inside out.
+- **Thin revolved parts** close properly, and a cut of a washer too thin to make is refused instead of giving a broken body.
+- **Faster STEP import**, and faster splines of degree 12 to 25.
+- The colour dots in Display > Appearance no longer overlap the Material box when the panel is full.
+- **Your own textures.** Display > Appearance and a body's look can now use your own picture, with an optional normal and roughness map; it is saved in the part file.
+
 ## 0.8.68 - 2026-12-26
 
 - **Inside step corners now round the same in any order.** Filleting all three edges in separate features gives the same corner as one fillet; with only two of them and the third left sharp, some orders still differ and now show a warning.

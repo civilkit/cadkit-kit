@@ -53,12 +53,13 @@ import { t } from './i18n';
 import { importLine, progress, progressFraction, progressText } from './regenProfile';
 import { offsetDistance } from './sketchOffset';
 import { library as onlineLibrary, online, setOnlineEnabled } from './onlineRuntime';
+import { appOwnTextures, syncOwnTextures } from './ownTexturesApp';
 import { MotionTimeline } from './motion/MotionTimeline';
 import { PosedBadge } from './motion/PosedBadge';
 import { layout } from './layoutMode';
 import { SafeStartCard } from './appChrome';
 import { analysisStore, app, bodyRowsFor, busyNote, continuityStore, controller, faceHistoryStore, netStore, fontsApi, importing, lookStore, motionState, shaderStore, store, tabSet } from './appContext';
-import type { Dispatch, StateUpdater } from 'preact/hooks';
+import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
 import type { AnalysisOptions, Appearance, PickMode } from '@kit/viewport';
 import type { AnnotationItem } from './SketchAnnotations';
 import type { SketchDraft, EquationFields, FieldSpec, EquationResult, TypedPoint, ToolEvent, ToolOutput, TextPatch, PanelSpec } from '@kit/sketch';
@@ -251,6 +252,7 @@ export interface ViewportAreaProps {
 }
 
 export function ViewportArea(props: ViewportAreaProps) {
+  useEffect(() => syncOwnTextures());   // after each redraw: a picture added, undone or opened with another part is loaded again
   const { addUnderlay, an, annotItems, appearance, applyDraft, autoPick, bodyNameOf, boxOn, boxRect, calib, calibrateApply, changeGroundSpacing, changeUnderlay, checkEquation, chooseAutoPick, chrome, commands, compAppearances, conTip, conTipOver, coordBox, defineParam, dimEdit, dimEditEvent, dimMenu, dimTabKey, doc, dragDim, dropDim, editingFeature, editingId, editingNow, editor, editorCard, editorCardLeft, editorGone, emptyPart1, entityFieldEvent, entityOut, eqResultRef, fhData, fhOn, fhOpen, fieldEvent, fieldSeed, finishEditingPart, flipDim, groundSpacing, handles, hid, holeCorner, holeSketchRef, host, hotConstraint, hoverConstraint, hoverFocusTimer, hoverRef, hoverTip, inspect, lastPosRef, lay, left, lk, mateMenu, offsetFace, offsetVal, ortho, partName, phone, phoneOrTablet, pickingPath, placeConTip, placeCornerHolesInSketch, placeTyped, planePick, quickText, railKind, redefinePlaneRef, redraw, refPlane, refSel, reportOpen, rev, right, rightMode, runDimMenu, runMateMenu, runTool, selComp, selConstraint, selIcons, selectConstraintTargets, selectEntity, selectTool, selectedEquation, selectedFace, selectedPlaneFeature, selectedText, setBodyField, setCalib, setConTip, setCoordBox, setDimMenu, setFilter, setHotConstraint, setMateMenu, setMode, setOffsetFace, setOffsetVal, setPlanePick, setRefHover, setReportOpen, setSelConstraint, setUnderlayOpen, sketchAtOffset, sketchBar, sketchDraftNow, sketchHint, sketchPrefs, sketchToolId, sketchToolRef, sketching, stNow, startDimEdit, startEditing, startNewSketch, subdEdit, tab, textEdit, textPickKindRef, textPickRef, ti, toggleBox, toggleDriven, toggleProjection, toolOut, toolStateRef, tri, ulNow, underlayOpen, updatePrefs, useMatColour, viewRail, viewTick, writeUnderlays, ws } = props;
   const chips = faceChipsShown({ sketching: !!sketching, editing: !!editingNow, picking: !!pickingPath, planePick, measuring: inspect.measuring });
   return (
@@ -276,7 +278,7 @@ export function ViewportArea(props: ViewportAreaProps) {
         <DisplayMenu projection={{ ortho, onChange: (o) => { if (o !== ortho) toggleProjection(); } }} groundGrid={{ spacing: groundSpacing, onSpacing: changeGroundSpacing }} display={store.display.value} onToggle={(l, on) => store.setDisplay(l, on)} {...(sketching ? { sketch: { show: sketchPrefs.show, onToggle: (k, on) => updatePrefs({ show: { ...sketchPrefs.show, [k]: on } }), dimDisplay: sketchPrefs.dimDisplay, onDimDisplay: (v) => updatePrefs({ dimDisplay: v }), typedAngleDims: sketchPrefs.typedAngleDims, rightAngleSquare: sketchPrefs.rightAngleSquare, onFlag: (k, on) => updatePrefs({ [k]: on }) } } : {})} analysis={{ opts: an, onChange: (patch) => analysisStore.set(patch) }} look={{
           style: lk.style, ghostOpacity: lk.ghostOpacity, light: lk.light, background: lk.background, intensity: lk.intensity, reflections: lk.reflections, edgeWidth: lk.edgeWidth, silhouette: lk.silhouette, appearance: selComp ? (compAppearances.get(selComp.id) ?? appearance) : appearance,
           ...(lk.environment ? { environment: lk.environment } : {}), onEnvironment: (e) => lookStore.set(e ? { environment: e } : { environment: undefined as never }), onLook: (patch) => lookStore.set(patch), onAppearance: (patch) => lookStore.setAppearance(selComp ? componentKey(partName, selComp.id) : partName || 'part', patch),
-          library: { enabled: online.value.enabled, onEnable: () => setOnlineEnabled(true), list: () => onlineLibrary.list('wood'), listHdris: () => onlineLibrary.listHdris() },
+          library: { enabled: online.value.enabled, onEnable: () => setOnlineEnabled(true), own: appOwnTextures, list: () => onlineLibrary.list('wood'), listHdris: () => onlineLibrary.listHdris() },
           componentName: selComp?.name,
           target: displayPanel.value && !selComp ? appearanceTarget(bodyRowsFor(true, { committed: true }), store.selection.value) : { keys: [], count: 0, color: undefined, finish: undefined, opacity: undefined, roughness: undefined },
           onBodyLook: (keys, patch) => { const rows = bodyRowsFor(true, { committed: true }).filter((r) => keys.includes(r.key)); if (rows.length) setBodyField('appearance', withLooks(readBodyFields(controller.document()), rows, patch as Partial<Record<keyof BodyLookSpec, never>>)); },

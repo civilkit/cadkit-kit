@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { t } from './i18n';
 import { POLY, type HdriAsset, type TextureAsset } from './onlineLibrary';
 import { textAttrs } from '@kit/ui';
+import type { OwnTextureControls } from './ownTextures';
 
 const pct = (v: number): number => Math.round(v * 100);
 export const GRAIN_DEFAULTS = { scale: 4, contrast: 0.5, tone: '#3a2616' } as const;
@@ -26,7 +27,7 @@ export function grainPatch(a: Appearance, change: GrainChange | null): Partial<A
 }
 
 /** What the texture picker needs from the online library (see onlineRuntime.ts). */
-export interface LibraryControls { enabled: boolean; onEnable(): void; list(): Promise<TextureAsset[]>; /** the HDRI environments, when the library has them */ listHdris?(): Promise<HdriAsset[]> }
+export interface LibraryControls { enabled: boolean; onEnable(): void; list(): Promise<TextureAsset[]>; /** the HDRI environments, when the library has them */ listHdris?(): Promise<HdriAsset[]>; /** the user's own pictures, kept in the part */ own?: OwnTextureControls }
 
 export function TexturePicker(p: { appearance: Appearance; onAppearance(patch: Partial<Appearance>): void; library: LibraryControls }): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -40,13 +41,24 @@ export function TexturePicker(p: { appearance: Appearance; onAppearance(patch: P
     p.library.list().then((l) => { if (live) setItems(l); }, () => { if (live) setErr(true); });
     return () => { live = false; };
   }, [open, p.library.enabled]);
+  const own = p.library.own;
+  const pickOwn = (id: string, name: string): void => p.onAppearance({ texture: { source: 'file', id, name, scale: tx?.id === id ? tx.scale ?? 400 : 400 } });
   const shown = (items ?? []).filter((a) => a.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div class="texture-picker" data-testid="texture-picker">
       {tx ? (
         <div class="tex-current" data-testid="texture-credit">
           <b>{tx.name ?? tx.id}</b>
-          <div class="tb-note">{t('surface.texture.credit', { author: tx.author ?? 'Poly Haven' })} <a href={POLY.page(tx.id)} target="_blank" rel="noopener noreferrer">{'polyhaven.com'}</a></div>
+          {tx.source === 'file'
+            ? <div class="tb-note">{t('surface.texture.inFile')}</div>
+            : <div class="tb-note">{t('surface.texture.credit', { author: tx.author ?? 'Poly Haven' })} <a href={POLY.page(tx.id)} target="_blank" rel="noopener noreferrer">{'polyhaven.com'}</a></div>}
+          {tx.source === 'file' && own ? (
+            <>
+              <button type="button" class="display-reset" title={t('surface.texture.addNormalTip')} onClick={() => void own.addMap(tx.id, 'normal')}>{t('surface.texture.addNormal')}</button>
+              <button type="button" class="display-reset" onClick={() => void own.addMap(tx.id, 'rough')}>{t('surface.texture.addRough')}</button>
+              <button type="button" class="display-reset" onClick={() => { own.remove(tx.id); p.onAppearance({ texture: undefined }); }}>{t('surface.texture.delete')}</button>
+            </>
+          ) : null}
           <label class="display-field"><span>{t('surface.texture.size')}</span>
             <input type="range" aria-label={t('surface.texture.size')} min={50} max={2000} step={10} value={tx.scale ?? 400} aria-valuetext={`${tx.scale ?? 400} mm`}
               onInput={(e) => p.onAppearance({ texture: { ...tx, scale: Number((e.currentTarget as HTMLInputElement).value) } })} /></label>
@@ -59,6 +71,18 @@ export function TexturePicker(p: { appearance: Appearance; onAppearance(patch: P
       <button type="button" class="display-reset" aria-expanded={open} onClick={() => setOpen(!open)}>{t(tx ? 'surface.texture.change' : 'surface.texture.choose')}</button>
       {open ? (
         <div class="tex-pop" role="group" aria-label={t('surface.texture.title')}>
+          {own ? (
+            <>
+              <button type="button" class="display-reset" onClick={() => void own.add().then((x) => { if (x) p.onAppearance({ texture: x }); })}>{t('surface.texture.own')}</button>
+              <div class="tex-grid" role="listbox" aria-label={t('surface.texture.own')}>
+                {own.list().map((a) => (
+                  <button key={a.id} type="button" role="option" aria-selected={tx?.id === a.id} class={'tex-item' + (tx?.id === a.id ? ' on' : '')} title={a.name} data-texture={a.id} onClick={() => pickOwn(a.id, a.name)}>
+                    <img src={a.thumb} alt="" width={64} height={64} /><span>{a.name}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
           {!p.library.enabled ? (
             <div data-testid="texture-off">
               <div class="tb-note">{t('surface.texture.off')}</div>

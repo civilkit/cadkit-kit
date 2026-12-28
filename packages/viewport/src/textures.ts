@@ -22,6 +22,13 @@ export function setTextureProvider(p: TextureProvider | null): void {
 }
 /** Call back when a texture finished loading (or the provider changed) so the view can redraw. Returns the unsubscribe function. */
 export function onTexturesChanged(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
+/** Load this texture afresh the next time it is asked for (its pictures changed). */
+export function forgetTexture(id: string): void {
+  const v = loaded.get(id);
+  v?.map.dispose(); v?.rough?.dispose(); v?.normal?.dispose();
+  loaded.delete(id);
+  for (const l of listeners) l();
+}
 /** Forget the textures that were not available, so the next look asks the provider again (after the user allowed online libraries). */
 export function retryTextures(): void {
   for (const [k, v] of [...loaded]) if (v === null) loaded.delete(k);

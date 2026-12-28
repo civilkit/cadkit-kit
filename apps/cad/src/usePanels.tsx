@@ -36,6 +36,7 @@ import { liveSources } from './library/insert';
 import { insertPart, openText, downloadName } from './library/actions';
 import { setShapeSelector } from './catalog/state';
 import { library as onlineLibrary, online, setOnlineEnabled } from './onlineRuntime';
+import { appOwnTextures } from './ownTexturesApp';
 import { componentOfName, insertIds } from './assembly/model';
 import { agentLink, app, asmState, bodyRowsFor, bodyViewNow, chatSession, controller, files, hlNames, lookStore, platform, refreshMeshes, store, tabSet, timed } from './appContext';
 
@@ -150,7 +151,7 @@ export function usePanels(deps: PanelsDeps) {
   const viewOnlyImp = !!doc && doc.features.length === 0 && controller.hasImportedBody() && !controller.previewTree();
   const bodyRows = leftTab === 'Bodies' || (leftTab === 'Features' && viewOnlyImp) ? bodyRowsFor(true, { committed: true }) : [];
   const bodyFields = readBodyFields(doc);
-  const bodiesPanel = <BodiesPanel rows={bodyRows} kindLine={viewOnlyImp} library={{ enabled: online.value.enabled, onEnable: () => setOnlineEnabled(true), list: () => onlineLibrary.list('wood') }}
+  const bodiesPanel = <BodiesPanel rows={bodyRows} kindLine={viewOnlyImp} library={{ enabled: online.value.enabled, onEnable: () => setOnlineEnabled(true), own: appOwnTextures, list: () => onlineLibrary.list('wood') }}
     madeBy={(o) => { const f = (controller.document()?.features ?? []).find((x) => x.id === o.split('@')[0]) as { name?: string; type?: string } | undefined; return f ? f.name || f.type || o : null; }}
     selected={[...new Set(store.selection.value.map((n) => rowOfName(bodyRows, n)?.key).filter((k): k is string => !!k))]}
     onSelect={(key, add) => store.select([key], add)}

@@ -9,6 +9,7 @@
 import type { MeshBody, MeshTexture, TextureImage } from '@kit/io';
 import type { ProceduralLook, SurfaceTexture } from '@kit/viewport';
 import type { OnlineLibrary } from '../onlineLibrary';
+import { isOwnTexture, ownMaps } from '../ownTextures';
 import { longestAxis, woodTexture } from './woodTexture';
 
 type Maps = Omit<MeshTexture, 'scale' | 'relief'>;
@@ -48,10 +49,12 @@ const mapsCache = new Map<string, Promise<Maps | null>>();
 /** The maps of a Poly Haven texture id (decoded once per id). Null when the asset has no colour map; a failed fetch or an offline
  *  library rejects, and the next call tries again. */
 function textureMaps(id: string, lib: Pick<OnlineLibrary, 'maps'>): Promise<Maps | null> {
-  let p = mapsCache.get(id);
+  // the user's own pictures are read from the open part each time (they change with it), never from the library
+  const own = isOwnTexture(id);
+  let p = own ? undefined : mapsCache.get(id);
   if (!p) {
     p = (async (): Promise<Maps | null> => {
-      const m = await lib.maps(id);
+      const m = own ? ownMaps(id) : await lib.maps(id);
       if (!m) return null;
       const [map, rough, normal] = await Promise.all([
         bytesOf(m.map),
@@ -61,7 +64,7 @@ function textureMaps(id: string, lib: Pick<OnlineLibrary, 'maps'>): Promise<Maps
       return { ...map, ...(rough ? { rough } : {}), ...(normal ? { normal } : {}) };
     })();
     p.catch(() => { if (mapsCache.get(id) === p) mapsCache.delete(id); });
-    mapsCache.set(id, p);
+    if (!own) mapsCache.set(id, p);
   }
   return p;
 }

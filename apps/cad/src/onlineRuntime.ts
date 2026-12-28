@@ -3,6 +3,7 @@ import { signal } from '@preact/signals-core';
 import { retryHdris, retryTextures, setHdriProvider, setTextureProvider } from '@kit/viewport';
 import { CACHE_NAME, createOnlineLibrary, loadOnlinePrefs, saveOnlinePrefs, type OnlinePrefs } from './onlineLibrary';
 import { safeStorage } from '@kit/platform';
+import { isOwnTexture, ownMaps } from './ownTextures';
 
 export const online = signal<OnlinePrefs>(loadOnlinePrefs());
 export const cacheSize = signal(0);
@@ -31,6 +32,6 @@ export async function clearOnlineCache(): Promise<void> { await library.clear();
 /** Start: textures of a part's look come through the library (the cache first, the network only when the setting is on). */
 export function startOnlineTextures(): void {
   cacheSize.value = library.cacheBytes();
-  setTextureProvider(async (id) => { try { const m = await library.maps(id); cacheSize.value = library.cacheBytes(); return m; } catch { return null; } });
+  setTextureProvider(async (id) => { if (isOwnTexture(id)) return ownMaps(id); try { const m = await library.maps(id); cacheSize.value = library.cacheBytes(); return m; } catch { return null; } });
   setHdriProvider(async (id) => { try { const u = await library.hdri(id); cacheSize.value = library.cacheBytes(); return u; } catch { return null; } });
 }
