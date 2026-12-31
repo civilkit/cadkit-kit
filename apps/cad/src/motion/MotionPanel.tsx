@@ -6,6 +6,7 @@ import { Button, ButtonRow, EditorSection, Note, numberAttrs } from '@kit/ui';
 import { poseProblem, rangeOf } from '@kit/motion';
 import { t } from '../i18n';
 import { NumberBox } from './NumberBox';
+import { PhysicsSection } from './PhysicsSection';
 import type { PluginJointEntry } from '../pluginMotion';
 import type { MotionStore } from './store';
 import { useSig } from './useStore';
@@ -173,6 +174,7 @@ export function MotionPanel({ store, pluginJoints, pluginJointValues, onPluginJo
         ) : null}
       </div>
       </EditorSection>
+      <PhysicsSection store={store} />
       {pluginJoints && pluginJoints.length > 0 ? (
         <EditorSection id="motion.plugin" title={t('motion.plugin.title')}>
         <div aria-label={t('motion.plugin.title')} data-testid="plugin-joints-card">

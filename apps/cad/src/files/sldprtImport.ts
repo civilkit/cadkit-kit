@@ -56,6 +56,8 @@ export interface HistoryInfo {
   remainder?: { from: string; reason: string; steps: number };
   /** SolidWorks steps rebuilt of all the steps the kernel listed (sketches and planes included) */
   steps?: { rebuilt: number; total: number };
+  /** steps the kernel could not read back and keeps as the file's own solids between the rebuilt ones, of all the steps it listed */
+  kept?: { kept: number; total: number };
 }
 
 /** The kernel's account of where a partial rebuild stopped (`outcome.remainder`, else `outcome.fallback`), in numbers and the kernel's own words; null when it says nothing usable. */
@@ -71,6 +73,12 @@ export function remainderNote(outcome: { remainder?: { from?: { name?: unknown; 
 export function stepCounts(steps: ReadonlyArray<{ status?: unknown }> | undefined): HistoryInfo['steps'] | null {
   if (!Array.isArray(steps) || !steps.length) return null;
   return { rebuilt: steps.filter((s) => s?.status === 'rebuilt').length, total: steps.length };
+}
+
+/** The steps kept as the file's own solids in a history that is otherwise whole; null when there are none. */
+export function keptSteps(steps: ReadonlyArray<{ status?: unknown }> | undefined): HistoryInfo['kept'] | null {
+  const kept = Array.isArray(steps) ? steps.filter((s) => s?.status === 'kept').length : 0;
+  return kept ? { kept, total: steps!.length } : null;
 }
 
 /** The kernel's "close, not exact" note of a history rebuild ("... agree to 3.4e-8, but the rebuild has 180 faces where the file has 156 ..."), as numbers; null for any other note. */
@@ -150,8 +158,8 @@ async function historyPart(k: SldprtKernel, bytes: Uint8Array, name: string, fil
       if (i === 0) volume = v;
     }
     const close = closeNote(r.outcome?.notes);
-    const rem = complete ? null : remainderNote(r.outcome ?? undefined), sc = stepCounts(r.outcome?.steps);
-    return { part, volume, info: { rebuilt: rebuilt.length, complete, ...(close ? { close } : {}), ...(rem ? { remainder: rem } : {}), ...(sc && !complete ? { steps: sc } : {}) } };
+    const rem = complete ? null : remainderNote(r.outcome ?? undefined), sc = stepCounts(r.outcome?.steps), kept = keptSteps(r.outcome?.steps);
+    return { part, volume, info: { rebuilt: rebuilt.length, complete, ...(close ? { close } : {}), ...(rem ? { remainder: rem } : {}), ...(sc && !complete ? { steps: sc } : {}), ...(kept ? { kept } : {}) } };
   } catch { return null; }
 }
 

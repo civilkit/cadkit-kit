@@ -9,7 +9,7 @@ describe('render looks', () => {
     expect(PHOTO_DEFAULTS.look).toBe('studio');
     expect(DEFAULT_RENDER_SETTINGS.look).toBe('studio');
     expect(DARK_ENV_FILE).toBe('rayzee/dark_studio_env.hdr');
-    expect(DARK_PRESET).toEqual({ exposureEv: 0, envIntensity: 1, backdropBlur: 0.85, floorShadow: true });
+    expect(DARK_PRESET).toEqual({ exposureEv: 0, envIntensity: 1, backdropBlur: 0.85, ground: 'shadow' });
   });
 
   it('a saved look of dark stays dark, the earlier clay value maps to dark, and anything else is studio', () => {

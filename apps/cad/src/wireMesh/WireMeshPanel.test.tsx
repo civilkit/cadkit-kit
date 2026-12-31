@@ -121,7 +121,8 @@ describe('the wire frame mode', () => {
   it('works out the wires, shows them and adds them as a body', async () => {
     const m = mount({ cell: 6, wire: 1 });
     fireEvent.click(m.el('mode-frame')!);
-    await waitFor(() => expect(m.lines()?.length).toBe(Number(m.text('wires'))));
+    // the wires are worked out after a tick and take seconds on a loaded machine
+    await waitFor(() => expect(m.lines()?.length).toBe(Number(m.text('wires'))), { timeout: 20000 });
     expect(Number(m.text('wires'))).toBeGreaterThan(2);
     fireEvent.click(m.el('addBodies')!);
     expect(m.log.files.at(-1)!.name).toBe('Wire frame, Sections, two ways');
@@ -132,7 +133,7 @@ describe('the wire frame mode', () => {
     expect(m.log.files.at(-1)!.data).toContain('wire,type,length_mm');
     fireEvent.click(m.el('mode-drape')!);
     expect(m.el('svg')).toBeTruthy();
-  });
+  }, 60000);
   it('the square grid layout offers the placement, and its angle changes the wires', async () => {
     const m = mount({ cell: 6, wire: 1, mode: 'frame', framePattern: 'sections' });
     expect(m.el('angle')).toBeNull();

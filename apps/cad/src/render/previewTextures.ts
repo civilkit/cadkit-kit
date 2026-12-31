@@ -7,7 +7,7 @@
 // texture, unless it already has a texture (a texture replaces the grain in the viewport too, as in lookshader.ts).
 
 import type { MeshBody, MeshTexture, TextureImage } from '@kit/io';
-import type { ProceduralLook, SurfaceTexture } from '@kit/viewport';
+import { DETILE_TILES, detileImage, type ProceduralLook, type SurfaceTexture } from '@kit/viewport';
 import type { OnlineLibrary } from '../onlineLibrary';
 import { isOwnTexture, ownMaps } from '../ownTextures';
 import { longestAxis, woodTexture } from './woodTexture';
@@ -69,12 +69,44 @@ function textureMaps(id: string, lib: Pick<OnlineLibrary, 'maps'>): Promise<Maps
   return p;
 }
 
+/** One map as a block of detiled tiles. JPEG for the colour; PNG keeps the roughness and normal values exact. */
+async function detileMapImage(src: TextureImage, mime: 'image/jpeg' | 'image/png'): Promise<TextureImage> {
+  const SIZE = 2048;
+  const bmp = await createImageBitmap(new Blob([src.image as unknown as BlobPart], { type: src.mime }));
+  const cv = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close?.();
+  const out = detileImage(ctx.getImageData(0, 0, cv.width, cv.height), SIZE);
+  cv.width = cv.height = SIZE;
+  cv.getContext('2d')!.putImageData(new ImageData(out.data as unknown as Uint8ClampedArray<ArrayBuffer>, SIZE, SIZE), 0, 0);
+  const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, mime, 0.92));
+  if (!blob) throw new Error('the detiled map could not be encoded');
+  return { image: new Uint8Array(await blob.arrayBuffer()), mime };
+}
+
+/** The maps baked as DETILE_TILES x DETILE_TILES tiles (the path tracer cannot run the viewport's shader), all with the same offsets. */
+async function bakeDetiled(m: MeshTexture): Promise<MeshTexture> {
+  const [map, rough, normal] = await Promise.all([detileMapImage(m, 'image/jpeg'), m.rough && detileMapImage(m.rough, 'image/png'), m.normal && detileMapImage(m.normal, 'image/png')]);
+  return { ...m, ...map, scale: m.scale * DETILE_TILES, ...(rough ? { rough } : {}), ...(normal ? { normal } : {}) };
+}
+const detiledCache = new Map<string, Promise<MeshTexture>>();
+
 /** The look's surface texture as a MeshTexture, or undefined when its maps are not available (library off and not cached, or the
  *  fetch failed): the body is then drawn in its plain colour. */
-export async function previewTexture(tx: SurfaceTexture, lib: Pick<OnlineLibrary, 'maps'>): Promise<MeshTexture | undefined> {
+export async function previewTexture(tx: SurfaceTexture, lib: Pick<OnlineLibrary, 'maps'>, bake: (m: MeshTexture) => Promise<MeshTexture> = bakeDetiled): Promise<MeshTexture | undefined> {
   const m = await textureMaps(tx.id, lib);
   if (!m) return undefined;
-  return { ...m, scale: tx.scale ?? 400, ...(tx.relief !== undefined ? { relief: tx.relief } : {}) };
+  const plain: MeshTexture = { ...m, scale: tx.scale ?? 400, ...(tx.relief !== undefined ? { relief: tx.relief } : {}) };
+  if (!tx.detile) return plain;
+  const key = `${tx.id}|${plain.scale}|${plain.relief ?? ''}|${plain.image.length}|${plain.rough?.image.length ?? 0}|${plain.normal?.image.length ?? 0}`;   // the sizes: a picture of one's own can change under its id
+  let baked = detiledCache.get(key);
+  if (!baked) {
+    baked = bake(plain);
+    detiledCache.set(key, baked);
+    baked.catch(() => detiledCache.delete(key));
+  }
+  return baked;
 }
 
 export interface PreviewTextureRow { name: string; hidden: boolean; look: { color?: string; texture?: SurfaceTexture; clearcoat?: number }; wood?: ProceduralLook }
@@ -100,7 +132,7 @@ export async function withPreviewTextures(bodies: readonly MeshBody[], rows: rea
     if (tx) {
       const prev = byName.get(r.name);
       if (prev !== 'dup') {
-        if (prev && (prev.id !== tx.id || prev.scale !== tx.scale || prev.relief !== tx.relief)) byName.set(r.name, 'dup');
+        if (prev && (prev.id !== tx.id || prev.scale !== tx.scale || prev.relief !== tx.relief || !prev.detile !== !tx.detile)) byName.set(r.name, 'dup');
         else byName.set(r.name, tx);
       }
     }

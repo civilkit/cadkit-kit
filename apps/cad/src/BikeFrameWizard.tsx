@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { Icon, ProblemSlot, PanelHint } from '@kit/ui';
 import { t } from './i18n';
-import { WizNum, WizSection } from './wizards/WizardKit';
+import { WizFacts, WizNum, WizSection } from './wizards/WizardKit';
 import type { MeasureMark } from '@kit/viewport';
 import { bikeFrameIssue, bikeFrameReadout, effectiveReach, type BikeFrameParams } from './bikeFrame';
 import { bikeFrameGuides } from './bikeFrameGuides';
@@ -107,6 +107,8 @@ export function BikeFrameWizard(p: BikeFrameWizardProps): JSX.Element {
           <WizSection id="bikeframe.fork" title={t('bikeframe.section.fork')} summary={`${draft.forkLength} / ${draft.forkOffset} mm`}>
           <Num name="forkLength" label={t('bikeframe.forkLength')} unit="mm" min={200} step={5} value={draft.forkLength} hintText={t('bikeframe.forkTip')} onChange={(v) => change({ forkLength: v })} />
           <Num name="forkOffset" label={t('bikeframe.forkOffset')} unit="mm" min={0} step={1} value={draft.forkOffset} onChange={(v) => change({ forkOffset: v })} />
+          <Num name="wheelRadius" label={t('bikeframe.wheelRadius')} unit="mm" min={100} step={1} value={draft.wheelRadius} hintText={t('bikeframe.wheelRadiusTip')} onChange={(v) => change({ wheelRadius: v })} />
+          {ro ? <WizFacts testid="bikeframe-trail" rows={[[t('bikeframe.r.trail'), `${ro.trail} mm`], [t('bikeframe.r.wheelFlop'), `${ro.wheelFlop} mm`]]} /> : null}
           </WizSection>
         </div>
       ) : null}

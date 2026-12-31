@@ -110,7 +110,7 @@ describe('BodiesPanel', () => {
   it('a body has a clear coat slider, and a texture choice when the app has the online library', () => {
     const { p, r } = setup({ selected: ['@body:a'] });
     const group = r.container.querySelector('.body-look')!;
-    const coat = group.querySelector('input[id$="-cc"]') as HTMLInputElement;
+    const coat = group.querySelector('[data-path="clearcoat"] input') as HTMLInputElement;
     expect(coat.value).toBe('0');
     fireEvent.input(coat, { target: { value: '40' } });
     expect(p.onLook).toHaveBeenLastCalledWith('@body:a', { clearcoat: 0.4 });
@@ -122,7 +122,7 @@ describe('BodiesPanel', () => {
     const t2 = setup({ selected: ['@body:a'], rows: [row('@body:a', 'Panel', { look: { texture: { source: 'polyhaven', id: 'oak_plank', name: 'Oak Plank' } } })], library: lib });
     const box = t2.r.container.querySelector('[data-testid=body-texture]')!;
     expect(box.textContent).toContain('Oak Plank');
-    fireEvent.click(Array.from(box.querySelectorAll('button')).find((b) => b.textContent === 'Remove texture')!);
+    fireEvent.click(box.querySelector('[aria-label="Remove texture"]')!);
     expect(t2.p.onLook).toHaveBeenLastCalledWith('@body:a', { texture: undefined });
   });
   it('says that a texture shows only on a body that is not see-through', () => {

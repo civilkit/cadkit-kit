@@ -2,10 +2,18 @@
 // environment). The state lives in photoSettings.ts; PhotoPreview.tsx draws the overlay with these settings. Shown as the "Render"
 // left tab and opened automatically when Photo preview starts from the ribbon.
 import type { JSX } from 'preact';
+import { useRef, useState } from 'preact/hooks';
+import { Button, CheckField, EditorSection, Note, NumField, SegField, SelectField, SliderField } from '@kit/ui';
+import { CLIP_FORMATS, type ClipFormat } from '../motion/exportClip';
 import { lookStore } from '../appContext';
+import { LookEditor } from '../BodiesPanel';
+import type { BodyRow } from '../bodies';
+import type { LibraryControls } from '../SurfaceControls';
+import { copiedLook, identicalRows, type LookPatch } from './partLook';
 import { t } from '../i18n';
 import { useSignals } from '../useSignals';
-import { PHOTO_DEFAULTS, PHOTO_SPP, STUDIO_MIN_BLUR, photoPreviewOn, photoSettings, resetPhotoSettings, setPhotoPreview, setPhotoSettings, type PhotoSpp } from './photoSettings';
+import { PHOTO_DEFAULTS, PHOTO_SPP, STUDIO_MIN_BLUR, ownEnv, photoPart, photoPreviewOn, photoSettings, resetPhotoSettings, setPhotoPreview, setPhotoSettings, videoProgress, videoRequest, type PhotoEnv, type PhotoSpp, type VideoRequest } from './photoSettings';
+import { ENV_ACCEPT, GROUNDS, envBlob, type Ground } from './ground';
 import { DARK_PRESET, parseLook, type RenderLook } from './renderLook';
 import './render.css';
 
@@ -13,73 +21,137 @@ const sppText: Record<PhotoSpp, string> = { 8: 'photo.spp.fast', 16: 'photo.spp.
 const ev = (v: number): string => t('rprops.ev', { value: `${v > 0 ? '+' : ''}${v.toFixed(1)}` });
 const pct = (v: number): string => t('rprops.percent', { value: Math.round(v * 100) });
 
+/** The model's bodies, so that a part clicked in the preview can be given its own look here. */
+export interface RenderParts {
+  rows: BodyRow[];
+  /** face areas, to find the identical parts (asked only once a part is picked) */
+  areas(): ReadonlyMap<string, number>;
+  onLook(keys: string[], patch: LookPatch): void;
+  library?: LibraryControls;
+}
+
+/** The clicked part: its look, and the switch that gives the look to every part of the same shape. */
+function PartSection(p: { parts: RenderParts }): JSX.Element {
+  const [all, setAll] = useState<string | null>(null);   // the part "all identical" was ticked for: another click starts unticked
+  const key = photoPart.value;
+  const row = p.parts.rows.find((r) => r.key === key);
+  if (!row) return <p class="rprops-note" data-testid="rprops-part-hint">{t('rprops.part.hint')}</p>;
+  const same = identicalRows(p.parts.rows, row.key, p.parts.areas()).map((r) => r.key);
+  const together = all === row.key;
+  return (
+    <div class="rprops-part" data-testid="rprops-part">
+      <div class="rprops-sec-head">
+        <span class="rprops-sec-title">{row.name}</span>
+        <Button kind="ghost" testid="rprops-part-done" onClick={() => { photoPart.value = null; }}>{t('rprops.part.done')}</Button>
+      </div>
+      {same.length > 1 ? <CheckField name="allIdentical" label={t('rprops.part.all', { n: same.length })} value={together} onChange={(v) => {
+        setAll(v ? row.key : null);
+        // a part with no look of its own must not wipe the looks the others have
+        if (v && Object.keys(row.look).length) p.parts.onLook(same, copiedLook(row.look));
+      }} /> : null}
+      <LookEditor row={row} onLook={(patch) => p.parts.onLook(together ? same : [row.key], patch)} {...(p.parts.library ? { library: p.parts.library } : {})} />
+    </div>
+  );
+}
+
+/** A path-traced turntable or motion video of the view. */
+function VideoSection(p: { hasStudy: boolean }): JSX.Element {
+  const [o, setO] = useState<VideoRequest>({ source: 'turntable', seconds: 6, fps: 12, long: 1280, format: 'webm' });
+  const source = p.hasStudy ? o.source : 'turntable';
+  const busy = videoRequest.value !== null, at = videoProgress.value;
+  return (
+    <EditorSection id="render.video" title={t('rprops.video')} help={t('rprops.video.help')} defaultClosed>
+      <SegField name="video-source" value={source} choices={['turntable', 'motion'] as const} text={(c) => t(`rprops.video.${c}`)}
+        disabled={(c) => (c === 'motion' && !p.hasStudy ? t('rprops.video.noStudy') : null)} onChange={(v) => setO({ ...o, source: v })} />
+      {source === 'turntable' ? <NumField name="video-seconds" label={t('rprops.video.length')} unit="s" value={o.seconds} min={1} max={60} onChange={(v) => { if (typeof v === 'number' && v > 0) setO({ ...o, seconds: Math.min(60, v) }); }} /> : null}
+      <SelectField name="video-fps" label={t('rprops.video.fps')} value={String(o.fps)} options={[['12', '12'], ['24', '24']]} onChange={(v) => setO({ ...o, fps: v === '24' ? 24 : 12 })} />
+      <SelectField name="video-size" label={t('rprops.video.size')} value={String(o.long)} options={[['1280', '1280 px'], ['1920', '1920 px']]} onChange={(v) => setO({ ...o, long: v === '1920' ? 1920 : 1280 })} />
+      <SelectField name="video-format" label={t('rprops.video.format')} value={o.format} options={CLIP_FORMATS.map((f) => [f, t(`motion.clip.fmt.${f}`)])} onChange={(v) => setO({ ...o, format: v as ClipFormat })} />
+      {busy ? (
+        <>
+          <Note id="video-progress">{at ? t(`rprops.video.${at.phase}`, { n: Math.min(at.of, at.done + 1), of: at.of }) : t('photo.working')}</Note>
+          <Button act="cancel-video" onClick={() => { videoRequest.value = null; }}>{t('rprops.video.cancel')}</Button>
+        </>
+      ) : <Button kind="primary" act="render-video" onClick={() => { videoRequest.value = { ...o, source }; }}>{t('rprops.video.go')}</Button>}
+    </EditorSection>
+  );
+}
+
+/** Light the preview with an HDRI file of the user's (it stays in this session only). */
+function loadEnv(file: File): void {
+  let blob: Blob;
+  try { blob = envBlob(file); } catch { return; }   // the picker only offers .hdr and .exr
+  if (ownEnv.value) URL.revokeObjectURL(ownEnv.value.url);
+  ownEnv.value = { name: file.name, url: URL.createObjectURL(blob) };
+  setPhotoSettings({ env: 'file', backdropBlur: 0 });
+}
+
+function LoadHdri(): JSX.Element {
+  const picker = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button act="load-hdri" title={t('rprops.env.loadTip')} onClick={() => picker.current?.click()}>{t('rprops.env.load')}</Button>
+      <input ref={picker} type="file" hidden data-testid="rprops-hdri-file" accept={ENV_ACCEPT} onChange={(e) => {
+        const input = e.currentTarget as HTMLInputElement, file = input.files?.[0];
+        if (file) loadEnv(file);
+        input.value = '';   // the same file can be picked again
+      }} />
+    </>
+  );
+}
+
 /** The "Rendering properties" panel body (left tab Render). */
-export function RenderPanel(): JSX.Element {
-  useSignals(() => { photoPreviewOn.value; photoSettings.value; lookStore.look.value; });
+export function RenderPanel(props: { parts?: RenderParts; hasStudy?: boolean }): JSX.Element {
+  useSignals(() => { photoPreviewOn.value; photoSettings.value; photoPart.value; videoRequest.value; videoProgress.value; ownEnv.value; lookStore.look.value; });
+  const own = ownEnv.value;
   const on = photoPreviewOn.value, s = photoSettings.value;
   const env = lookStore.look.value.environment ?? null;
   const pickLook = (v: RenderLook): void => {
     if (v === 'dark') setPhotoSettings({ ...DARK_PRESET, look: 'dark', env: 'studio' });
-    else setPhotoSettings({ exposureEv: PHOTO_DEFAULTS.exposureEv, envIntensity: PHOTO_DEFAULTS.envIntensity, backdropBlur: PHOTO_DEFAULTS.backdropBlur, floorShadow: PHOTO_DEFAULTS.floorShadow, env: PHOTO_DEFAULTS.env, look: 'studio' });
+    else setPhotoSettings({ exposureEv: PHOTO_DEFAULTS.exposureEv, envIntensity: PHOTO_DEFAULTS.envIntensity, backdropBlur: PHOTO_DEFAULTS.backdropBlur, ground: PHOTO_DEFAULTS.ground, env: PHOTO_DEFAULTS.env, look: 'studio' });
   };
   return (
     <div class="rprops" data-testid="render-panel">
       <div class="rprops-head">
         <span class="rprops-title">{t('rprops.title')}</span>
-        <button type="button" class="rprops-btn" data-testid="rprops-reset" onClick={() => resetPhotoSettings()}>{t('rprops.reset')}</button>
+        <Button kind="ghost" testid="rprops-reset" onClick={() => resetPhotoSettings()}>{t('rprops.reset')}</Button>
       </div>
       <div class="rprops-sec-head">
         <span class="rprops-sec-title">{t('photo.panel.title')}</span>
         {on
-          ? <button type="button" class="rprops-btn" data-testid="rprops-stop" onClick={() => setPhotoPreview(false)}>{t('photo.close')}</button>
-          : <button type="button" class="rprops-btn ok" data-testid="rprops-start" onClick={() => setPhotoPreview(true)}>{t('photo.start')}</button>}
+          ? <Button testid="rprops-stop" onClick={() => setPhotoPreview(false)}>{t('photo.close')}</Button>
+          : <Button kind="primary" testid="rprops-start" onClick={() => setPhotoPreview(true)}>{t('photo.start')}</Button>}
       </div>
       {on ? null : <p class="rprops-note">{t('photo.panel.off')}</p>}
-      <label class="rprops-row" title={t('rprops.lookTip')}>
-        <span>{t('rprops.look')}</span>
-        <select data-testid="rprops-look" aria-label={t('rprops.look')} value={s.look} onChange={(e) => pickLook(parseLook((e.currentTarget as HTMLSelectElement).value))}>
-          <option value="studio">{t('rprops.look.studio')}</option>
-          <option value="dark">{t('rprops.look.dark')}</option>
-        </select>
-      </label>
-      <label class="rprops-row">
-        <span>{t('photo.quality')}</span>
-        <select data-testid="rprops-spp" aria-label={t('photo.quality')} value={String(s.spp)} onChange={(e) => setPhotoSettings({ spp: Number((e.currentTarget as HTMLSelectElement).value) as PhotoSpp })}>
-          {PHOTO_SPP.map((n) => <option key={n} value={String(n)}>{t(sppText[n])}</option>)}
-        </select>
-      </label>
-      <label class="rprops-row" title={t('rprops.resolutionTip')}>
-        <span>{t('rprops.resolution')}</span>
-        <select data-testid="rprops-resolution" aria-label={t('rprops.resolution')} value={s.resolution} onChange={(e) => setPhotoSettings({ resolution: (e.currentTarget as HTMLSelectElement).value === 'fast' ? 'fast' : 'display' })}>
-          <option value="display">{t('rprops.resolution.display')}</option>
-          <option value="fast">{t('rprops.resolution.fast')}</option>
-        </select>
-      </label>
-      <label class="rprops-range">
-        <span>{t('rprops.exposure')}</span><em data-testid="rprops-exposure-val">{ev(s.exposureEv)}</em>
-        <input type="range" data-testid="rprops-exposure" aria-label={t('rprops.exposure')} min={-2} max={2} step={0.1} value={String(s.exposureEv)} onInput={(e) => setPhotoSettings({ exposureEv: Number((e.currentTarget as HTMLInputElement).value) })} />
-      </label>
-      <label class="rprops-range">
-        <span>{t('rprops.envIntensity')}</span><em data-testid="rprops-env-val">{pct(s.envIntensity)}</em>
-        <input type="range" data-testid="rprops-env-intensity" aria-label={t('rprops.envIntensity')} min={0.2} max={2} step={0.05} value={String(s.envIntensity)} onInput={(e) => setPhotoSettings({ envIntensity: Number((e.currentTarget as HTMLInputElement).value) })} />
-      </label>
-      <label class="rprops-range" title={s.env === 'studio' && s.look === 'studio' ? t('rprops.backdropBlurTip') : undefined}>
-        <span>{t('rprops.backdropBlur')}</span><em data-testid="rprops-blur-val">{pct(s.backdropBlur)}</em>
-        <input type="range" data-testid="rprops-blur" aria-label={t('rprops.backdropBlur')} min={s.env === 'studio' && s.look === 'studio' ? STUDIO_MIN_BLUR : 0} max={1} step={0.05} value={String(s.backdropBlur)} onInput={(e) => setPhotoSettings({ backdropBlur: Number((e.currentTarget as HTMLInputElement).value) })} />
-      </label>
-      <label class="rprops-check">
-        <input type="checkbox" data-testid="rprops-floor" checked={s.floorShadow} onChange={(e) => setPhotoSettings({ floorShadow: (e.currentTarget as HTMLInputElement).checked })} />
-        <span>{t('rprops.floorShadow')}</span>
-      </label>
+      {on && props.parts ? <PartSection parts={props.parts} /> : null}
+      <SelectField name="look" testid="rprops-look" label={t('rprops.look')} title={t('rprops.lookTip')} value={s.look}
+        options={[['studio', t('rprops.look.studio')], ['dark', t('rprops.look.dark')]]} onChange={(v) => pickLook(parseLook(v))} />
+      <SelectField name="spp" testid="rprops-spp" label={t('photo.quality')} value={String(s.spp)} options={PHOTO_SPP.map((n) => [String(n), t(sppText[n])])} onChange={(v) => setPhotoSettings({ spp: Number(v) as PhotoSpp })} />
+      <SelectField name="resolution" testid="rprops-resolution" label={t('rprops.resolution')} title={t('rprops.resolutionTip')} value={s.resolution}
+        options={[['display', t('rprops.resolution.display')], ['fast', t('rprops.resolution.fast')]]} onChange={(v) => setPhotoSettings({ resolution: v === 'fast' ? 'fast' : 'display' })} />
+      <SliderField name="exposure" testid="rprops-exposure" textId="rprops-exposure-val" label={t('rprops.exposure')} min={-2} max={2} step={0.1} value={s.exposureEv} text={ev(s.exposureEv)} onInput={(v) => setPhotoSettings({ exposureEv: v })} />
+      <SliderField name="envIntensity" testid="rprops-env-intensity" textId="rprops-env-val" label={t('rprops.envIntensity')} min={0.2} max={2} step={0.05} value={s.envIntensity} text={pct(s.envIntensity)} onInput={(v) => setPhotoSettings({ envIntensity: v })} />
+      <SliderField name="backdropBlur" testid="rprops-blur" textId="rprops-blur-val" label={t('rprops.backdropBlur')} title={s.env === 'studio' && s.look === 'studio' ? t('rprops.backdropBlurTip') : undefined}
+        min={s.env === 'studio' && s.look === 'studio' ? STUDIO_MIN_BLUR : 0} max={1} step={0.05} value={s.backdropBlur} text={pct(s.backdropBlur)} onInput={(v) => setPhotoSettings({ backdropBlur: v })} />
+      <SelectField name="ground" testid="rprops-ground" label={t('rprops.ground')} value={s.ground} options={GROUNDS.map((g) => [g, t(`rprops.ground.${g}`)])} onChange={(v) => {
+        const ground = v as Ground;
+        setPhotoSettings({ ground, ...(ground === 'hdri' ? { backdropBlur: 0 } : {}) });   // a blurred floor is no floor (the studio keeps its least blur)
+      }} />
+      <CheckField name="dof" testid="rprops-dof" label={t('rprops.dof')} value={s.dof} onChange={(v) => setPhotoSettings({ dof: v })} />
+      {s.dof ? (
+        <>
+          <SliderField name="dofBlur" testid="rprops-dof-blur" textId="rprops-dof-val" label={t('rprops.dofBlur')} min={0.01} max={0.2} step={0.01} value={s.dofBlur} text={pct(s.dofBlur)} onInput={(v) => setPhotoSettings({ dofBlur: v })} />
+          <Note>{t('rprops.dofTip')}</Note>
+        </>
+      ) : null}
       {s.look === 'dark' ? null : (
-        <label class="rprops-row">
-          <span>{t('rprops.environment')}</span>
-          <select data-testid="rprops-env" aria-label={t('rprops.environment')} value={s.env} onChange={(e) => setPhotoSettings({ env: (e.currentTarget as HTMLSelectElement).value === 'scene' ? 'scene' : 'studio' })}>
-            <option value="studio">{t('rprops.env.studio')}</option>
-            <option value="scene" disabled={!env}>{env ? t('rprops.env.scene', { name: env.name ?? env.id }) : t('rprops.env.none')}</option>
-          </select>
-        </label>
+        <SelectField name="environment" testid="rprops-env" label={t('rprops.environment')} value={s.env} onChange={(v) => setPhotoSettings({ env: v as PhotoEnv })}
+          options={[['studio', t('rprops.env.studio')],
+            env ? ['scene', t('rprops.env.scene', { name: env.name ?? env.id })] : ['scene', t('rprops.env.none'), t('rprops.env.none')],
+            ...(own ? [['file', t('rprops.env.file', { name: own.name })] as [string, string]] : [])]} />
       )}
+      {s.look === 'dark' ? null : <LoadHdri />}
+      {on ? <VideoSection hasStudy={!!props.hasStudy} /> : null}
       <p class="rprops-note">{t('rprops.adjustNote')}</p>
     </div>
   );

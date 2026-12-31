@@ -1343,7 +1343,13 @@ html[data-resizing="corner"], html[data-resizing="corner"] * { cursor: nwse-resi
 .body-vol { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .body-look { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
 .body-look-title { font-weight: 600; }
-.body-field { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+.body-look .fedit-fld input[type="color"] { width: 34px; height: 24px; padding: 1px; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--panel-2); cursor: pointer; }
+/* a slider and its value (SliderField) */
+.fedit-range { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fedit-range input[type="range"] { flex: 1 1 auto; min-width: 0; width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.fedit-range output { flex: none; min-width: 3.6em; text-align: right; color: var(--text-2); font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
+/* dropdowns of the shared fields outside a .fedit card */
+.rprops .fedit-fld select, .body-look .fedit-fld select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-2); min-width: 0; width: 100%; background: var(--panel); color: inherit; box-sizing: border-box; text-overflow: ellipsis; }
 .bodies-hint { color: var(--text-2); font-size: var(--fs-2); }
 
 /* ---- sketch Text panel ---- */
@@ -3101,3 +3107,36 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .set-accent-ctl { display: inline-flex; align-items: center; gap: 8px; }
 .set-accent input[type="color"] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-1); background: none; cursor: pointer; }
 .set-accent .set-hint { color: var(--text-2); font-size: var(--fs-2); }
+
+/* Stress analysis panel (fea/FeaPanel.tsx): floats at the right of the view, the foot of it on a phone */
+.fea-panel { display: flex; flex-direction: column; overflow: hidden; }
+.fea-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fea-panel > .panel-card { min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.fea-body { overflow: auto; min-height: 0; }
+.fea-load { display: flex; flex-direction: column; gap: 8px; }
+.fea-load + .fea-load { border-top: 1px solid var(--line); padding-top: 8px; }
+.fea-faces { display: flex; flex-wrap: wrap; gap: 4px; }
+.fea-face { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 8px; border-radius: 9px; outline: 1px solid var(--line); }
+.fea-face .btn { min-height: 0; padding: 0 4px; }
+.fea-body code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fea-bar { height: 12px; border-radius: 3px; outline: 1px solid var(--line); }
+/* the Render panel's own rows: label above, control the full width, so a dropdown shows its whole choice and a slider has its travel */
+.rprops > .fedit-fld:not(.bool) { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+/* the texture block (SurfaceControls.tsx): picture and name, a row per map, then the sliders */
+.tex-block { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; min-width: 0; }
+.tex-row { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 30px; }
+.tex-main { gap: 4px; }
+.tex-thumb { flex: none; width: 32px; height: 32px; object-fit: cover; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--panel-2); box-sizing: border-box; }
+.tex-thumb.small { width: 28px; height: 28px; }
+.tex-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tex-main .btn, .tex-maprow .btn { flex: none; }
+/* icon buttons and Change stay narrow, so the name keeps room on a 260px card */
+.tex-main .btn { padding-left: 8px; padding-right: 8px; }
+.tex-main .btn.ghost, .tex-maprow .btn.ghost { padding: 4px 3px; min-width: 0; }
+.tex-label { flex: 0 0 38%; min-width: 100px; color: var(--text-2); white-space: nowrap; }
+.tex-ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tex-menu { position: relative; display: inline-flex; flex: none; }
+/* under its button, not at the pointer: the popover it sits in would offset a fixed menu */
+.tex-menu .ctx-menu { position: absolute; left: auto !important; top: 100% !important; right: 0; white-space: nowrap; }
+.display-pop .texture-picker { padding: 0 8px; }
+.display-pop .tex-block .fedit-fld:not(.bool), .display-pop .tex-label { font-size: inherit; }

@@ -306,7 +306,52 @@ export function useTreePanel(deps: TreePanelDeps) {
   motionState.attach({
     doc: (doc as { name?: string } | null)?.name, docKey: motionDocKey((doc?.features ?? []) as never), kernel: askMotionKernel(), features: (doc?.features ?? []) as never, motion: (doc as { motion?: unknown } | null)?.motion,
     solve: (poses, o) => controller.solvePoses(poses, o), sweep: (req) => controller.sweepDriver(req), components: () => controller.components(),
+    upAxis: () => app.viewport?.getUpAxis() ?? 'z',
+    bodyMeshes: () => {
+      const m = app.lastBody?.mesh;
+      if (!m || !m.positions.length || !m.triFace.length) return {};
+      const ins = insertIds(doc as never);
+      const faceComp = m.faceIds.map((f) => componentOfName(f, ins));
+      const buckets = new Map<string, number[]>();
+      for (let t = 0; t < m.triFace.length; t++) {
+        const cid = faceComp[m.triFace[t]!] ?? null;
+        if (!cid) continue;
+        let arr = buckets.get(cid);
+        if (!arr) { arr = []; buckets.set(cid, arr); }
+        const b = t * 9;
+        for (let k = 0; k < 9; k++) arr.push(m.positions[b + k]!);
+      }
+      const out: Record<string, { positions: Float32Array; indices: Uint32Array }> = {};
+      for (const [cid, arr] of buckets) {
+        const positions = new Float32Array(arr);
+        const n = positions.length / 3;
+        const indices = new Uint32Array(n);
+        for (let i = 0; i < n; i++) indices[i] = i;
+        out[cid] = { positions, indices };
+      }
+      return out;
+    },
+    measureFaces: async (names) => {
+      if (!names.length) return {};
+      try {
+        const m = await controller.measure(names.map((id) => ({ kind: 'face', id })));
+        const items = m?.items ?? [];
+        const out: Record<string, { surface?: string; center?: number[]; axis?: number[]; normal?: number[]; radius?: number }> = {};
+        for (let i = 0; i < names.length; i++) {
+          const it = items[i];
+          if (it) out[names[i]!] = it;
+        }
+        return out;
+      } catch {
+        return {};
+      }
+    },
     nameOf: (id) => String((doc?.features.find((f) => f.id === id) as { name?: string } | undefined)?.name ?? id),
+    materialOf: (id) => {
+      const f = doc?.features.find((x) => x.id === id) as { part?: { material?: string }; material?: string } | undefined;
+      return f?.part?.material ?? f?.material ?? (doc as { material?: string } | null)?.material ?? null;
+    },
+    docMaterial: (doc as { material?: string } | null)?.material ?? null,
     show: (ids) => { const ins = insertIds(doc as never); const names = (controller.bodyFaces()?.faceIds ?? []).filter((n) => ids.includes(componentOfName(n, ins) ?? '')); store.mode.value = 'face'; app.viewport?.setPickMode('face'); store.select(names); app.viewport?.frameNames(names); },
     clip: {
       // show a pose and draw it now (the clip export reads the canvas right after)

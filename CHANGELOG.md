@@ -4,6 +4,21 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.71 - 2026-12-31
+
+- **SolidWorks import.** A step that cannot be read is now kept as the file's own solid and the steps after it stay editable. More free-form parts come in as closed solids, and the import message says how many steps were kept.
+- **Physics in the Motion tab.** Drop, bounce and collide the parts of an assembly, or drive a mated mechanism with a motor; Reset puts everything back. Density, friction and bounce follow each part's material and save in the part file, concave parts keep their openings, Limits mates hold at their stops, and any run can be baked into a Motion study to scrub or export as a clip. It is for seeing how things move, not for engineering figures.
+
+- **Trail in the Bicycle frame wizard.** Trail and wheel flop show under the fork sizes and update with head angle, fork offset and front wheel radius.
+- **Stress check with your own loads.** Evaluate > Stress: pick the held faces, push on others with a force or pressure, and see stress, safety factor and movement. Loads cover whole faces, and peaks can read high at sharp corners and held edges.
+- **A tidier Texture block.** A texture now shows its picture, name and maps together, and one normal or roughness map can be taken off by itself.
+- **Grounds and your own lighting in Photo preview.** Stand the part on a white or dark floor or in the environment itself, and load your own HDRI.
+- **Textures without the grid.** Tick Hide the repeat pattern under a texture so large surfaces stop showing the same spots in rows.
+- **Ray-traced videos.** In Photo preview, save a turntable or a motion study as a video.
+- **One look for all identical parts.** Tick All identical parts in Photo preview to colour every copy at once.
+- **Change a part's look from the render.** Click a part in Photo preview to change its colour, finish or texture there.
+- **Depth of field in Photo preview.** Switch it on and click a part to focus on it. A click on the preview no longer selects anything or brings up buttons over the picture.
+
 ## 0.8.70 - 2026-12-31
 
 - **Suspension and steering.** In the Motion tab, move a double wishbone through its travel and steering, with camber, caster and toe curves and the force in each link. Try the sample, or pick the points on your own assembly.

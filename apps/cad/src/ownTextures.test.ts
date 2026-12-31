@@ -38,6 +38,8 @@ describe('own textures', () => {
     await own.addMap(id, 'normal');
     await own.addMap(id, 'rough');
     expect(mapsOfOwn(own.list()[0]!)).toEqual({ map: 'data:image/jpeg;base64,AQID', normal: 'data:image/png;base64,AQID', rough: 'data:image/png;base64,AQID' });
+    own.removeMap(id, 'normal');
+    expect(mapsOfOwn(own.list()[0]!)).toEqual({ map: 'data:image/jpeg;base64,AQID', rough: 'data:image/png;base64,AQID' });
     own.remove(id);
     expect(own.list()).toEqual([]);
   });

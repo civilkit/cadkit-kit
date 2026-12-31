@@ -60,6 +60,7 @@ export default defineConfig(({ command }) => ({
       '@kit/script': here('./packages/script/src/index.ts'),
       '@kit/skill': here('./packages/skill/src/index.ts'),
       '@kit/motion': here('./packages/motion/src/index.ts'),
+      '@kit/physics': here('./packages/physics/src/index.ts'),
       '@kit/catalog': here('./packages/catalog/src/index.ts'),
       '@kit/ui': here('./packages/ui/src/index.ts'),
       '@kit/agent-tools': here('./packages/agent-tools/src/index.ts'),

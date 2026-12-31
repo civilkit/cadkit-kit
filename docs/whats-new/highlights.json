@@ -1,4 +1,36 @@
 {
+  "0.8.71": [
+    {
+      "id": "stress-loads",
+      "title": "Stress check with your own loads",
+      "blurb": "Evaluate > Stress: pick the faces that are held and where it is pushed, then see stress colours, movement and the safety factor."
+    },
+    {
+      "id": "physics-bounce",
+      "title": "Physics in the Motion tab",
+      "blurb": "Drop, bounce and collide the parts of an assembly, or drive a mated mechanism with a motor."
+    },
+    {
+      "id": "render-part-look",
+      "title": "Change a part's look from the render",
+      "blurb": "Click a part in Photo preview to change its colour and finish, or all identical parts at once. Depth of field focuses on what you click."
+    },
+    {
+      "id": "render-grounds",
+      "title": "Grounds and your own lighting",
+      "blurb": "Stand the part on a white or dark gloss floor, or light it with your own environment picture."
+    },
+    {
+      "id": "render-video",
+      "title": "Ray-traced videos",
+      "blurb": "Save a turntable or a motion study as a ray-traced video."
+    },
+    {
+      "id": "bike-trail",
+      "title": "Trail in the Bicycle frame wizard",
+      "blurb": "Trail and wheel flop update as you change the head angle and fork offset."
+    }
+  ],
   "0.8.70": [
     {
       "id": "suspension",

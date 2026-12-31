@@ -13,6 +13,10 @@ export interface MaterialDef {
   category: string;
   /** kg/m3 */
   density: number;
+  /** typical kinetic/static friction coefficient (dimensionless, optional override of category default) */
+  friction?: number;
+  /** typical coefficient of restitution 0..1 (optional override of category default) */
+  restitution?: number;
   /** default display colour, #rrggbb */
   color: string;
   /** Young's modulus, GPa */
@@ -179,6 +183,36 @@ export function findMaterial(name: string | undefined | null, custom?: MaterialD
 export function densityGcm3(name: string | undefined | null): number | null {
   const d = findMaterial(name)?.density;
   return d === undefined ? null : d / 1000;
+}
+
+const CATEGORY_CONTACT: Record<string, { friction: number; restitution: number }> = {
+  Steel: { friction: 0.42, restitution: 0.50 },
+  Aluminium: { friction: 0.45, restitution: 0.48 },
+  'Copper alloys': { friction: 0.40, restitution: 0.45 },
+  Titanium: { friction: 0.36, restitution: 0.52 },
+  'Cast iron': { friction: 0.40, restitution: 0.42 },
+  Plastics: { friction: 0.35, restitution: 0.45 },
+  Wood: { friction: 0.45, restitution: 0.35 },
+  Rubber: { friction: 0.85, restitution: 0.75 },
+  Glass: { friction: 0.25, restitution: 0.65 },
+  Concrete: { friction: 0.65, restitution: 0.40 },
+};
+
+const DEFAULT_PHYSICS = { density: 2700, friction: 0.50, restitution: 0.35 } as const;
+
+/** Rigid-body physics properties (density in kg/m3, friction, restitution) derived from the material catalogue. */
+export function materialPhysics(
+  nameOrDef: string | MaterialDef | undefined | null,
+  custom?: MaterialDef[],
+): { density: number; friction: number; restitution: number } {
+  const def = typeof nameOrDef === 'string' ? findMaterial(nameOrDef, custom) : (nameOrDef ?? null);
+  if (!def) return { ...DEFAULT_PHYSICS };
+  const cat = CATEGORY_CONTACT[def.category] ?? DEFAULT_PHYSICS;
+  return {
+    density: def.density,
+    friction: def.friction ?? cat.friction,
+    restitution: def.restitution ?? cat.restitution,
+  };
 }
 
 /** Filter by a search text (name, category, standard, grade or region; every word must match) and group by category in catalogue order. */

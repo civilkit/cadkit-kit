@@ -90,3 +90,10 @@ A contact set is a named group of bodies that Motion checks against each other f
 
 - [Assemblies and mates](assemblies.md)
 - [Checks and diagnostics](../analysis/checks.md)
+
+## Physics
+
+**Physics** in the Motion panel plays the assembly under gravity: parts fall, collide and bounce, and **Reset** puts them back where the model has them (nothing in the file changes). Tick **Fixed** on parts that should not move, **Ground plane** to give the rest something to land on, and set **Bounce** per part before you press **Play**. With **Use assembly mates** on, mated parts stay joined and **Drive motor** turns the first hinge. Gravity follows the document's up direction.
+
+It is for seeing how things move. Contact, friction and bounce are approximate (the squash of a bouncing ball is drawn only in Z-up files), mated parts do not collide with each other, and the figures are not for engineering use.
+

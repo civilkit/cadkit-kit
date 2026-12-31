@@ -44,6 +44,7 @@ export const filesEn = {
   'files.sldprt.history': 'Opened {name} (SolidWorks) with its feature history: {features} features, {faces} faces, in the folder "{folder}". Switch the folder off to see the plain imported body.',
   'files.sldprt.historyPartial': 'Opened {name} (SolidWorks): {features} features rebuilt from its history, in the folder "{folder}"; the rest of the file is imported as one body. The final body is the file\'s own, so edits to the rebuilt features will not change it. Switch the folder off to see the plain imported body.',
   'files.sldprt.reading': 'Opening {name} (SolidWorks)',
+  'files.sldprt.kept': '{kept} of its {total} steps could not be read back and are kept as imported: each still follows an edit before it where it can, and shows an error where it cannot.',
   'files.sldprt.history.stage': 'Rebuilding the feature history of {name}',
   'files.sldprt.checking': 'Checking the rebuilt part of {name}',
   'files.sldprt.body': 'Making {name} an editable body',

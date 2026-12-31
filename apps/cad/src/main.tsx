@@ -67,7 +67,6 @@ import { PrintPlateDialog } from './PrintPlateDialog';
 import { RenderDialog } from './render/RenderDialog';
 import { renderInputOf, type RenderInput } from './render/renderInput';
 import { PhotoPreview } from './render/PhotoPreview';
-import { RenderPanel } from './render/RenderPanel';
 import { photoPreviewOn, setPhotoPreview } from './render/photoSettings';
 import { buildCommands, matchShortcut, EXPORT_KINDS, MESH_EXPORT_KINDS, type ExportKind } from './commands';
 import { useTreeInteraction } from './useTreeInteraction';
@@ -605,7 +604,7 @@ function App() {
     washerEditor, washerWiz,
   });
   const {
-    bodiesPanel, bodyRows, catalog, catalogPanel, chatPanel, inspector, libraryActions, scriptPanel, setBodyField, setHiddenBodies,
+    bodiesPanel, bodyRows, catalog, catalogPanel, chatPanel, inspector, libraryActions, renderPanel, scriptPanel, setBodyField, setHiddenBodies,
     showCatalog, showChat, showScript, showVariables, variablesPanel, viewOnlyImp,
   } = usePanels({
     codeMode, doc, edit, feature, guarded, leftTab, load, navPrefs, openBearing, openCase, openFastener, openKnurl, openPropeller,
@@ -623,7 +622,7 @@ function App() {
     guard, guardedAll, histFilter, holeSketchRef, impWiz, infoEntries, inspect, inspector, installEv, isDirty, kindDlg, knurlWiz, leftBody,
     leftTab, load, lookNormal, markClean, markMode, meshDlg, meshPick, meshSolid, meshWiz, navPrefs, neutralHint, outliner, phone,
     planePick, pluginRegistry, pluginWiz, previewIsChecking, problemPoke, propWiz, records, redefinePlaneRef, redraw, refHover, refSel,
-    repairImport, reportOpen, screwWiz, scriptPanel, selectFailed, selectTool, selectedFace, setAlertsOpen, setCodeMode,
+    renderPanel, repairImport, reportOpen, screwWiz, scriptPanel, selectFailed, selectTool, selectedFace, setAlertsOpen, setCodeMode,
     setConstructionMode, setDocList, setDragging, setDrawerTab, setDrawingOpen, setHistFilter, setImportReport, setInstallEv, setLeftTab,
     setPalette, setPlanePick, setReportOpen, setSettings, setSheet, setSheetSnap, setSketchPrefs, setTab, setUpdate, settings, sheet,
     sheetUi, showFree, sk3dWiz, sketchCommandsRef, sketchControls, sketchPrefs, sketchToolId, sketching, springWiz, startNewSketch,

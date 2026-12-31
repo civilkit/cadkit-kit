@@ -114,3 +114,17 @@ describe('bicycle frame rules', () => {
     expect(sk.lines.find((q) => q.id === 'csL')!.b).toBe('axleL');
   });
 });
+
+describe('trail and wheel flop', () => {
+  const at = (patch: Partial<BikeFrameParams>) => bikeFrameReadout({ ...D, ...patch });
+  it('matches figures worked by hand: (R cos HA - offset) / sin HA, flop = trail sin HA cos HA', () => {
+    // 72 deg, 45 mm, R 336: (103.830 - 45) / 0.951057 = 61.86; x 0.951057 x 0.309017 = 18.18
+    expect(at({ headAngle: 72, forkOffset: 45, wheelRadius: 336 })).toMatchObject({ trail: 62, wheelFlop: 18 });
+    // 73 deg, 43 mm, R 340: (99.406 - 43) / 0.956305 = 58.98; x 0.956305 x 0.292372 = 16.49
+    expect(at({ headAngle: 73, forkOffset: 43, wheelRadius: 340 })).toMatchObject({ trail: 59, wheelFlop: 16 });
+  });
+  it('is negative when the offset puts the contact patch ahead of the steering axis, and a wheel radius must be above zero', () => {
+    expect(at({ headAngle: 72, forkOffset: 140, wheelRadius: 336 }).trail).toBeLessThan(0);
+    expect(bikeFrameIssue({ ...D, wheelRadius: 0 })).toEqual({ code: 'size', arg: 'wheelRadius' });
+  });
+});

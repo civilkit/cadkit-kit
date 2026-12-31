@@ -1,7 +1,8 @@
 // The viewport area (#vp): the canvas host and everything layered over it (selection list, sketch chrome,
 // tool rail, HUD overlays, undo card, motion timeline, notices), moved out of main.tsx's JSX return.
 import { MODE_FILTER } from '@kit/store';
-import { faceChipsShown } from './faceChips';
+import { faceChipsShown, selectionBarShown } from './faceChips';
+import { photoPreviewOn } from './render/photoSettings';
 import { SelectionList } from './select/SelectionList';
 import { FilterMenu } from './select/FilterMenu';
 import { toolbarArrows } from './toolbarArrows';
@@ -20,6 +21,7 @@ import { QuickMeasure } from './inspect/QuickMeasure';
 import { pyPreview } from './files/pycadPreview';
 import { DisplayMenu } from './DisplayMenu';
 import { AnalysisLegend } from './AnalysisControls';
+import { FeaHost } from './fea/FeaHost';
 import { ContinuityBar } from './ContinuityBar';
 import { NetBar } from './NetBar';
 import { FaceDots, FaceHistoryPopover } from './FaceHistoryUi';
@@ -58,7 +60,7 @@ import { MotionTimeline } from './motion/MotionTimeline';
 import { PosedBadge } from './motion/PosedBadge';
 import { layout } from './layoutMode';
 import { SafeStartCard } from './appChrome';
-import { analysisStore, app, bodyRowsFor, busyNote, continuityStore, controller, faceHistoryStore, netStore, fontsApi, importing, lookStore, motionState, shaderStore, store, tabSet } from './appContext';
+import { analysisStore, feaStore, app, bodyRowsFor, busyNote, continuityStore, controller, faceHistoryStore, netStore, fontsApi, importing, lookStore, motionState, shaderStore, store, tabSet } from './appContext';
 import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
 import type { AnalysisOptions, Appearance, PickMode } from '@kit/viewport';
 import type { AnnotationItem } from './SketchAnnotations';
@@ -254,7 +256,7 @@ export interface ViewportAreaProps {
 export function ViewportArea(props: ViewportAreaProps) {
   useEffect(() => syncOwnTextures());   // after each redraw: a picture added, undone or opened with another part is loaded again
   const { addUnderlay, an, annotItems, appearance, applyDraft, autoPick, bodyNameOf, boxOn, boxRect, calib, calibrateApply, changeGroundSpacing, changeUnderlay, checkEquation, chooseAutoPick, chrome, commands, compAppearances, conTip, conTipOver, coordBox, defineParam, dimEdit, dimEditEvent, dimMenu, dimTabKey, doc, dragDim, dropDim, editingFeature, editingId, editingNow, editor, editorCard, editorCardLeft, editorGone, emptyPart1, entityFieldEvent, entityOut, eqResultRef, fhData, fhOn, fhOpen, fieldEvent, fieldSeed, finishEditingPart, flipDim, groundSpacing, handles, hid, holeCorner, holeSketchRef, host, hotConstraint, hoverConstraint, hoverFocusTimer, hoverRef, hoverTip, inspect, lastPosRef, lay, left, lk, mateMenu, offsetFace, offsetVal, ortho, partName, phone, phoneOrTablet, pickingPath, placeConTip, placeCornerHolesInSketch, placeTyped, planePick, quickText, railKind, redefinePlaneRef, redraw, refPlane, refSel, reportOpen, rev, right, rightMode, runDimMenu, runMateMenu, runTool, selComp, selConstraint, selIcons, selectConstraintTargets, selectEntity, selectTool, selectedEquation, selectedFace, selectedPlaneFeature, selectedText, setBodyField, setCalib, setConTip, setCoordBox, setDimMenu, setFilter, setHotConstraint, setMateMenu, setMode, setOffsetFace, setOffsetVal, setPlanePick, setRefHover, setReportOpen, setSelConstraint, setUnderlayOpen, sketchAtOffset, sketchBar, sketchDraftNow, sketchHint, sketchPrefs, sketchToolId, sketchToolRef, sketching, stNow, startDimEdit, startEditing, startNewSketch, subdEdit, tab, textEdit, textPickKindRef, textPickRef, ti, toggleBox, toggleDriven, toggleProjection, toolOut, toolStateRef, tri, ulNow, underlayOpen, updatePrefs, useMatColour, viewRail, viewTick, writeUnderlays, ws } = props;
-  const chips = faceChipsShown({ sketching: !!sketching, editing: !!editingNow, picking: !!pickingPath, planePick, measuring: inspect.measuring });
+  const chips = faceChipsShown({ sketching: !!sketching, editing: !!editingNow, picking: !!pickingPath, planePick, measuring: inspect.measuring, rendering: photoPreviewOn.value });
   return (
     <>
       <div id="vp" ref={host}>
@@ -271,6 +273,7 @@ export function ViewportArea(props: ViewportAreaProps) {
           onRemove={(n) => store.select(store.selection.value.filter((x) => x !== n))} onHover={(n) => app.viewport?.setHover(n, true)}
           onBodyName={bodyNameOf} onReveal={(n) => rev.show(n)} canReveal={(n) => rev.canShow(n)} hidden={!!pickingPath} /> : null}
         <AnalysisLegend legend={analysisStore.legend.value} />
+        {feaStore.state.value.open && !sketching && !(editorCard && editingNow) ? <FeaHost doc={doc} partKey={tabSet.activeId + ':' + partName} left={editorCardLeft} /> : null}
         {fhOn && fhData && !sketching ? <FaceDots dots={fhData.dots} place={(d) => { const p = app.viewport?.projectToClient(d.at, d.normal); return p ? { x: p.x, y: p.y, show: p.facing } : null; }} subscribe={(fn) => app.viewport?.onFrame(fn) ?? (() => {})} onOpen={(face, x, y) => faceHistoryStore.show(face, x, y)} featureName={(f) => f} /> : null}
         {fhOpen && fhData && !sketching ? <FaceHistoryPopover face={fhOpen.face} entries={fhData.hist.get(fhOpen.face) ?? []} x={fhOpen.x} y={fhOpen.y} kindLabel={(ty) => t('feature.' + ty, undefined, ty)} onJump={(id) => startEditing(id)} onClose={() => faceHistoryStore.close()} /> : null}
         {netStore.on.value && !sketching ? <NetBar view={netStore.view.value} settings={netStore.settings.value} onSettings={(v) => { netStore.settings.value = v; }} onKeep={netStore.keeper.value ? () => { void netStore.keeper.value?.().then((ok) => { if (ok) netStore.close(); else netStore.view.value = { ...netStore.view.value, text: t('net.keepFailed') }; }); } : null} onReset={() => netStore.putBack()} onClose={() => netStore.close()} /> : null}
@@ -396,7 +399,7 @@ export function ViewportArea(props: ViewportAreaProps) {
               <button class="busy-cancel" onClick={() => void finishEditingPart(false)}>{t('asm.editpart.cancel')}</button>
             </div>
           ) : null}
-        {ws.selectionBar && !sketching ? (
+        {selectionBarShown(ws.selectionBar, !!sketching, photoPreviewOn.value) ? (
           <div class="selmodes" role="toolbar" aria-label={t('app.selectionMode')} onKeyDown={toolbarArrows}>
             <Tip label={t('cmd.sel-auto-tip')}>
               <button type="button" class="sel-btn" aria-pressed={autoPick} onClick={() => chooseAutoPick(!autoPick)}>{t('cmd.sel-auto')}</button>

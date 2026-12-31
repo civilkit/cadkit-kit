@@ -36,6 +36,8 @@ export interface BikeFrameParams {
   /** fork axle to crown and offset: they place the front axle (the wheelbase) */
   forkLength: number;
   forkOffset: number;
+  /** front wheel rolling radius with the tyre, mm: only trail and wheel flop use it */
+  wheelRadius: number;
   /** where the seat stays join the seat tube, mm below the top tube centre */
   seatStayDrop: number;
   tubes: { shell: [number, number]; head: [number, number]; top: [number, number]; down: [number, number]; seat: [number, number]; chainStay: [number, number]; seatStay: [number, number] };
@@ -44,7 +46,7 @@ export interface BikeFrameParams {
 export const DEFAULT_BIKE_FRAME: BikeFrameParams = {
   seatAngle: 73, headAngle: 72, seatTube: 540, seatTubeExtra: 30, headTube: 130,
   drive: 'reach', reach: 385, stack: 532, wheelbase: 1000, bbDrop: 70, chainStay: 420, dropoutSpacing: 135, shellWidth: 68,
-  forkLength: 370, forkOffset: 45, seatStayDrop: 25,
+  forkLength: 370, forkOffset: 45, wheelRadius: 336, seatStayDrop: 25,
   tubes: { shell: [40, 2.5], head: [44, 2], top: [31.8, 1.5], down: [35, 1.5], seat: [31.8, 1.5], chainStay: [22, 1.5], seatStay: [16, 1.2] },
 };
 
@@ -121,7 +123,7 @@ export function bikeSkeleton(p0: BikeFrameParams): Skeleton {
 }
 
 /** What the geometry comes to, for the readout. */
-export interface BikeFrameReadout { /** the front axle's height above the rear axle: 0 when both wheels stand level, mm */ axleRise: number; wheelbase: number; reach: number; topTube: number; effectiveTopTube: number; chainStay: number; standover: number; staysLength: number }
+export interface BikeFrameReadout { /** the front axle's height above the rear axle: 0 when both wheels stand level, mm */ axleRise: number; wheelbase: number; reach: number; topTube: number; effectiveTopTube: number; chainStay: number; standover: number; staysLength: number; /** ground distance from the contact patch forward to where the steering axis meets the ground (negative: the patch is ahead), mm */ trail: number; /** how far the front drops as the steering turns: trail x sin x cos of the head angle, mm */ wheelFlop: number }
 export function bikeFrameReadout(p0: BikeFrameParams): BikeFrameReadout {
   const p = { ...p0, reach: effectiveReach(p0) };
   const sk = bikeSkeleton(p);
@@ -129,7 +131,8 @@ export function bikeFrameReadout(p0: BikeFrameParams): BikeFrameReadout {
   const dist = (a: P, b: P): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const ax = rearAxleX(p);
   const front = frontAxle(p, pt('headBot'));
-  const sa = rad(p.seatAngle);
+  const sa = rad(p.seatAngle), ha = rad(p.headAngle);
+  const trail = (p.wheelRadius * Math.cos(ha) - p.forkOffset) / Math.sin(ha);
   // effective top tube: horizontal from the seat tube axis (at the top tube's height) to the head tube axis
   const topH = pt('topHead')[2];
   const seatX = -topH / Math.tan(sa);
@@ -137,6 +140,7 @@ export function bikeFrameReadout(p0: BikeFrameParams): BikeFrameReadout {
     axleRise: Math.round(front[2] - p.bbDrop), wheelbase: Math.round(front[0] - ax), reach: Math.round(p.reach), topTube: Math.round(dist(pt('topSeat'), pt('topHead'))),
     effectiveTopTube: Math.round(pt('topHead')[0] - seatX), chainStay: Math.round(p.chainStay), standover: Math.round(pt('topSeat')[2]),
     staysLength: Math.round(dist(pt('ssFootL'), pt('ssTubeL'))),
+    trail: Math.round(trail), wheelFlop: Math.round(trail * Math.sin(ha) * Math.cos(ha)),
   };
 }
 
@@ -146,7 +150,7 @@ export function bikeFrameIssue(p: BikeFrameParams): BikeFrameIssue {
   const ang = (a: number): boolean => Number.isFinite(a) && a >= 40 && a <= 90;
   if (!ang(p.seatAngle)) return { code: 'angle', arg: 'seat' };
   if (!ang(p.headAngle)) return { code: 'angle', arg: 'head' };
-  for (const [k, v] of Object.entries({ seatTube: p.seatTube, headTube: p.headTube, stack: p.stack, chainStay: p.chainStay, dropoutSpacing: p.dropoutSpacing, shellWidth: p.shellWidth, forkLength: p.forkLength, bbDrop: p.bbDrop })) {
+  for (const [k, v] of Object.entries({ seatTube: p.seatTube, headTube: p.headTube, stack: p.stack, chainStay: p.chainStay, dropoutSpacing: p.dropoutSpacing, shellWidth: p.shellWidth, forkLength: p.forkLength, bbDrop: p.bbDrop, wheelRadius: p.wheelRadius })) {
     if (!(v > 0)) return { code: 'size', arg: k };
   }
   if (!(p.seatTubeExtra >= 0) || !(p.seatStayDrop >= 0) || !(p.reach > -1e9)) return { code: 'size', arg: 'seatTubeExtra' };

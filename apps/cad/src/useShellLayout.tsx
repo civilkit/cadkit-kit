@@ -56,7 +56,6 @@ import { showStartCard, isStartDismissed } from './startContent';
 import { TabStrip, type TabInfo } from './tabs/TabStrip';
 import { DocSwitcher } from './tabs/DocSwitcher';
 import { DiagnosticsCard, DiagnosticsWarnings } from './DiagnosticsCard';
-import { RenderPanel } from './render/RenderPanel';
 import { EXPORT_KINDS } from './commands';
 import { CheckPanel } from './CheckPanel';
 import { InspectPanel } from './inspect/InspectPanel';
@@ -169,6 +168,7 @@ export interface ShellLayoutDeps {
   reportOpen: boolean;
   screwWiz: { params: ScrewParams; } | null;
   scriptPanel: JSX.Element;
+  renderPanel: JSX.Element;
   selectFailed: (id: string) => void;
   selectTool: (id: string | null) => void;
   selectedFace: () => string | null;
@@ -226,7 +226,7 @@ export interface ShellLayoutDeps {
 }
 
 export function useShellLayout(deps: ShellLayoutDeps) {
-  const { addTab, anyDirty, anyDirtyRef, bearingWiz, bikeWiz, blankPart, bodiesPanel, bodyRows, cancelSketch, caseWiz, catalogPanel, chatPanel, check, closeTab, codeMode, commands, confirmSketch, constructionMode, doc, docList, drawerTab, drawingOpen, dropFilesRef, editingId, editingNow, editor, editorCard, editorProblems, entries, failures, fastenWiz, fastenerWiz, feature, frameWiz, fullyDefineNow, gotoStep, guard, guardedAll, histFilter, holeSketchRef, impWiz, infoEntries, inspect, inspector, installEv, isDirty, kindDlg, knurlWiz, leftBody, leftTab, load, lookNormal, markClean, markMode, meshDlg, meshPick, meshSolid, meshWiz, navPrefs, neutralHint, outliner, phone, planePick, pluginRegistry, pluginWiz, previewIsChecking, problemPoke, propWiz, records, redefinePlaneRef, redraw, refHover, refSel, repairImport, reportOpen, screwWiz, scriptPanel, selectFailed, selectTool, selectedFace, setAlertsOpen, setCodeMode, setConstructionMode, setDocList, setDragging, setDrawerTab, setDrawingOpen, setHistFilter, setImportReport, setInstallEv, setLeftTab, setPalette, setPlanePick, setReportOpen, setSettings, setSheet, setSheetSnap, setSketchPrefs, setTab, setUpdate, settings, sheet, sheetUi, showFree, sk3dWiz, sketchCommandsRef, sketchControls, sketchPrefs, sketchToolId, sketching, springWiz, startNewSketch, startRedefinePlane, switchTab, tab, tabDirty, ti, toggleDrawer, toggleFree, toggleSheet, toggleShowConstraints, trayWiz, tree, update, updateWatch, variablesPanel, viewOnlyImp, warnEntries, warnList, washerWiz, ws } = deps;
+  const { addTab, anyDirty, anyDirtyRef, bearingWiz, bikeWiz, blankPart, bodiesPanel, bodyRows, cancelSketch, caseWiz, catalogPanel, chatPanel, check, closeTab, codeMode, commands, confirmSketch, constructionMode, doc, docList, drawerTab, drawingOpen, dropFilesRef, editingId, editingNow, editor, editorCard, editorProblems, entries, failures, fastenWiz, fastenerWiz, feature, frameWiz, fullyDefineNow, gotoStep, guard, guardedAll, histFilter, holeSketchRef, impWiz, infoEntries, inspect, inspector, installEv, isDirty, kindDlg, knurlWiz, leftBody, leftTab, load, lookNormal, markClean, markMode, meshDlg, meshPick, meshSolid, meshWiz, navPrefs, neutralHint, outliner, phone, planePick, pluginRegistry, pluginWiz, previewIsChecking, problemPoke, propWiz, records, redefinePlaneRef, redraw, refHover, refSel, renderPanel, repairImport, reportOpen, screwWiz, scriptPanel, selectFailed, selectTool, selectedFace, setAlertsOpen, setCodeMode, setConstructionMode, setDocList, setDragging, setDrawerTab, setDrawingOpen, setHistFilter, setImportReport, setInstallEv, setLeftTab, setPalette, setPlanePick, setReportOpen, setSettings, setSheet, setSheetSnap, setSketchPrefs, setTab, setUpdate, settings, sheet, sheetUi, showFree, sk3dWiz, sketchCommandsRef, sketchControls, sketchPrefs, sketchToolId, sketching, springWiz, startNewSketch, startRedefinePlane, switchTab, tab, tabDirty, ti, toggleDrawer, toggleFree, toggleSheet, toggleShowConstraints, trayWiz, tree, update, updateWatch, variablesPanel, viewOnlyImp, warnEntries, warnList, washerWiz, ws } = deps;
   useDrawingStopsMeasure(drawingOpen, inspect.measuring, inspect.toggleMeasure);
 
   const left = ws.leftPanel === 'hidden' && !phone ? null : (
@@ -250,7 +250,7 @@ export function useShellLayout(deps: ShellLayoutDeps) {
             : leftTab === 'Script' ? (codeMode === 'full' && !phone ? <div class="script-moved" style="padding:12px;display:flex;flex-direction:column;gap:8px"><div>{t('script.moved')}</div><button class="btn" onClick={() => setCodeMode('tab')}>{t('script.back')}</button></div> : scriptPanel)
             : leftTab === 'Bodies' ? bodiesPanel
             : leftTab === 'Chat' ? chatPanel
-            : leftTab === 'Render' ? <RenderPanel />
+            : leftTab === 'Render' ? renderPanel
             : editorCard ? outliner : narrowTablet.value && !editingNow && feature ? <div class="insp-wrap">{inspector}</div> : editor}   {/* one docked panel on a narrow tablet: the properties are the Editor tab */}
           </div>
         </>

@@ -1096,6 +1096,18 @@
   ]
  },
  {
+  "id": "assembly-tennis-balls",
+  "title": "Tennis balls bounce test",
+  "file": "assembly-tennis-balls.ckpart",
+  "detail": "Tennis balls bounce test (pressurized 0.76 vs pressureless 0.62 on a fixed court)",
+  "category": "consumer-products",
+  "tags": [
+   "assembly",
+   "physics",
+   "tennis"
+  ]
+ },
+ {
   "id": "assembly-centred-pin",
   "title": "Assembly: a pin to centre in a slot",
   "file": "assembly-centred-pin.ckpart",

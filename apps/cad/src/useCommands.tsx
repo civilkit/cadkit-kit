@@ -29,7 +29,7 @@ import { resetLayout } from './useLayout';
 import { isExploded } from './assembly/model';
 import { savedViewsNow } from './useSavedViews';
 import { rowOfName } from './bodies';
-import { analysisStore, app, asmState, bodyRowsFor, bodyViewNow, hlNames, continuityStore, controller, faceHistoryStore, netStore, files, lookStore, motionState, platform, shaderStore, SKETCH_LIVE_IDS, store, tabSet } from './appContext';
+import { analysisStore, feaStore, app, asmState, bodyRowsFor, bodyViewNow, hlNames, continuityStore, controller, faceHistoryStore, netStore, files, lookStore, motionState, platform, shaderStore, SKETCH_LIVE_IDS, store, tabSet } from './appContext';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { SelectionMode } from '@kit/store';
 import type { PartDoc } from '@ck/part-model';
@@ -361,6 +361,7 @@ export function useCommands(deps: CommandsDeps) {
       comb: () => analysisStore.opts.value.comb, toggleComb: () => analysisStore.toggleComb(),
       continuity: { on: () => continuityStore.on.value, toggle: () => continuityStore.toggle() },
       net: { on: () => netStore.on.value, toggle: () => { netStore.toggle(); if (netStore.on.value) { store.mode.value = 'face'; app.viewport?.setPickMode('face'); } } },
+      stress: { on: () => feaStore.state.value.open, toggle: () => feaStore.toggle() },
       hasBody: () => !!controller.bodyBox(),
     },
     look: {

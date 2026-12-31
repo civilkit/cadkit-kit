@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HISTORY_FOLDER } from '../historyFolder';
-import { closeNote, partOfStep, remainderNote, stepCounts, sldprtAsPart, type SldprtKernel } from './sldprtImport';
+import { closeNote, keptSteps, partOfStep, remainderNote, stepCounts, sldprtAsPart, type SldprtKernel } from './sldprtImport';
 
 const STEP = 'ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n';
 const sha = async (t: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -107,6 +107,20 @@ describe('sldprtAsPart with the feature history of the file', () => {
     if (r.ok) expect(r.historyInfo).toEqual({ rebuilt: 3, complete: true, close: { gap: '3.4e-8', rebuilt: 180, file: 156 } });
     expect(closeNote(['some other note'])).toBeNull();
     expect(closeNote(undefined)).toBeNull();
+  });
+  it('steps kept as the file\'s own solids are counted, so the notice does not call every step rebuilt', async () => {
+    const steps = [{ status: 'rebuilt' }, { status: 'kept' }, { status: 'skipped' }, { status: 'kept' }];
+    const kept = { type: 'importBody', id: 'F4', format: 'sldprt', blob: 'k', state: 0, base: 1, basis: [7] };
+    const reply = { ok: true, result: { ok: true, complete: true, outcome: { notes: [], steps }, part: { features: [...rebuilt, kept], blobs: { k: 'FILE' }, seq: 5 } } };
+    const r = await sldprtAsPart(kernel(reply), new Uint8Array([1, 2, 3]), 'P');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.historyInfo).toEqual({ rebuilt: 4, complete: true, kept: { kept: 2, total: 4 } });
+    // the kept step is a feature of the history like the others, not the body that stands for the rest of the file
+    const fs = r.part.features as unknown as Array<Record<string, unknown>>;
+    expect(fs.map((f) => [f.type, f.group === HISTORY_FOLDER, !!f.suppressed])).toEqual([['sketch', true, false], ['extrude', true, false], ['fillet', true, false], ['importBody', true, false], ['importBody', false, true]]);
+    expect(keptSteps(steps.filter((s) => s.status !== 'kept'))).toBeNull();
+    expect(keptSteps(undefined)).toBeNull();
   });
   it('a complete history is one folder, with the file\'s body held suppressed after it', async () => {
     const regens: Array<Array<{ id: string; suppressed?: boolean }>> = [];

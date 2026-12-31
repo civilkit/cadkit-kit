@@ -52,24 +52,37 @@ export function FieldRow(p: { label: string; name?: string; hint?: string; wide?
 }
 
 /** A number (or expression) with its unit inside the box. */
-export function NumField(p: { name: string; label: string; value: number | string; unit?: string; plain?: boolean; integer?: boolean; min?: number; max?: number; disabled?: boolean; hint?: string; onChange(v: number | string): void }): JSX.Element {
+export function NumField(p: { name: string; label: string; value: number | string; unit?: string; plain?: boolean; integer?: boolean; min?: number; max?: number; disabled?: boolean; hint?: string; /** clearing the box answers '' */ allowEmpty?: boolean; onChange(v: number | string): void }): JSX.Element {
   return (
     <label class="fedit-fld" data-path={p.name}>
       <span class="fedit-fld-label">{p.label}</span>
       <span class="fedit-num">
-        <ExprInput value={p.value} unit={p.unit} label={p.label} plain={p.plain} integer={p.integer} min={p.min} max={p.max} disabled={p.disabled} onValue={p.onChange} />
+        <ExprInput value={p.value} unit={p.unit} label={p.label} plain={p.plain} integer={p.integer} min={p.min} max={p.max} disabled={p.disabled} allowEmpty={p.allowEmpty} onValue={p.onChange} />
       </span>
       {p.hint ? <span class="fedit-fld-note">{p.hint}</span> : null}
     </label>
   );
 }
 
-/** A dropdown. Options are [value, label] or [value, label, why-not]: a reason greys the option and is its tooltip. */
-export function SelectField(p: { name: string; label: string; value: string; options: Array<[string, string] | [string, string, string]>; disabled?: boolean; why?: string; onChange(v: string): void }): JSX.Element {
+/** A slider with its value beside it (`text`, also read out by screen readers). `onInput` runs while it is dragged. */
+export function SliderField(p: { name: string; label: string; value: number; min: number; max: number; step: number; text?: string; title?: string; testid?: string; textId?: string; onInput(v: number): void }): JSX.Element {
   return (
-    <label class="fedit-fld" data-path={p.name} title={p.why || undefined}>
+    <label class="fedit-fld slider" data-path={p.name} title={p.title}>
       <span class="fedit-fld-label">{p.label}</span>
-      <select value={p.value} disabled={p.disabled} onChange={(e) => p.onChange((e.currentTarget as HTMLSelectElement).value)}>
+      <span class="fedit-range">
+        <input type="range" data-testid={p.testid} aria-label={p.label} aria-valuetext={p.text} min={p.min} max={p.max} step={p.step} value={String(p.value)} onInput={(e) => p.onInput(Number((e.currentTarget as HTMLInputElement).value))} />
+        {p.text !== undefined ? <output data-testid={p.textId}>{p.text}</output> : null}
+      </span>
+    </label>
+  );
+}
+
+/** A dropdown. Options are [value, label] or [value, label, why-not]: a reason greys the option and is its tooltip. */
+export function SelectField(p: { name: string; label: string; value: string; options: Array<[string, string] | [string, string, string]>; disabled?: boolean; why?: string; title?: string; testid?: string; onChange(v: string): void }): JSX.Element {
+  return (
+    <label class="fedit-fld" data-path={p.name} title={p.why || p.title || undefined}>
+      <span class="fedit-fld-label">{p.label}</span>
+      <select data-testid={p.testid} aria-label={p.label} value={p.value} disabled={p.disabled} onChange={(e) => p.onChange((e.currentTarget as HTMLSelectElement).value)}>
         {p.options.map(([v, l, why]) => <option key={v} value={v} disabled={!!why && v !== p.value} title={why || undefined}>{l}</option>)}
       </select>
     </label>
@@ -77,10 +90,10 @@ export function SelectField(p: { name: string; label: string; value: string; opt
 }
 
 /** A checkbox with its label to the right; `sub` is one muted line under the label. */
-export function CheckField(p: { name: string; label: string; value: boolean; sub?: string; disabled?: boolean; why?: string; onChange(v: boolean): void }): JSX.Element {
+export function CheckField(p: { name: string; label: string; value: boolean; sub?: string; disabled?: boolean; why?: string; testid?: string; onChange(v: boolean): void }): JSX.Element {
   return (
     <label class="fedit-fld bool" data-path={p.name} title={p.why || undefined}>
-      <input type="checkbox" disabled={p.disabled} checked={p.value} onChange={(e) => p.onChange((e.currentTarget as HTMLInputElement).checked)} />
+      <input type="checkbox" data-testid={p.testid} disabled={p.disabled} checked={p.value} onChange={(e) => p.onChange((e.currentTarget as HTMLInputElement).checked)} />
       {p.sub ? <span class="fedit-check-text"><span class="fedit-fld-label">{p.label}</span><span class="fedit-sub">{p.sub}</span></span> : <span class="fedit-fld-label">{p.label}</span>}
     </label>
   );
@@ -108,11 +121,11 @@ export function SegField<T extends string>(p: { name: string; label?: string; va
 export type ButtonKind = 'primary' | 'secondary' | 'danger' | 'ghost';
 /** The one button. `primary`: the panel's main action (one per panel). `secondary` (default): everything else. `danger`: deletes or discards.
  *  `ghost`: a quiet text button (Reset, Clear). `block`: full width. */
-export function Button(p: { kind?: ButtonKind; block?: boolean; on?: boolean; icon?: string; disabled?: boolean; title?: string; act?: string; type?: 'button' | 'submit'; onClick?(e: MouseEvent): void; children?: ComponentChildren }): JSX.Element {
+export function Button(p: { kind?: ButtonKind; block?: boolean; on?: boolean; icon?: string; disabled?: boolean; title?: string; act?: string; testid?: string; /** the name of an icon-only button */ label?: string; expanded?: boolean; type?: 'button' | 'submit'; onClick?(e: MouseEvent): void; children?: ComponentChildren }): JSX.Element {
   const kind = p.kind ?? 'secondary';
   return (
     <button type={p.type ?? 'button'} class={'btn' + (kind !== 'secondary' ? ' ' + kind : '') + (p.block ? ' block' : '') + (p.on ? ' on' : '')} aria-pressed={p.on === undefined ? undefined : p.on}
-      disabled={p.disabled} title={p.title} data-act={p.act} onClick={p.onClick}>
+      disabled={p.disabled} title={p.title ?? p.label} aria-label={p.label} aria-expanded={p.expanded} data-act={p.act} data-testid={p.testid} onClick={p.onClick}>
       {p.icon ? <Icon name={p.icon} size={14} /> : null}{p.children}
     </button>
   );

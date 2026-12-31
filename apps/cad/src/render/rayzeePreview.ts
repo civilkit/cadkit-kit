@@ -9,6 +9,7 @@ import { openHeadless, configureAssets } from 'rayzee';
 import { NeutralToneMapping } from 'three';
 import { encodePng } from './pngEncode';
 import { webgpuAvailable } from './gpuSupport';
+import { lensSettings, type Lens } from './depthOfField';
 import { DARK_ENV_FILE, type RenderLook } from './renderLook';
 
 export interface PreviewCamera { pos: [number, number, number]; target: [number, number, number]; zoom: number; ortho: boolean }
@@ -33,6 +34,10 @@ export interface PreviewSnapshot {
   samples?: number;
   /** A quick look while settings change: the last checkpoint reports progress, never done. */
   interim?: boolean;
+  /** Denoise and draw only the finished frame (a video frame). */
+  finalOnly?: boolean;
+  /** The environment turned about the up axis, degrees: a turntable's lights stay put against the camera. */
+  envRotation?: number;
   /** Exposure multiplier (1 is neutral; 2^EV). */
   exposure?: number;
   /** Environment light strength (default 1). */
@@ -41,8 +46,12 @@ export interface PreviewSnapshot {
   backdropBlur?: number;
   /** Shadow-catching floor under the part (default on). */
   floorShadow?: boolean;
+  /** The environment's lower half laid on a floor (metres). */
+  groundProjection?: { level: number; height: number; radius: number };
   /** Transparent backdrop instead of the studio backdrop: the frame (and the PNG) keeps its alpha channel. */
   transparent?: boolean;
+  /** Depth of field; absent renders everything sharp. */
+  lens?: Lens;
   /** HDR environment URL; default the bundled studio light (or the Dark studio environment when `look` is 'dark'). */
   environment?: string;
   /** The look: 'studio' (default) or 'dark' (Dark studio's own backdrop and light; the part's colours are kept). */
@@ -129,6 +138,20 @@ export class RayzeePreview {
   /** Stop the running accumulation (or model load) but keep the picture on screen: the next render starts over. */
   cancel(): void { this.gen++; }
 
+  /** The picture on screen, to be put back later: a video draws its frames over it. */
+  keepFrame(): () => void {
+    const f = this.lastFrame;
+    return () => { if (f && !this.disposed) this.draw(f); };
+  }
+
+  /** Setting a canvas's size clears it, so it takes a picture's size only when that picture is drawn: the last one stays up till then. */
+  private draw(frame: ImageData): void {
+    if (this.canvas.width !== frame.width || this.canvas.height !== frame.height) { this.canvas.width = frame.width; this.canvas.height = frame.height; }
+    this.lastFrame = frame;
+    this.root.style.display = 'block';
+    this.canvas.getContext('2d')?.putImageData(frame, 0, 0);
+  }
+
   /** The picture on screen as PNG bytes (encoded off the main thread); null before a frame has been drawn. */
   async framePng(): Promise<Uint8Array | null> {
     const f = this.lastFrame;
@@ -143,7 +166,6 @@ export class RayzeePreview {
     if (!app || this.disposed) return;
     const my = ++this.gen;
     this.root.style.display = 'block';
-    if (this.canvas.width !== s.width || this.canvas.height !== s.height) { this.canvas.width = s.width; this.canvas.height = s.height; }
     app.setCanvasSize(s.width, s.height);
 
     this.onStatus?.({ phase: 'loading' });
@@ -165,8 +187,11 @@ export class RayzeePreview {
 
     app.settings?.setMany({
       enableGroundCatcher: s.floorShadow !== false, groundCatcherHeight: s.groundY,
+      groundProjectionEnabled: !!s.groundProjection,
+      ...(s.groundProjection ? { groundProjectionLevel: s.groundProjection.level, groundProjectionHeight: s.groundProjection.height, groundProjectionRadius: s.groundProjection.radius } : {}),
       exposure: s.exposure ?? 1, environmentIntensity: s.envIntensity ?? 1, backgroundBlurriness: s.backdropBlur ?? 0.6,
-      transparentBackground: !!s.transparent,
+      transparentBackground: !!s.transparent, environmentRotation: s.envRotation ?? 0,
+      ...lensSettings(s.lens),
     }, { silent: true });
     const cam = app.cameraManager?.camera ?? app.camera;
     if (!cam) return;
@@ -181,9 +206,8 @@ export class RayzeePreview {
     cam.updateMatrixWorld(true);
     app.cameraManager?.controls?.target.set(target[0], target[1], target[2]);
 
-    const ctx = this.canvas.getContext('2d');
     const sppEnd = Math.max(1, Math.round(s.samples ?? 16));
-    const steps = CHECKPOINTS.filter((n) => n < sppEnd);
+    const steps = s.finalOnly ? [] : CHECKPOINTS.filter((n) => n < sppEnd);
     steps.push(sppEnd);
     let done = 0;
     for (const n of steps) {
@@ -198,8 +222,7 @@ export class RayzeePreview {
       const px = new Uint8ClampedArray(f.width * f.height * 4);
       px.set(f.data.subarray(0, px.length));
       const frame = new ImageData(px, f.width, f.height);
-      this.lastFrame = frame;
-      ctx?.putImageData(frame, 0, 0);
+      this.draw(frame);
       if (!s.interim && n >= sppEnd) this.onStatus?.({ phase: 'done', spp: n });
       else this.onStatus?.({ phase: 'progress', spp: n, target: sppEnd });
     }

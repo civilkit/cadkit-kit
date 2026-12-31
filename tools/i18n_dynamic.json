@@ -5,6 +5,31 @@
   "cmd.studio-edges-none",
   "cmd.studio-edges-normal"
  ],
+ "motion.clip.fmt.${f}": [
+  "motion.clip.fmt.gif",
+  "motion.clip.fmt.mp4",
+  "motion.clip.fmt.png",
+  "motion.clip.fmt.webm"
+ ],
+ "rprops.video.${film.phase}": [
+  "rprops.video.render",
+  "rprops.video.write"
+ ],
+ "rprops.video.${at.phase}": [
+  "rprops.video.render",
+  "rprops.video.write"
+ ],
+ "rprops.ground.${g}": [
+  "rprops.ground.dark",
+  "rprops.ground.hdri",
+  "rprops.ground.none",
+  "rprops.ground.shadow",
+  "rprops.ground.white"
+ ],
+ "rprops.video.${c}": [
+  "rprops.video.motion",
+  "rprops.video.turntable"
+ ],
  "chat.ctx.${k}": [
   "chat.ctx.comments",
   "chat.ctx.selection",
@@ -2994,5 +3019,13 @@
   "mech.stress.${m as keyof typeof MATERIALS}": ["mech.stress.aluminium", "mech.stress.steel"],
   "mech.stress.${s.problem}": ["mech.stress.failed", "mech.stress.noForces", "mech.stress.notSolid"],
   "mech.role.${role}": ["mech.role.lowerArm", "mech.role.rack", "mech.role.tieRod", "mech.role.upperArm", "mech.role.upright"],
-  "mech.role.${s.picking.role}": ["mech.role.lowerArm", "mech.role.rack", "mech.role.tieRod", "mech.role.upperArm", "mech.role.upright"]
+  "mech.role.${s.picking.role}": ["mech.role.lowerArm", "mech.role.rack", "mech.role.tieRod", "mech.role.upperArm", "mech.role.upright"],
+ "fea.dir.+": [
+  "fea.dir.into",
+  "fea.dir.out"
+ ],
+ "fea.view.+": [
+  "fea.view.displacement",
+  "fea.view.stress"
+ ]
 }

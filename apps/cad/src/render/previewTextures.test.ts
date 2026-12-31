@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MeshBody, MeshTexture } from '@kit/io';
 import type { ProceduralLook, SurfaceTexture } from '@kit/viewport';
-import { withPartTexture, withPreviewTextures, type PreviewTextureRow } from './previewTextures';
+import { previewTexture, withPartTexture, withPreviewTextures, type PreviewTextureRow } from './previewTextures';
 import type { woodTexture } from './woodTexture';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';   // only ever moved as bytes here
@@ -83,5 +83,17 @@ describe('withPartTexture', () => {
     expect(out[1].look.texture).toEqual(own);
     expect(out[2].look.texture).toBeUndefined();
     expect(withPartTexture(rows, undefined)).toBe(rows);
+  });
+});
+
+describe('a detiled texture for the path tracer', () => {
+  it('is baked as a block of three tiles, so one tile keeps its size in millimetres', async () => {
+    const baked: string[] = [];
+    const bake = async (m: MeshTexture): Promise<MeshTexture> => { baked.push('bake'); return { ...m, scale: m.scale * 3 }; };
+    const lib1 = lib({ oak_detiled: { map: PNG } });
+    const t = await previewTexture({ source: 'polyhaven', id: 'oak_detiled', scale: 150, detile: true }, lib1, bake);
+    expect(t).toMatchObject({ scale: 450 });
+    expect(await previewTexture({ source: 'polyhaven', id: 'oak_detiled', scale: 150 }, lib1, bake)).toMatchObject({ scale: 150 });
+    expect(baked).toEqual(['bake']);
   });
 });

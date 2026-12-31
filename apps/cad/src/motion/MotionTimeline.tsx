@@ -98,7 +98,9 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
     const f = Math.max(0, Math.min(1, (clientX - r.left - INSET) / Math.max(1, r.width - 2 * INSET)));
     return f * (study?.duration ?? 0);
   };
-  const needKeys = !study || !study.tracks.length ? t('motion.study.needKeys') : undefined;
+  const isBaked = study?.source === 'physics';
+  const playable = !!study && (study.tracks.length > 0 || isBaked);
+  const needKeys = !playable ? t('motion.study.needKeys') : undefined;
 
   const onKey = (ev: KeyboardEvent) => {
     const el = ev.target as HTMLElement;
@@ -126,7 +128,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
       {hasClip ? (
         <div class="mtl-group" role="group" aria-label={t('motion.clip.title')}>
           <select value={s.fmt} aria-label={t('motion.clip.format')} disabled={!!s.exporting} onChange={(ev) => { fmtSig.value = (ev.target as HTMLSelectElement).value as ClipFormat; }}>{CLIP_FORMATS.map((f) => <option key={f} value={f}>{t('motion.clip.fmt.' + f)}</option>)}</select>
-          <button class="btn" disabled={s.computing || !!s.exporting || !study.tracks.length} title={needKeys} onClick={() => void store.exportClip(fmtSig.value)}>{t('motion.clip.export')}</button>
+          <button class="btn" disabled={s.computing || !!s.exporting || !playable} title={needKeys} onClick={() => void store.exportClip(fmtSig.value)}>{t('motion.clip.export')}</button>
           {s.exporting ? <span class="mtl-time mtl-count" role="status">{s.exporting.done} / {s.exporting.of}</span> : null}
         </div>
       ) : null}
@@ -142,7 +144,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
           {study ? (
             <>
               <div class="mtl-group" role="group" aria-label={t('motion.study.transport')}>
-                {s.playing ? <button class="btn mtl-primary mtl-play" aria-label={t('motion.study.pause')} title={t('motion.study.pause')} onClick={() => store.pause()}>{PAUSE_ICON}</button> : <button class="btn mtl-primary mtl-play" aria-label={t('motion.study.play')} disabled={s.computing || !study.tracks.length} title={needKeys ?? t('motion.study.play')} onClick={() => void store.play()}>{PLAY_ICON}</button>}
+                {s.playing ? <button class="btn mtl-primary mtl-play" aria-label={t('motion.study.pause')} title={t('motion.study.pause')} onClick={() => store.pause()}>{PAUSE_ICON}</button> : <button class="btn mtl-primary mtl-play" aria-label={t('motion.study.play')} disabled={s.computing || !playable} title={needKeys ?? t('motion.study.play')} onClick={() => void store.play()}>{PLAY_ICON}</button>}
                 <select value={s.speed} aria-label={t('motion.study.speed')} onChange={(ev) => store.setSpeed(parseFloat((ev.target as HTMLSelectElement).value))}>{[0.25, 0.5, 1, 2].map((v) => <option key={v} value={v}>{v}×</option>)}</select>
                 <span class="mtl-time">{s.time.toFixed(2)} / {study.duration.toFixed(2)} s</span>{s.computing ? <span class="mtl-time mtl-busy">{t(store.collides() ? 'motion.study.computingCollide' : 'motion.study.computing')}</span> : null}
                 {s.computing || s.exporting ? <button class="btn" onClick={() => store.cancel()}>{t('motion.study.cancel')}</button> : null}
@@ -156,7 +158,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
           <div class="mtl-row mtl-ruler">
             <span class="mtl-label" />
             <div class="mtl-lane">
-              <input class="mtl-scrub" type="range" min="0" max={study.duration} step={study.duration / (frameCount(study.duration) - 1)} value={s.time} aria-label={t('motion.study.scrub')} disabled={!study.tracks.length && !(s.drivers?.length)} onInput={(ev) => void store.seek(parseFloat((ev.target as HTMLInputElement).value))} />
+              <input class="mtl-scrub" type="range" min="0" max={study.duration} step={study.duration / (frameCount(study.duration) - 1)} value={s.time} aria-label={t('motion.study.scrub')} disabled={!playable && !(s.drivers?.length)} onInput={(ev) => void store.seek(parseFloat((ev.target as HTMLInputElement).value))} />
               {Array.from({ length: Math.floor(study.duration) + 1 }, (_, i) => <span key={i} class="mtl-tick" style={{ left: at(u(i)) }}>{i}</span>)}
             </div>
           </div>
@@ -208,10 +210,11 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
           {issueText ? <div class="mtl-note" role="status" data-issue>{issueText}</div> : null}
           {store.probeStuck.value ? <div class="mtl-note mtl-bad" role="alert" data-probe-stuck>{t('motion.probeStuck', { name: store.label(store.probeStuck.value) })}</div> : null}
           {s.problem && s.problem !== 'staleSolve' ? <div class="mtl-note mtl-bad" role="alert">{studyProblemText(s.problem)}</div> : null}
-          {s.cache === 'stale' ? <div class="mtl-note mtl-bad" role="alert" data-stale>{t('motion.study.stale')}<button class="btn" data-resolve onClick={() => void store.resolve()}>{t('motion.study.resolve')}</button></div> : null}
-          {s.cache === 'fresh' ? <div class="mtl-note" role="status" data-cached>{t('motion.study.cached')}<button class="btn" data-resolve onClick={() => void store.resolve()}>{t('motion.study.resolve')}</button></div> : null}
+          {!isBaked && s.cache === 'stale' ? <div class="mtl-note mtl-bad" role="alert" data-stale>{t('motion.study.stale')}<button class="btn" data-resolve onClick={() => void store.resolve()}>{t('motion.study.resolve')}</button></div> : null}
+          {!isBaked && s.cache === 'fresh' ? <div class="mtl-note" role="status" data-cached>{t('motion.study.cached')}<button class="btn" data-resolve onClick={() => void store.resolve()}>{t('motion.study.resolve')}</button></div> : null}
+          {isBaked ? <div class="mtl-note" role="status" data-baked>{t('motion.study.bakedPhysics')}</div> : null}
           {s.exported ? <div class="mtl-note" role="status" data-exported>{t('motion.clip.saved', { file: s.exported })}</div> : null}
-          {!study.tracks.length ? <div class="mtl-note">{t('motion.study.howto')}</div> : null}
+          {!study.tracks.length && !isBaked ? <div class="mtl-note">{t('motion.study.howto')}</div> : null}
         </>
       )}
     </div>

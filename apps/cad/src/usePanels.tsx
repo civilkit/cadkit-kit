@@ -22,6 +22,9 @@ import { BodiesPanel } from './BodiesPanel';
 import { combineBodyOps, copyBodyOps, freeBodyName, removeBodyOps, renameBodyOps, usedBodyNames, BodyTarget, CombineOp } from './bodyOps';
 import { hideOthers, soloAll, readBodyFields, rowOfName, setHidden, showAll, withLooks, withName, BodyLookSpec, BodyRow } from './bodies';
 import { ScriptPanel } from './ScriptPanel';
+import { RenderPanel } from './render/RenderPanel';
+import { faceAreas } from './render/partLook';
+import { photoPreviewOn } from './render/photoSettings';
 import { runsInPlace } from './scriptTarget';
 import { evaluate as evaluateScript, runScript } from '@kit/script';
 import { readCosmeticKnurls } from './knurl';
@@ -38,7 +41,7 @@ import { setShapeSelector } from './catalog/state';
 import { library as onlineLibrary, online, setOnlineEnabled } from './onlineRuntime';
 import { appOwnTextures } from './ownTexturesApp';
 import { componentOfName, insertIds } from './assembly/model';
-import { agentLink, app, asmState, bodyRowsFor, bodyViewNow, chatSession, controller, files, hlNames, lookStore, platform, refreshMeshes, store, tabSet, timed } from './appContext';
+import { agentLink, app, asmState, bodyRowsFor, bodyViewNow, chatSession, controller, files, hlNames, lookStore, motionState, platform, refreshMeshes, store, tabSet, timed } from './appContext';
 
 export interface PanelsDeps {
   codeMode: CodeMode;
@@ -190,6 +193,11 @@ export function usePanels(deps: PanelsDeps) {
       const rows = bodyRows.filter((r) => (sel.has(key) ? sel.has(r.key) : r.key === key));
       if (rows.length) setBodyField('appearance', withLooks(bodyFields, rows, patch as Partial<Record<keyof BodyLookSpec, never>>));
     }} />;
+  // the same look editor as the Bodies tab, for the part clicked in Photo preview
+  const renderRows = leftTab === 'Render' && photoPreviewOn.value ? bodyRowsFor(true, { committed: true }) : [];
+  const renderPanel = <RenderPanel hasStudy={renderRows.length > 0 && motionState.hasStudy()} parts={{ rows: renderRows, areas: () => faceAreas(controller.bodyFaces()),
+    library: { enabled: online.value.enabled, onEnable: () => setOnlineEnabled(true), own: appOwnTextures, list: () => onlineLibrary.list('wood') },
+    onLook: (keys, patch) => setBodyField('appearance', withLooks(readBodyFields(controller.document()), renderRows.filter((r) => keys.includes(r.key)), patch as Partial<Record<keyof BodyLookSpec, never>>)) }} />;
   const showVariables = () => { if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true }); revealLeft(); setLeftTab('Variables'); };
   const showChat = () => { if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true }); revealLeft(); setLeftTab('Chat'); };
   const showScript = () => { if (!store.workspace.value.leftTabs) store.setWorkspace({ leftTabs: true }); revealLeft(); setLeftTab('Script'); };
@@ -278,7 +286,7 @@ export function usePanels(deps: PanelsDeps) {
     chatPanel,
     inspector,
     libraryActions,
-    scriptPanel,
+    scriptPanel, renderPanel,
     setBodyField,
     setHiddenBodies,
     showCatalog,

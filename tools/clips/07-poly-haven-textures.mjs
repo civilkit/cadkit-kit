@@ -9,9 +9,9 @@ export default {
     await rec.click(`document.querySelector('.display-btn')`);
     await rec.waitFor(`!!document.querySelector('.surface-controls')`, 'the surface controls');
     await rec.wait(800);
-    await rec.click(`[...document.querySelectorAll('.texture-picker .display-reset')].find((b) => /Choose a texture/.test(b.textContent))`);
+    await rec.click(`[...document.querySelectorAll('.texture-picker button')].find((b) => /Choose a texture/.test(b.textContent))`);
     await rec.wait(900);
-    await rec.click(`[...document.querySelectorAll('.texture-picker .display-reset')].find((b) => /Allow online/.test(b.textContent))`);
+    await rec.click(`[...document.querySelectorAll('.texture-picker button')].find((b) => /Allow online/.test(b.textContent))`);
     await rec.skip(() => rec.waitFor(`document.querySelectorAll('.tex-item').length > 10`, 'the texture list'));
     await rec.wait(900);
     await rec.click(`document.querySelector('.tex-pop .mat-search')`);

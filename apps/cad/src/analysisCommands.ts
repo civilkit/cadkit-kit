@@ -13,6 +13,8 @@ export interface AnalysisActions {
   continuity?: { on(): boolean; toggle(): void };
   /** The control net of the picked face and the curvature of a dragged point: shown or not, and switch it. */
   net?: { on(): boolean; toggle(): void };
+  /** The Stress panel (linear static analysis): open or not, and switch it. */
+  stress?: { on(): boolean; toggle(): void };
   /** Whether there is anything to analyse (a body on screen). */
   hasBody(): boolean;
 }
@@ -33,5 +35,6 @@ export function analysisCommands(a: AnalysisActions): Command[] {
   if (a.continuity) { const c = a.continuity; cmds.push({ id: 'analysis-continuity', label: t('cmd.analysis-continuity'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.analysis-continuity'), enabled: a.hasBody, pressed: c.on, run: c.toggle }); }
   if (a.net) { const n = a.net; cmds.push({ id: 'analysis-net', label: t('cmd.analysis-net'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.analysis-net'), enabled: a.hasBody, pressed: n.on, run: n.toggle }); }
   cmds.push({ id: 'wire-mesh', label: t('cmd.wire-mesh'), tab: 'Evaluate', group: 'Surface analysis', tip: t('tip.wire-mesh'), keywords: 'mesh former drape fabric wireframe weldmesh blank', enabled: a.hasBody, pressed: () => wireMeshOpen.value, run: () => { wireMeshOpen.value = !wireMeshOpen.value; } });
+  if (a.stress) { const s = a.stress; cmds.push({ id: 'analysis-stress', label: t('cmd.analysis-stress'), tab: 'Evaluate', group: 'Simulate', tip: t('tip.analysis-stress'), enabled: a.hasBody, pressed: s.on, run: s.toggle }); }
   return cmds;
 }

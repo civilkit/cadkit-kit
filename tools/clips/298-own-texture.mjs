@@ -48,17 +48,17 @@ export default {
     await rec.begin(); rec.x = 700; rec.y = 600;
     await k.caption('A texture from your own picture: pick the body', 1); await rec.wait(900);
     await k.clickEl(`document.querySelector('.body-list .body-name')`, 'left', 600); await k.settle(700);
-    await page.eval(reveal('.body-look button.display-reset, .body-look .tex-current')); await rec.wait(600);
+    await page.eval(reveal('.body-look .texture-picker')); await rec.wait(600);
     await k.clickEl(button('Choose a texture...'), 'left', 600); await k.settle(800);
     await k.caption('Use my own picture', 2); await k.snap('298a'); await rec.wait(700);
     await k.clickEl(button('Use my own picture...'), 'left', 600); await k.settle(2500);
-    await page.eval(reveal('.body-look .tex-current')); await k.settle(500); await k.snap('298b'); await rec.wait(1500);
+    await page.eval(reveal('.body-look .tex-block')); await k.settle(500); await k.snap('298b'); await rec.wait(1500);
     await k.caption('Set the size', 3);
     for (const v of [300, 220, 160]) { await page.eval(slide('Texture size', v)); await k.settle(600); await rec.wait(250); }
     await k.snap('298c'); await rec.wait(1200);
     await k.caption('Add a normal map for relief. It is all saved in the part file', 4);
-    await k.clickEl(button('Add normal map...'), 'left', 600); await k.settle(2500);
-    await page.eval(slide('Texture relief', 1)); await k.settle(1200); await k.snap('298d'); rec.mark('poster'); await rec.wait(3000);
+    await k.clickEl(`document.querySelector('.body-look [data-path="texture-normal"] [data-act="add-map"]')`, 'left', 600); await k.settle(2500);
+    await page.eval(slide('Relief', 1)); await k.settle(1200); await k.snap('298d'); rec.mark('poster'); await rec.wait(3000);
     await k.caption('');
   },
 };

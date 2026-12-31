@@ -63,3 +63,16 @@ describe('BikeFrameWizard', () => {
     expect(last()).toBeNull();
   });
 });
+
+describe('BikeFrameWizard trail', () => {
+  it('shows trail and wheel flop beside the head angle and offset, and follows the wheel radius', () => {
+    const r = render(<BikeFrameWizard {...props()} />);
+    const facts = () => screen.getByTestId('bikeframe-trail').textContent;
+    expect(facts()).toContain('Trail');
+    expect(facts()).toContain('62 mm');
+    expect(facts()).toContain('18 mm');
+    fireEvent.change(field(r, 'wheelRadius'), { target: { value: '300' } });
+    // (300 cos72 - 45) / sin72 = 50.16
+    expect(facts()).toContain('50 mm');
+  });
+});

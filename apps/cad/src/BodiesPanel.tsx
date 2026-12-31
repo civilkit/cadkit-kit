@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Component, type JSX } from 'preact';
-import { Icon, Tip, GroupHead, useGroup, textAttrs, createSlowClick } from '@kit/ui';
+import { Button, FieldRow, Icon, SelectField, SliderField, Tip, GroupHead, useGroup, textAttrs, createSlowClick } from '@kit/ui';
 import { DEFAULT_APPEARANCE, FINISHES, PICK_OPACITY, finishParams } from '@kit/viewport';
 import { t } from './i18n';
 import { locale } from '@kit/i18n';
@@ -269,43 +269,26 @@ function bodyRow({ r, i, n, sel, madeBy, kindLine, renaming, draft, ctx }: RowPr
   );
 }
 
-function LookEditor(p: { row: BodyRow; library?: LibraryControls; onLook(patch: Partial<Record<keyof BodyLookSpec, BodyLookSpec[keyof BodyLookSpec] | undefined>>): void }): JSX.Element {
+export function LookEditor(p: { row: BodyRow; library?: LibraryControls; onLook(patch: Partial<Record<keyof BodyLookSpec, BodyLookSpec[keyof BodyLookSpec] | undefined>>): void }): JSX.Element {
   const l = p.row.look;
   const op = Math.round((l.opacity ?? 1) * 100);
   const fp = finishParams(l.finish);   // what the finish gives; the sliders override it (a file's PBR values come in this way)
   const met = Math.round((l.metallic ?? fp.metalness) * 100), rough = Math.round((l.roughness ?? fp.roughness) * 100);
   const coat = Math.round((l.clearcoat ?? 0) * 100);
   const NO_PBR = { metallic: undefined, roughness: undefined };
-  const id = 'body-look-' + p.row.key.replace(/\W/g, '_');
   return (
     <div class="body-look" role="group" aria-label={t('bodies.appearance') + ': ' + p.row.name}>
       <div class="body-look-title">{t('bodies.appearance')}</div>
-      <label class="body-field" for={id + '-c'}><span>{t('bodies.color')}</span>
-        <input id={id + '-c'} type="color" value={l.color ?? SWATCH_DEFAULT} onInput={(e) => p.onLook({ color: (e.currentTarget as HTMLInputElement).value })} />
-      </label>
-      <label class="body-field" for={id + '-o'}><span>{t('bodies.opacity')}</span>
-        <input id={id + '-o'} type="range" min={5} max={100} step={1} value={op} aria-valuetext={`${op}%`} onInput={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value) / 100; p.onLook({ opacity: v >= 1 ? undefined : v }); }} />
-        <output>{op}%</output>
-      </label>
+      <FieldRow name="color" label={t('bodies.color')}>
+        <input type="color" aria-label={t('bodies.color')} value={l.color ?? SWATCH_DEFAULT} onInput={(e) => p.onLook({ color: (e.currentTarget as HTMLInputElement).value })} />
+      </FieldRow>
+      <SliderField name="opacity" label={t('bodies.opacity')} min={5} max={100} step={1} value={op} text={`${op}%`} onInput={(v) => p.onLook({ opacity: v >= 100 ? undefined : v / 100 })} />
       {op / 100 < PICK_OPACITY ? <div class="bodies-hint">{t('bodies.clear')}</div> : null}
-      <label class="body-field" for={id + '-f'}><span>{t('bodies.finish')}</span>
-        <select id={id + '-f'} value={l.finish ?? ''} onChange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; p.onLook({ finish: v ? (v as Finish) : undefined, ...NO_PBR }); }}>
-          <option value="">{t('bodies.finish.default')}</option>
-          {FINISHES.map((f) => <option key={f} value={f}>{t(FINISH_LABEL_KEY[f])}</option>)}
-        </select>
-      </label>
-      <label class="body-field" for={id + '-m'}><span>{t('bodies.metallic')}</span>
-        <input id={id + '-m'} type="range" min={0} max={100} step={1} value={met} aria-valuetext={`${met}%`} onInput={(e) => p.onLook({ metallic: Number((e.currentTarget as HTMLInputElement).value) / 100 })} />
-        <output>{met}%</output>
-      </label>
-      <label class="body-field" for={id + '-r'}><span>{t('bodies.roughness')}</span>
-        <input id={id + '-r'} type="range" min={0} max={100} step={1} value={rough} aria-valuetext={`${rough}%`} onInput={(e) => p.onLook({ roughness: Number((e.currentTarget as HTMLInputElement).value) / 100 })} />
-        <output>{rough}%</output>
-      </label>
-      <label class="body-field" for={id + '-cc'}><span>{t('bodies.clearcoat')}</span>
-        <input id={id + '-cc'} type="range" min={0} max={100} step={1} value={coat} aria-valuetext={`${coat}%`} onInput={(e) => { const v = Number((e.currentTarget as HTMLInputElement).value) / 100; p.onLook({ clearcoat: v > 0 ? v : undefined }); }} />
-        <output>{coat}%</output>
-      </label>
+      <SelectField name="finish" label={t('bodies.finish')} value={l.finish ?? ''} options={[['', t('bodies.finish.default')], ...FINISHES.map((f): [string, string] => [f, t(FINISH_LABEL_KEY[f])])]}
+        onChange={(v) => p.onLook({ finish: v ? (v as Finish) : undefined, ...NO_PBR })} />
+      <SliderField name="metallic" label={t('bodies.metallic')} min={0} max={100} step={1} value={met} text={`${met}%`} onInput={(v) => p.onLook({ metallic: v / 100 })} />
+      <SliderField name="roughness" label={t('bodies.roughness')} min={0} max={100} step={1} value={rough} text={`${rough}%`} onInput={(v) => p.onLook({ roughness: v / 100 })} />
+      <SliderField name="clearcoat" label={t('bodies.clearcoat')} min={0} max={100} step={1} value={coat} text={`${coat}%`} onInput={(v) => p.onLook({ clearcoat: v > 0 ? v / 100 : undefined })} />
       {p.library ? (
         <div class="body-texture surface-controls" data-testid="body-texture">
           <TexturePicker appearance={{ ...DEFAULT_APPEARANCE, ...(l.texture ? { texture: l.texture } : {}) }} onAppearance={(patch) => p.onLook({ texture: patch.texture })} library={p.library} />
@@ -313,9 +296,9 @@ function LookEditor(p: { row: BodyRow; library?: LibraryControls; onLook(patch: 
         </div>
       ) : null}
       <div class="body-presets">
-        <button type="button" class="bodies-btn" onClick={() => p.onLook({ ...GLASS_PRESET, ...NO_PBR })}>{t('bodies.preset.glass')}</button>
-        <button type="button" class="bodies-btn" onClick={() => p.onLook({ color: '#e4e7ea', finish: 'chrome', opacity: undefined, ...NO_PBR })}>{t('bodies.preset.chrome')}</button>
-        <button type="button" class="bodies-btn" disabled={!Object.keys(l).length} onClick={() => p.onLook({ color: undefined, opacity: undefined, finish: undefined, clearcoat: undefined, texture: undefined, ...NO_PBR })}>{t('bodies.reset')}</button>
+        <Button onClick={() => p.onLook({ ...GLASS_PRESET, ...NO_PBR })}>{t('bodies.preset.glass')}</Button>
+        <Button onClick={() => p.onLook({ color: '#e4e7ea', finish: 'chrome', opacity: undefined, ...NO_PBR })}>{t('bodies.preset.chrome')}</Button>
+        <Button kind="ghost" disabled={!Object.keys(l).length} onClick={() => p.onLook({ color: undefined, opacity: undefined, finish: undefined, clearcoat: undefined, texture: undefined, ...NO_PBR })}>{t('bodies.reset')}</Button>
       </div>
     </div>
   );

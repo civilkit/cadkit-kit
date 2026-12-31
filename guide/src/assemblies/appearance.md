@@ -29,7 +29,7 @@ Tick **Wood grain** to draw growth rings on any part (a solid wood material has 
 
 ### Textures from Poly Haven
 
-Under the Surface group, **Choose a texture...** opens a list of wood textures from the [Poly Haven](https://polyhaven.com) library (search by name; the thumbnail shows the look). Pick one and the part is drawn with it: the colour image and, when the texture has them, its roughness image and its normal map, projected onto the part from the three axes, so it works on any shape without texture coordinates. **Texture size** sets how large one tile of the image is in millimetres (it starts at the real size of the sheet the texture was photographed from), and **Texture relief** sets how strongly the texture's normal map (its fine bumps and grooves, shown by the light) is drawn, from 0 (flat) to 1 (strong, the middle is the texture as photographed). **Remove texture** goes back to the colour and the grain. The author is credited under the texture. Poly Haven textures are public domain (CC0), so they may be used in any work.
+Under the Surface group, **Choose a texture...** opens a list of wood textures from the [Poly Haven](https://polyhaven.com) library (search by name; the thumbnail shows the look). Pick one and the part is drawn with it: the colour image and, when the texture has them, its roughness image and its normal map, projected onto the part from the three axes, so it works on any shape without texture coordinates. The texture in use sits in one **Texture** block: its picture and name, **Change**, and a cross (**Remove texture**) that goes back to the colour and the grain. Under it, **Texture size** sets how large one tile of the image is in millimetres (it starts at the real size of the sheet the texture was photographed from), and **Relief** sets how strongly the texture's normal map (its fine bumps and grooves, shown by the light) is drawn, from 0 (flat) to 1 (strong, the middle is the texture as photographed). The author is credited under the texture. Poly Haven textures are public domain (CC0), so they may be used in any work.
 
 Textures come from the internet, so they depend on **Settings > General > Use online libraries**, which is **off** until you turn it on (or press **Allow online libraries** in the list). With it off the app contacts nothing; with it on it contacts `api.polyhaven.com`, `dl.polyhaven.org` and `cdn.polyhaven.com` and sends only which texture you are looking at, never your part. Each downloaded texture (about 1.5 MB at 1K) is kept in the browser, up to 120 MB with the oldest removed first, so a part that uses it still shows it offline; **Clear downloaded textures** in the same Settings section empties the cache. A part opened on a computer that has not downloaded its texture shows its plain colour until online libraries are on. A texture chosen for the whole part is remembered on this device with the part's other appearance settings, not in the part file. A texture on a body is saved with the part.
 
@@ -37,11 +37,13 @@ Textures come from the internet, so they depend on **Settings > General > Use on
 
 In the list that **Choose a texture...** opens, **Use my own picture...** takes a PNG, JPEG or WebP file of up to 12 MB and draws it the same way as a library texture. A picture more than 2048 pixels on its longest side, or over 1.5 MB, is made smaller to keep the part file small. Each tile starts at 400 mm: change it with **Texture size**.
 
-**Add normal map...** gives the picture fine bumps and grooves (a normal map in the OpenGL convention, green pointing up), shown at the strength **Texture relief** sets. **Add roughness map...** makes some areas glossier than others.
+Under your picture, **Normal map** and **Roughness map** each have **Add**; a map that is set shows as a small picture with a cross that takes it off again. A normal map (OpenGL convention, green pointing up) gives fine bumps and grooves at the strength **Relief** sets. A roughness map makes some areas glossier than others.
 
 Your pictures are saved in the part file, so they need no online library and go wherever the part goes. A texture on a body is saved with that body's appearance. A texture chosen for the whole part is remembered only in this browser, like the part's other appearance settings, so on another computer the picture is in the file but has to be picked again.
 
-**Remove texture** stops drawing it and keeps the picture in the file. **Delete from file** takes it out of the part.
+A large surface can show the same knot or speck again and again in rows. Tick **Hide the repeat pattern** (for any texture, yours or a library one) and patches of the picture are shifted and blended so the grid is gone; the tile keeps its size and a grain keeps its direction. It suits irregular surfaces (wood, stone, concrete), not regular patterns such as bricks or tiles, whose joints would no longer line up. Photo preview bakes it into a larger texture, so the exact spots there differ from the 3D view.
+
+The cross beside the name (**Remove texture**) stops drawing it and keeps the picture in the file. **Delete from file**, in the **…** menu at the end of that row, takes it out of the part.
 
 ## Steel grades from the standards
 
@@ -193,10 +195,25 @@ The bar at the top of the view shows the sample count and a spinner while it tra
 | Exposure | -2.0 to +2.0 EV. |
 | Environment light | 20% to 200%. |
 | Backdrop blur | How soft the studio backdrop is; the built-in Studio look is at least 40% (Dark studio has no minimum). |
-| Floor shadow | A soft shadow under the part. |
-| Environment | With the Studio look: **Studio (built in)** or the scene environment set in the Display panel. |
+| Ground | **Soft shadow** (the default: a floor that only shows the part's shadow), **None**, **White floor**, **Dark gloss floor** (reflects the part), or **Floor of the environment**, which lays the lower half of the environment picture flat so the part stands in the scene (choosing it sets **Backdrop blur** to 0, so the floor can be seen; with the built-in studio it stays at 40%). |
+| Depth of field | Off by default; **Background blur** 1% to 20% of the picture's height. |
+| Environment | With the Studio look: **Studio (built in)**, the scene environment set in the Display panel, or your own file. |
+| Load HDRI | An `.hdr` or `.exr` panorama from your computer lights the picture and shows as its backdrop (sharp: **Backdrop blur** goes to 0). It is read in the browser, sent nowhere, not saved in the part and forgotten when the page is reloaded. |
+
+While the preview is up a click on the picture only aims it (it sets the focus of **Depth of field**) and selects nothing. With nothing clicked, what is in the middle of the view is in focus; **Background blur** sets how soft the far background gets.
+
+A click on a part also opens its look in the panel (the same controls as the **Bodies** tab: colour, opacity, finish, metallic, roughness, clear coat, texture). **Done** closes it. When other parts have the same shape (the same volume and face areas, wherever they stand; a mirrored copy counts), **All identical parts (×n)** gives them all this look and keeps them together while it is ticked.
 
 Changing a setting keeps the last picture on screen: a quick 2-sample frame is drawn while you adjust, then the full picture once the setting has been still for a moment. A change to the model or to what the view shows (hidden parts and bodies, the exploded view, the pose, a texture) hides the overlay and renders the full picture when it has stopped changing. Moving or resizing the view turns the preview off; press **Photo preview** again for the new view. **Save PNG** writes the picture as it is shown. Surface bodies and the shown reference meshes (an imported STL, OBJ, GLB, 3MF or SketchUp mesh, with their colours, opacity and finish) are included as the view draws them. The procedural **Wood grain** look of Display > Appearance is followed too: the preview bakes the grain (ring spacing, contrast, grain colour and direction) into a wood texture for its renderer; a surface texture on a body still replaces the grain, as in the view.
+
+### Video
+
+**Video**, at the end of the Render tab, renders a ray-traced film of the model, one full picture a frame, and saves it:
+
+- **Turntable**: the model turns once while the camera, lights and backdrop stay put. Set the **Length**.
+- **Motion study**: the study chosen in the Motion tab, from start to end (greyed out until the model has one).
+
+Choose the frames a second (12 or 24), the size (long side 1280 or 1920 px) and the file type. The bar and the panel show the frame being rendered, and **Cancel** stops it. Expect a few seconds a frame, so a short clip takes minutes; keep the tab in front. Closing Photo preview cancels the video.
 
 ## Render an image
 

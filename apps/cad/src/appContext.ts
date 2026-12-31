@@ -33,6 +33,9 @@ import { previewViewData, pyPreview, storedPyPreview, wantPyPreview } from './fi
 import { createAnalysisStore } from './analysisState';
 import { createContinuityStore } from './continuityState';
 import { createNetStore } from './netState';
+import { createFeaStore } from './fea/feaStore';
+import { workerRunner } from './fea/feaRunner';
+import { surfaceOf } from './fea/feaSurface';
 import { createFaceHistoryStore } from './faceHistoryState';
 import { createShaderStore } from './shaderPresets';
 import { createLookStore, effectiveAppearance, componentAppearances, componentKey, anyHidden, LOOK_KEY } from './look';
@@ -218,6 +221,12 @@ export const mechState = createMechStore();
 export const pluginJointValues = signal<Record<string, number>>({});
 
 export const analysisStore = createAnalysisStore();
+
+/** Stress analysis: the solver wasm the app ships (public/fea/), run in a worker of its own. */
+export const feaStore = createFeaStore({
+  runner: workerRunner(() => new URL(`${base}fea/tetra_fem.wasm`, location.href).href),
+  surface: (quality) => surfaceOf(controller, quality),
+});
 
 export const continuityStore = createContinuityStore();
 export const netStore = createNetStore();

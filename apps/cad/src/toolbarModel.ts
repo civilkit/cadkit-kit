@@ -107,6 +107,7 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
     // plain buttons: Mass properties, Overlap and Section are one click each, not hidden in a dropdown (the palette keeps the one slot)
     { id: 'Measure', entries: [...SLOTS.measure] },
     { id: 'Surface analysis', entries: [slot('surface-check'), 'wire-mesh'] },
+    { id: 'Simulate', entries: ['analysis-stress'] },
   ],
   Assembly: [
     // plain buttons: the tab is nearly empty, and folded into a dropdown Mate could not be found
@@ -115,7 +116,7 @@ export const RIBBON_LAYOUT: Record<string, Array<{ id: string; entries: RibbonEn
   ],
   // Motion: drive a mechanism, key it over time, play it, export a clip (the timeline docks along the bottom of the view while this tab is open)
   Motion: [
-    { id: 'Drive', entries: ['motion-drive', 'motion-find', 'motion-suspension'] },
+    { id: 'Drive', entries: ['motion-drive', 'motion-find', 'motion-suspension', 'motion-physics'] },
     { id: 'Study', entries: ['motion-new-study', 'motion-key', 'motion-autokey'] },
     { id: 'Playback', entries: ['motion-play'] },
     { id: 'Clip', entries: ['motion-export'] },
@@ -133,7 +134,7 @@ export const RAIL_SECTIONS: { id: string; entries: RibbonEntry[] }[] = [
   { id: 'sheet', entries: ['sheet-rules', 'add-base-flange', 'add-edge-flange', 'add-contour-flange', 'add-sheet-convert', 'add-hem', 'add-fold', 'add-sheet-cut', 'add-sheet-corner', 'add-hinge-line', 'add-fold-check', 'sheet-unfold', 'sheet-refold', 'sheet-flat'] },
   { id: 'surfaces', entries: [slot('surface-new'), slot('surface-reshape'), slot('surface-edit')] },
   { id: 'pattern', entries: [slot('pattern')] },
-  { id: 'inspect', entries: [slot('measure'), slot('surface-check'), 'wire-mesh'] },
+  { id: 'inspect', entries: [slot('measure'), slot('surface-check'), 'wire-mesh', 'analysis-stress'] },
   { id: 'assembly', entries: [slot('asm-parts'), slot('asm-review')] },
   { id: 'select', entries: [slot('pick-mode'), slot('pick-grow'), slot('pick-set')] },
 ];

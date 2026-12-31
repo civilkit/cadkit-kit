@@ -123,7 +123,7 @@ addText('Notice: sldprt2step', cr('ck-sldprt/NOTICE-sldprt2step'));
 addText('MIT licence: sldprt-format-research', cr('ck-sldprt/LICENSE-MIT-sldprt-format-research'));
 addText('Notice: SketchUp file reader (OpenSKP)', cr('ck-skp/NOTICE'));
 addText('MIT licence: OpenSKP (Copyright (c) 2024-2026 Ahsan Mehmood)', cr('ck-skp/LICENSE-MIT-openskp'));
-const deps = ['preact', '@preact/signals', '@preact/signals-core', 'three', '@bytecodealliance/jco-transpile'].flatMap((name) => {
+const deps = ['preact', '@preact/signals', '@preact/signals-core', 'three', '@bytecodealliance/jco-transpile', '@dimforge/rapier3d-compat'].flatMap((name) => {
   const dir = ['node_modules', '../kit/node_modules'].map((d) => join(ROOT, d, name)).find((d) => existsSync(join(d, 'package.json')));
   if (!dir) { console.warn(`warning: package ${name} not found for the licences page`); return []; }
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));

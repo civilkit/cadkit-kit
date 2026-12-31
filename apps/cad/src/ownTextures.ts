@@ -73,6 +73,7 @@ export interface OwnTextureControls {
   list(): OwnTextureItem[];
   add(): Promise<SurfaceTexture | null>;
   addMap(id: string, kind: MapKind): Promise<void>;
+  removeMap(id: string, kind: MapKind): void;
   remove(id: string): void;
 }
 
@@ -105,6 +106,7 @@ export function ownTextureControls(h: OwnTextureHost): OwnTextureControls {
       const p = await picture();
       if (p) h.write(all().map((r) => (r.id === id ? { ...r, [kind]: p.map } : r)));
     },
+    removeMap(id, kind) { h.write(all().map((r) => { if (r.id !== id) return r; const out = { ...r }; delete out[kind]; return out; })); },
     remove(id) { h.write(all().filter((r) => r.id !== id)); },
   };
 }

@@ -10,6 +10,8 @@ import {
 import { t } from '../i18n';
 import { dragStep, localOf, worldOf, type Projector, type V2, type V3 } from './dragSolve';
 import { exportClip, ClipError, browserBytes, browserDecode, browserSleep, type ClipFormat, type Recorder } from './exportClip';
+import { fixedComponentIds, type MateComponentFrame, type MateFaceGeo, type MateFeatureLike } from './physicsMates';
+import { readPhysicsSettings, withPhysicsSettings, type PhysicsDocSettings } from './physicsSettings';
 
 type Fail = { error: string; mate?: string } | null;
 export interface ActiveContactBadge { setId?: string; bodyA: string; bodyB: string; penetrationMm?: number }
@@ -26,10 +28,18 @@ export interface MotionDeps {
   motion: unknown;
   solve(poses: Array<Record<string, number>>, opts?: { clearance?: number; contact?: boolean }): Promise<SolveReply | Fail>;
   sweep(req: { driver: string; from?: number; to: number; clearance?: number; hold?: Record<string, number> }): Promise<SweepReply | Fail>;
-  components(): Array<{ id: string; place?: Frame }>;
+  components(): Array<{ id: string; place?: Frame; connectors?: ReadonlyArray<readonly [string, { name?: string } & Frame]> }>;
   /** Optional triangle meshes per body/component for continuous BVH contact set resolution. */
   bodyMeshes?(): BodyMeshMap;
+  /** Which way is up in this document (physics gravity and ground follow it). Z when not said. */
+  upAxis?(): 'y' | 'z';
+  /** Optional world-space analytic face geometry for mate faces (used by Rapier physics joints). */
+  measureFaces?(names: string[]): Promise<Record<string, MateFaceGeo>>;
   nameOf(id: string): string;
+  /** Material name assigned to a part/component (or the document's material), used by Rapier3D physics. */
+  materialOf?(id: string): string | null;
+  /** Document-level default material name. */
+  docMaterial?: string | null;
   /** Select and frame these components (a contact, a stop). */
   show(ids: string[]): void;
   /** Add a limits mate for a driver; null when added, else why not. */
@@ -277,6 +287,50 @@ export function createMotionStore() {
     set: showPose,
     reset,
     setBodyMeshes(m: BodyMeshMap | null) { bodyMeshes.value = m; },
+    upAxis(): 'y' | 'z' { return deps?.upAxis?.() ?? 'z'; },
+    bodyMeshesNow(): BodyMeshMap | null { return bodyMeshes.value ?? deps?.bodyMeshes?.() ?? null; },
+    features(): readonly MateFeatureLike[] { return deps ? (deps.features as readonly MateFeatureLike[]) : []; },
+    components(): readonly MateComponentFrame[] { return deps ? (deps.components() as readonly MateComponentFrame[]) : []; },
+    fixedParts(): string[] { return deps ? fixedComponentIds(deps.features as readonly MateFeatureLike[]) : []; },
+    materialOf(id: string): string | null { return deps?.materialOf?.(id) ?? deps?.docMaterial ?? null; },
+    docMaterial(): string | null { return deps?.docMaterial ?? null; },
+    physicsSettings(): PhysicsDocSettings { return readPhysicsSettings(motion.value); },
+    savePhysicsSettings(next: PhysicsDocSettings, step = true): void {
+      save(withPhysicsSettings(motion.value, next), step);
+    },
+    /** Bake a recorded physics run (array of per-frame pose maps) into a saved Motion Study so the timeline, scrubbing, and clip export can play it directly. */
+    bakePhysicsStudy(name: string, duration: number, deltas: ReadonlyArray<ReadonlyMap<string, Rigid>>): Study | null {
+      if (deltas.length < 2) return null;
+      const dur = Number.isFinite(duration) && duration > 0 ? +duration.toFixed(3) : +((deltas.length - 1) / FPS).toFixed(3);
+      const list = studies();
+      const id = newStudyId(list);
+      const s: Study = { id, name: name.trim() || t('motion.physics.bakedName', { n: list.length + 1 }), duration: dur, loop: 'once', clearance: 0, tracks: [], source: 'physics' };
+      const out: Solved = {
+        deltas: deltas.map((m) => new Map(m)),
+        contacts: deltas.map(() => null),
+        failed: deltas.map(() => null),
+      };
+      // Update studies + studyId first so currentKey() hashes the exact new study
+      const withNewStudy = { ...motion.value, studies: withStudy(motion.value, s) } as MotionDoc;
+      motion.value = withNewStudy;
+      studyId.value = id;
+      const key = currentKey();
+      const entry = { ...encodeSolved(out, key, deps?.kernel ?? ''), ms: 0, collide: false };
+      const solvedMap = withCached(withNewStudy, id, entry);
+      dropSolved();
+      solved.value = out;
+      solvedChecked.value = false;
+      solvedHere.add(id);
+      studyProblem.value = null;
+      time.value = 0;
+      save({ ...withNewStudy, solved: solvedMap } as MotionDoc, true);
+      refreshCache();
+      showPose(out.deltas[0] ?? null);
+      return s;
+    },
+    measureFaces(names: string[]): Promise<Record<string, MateFaceGeo>> {
+      return deps?.measureFaces ? deps.measureFaces(names).catch(() => ({})) : Promise.resolve({});
+    },
 
     // ---- named poses (the slider values saved under a name; display only)
     /** Save the slider values now as a pose; null (nothing saved) when no slider has been set. The name is made different from the others. */
@@ -784,6 +838,15 @@ export function createMotionStore() {
     issue(): StudyIssue | null { const s = study(); const sv = solved.value; return s && sv ? firstIssue(sv, s.duration) : null; },
 
     // ---- export
+    hasStudy: (): boolean => study() !== null,
+    /** The study's solved poses, for the path-traced video; null with no study or when it cannot be solved. */
+    async studyFrames(): Promise<{ name: string; duration: number; poses: ReadonlyArray<ReadonlyMap<string, Rigid> | null> } | null> {
+      const s = study();
+      const sv = s ? await store.build() : null;
+      if (!s || !sv) return null;
+      player?.pause(); playing.value = false;
+      return { name: s.name, duration: s.duration, poses: sv.deltas };
+    },
     async exportClip(format: ClipFormat): Promise<void> {
       const d = need();
       const c = d.clip;

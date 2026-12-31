@@ -29,7 +29,7 @@ export { ExprInput, switchKeyboard, VarsContext, MakeVarContext, useScope, error
 export * from './expr';
 export { SignKey, numberAttrs, textAttrs, searchAttrs, flipSign, flipFocusedSign, kindForMin, wantsSign, type NumberKind } from './keypad';
 export { EditorSection, loadCollapsed, rememberCollapsed } from './EditorSection';
-export { PanelCard, FieldRow, NumField, SelectField, CheckField, SegField, Button, ButtonRow, Note, Warn, Facts, type ButtonKind } from './PanelKit';
+export { PanelCard, FieldRow, NumField, SelectField, SliderField, CheckField, SegField, Button, ButtonRow, Note, Warn, Facts, type ButtonKind } from './PanelKit';
 export { GroupHead, useGroup, groupClosed, rememberGroup } from './Group';
 export { ListSelect, type ListOption } from './ListSelect';
 export { ChipList, type ChipItem } from './ChipList';

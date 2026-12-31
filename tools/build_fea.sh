@@ -25,6 +25,6 @@ rev="$(git -C "$src" rev-parse --short HEAD)"
   echo
   echo "tetra-fem licence:"
   echo
-  cat "$src/LICENSE"
+  sed "s/^Copyright (c) 2026 .*/Copyright (c) 2026 the tetra-fem authors/" "$src/LICENSE"
 } > "$out/NOTICES.txt"
 ls -l "$out/tetra_fem.wasm"

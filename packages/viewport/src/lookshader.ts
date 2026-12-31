@@ -1,6 +1,7 @@
 // Procedural looks for the body material (wood grain first), computed in the fragment shader from the body's own object-space
 // position, so they need no texture coordinates and work on every body, imported ones included. The values come from the appearance
 // (styles.ts, `Appearance.look`); the uniforms live on the material (`userData.lookU`) and are set by applyBodyLook.
+import { DETILE_GLSL } from './detile';
 import * as THREE from 'three';
 
 export interface LookUniforms {
@@ -10,6 +11,7 @@ export interface LookUniforms {
   uLookTone: { value: THREE.Color };
   uLookAxis: { value: THREE.Vector3 };
   uTexOn: { value: number };
+  uTexDetile: { value: number };
   uTexScale: { value: number };
   uTexMap: { value: THREE.Texture | null };
   uTexRough: { value: THREE.Texture | null };
@@ -20,7 +22,7 @@ export interface LookUniforms {
 }
 export const makeLookUniforms = (): LookUniforms => ({
   uLookKind: { value: 0 }, uLookScale: { value: 4 }, uLookContrast: { value: 0.5 }, uLookTone: { value: new THREE.Color(0x000000) }, uLookAxis: { value: new THREE.Vector3(1, 0, 0) },
-  uTexOn: { value: 0 }, uTexScale: { value: 200 }, uTexMap: { value: null }, uTexRough: { value: null }, uTexRoughOn: { value: 0 }, uTexNormal: { value: null }, uTexNormalOn: { value: 0 }, uTexRelief: { value: 1 },
+  uTexOn: { value: 0 }, uTexDetile: { value: 0 }, uTexScale: { value: 200 }, uTexMap: { value: null }, uTexRough: { value: null }, uTexRoughOn: { value: 0 }, uTexNormal: { value: null }, uTexNormalOn: { value: 0 }, uTexRelief: { value: 1 },
 });
 
 const DECL = /* glsl */ `
@@ -36,10 +38,10 @@ uniform sampler2D uTexNormal;
 uniform int uTexNormalOn;
 uniform float uTexRelief;
 varying mat3 vLNMat;
-vec4 triSample(sampler2D tex, vec3 p, vec3 n) {
+${DETILE_GLSL}vec4 triSample(sampler2D tex, vec3 p, vec3 n) {
   vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z + 1e-5);
   vec3 q = p / uTexScale;
-  return texture2D(tex, q.yz) * w.x + texture2D(tex, q.xz) * w.y + texture2D(tex, q.xy) * w.z;
+  return detiled(tex, q.yz) * w.x + detiled(tex, q.xz) * w.y + detiled(tex, q.xy) * w.z;
 }
 uniform float uLookScale;
 uniform float uLookContrast;
@@ -80,9 +82,9 @@ const NORMAL = /* glsl */ `
     vec3 gn = normalize(vLNrm) * faceDirection;
     vec3 bw = pow(abs(gn), vec3(4.0)); bw /= (bw.x + bw.y + bw.z + 1e-5);
     vec3 tq = vLPos / uTexScale;
-    vec3 nx = texture2D(uTexNormal, tq.yz).xyz * 2.0 - 1.0;
-    vec3 ny = texture2D(uTexNormal, tq.xz).xyz * 2.0 - 1.0;
-    vec3 nz = texture2D(uTexNormal, tq.xy).xyz * 2.0 - 1.0;
+    vec3 nx = detiled(uTexNormal, tq.yz).xyz * 2.0 - 1.0;
+    vec3 ny = detiled(uTexNormal, tq.xz).xyz * 2.0 - 1.0;
+    vec3 nz = detiled(uTexNormal, tq.xy).xyz * 2.0 - 1.0;
     nx.xy *= uTexRelief; ny.xy *= uTexRelief; nz.xy *= uTexRelief;
     nx = vec3(nx.xy + gn.zy, abs(nx.z) * gn.x);
     ny = vec3(ny.xy + gn.xz, abs(ny.z) * gn.y);

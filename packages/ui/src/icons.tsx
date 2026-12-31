@@ -402,6 +402,7 @@ const ICONS: Record<string, string> = {
   'analysis-continuity': P('M3 15C7 15 8 9 12 9') + P('M12 9C16 9 17 15 21 15') + A('M12 4v3M12 17v3'),
   'wire-mesh': T('M3 15c3-8 15-8 18 0M3 19c3-8 15-8 18 0M7 10.5 6 19M12 9v10M17 10.5 18 19') + A('M9 4h6M12 4v3'),
   'analysis-net': T('M4 8c5-3 11 3 16 0M4 12c5-3 11 3 16 0M4 16c5-3 11 3 16 0M7 5v14M12 5v14M17 5v14') + D(7, 8.4) + D(12, 10) + D(17, 8.4) + A('M12 10v7M10 15l2 2 2-2'),
+  'analysis-stress': P('M4 7h13v8H4z') + T('M4 4v16M2 6l2-2M2 10l2-2M2 14l2-2M2 18l2-2') + A('M19.5 4v9M17 10.5l2.5 2.5 2.5-2.5') + T('M4 19c5 0 9 1 13 2'),
   'analysis-comb': P('M3 17C8 17 9 7 12 7s4 10 9 10') + A('M5 17l-.5 3M8 15l-1 4M10.5 11l-1.5 4M12 7V3M14 11l1.5 4M16 15l1 4M19 17l.5 3'),
   // ---- evaluate: measure, mass, interference, section
   measure: P('M4 17 17 4l3 3L7 20z') + T('M8 13l2 2M11 10l2 2M14 7l2 2') + D(4, 20),
@@ -416,6 +417,7 @@ const ICONS: Record<string, string> = {
   // ---- motion
   'motion-drive': T('M3 8h18M3 16h18') + O(9, 8, 2.4) + O(15, 16, 2.4) + A('M9 8h0M15 16h0'),
   'motion-suspension': T('M4 7l10 2M4 17l10-2M14 9v6') + O(17.5, 12, 3.2) + D(4, 7, 1.4) + D(4, 17, 1.4),
+  'motion-physics': P('M4 19h16') + O(9, 9, 3.2) + A('M9 12.2v6.8M11.6 15.2 14.5 11l3 8'),
   'motion-find': P('M4 12h16') + A('M7 8 4 12l3 4M17 8l3 4-3 4') + T('M12 5v14') + D(12, 12, 1.6),
   'motion-new-study': P('M4 6h16v12H4z') + T('M4 10h16') + A('M12 12.5v4M10 14.5h4'),
   'motion-key': P('M12 4 20 12 12 20 4 12z') + A('M12 9 15 12 12 15 9 12z'),
@@ -477,6 +479,7 @@ const ICONS: Record<string, string> = {
   'sketch-report': P('M6 3h9l4 4v14H6z') + T('M15 3v4h4') + P('M9 12h6M9 15.5h6M9 19h3'),
   'look-normal': P('M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4') + O(12, 12, 3) + D(12, 12, 1.2),
   'sketch-snaps': P('M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4z') + T('M5 8h4M15 8h4'),
+  plus: P('M12 5.5v13M5.5 12h13'),
   more: D(5.5, 12, 2.3) + D(12, 12, 2.3) + D(18.5, 12, 2.3),
 };
 

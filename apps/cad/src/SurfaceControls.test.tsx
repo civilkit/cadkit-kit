@@ -96,8 +96,15 @@ describe('texture picker', () => {
     const on = vi.fn();
     render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture: { source: 'polyhaven', id: 'oak_plank', name: 'Oak Plank', author: 'B Author' } }} onAppearance={on} library={{ enabled: false, onEnable: () => {}, list: async () => [] }} />);
     expect(screen.getByTestId('texture-credit').textContent).toContain('B Author');
-    fireEvent.click(screen.getByText(t('surface.texture.remove')));
+    fireEvent.click(screen.getByLabelText(t('surface.texture.remove')));
     expect(on).toHaveBeenCalledWith({ texture: undefined });
+  });
+  it('can hide the repeat pattern of the texture, and switch that off again', () => {
+    const on = vi.fn();
+    const texture = { source: 'polyhaven' as const, id: 'oak_plank' };
+    render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture }} onAppearance={on} library={{ enabled: false, onEnable: () => {}, list: async () => [] }} />);
+    fireEvent.click(screen.getByLabelText(t('surface.texture.detile')));
+    expect(on).toHaveBeenCalledWith({ texture: { ...texture, detile: true } });
   });
   it('the relief slider changes only the relief of the texture, and the value is clamped when stored', () => {
     const on = vi.fn();
@@ -121,7 +128,7 @@ describe('texture picker', () => {
 
 describe('the user\'s own picture as a texture', () => {
   const tex = { source: 'file' as const, id: 'own_a', name: 'My steel', scale: 400 };
-  const own = () => ({ list: () => [{ id: 'own_a', name: 'My steel', thumb: 'data:image/png;base64,AA', map: { mime: 'image/png', data: 'AA' } }], add: vi.fn(async () => tex), addMap: vi.fn(async () => {}), remove: vi.fn() });
+  const own = (maps: Record<string, { mime: string; data: string }> = {}) => ({ list: () => [{ id: 'own_a', name: 'My steel', thumb: 'data:image/png;base64,AA', map: { mime: 'image/png', data: 'AA' }, ...maps }], add: vi.fn(async () => tex), addMap: vi.fn(async () => {}), removeMap: vi.fn(), remove: vi.fn() });
   const off = { enabled: false, onEnable: () => {}, list: async () => [] };
 
   it('can be picked with the online library off', async () => {
@@ -138,14 +145,74 @@ describe('the user\'s own picture as a texture', () => {
     const on = vi.fn(), o = own();
     const { container } = render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture: tex }} onAppearance={on} library={{ ...off, own: o }} />);
     expect(container.querySelector('a[href*="polyhaven"]')).toBeNull();
-    fireEvent.click(screen.getByText(t('surface.texture.addNormal')));
-    fireEvent.click(screen.getByText(t('surface.texture.addRough')));
+    for (const k of ['normal', 'rough']) fireEvent.click(container.querySelector(`[data-path="texture-${k}"] [data-act="add-map"]`)!);
     expect(o.addMap.mock.calls).toEqual([['own_a', 'normal'], ['own_a', 'rough']]);
     fireEvent.click(screen.getByText(t('surface.texture.change')));
     fireEvent.click(container.querySelector('[data-texture="own_a"]')!);
     expect(on).toHaveBeenLastCalledWith({ texture: tex });
-    fireEvent.click(screen.getByText(t('surface.texture.delete')));
+  });
+
+  it('shows one block: picture, name, change and remove in the first row, then a row per map', () => {
+    const { container } = render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture: tex }} onAppearance={() => {}} library={{ ...off, own: own() }} />);
+    const block = screen.getByTestId('texture-block');
+    const main = block.querySelector('.tex-main')!;
+    expect(main.querySelector('img')!.getAttribute('src')).toBe('data:image/png;base64,AA');
+    expect(main.textContent).toContain('My steel');
+    expect(main.textContent).toContain(t('surface.texture.change'));
+    expect(main.querySelector(`[aria-label="${t('surface.texture.remove')}"]`)).not.toBeNull();
+    for (const [k, label] of [['normal', 'surface.texture.normalMap'], ['rough', 'surface.texture.roughMap']]) {
+      const r = block.querySelector(`[data-path="texture-${k}"]`)!;
+      expect(r.textContent).toContain(t(label!));
+      expect(r.textContent).toContain(t('surface.texture.add'));
+      expect(r.querySelector('img')).toBeNull();
+    }
+    // the sliders and the checkbox are the shared fields, after the maps
+    expect([...block.querySelectorAll('.fedit-fld[data-path]')].map((e) => e.getAttribute('data-path'))).toEqual(['texture-size', 'relief', 'detile']);
+    expect(container.querySelector('.texture-picker .display-field')).toBeNull();
+    expect(container.querySelector('.texture-picker .display-reset.tex-remove')).toBeNull();
+  });
+
+  it('shows a map that is set as a picture with its own remove, which keeps the texture', () => {
+    const on = vi.fn(), o = own({ normal: { mime: 'image/png', data: 'BB' }, rough: { mime: 'image/png', data: 'CC' } });
+    render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture: tex }} onAppearance={on} library={{ ...off, own: o }} />);
+    const block = screen.getByTestId('texture-block');
+    expect(block.querySelector('[data-path="texture-normal"] img')!.getAttribute('src')).toBe('data:image/png;base64,BB');
+    expect(block.querySelector('[data-path="texture-rough"] img')!.getAttribute('src')).toBe('data:image/png;base64,CC');
+    expect(block.querySelector('[data-act="add-map"]')).toBeNull();
+    fireEvent.click(screen.getByLabelText(t('surface.texture.removeNormal')));
+    fireEvent.click(screen.getByLabelText(t('surface.texture.removeRough')));
+    expect(o.removeMap.mock.calls).toEqual([['own_a', 'normal'], ['own_a', 'rough']]);
+    expect(o.remove).not.toHaveBeenCalled();
+    expect(on).not.toHaveBeenCalled();
+  });
+
+  it('remove takes the texture off the body and keeps the picture in the file', () => {
+    const on = vi.fn(), o = own();
+    render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture: tex }} onAppearance={on} library={{ ...off, own: o }} />);
+    fireEvent.click(screen.getByLabelText(t('surface.texture.remove')));
+    expect(on).toHaveBeenCalledWith({ texture: undefined });
+    expect(o.remove).not.toHaveBeenCalled();
+  });
+
+  it('keeps Delete from file in the row menu', () => {
+    const on = vi.fn(), o = own();
+    render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture: tex }} onAppearance={on} library={{ ...off, own: o }} />);
+    expect(screen.queryByText(t('surface.texture.delete'))).toBeNull();
+    fireEvent.click(screen.getByLabelText(t('surface.texture.more')));
+    fireEvent.click(screen.getByRole('menuitem', { name: t('surface.texture.delete') }));
     expect(o.remove).toHaveBeenCalledWith('own_a');
     expect(on).toHaveBeenLastCalledWith({ texture: undefined });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('a library texture has no map rows and no row menu; its picture is fetched only when libraries are allowed', () => {
+    const texture = { source: 'polyhaven' as const, id: 'oak_plank', name: 'Oak Plank' };
+    const { rerender } = render(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture }} onAppearance={() => {}} library={{ ...off, own: own() }} />);
+    const block = screen.getByTestId('texture-block');
+    expect(block.querySelector('[data-path^="texture-normal"], [data-path^="texture-rough"]')).toBeNull();
+    expect(screen.queryByLabelText(t('surface.texture.more'))).toBeNull();
+    expect(block.querySelector('img')).toBeNull();
+    rerender(<SurfaceControls appearance={{ ...DEFAULT_APPEARANCE, texture }} onAppearance={() => {}} library={{ ...off, enabled: true, own: own() }} />);
+    expect(screen.getByTestId('texture-block').querySelector('.tex-main img')!.getAttribute('src')).toContain('oak_plank');
   });
 });

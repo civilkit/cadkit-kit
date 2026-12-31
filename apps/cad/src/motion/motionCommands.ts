@@ -21,6 +21,7 @@ export interface MotionActions {
 export function motionCommands(a: MotionActions): Command[] {
   return [
     { id: 'motion-drive', label: t('cmd.motion-drive'), tab: 'Motion', group: 'Drive', enabled: a.hasDrivers, run: a.open },
+    { id: 'motion-physics', label: t('cmd.motion-physics'), tab: 'Motion', group: 'Drive', enabled: a.hasDocument, run: a.open },
     { id: 'motion-find', label: t('cmd.motion-find'), tab: 'Motion', group: 'Drive', enabled: a.hasDrivers, run: a.findLimits },
     { id: 'motion-suspension', label: t('cmd.motion-suspension'), tab: 'Motion', group: 'Drive', enabled: a.hasDocument, run: a.open },
     { id: 'motion-new-study', label: t('cmd.motion-new-study'), tab: 'Motion', group: 'Study', enabled: a.hasDrivers, run: a.newStudy },

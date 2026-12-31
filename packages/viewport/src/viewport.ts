@@ -338,7 +338,7 @@ export class Viewport {
   private readonly cageLayer: CageLayer;
   private readonly triball: TriBallLayer;
   /** While set, a click on the body goes here (the name picked and the point on the surface) instead of selecting. */
-  private pickIntercept: ((name: string | null, point: [number, number, number] | null) => void) | null = null;
+  private pickIntercept: ((name: string | null, point: [number, number, number] | null) => void) | null = null; private interceptFaces = false;   // interceptFaces: given the face under the pointer, whatever the selection mode
   /** Asks the reference meshes along a click's ray (the app holds their picking trees); null: meshes are not picked. */
   private meshPicker: ((ray: { o: [number, number, number]; d: [number, number, number] }) => { name: string; t: number } | null) | null = null;
   private groundGrid: THREE.LineSegments | null = null;
@@ -813,7 +813,7 @@ export class Viewport {
    *  the selection name and the distance along the unit ray, and the name goes to `onPick` like any other. null: meshes are not picked. */
   setMeshPicker(fn: ((ray: { o: [number, number, number]; d: [number, number, number] }) => { name: string; t: number } | null) | null): void { this.meshPicker = fn; }
   /** Route the next clicks on the body to `fn` (a pick for the ball's menus); null restores selecting. */
-  setPickIntercept(fn: ((name: string | null, point: [number, number, number] | null) => void) | null): void { this.pickIntercept = fn; this.dom.style.cursor = fn ? 'crosshair' : ''; }
+  setPickIntercept(fn: ((name: string | null, point: [number, number, number] | null) => void) | null, o: { faces?: boolean } = {}): void { this.pickIntercept = fn; this.interceptFaces = !!o.faces; this.dom.style.cursor = fn ? 'crosshair' : ''; }
   /** True while a handle is being dragged. */
   handleDragging(): boolean { return this.handleLayer.dragging; }
   /** The control cage of a subdivision feature (points, edges, creases, selection), drawn over the part and pickable by `mode`; null removes it. */
@@ -2828,6 +2828,7 @@ export class Viewport {
   private lastPick: [number, number, number] | null = null;
   /** Where the last face click landed on the body (world coordinates), for tools that need a point on a curved face. */
   lastPickPoint(): [number, number, number] | null { return this.lastPick; }
+  surfaceAt(x: number, y: number): [number, number, number] | null { const h = this.hit(x, y); return h ? [h.point.x, h.point.y, h.point.z] : null; }   // the part's point seen there on screen
   private readonly refPlanes = new RefPlanes();
   private lastRefPlanes: [RefPlaneId[], RefPlaneId | null, Partial<Record<RefPlaneId, string>>] | null = null;
   private planePick = false;
@@ -3461,7 +3462,7 @@ export class Viewport {
       if (pid) { this.opts.onPlaneFeaturePick?.(pid, e.shiftKey || e.ctrlKey || e.metaKey); return; }
     }
     this.lastPick = hit0 ? [hit0.point.x, hit0.point.y, hit0.point.z] : null;
-    if (this.pickIntercept) { this.pickIntercept(this.pickName(e.clientX, e.clientY), this.lastPick as [number, number, number] | null); return; }
+    if (this.pickIntercept) { this.pickIntercept(this.interceptFaces ? this.nameAt(hit0) : this.pickName(e.clientX, e.clientY), this.lastPick as [number, number, number] | null); return; }
     // Alt+click on the part selects the whole body (the placement gizmo's target); empty space still deselects
     if (e.altKey && hit0) { this.opts.onPick([BODY], false, this.mode); return; }
     const at = this.pickAt(e.clientX, e.clientY);

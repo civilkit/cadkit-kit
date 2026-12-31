@@ -51,7 +51,7 @@ export const PBR_KEYS: readonly (keyof PbrParams)[] = ['roughness', 'metalness',
 export interface ProceduralLook { kind: 'wood'; scale?: number; contrast?: number; tone?: string; axis?: 'x' | 'y' | 'z'; /** the user turned the grain off (a wood material would otherwise bring its own) */ off?: boolean }
 /** An image texture from an online library, drawn triplanar over the colour. `id` is the library's asset id, `scale` the size of one tile in mm
  *  (the asset's real-world size when the picker applied it), `name` and `author` the credit shown next to it. */
-export interface SurfaceTexture { source: 'polyhaven' | 'file'; id: string; scale?: number; /** strength of the normal map's relief, 0 (flat) to 1 (strong); 0.5 when not set */ relief?: number; name?: string; author?: string }
+export interface SurfaceTexture { source: 'polyhaven' | 'file'; id: string; scale?: number; /** strength of the normal map's relief, 0 (flat) to 1 (strong); 0.5 when not set */ relief?: number; name?: string; author?: string; /** stochastic tiling: hide the grid of the repeats */ detile?: boolean }
 export const DEFAULT_RELIEF = 0.5;
 export interface Appearance { color: string; material: MaterialPreset; pbr?: PbrParams; look?: ProceduralLook; texture?: SurfaceTexture }
 export const DEFAULT_APPEARANCE: Appearance = { color: DEFAULT_BODY_COLOR, material: 'default' };
@@ -163,6 +163,7 @@ function setTexture(mat: THREE.MeshStandardMaterial, tx: SurfaceTexture | undefi
   u.uTexOn.value = ready ? 1 : 0;
   if (!tx || !ready) return;
   u.uTexScale.value = tx.scale ?? 400;
+  u.uTexDetile.value = tx.detile ? 1 : 0;
   u.uTexMap.value = ready.map;
   u.uTexRough.value = ready.rough;
   u.uTexRoughOn.value = ready.rough ? 1 : 0;

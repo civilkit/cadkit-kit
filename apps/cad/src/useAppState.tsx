@@ -80,7 +80,7 @@ import { effectiveWorkspace, layout, layoutPref, narrowTablet, phoneViewport } f
 import { poseKeyOfName } from './assembly/display';
 import { componentOfName, insertIds, isExploded } from './assembly/model';
 import { viewOwner } from './treeActions';
-import { analysisStore, app, asmState, base, busyNote, continuityStore, controller, faceHistoryStore, netStore, hlNames, importing, kernelRouter, lookStore, mechState, motionState, pickBlocked, platform, pluginJointValues, pluginManager, refreshExactCurvature, refreshMeshes, rejections, savedIconSet, savedTheme, shaderStore, shownBody, startupAutosave, store, timed, write } from './appContext';
+import { analysisStore, feaStore, app, asmState, base, busyNote, continuityStore, controller, faceHistoryStore, netStore, hlNames, importing, kernelRouter, lookStore, mechState, motionState, pickBlocked, platform, pluginJointValues, pluginManager, refreshExactCurvature, refreshMeshes, rejections, savedIconSet, savedTheme, shaderStore, shownBody, startupAutosave, store, timed, write } from './appContext';
 import type { useWizards } from './useWizards';
 import type { useFileActions } from './useFileActions';
 import type { useSelectionSummary } from './useSelectionSummary';
@@ -395,7 +395,7 @@ export function useAppState(deps: AppStateDeps) {
   const [settings, setSettings] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
   const [, redraw] = useState(0);
-  useSignals(() => { progress.value; importing.value; kernelRouter.status.value; kernelRouter.prefs.value; store.busy.value; busyNote.value; store.cached.value; pyPreview.value; store.notices.value; store.alerts.history.value; store.alerts.unread.value; store.featureStatus.value; store.featureWarnings.value; store.mode.value; store.filters.value; store.display.value; store.workspace.value; store.facts.value; store.selection.value; lookStore.look.value; lookStore.hidden.value; analysisStore.opts.value; analysisStore.legend.value; continuityStore.on.value; continuityStore.view.value; continuityStore.whole.value; continuityStore.required.value; netStore.on.value; netStore.view.value; faceHistoryStore.on.value; faceHistoryStore.open.value; shaderStore.body.value; shaderStore.sky.value; asmState.hidden.value; asmState.explode.value; motionState.playing.value; motionState.drivers.value; motionState.motion.value; motionState.studyId.value; pluginJointValues.value; rejections.value; editSummaries.value; viewportContentRev.value; photoPreviewOn.value; startDismissed.value; localeSignal.value; layout.value; layoutPref.value; phoneViewport.value; narrowTablet.value; });   // not viewportInfo or safeArea: they change every frame of a window drag (see phoneViewport, SafeStartCard)
+  useSignals(() => { progress.value; importing.value; kernelRouter.status.value; kernelRouter.prefs.value; store.busy.value; busyNote.value; store.cached.value; pyPreview.value; store.notices.value; store.alerts.history.value; store.alerts.unread.value; store.featureStatus.value; store.featureWarnings.value; store.mode.value; store.filters.value; store.display.value; store.workspace.value; store.facts.value; store.selection.value; lookStore.look.value; lookStore.hidden.value; analysisStore.opts.value; analysisStore.legend.value; feaStore.state.value; continuityStore.on.value; continuityStore.view.value; continuityStore.whole.value; continuityStore.required.value; netStore.on.value; netStore.view.value; faceHistoryStore.on.value; faceHistoryStore.open.value; shaderStore.body.value; shaderStore.sky.value; asmState.hidden.value; asmState.explode.value; motionState.playing.value; motionState.drivers.value; motionState.motion.value; motionState.studyId.value; pluginJointValues.value; rejections.value; editSummaries.value; viewportContentRev.value; photoPreviewOn.value; startDismissed.value; localeSignal.value; layout.value; layoutPref.value; phoneViewport.value; narrowTablet.value; });   // not viewportInfo or safeArea: they change every frame of a window drag (see phoneViewport, SafeStartCard)
   const stored = store.workspace.value;   // what Settings edits and what is saved; the layout draws a variant of it
   const phone = layout.value === 'phone';
   // on a phone the Motion timeline lives in the bottom sheet (it would sit under the tool tray as an overlay): the Motion tab opens it, another tab closes it
@@ -408,6 +408,8 @@ export function useAppState(deps: AppStateDeps) {
       onPick: (names, additive, mode) => {
         if (pickBlocked()) return;
         if (subdActiveRef.current) return;   // Edit SubD: a click that misses the cage leaves the solid and the feature alone
+        // the Stress panel is picking faces: a click adds or takes out a face, and nothing else is selected
+        if (feaStore.state.value.picking !== null) { const faces = controller.bodyFaces()?.faceIds; feaStore.pick(names.filter((n) => faces?.includes(n))); return; }
         // auto pick: the selection takes the kind of what was clicked, and does not mix kinds
         if (autoPickRef.current && mode !== store.mode.value) { store.mode.value = mode; app.viewport?.setPickMode(mode); additive = false; }
         // an active edge or face list field: a click or tap adds to it or takes out, with or without a modifier key; empty space changes nothing
@@ -445,6 +447,7 @@ export function useAppState(deps: AppStateDeps) {
         if (pickBlocked()) return;
         if (autoPickRef.current && mode !== store.mode.value) { store.mode.value = mode; app.viewport?.setPickMode(mode); additive = false; }
         if (!store.filters.value[MODE_FILTER[store.mode.value]]) return;
+        if (feaStore.state.value.picking !== null) { const faces = controller.bodyFaces()?.faceIds; feaStore.pick(names.filter((n) => faces?.includes(n) && !feaStore.facesOf(feaStore.state.value.picking!).includes(n))); return; }
         if (listPickRef.current) { listPickRef.current(names, true); return; }   // a box adds to an active list field, never takes out
         if (pluginPickRef.current) { pluginPickRef.current(names, true); return; }
         store.select(names, additive);

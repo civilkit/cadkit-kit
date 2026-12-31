@@ -49,7 +49,7 @@ export function sanitizeTexture(raw: unknown): SurfaceTexture | undefined {
   const txt = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined);
   const scale = typeof r.scale === 'number' && isFinite(r.scale) ? Math.min(5000, Math.max(10, r.scale)) : undefined;
   const relief = typeof r.relief === 'number' && isFinite(r.relief) ? Math.min(1, Math.max(0, r.relief)) : undefined;
-  return { source: r.source, id: r.id, ...(scale !== undefined ? { scale } : {}), ...(relief !== undefined ? { relief } : {}), ...(txt(r.name) ? { name: txt(r.name)! } : {}), ...(txt(r.author) ? { author: txt(r.author)! } : {}) };
+  return { source: r.source, id: r.id, ...(r.detile === true ? { detile: true } : {}), ...(scale !== undefined ? { scale } : {}), ...(relief !== undefined ? { relief } : {}), ...(txt(r.name) ? { name: txt(r.name)! } : {}), ...(txt(r.author) ? { author: txt(r.author)! } : {}) };
 }
 
 export const clampUnit = (v: unknown): number | undefined => (typeof v === 'number' && isFinite(v) ? Math.min(1, Math.max(0, v)) : undefined);
