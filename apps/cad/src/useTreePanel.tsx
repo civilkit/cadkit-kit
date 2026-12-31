@@ -1,6 +1,7 @@
 // The tree, assembly and sketch chrome: the sketch controls and sketch bar, the tree and outliner elements,
 // the Assembly panel host, the ordered motion attachment and the face-selection helpers for the tree.
 // Extracted from main.tsx.
+import { analyseInWorker } from './mech/stress/analyse';
 import { useRef } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { WarningEntry } from './featureWarnings';
@@ -46,7 +47,7 @@ import { layout, narrowTablet } from './layoutMode';
 import { componentOfName, insertIds } from './assembly/model';
 import { faceOwner } from './treeActions';
 import { HoverScope } from './appChrome';
-import { app, askMotionKernel, asmState, bodyRowsFor, controller, hlNames, motionState, platform, pluginJointValues, shownBody, store, timed } from './appContext';
+import { app, askMotionKernel, asmState, bodyRowsFor, controller, hlNames, stressState, base, mechState, motionState, platform, pluginJointValues, shownBody, store, timed } from './appContext';
 import type { useWizards } from './useWizards';
 
 export type TreePanelLate = Pick<ReturnType<typeof useWizards>, 'openPlugins' | 'toggleMeshShown' | 'openMesh' | 'openKnurlEdit'>;
@@ -280,7 +281,7 @@ export function useTreePanel(deps: TreePanelDeps) {
     toggleHidden: (id) => asmState.toggleHidden(id),
     editPart: editComponent,
     setExplode: (patch) => asmState.setExplode(patch),
-    motion: motionState,
+    motion: motionState, mech: mechState, stress: stressState,
     pluginJoints: (() => {
       const entries = readPluginJoints((doc as unknown as { pluginRuns?: Record<string, { meta?: Record<string, unknown> }> } | null)?.pluginRuns);
       return entries.length ? {
@@ -292,6 +293,16 @@ export function useTreePanel(deps: TreePanelDeps) {
     })(),
     interference: { data: inspect.props.interference, stale: inspect.props.interferenceStale, busy: inspect.props.interferenceBusy, run: inspect.props.onInterference, setIntended: inspect.props.onIntended },
   };
+  mechState.attach({
+    docKey: `${(doc as { name?: string } | null)?.name ?? ''}|${doc ? [...insertIds(doc as never)].join() : ''}`, setup: controller.docExtraValue('mechanism'),
+    names: Object.fromEntries((doc?.features ?? []).filter((f) => f.type === 'insertPart').map((f) => [f.id, String((f as { name?: string }).name ?? f.id)])),
+    run: (q) => controller.mbdRun(q), show: (p) => motionState.set(p),
+    save: (m) => { controller.setUndoableExtra('mechanism', m); controller.onExtraChange?.('mechanism'); },
+  });
+  stressState.attach({
+    mesh: async () => controller.bodyFaces() as never, componentOf: (f) => componentOfName(f, insertIds(doc as never)) ?? undefined, solveStatics: () => mechState.statics(),
+    analyse: (r) => analyseInWorker(r, `${base}fea/tetra_fem.wasm`), show: (m) => app.viewport?.setCagePreview(m),
+  });
   motionState.attach({
     doc: (doc as { name?: string } | null)?.name, docKey: motionDocKey((doc?.features ?? []) as never), kernel: askMotionKernel(), features: (doc?.features ?? []) as never, motion: (doc as { motion?: unknown } | null)?.motion,
     solve: (poses, o) => controller.solvePoses(poses, o), sweep: (req) => controller.sweepDriver(req), components: () => controller.components(),

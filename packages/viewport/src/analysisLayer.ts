@@ -14,7 +14,7 @@ export class AnalysisLayer {
   private readonly uniforms = { uAnalysis: { value: 0 }, uDensity: { value: 12 }, uAxis: { value: new THREE.Vector3(0, 1, 0) } };
   private comb: THREE.LineSegments | null = null;
   /** The kernel's exact curvature drawn in place of the body mesh (colour map modes only), and the mesh it hides. */
-  private exact: { mesh: THREE.Mesh; hidden: THREE.Mesh | null } | null = null;
+  private exact: { mesh: THREE.Mesh; hidden: THREE.Mesh | null; bodies: ExactCurvatureBody[] } | null = null;
   /** The legend of what is drawn now (null when nothing is). */
   legend: Legend | null = null;
   private curv: { grouped: Grouped; k1: Float32Array; k2: Float32Array } | null = null;
@@ -181,7 +181,7 @@ export class AnalysisLayer {
     e.frustumCulled = false;
     this.scene.add(e);
     if (mesh) mesh.visible = false;
-    this.exact = { mesh: e, hidden: mesh };
+    this.exact = { mesh: e, hidden: mesh, bodies };
     this.setLegend(m.legend);
     return true;
   }
@@ -193,6 +193,24 @@ export class AnalysisLayer {
     this.exact = null;
   }
   get exactShown(): boolean { return this.exact !== null; }
+
+  /** The triangles of the faces `names`, for a tint: cut from the exact curvature mesh where that is what is drawn (a tint from
+   *  the display mesh, tessellated differently, breaks into blotches over it), and from the display mesh for the rest. */
+  faceTint(grouped: Grouped | null, names: Iterable<string>): { positions: number[]; normals: number[] } {
+    const want = new Set(names), had = new Set<string>(), positions: number[] = [], normals: number[] = [];
+    const take = (p: ArrayLike<number>, n: ArrayLike<number>, from: number, to: number): void => { for (let i = from; i < to; i++) { positions.push(p[i]!); normals.push(n[i]!); } };
+    for (const b of this.exact?.bodies ?? []) {
+      if (!b.faces || !b.triFace) continue;
+      for (let t = 0; t < b.triFace.length; t++) {
+        const name = b.faces[b.triFace[t]!];
+        if (name === undefined || !want.has(name)) continue;
+        had.add(name);
+        take(b.positions, b.normals, 9 * t, 9 * t + 9);
+      }
+    }
+    for (const r of grouped?.ranges ?? []) if (want.has(r.name) && !had.has(r.name)) take(grouped!.positions, grouped!.normals, r.start * 3, (r.start + r.count) * 3);
+    return { positions, normals };
+  }
 
   /** Forget cached curvature (a new body). */
   reset(): void { this.curv = null; }

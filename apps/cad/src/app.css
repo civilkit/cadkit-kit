@@ -2330,6 +2330,18 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .motion-panel .asm-bar .btn { min-height: 30px; }
 .motion-driver { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
 .motion-driver:first-of-type { border-top: 0; }
+.mech-point .fedit-ctl { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+.mech-panel { padding: 0; overflow: visible; }
+.mech-panel .motion-driver { border-top: 0; padding: 0; }
+.mech-stress { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.fedit-fld.seg-wide.mech-point { grid-template-columns: minmax(0, 1fr) auto; }
+.mech-point .fedit-ctl { grid-column: 1 / -1; grid-row: 2; }
+.mech-scale { height: 8px; border-radius: 4px; margin-top: 6px; }
+.mech-scale-ends { display: flex; justify-content: space-between; font-size: 11px; opacity: 0.7; }
+.mech-bound { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.mech-point .mech-pick { grid-column: 2; grid-row: 1; }
+.mech-curve { color: var(--text); }
+.mech-curve svg { display: block; border: 1px solid var(--line); border-radius: 4px; }
 .motion-driver-head { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-3); }
 .motion-driver-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .motion-driver-val { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }

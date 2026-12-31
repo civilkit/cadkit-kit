@@ -2985,5 +2985,14 @@
   "export.menu.export-urdf",
   "export.menu.export-usdz",
   "export.menu.print-plate"
- ]
+ ],
+  "mech.${key}": ["mech.steer", "mech.travel"],
+  "mech.${a}": ["mech.camber", "mech.caster", "mech.toe"],
+  "mech.force.${f}": ["mech.force.lowerPivot", "mech.force.spring", "mech.force.tieRod", "mech.force.upperPivot"],
+  "mech.point.${name}": ["mech.point.lowerBall", "mech.point.lowerFront", "mech.point.lowerRear", "mech.point.springLower", "mech.point.springUpper", "mech.point.tieInner", "mech.point.tieOuter", "mech.point.upperBall", "mech.point.upperFront", "mech.point.upperRear", "mech.point.wheelCentre"],
+  "mech.point.${s.picking.name}": ["mech.point.lowerBall", "mech.point.lowerFront", "mech.point.lowerRear", "mech.point.springLower", "mech.point.springUpper", "mech.point.tieInner", "mech.point.tieOuter", "mech.point.upperBall", "mech.point.upperFront", "mech.point.upperRear", "mech.point.wheelCentre"],
+  "mech.stress.${m as keyof typeof MATERIALS}": ["mech.stress.aluminium", "mech.stress.steel"],
+  "mech.stress.${s.problem}": ["mech.stress.failed", "mech.stress.noForces", "mech.stress.notSolid"],
+  "mech.role.${role}": ["mech.role.lowerArm", "mech.role.rack", "mech.role.tieRod", "mech.role.upperArm", "mech.role.upright"],
+  "mech.role.${s.picking.role}": ["mech.role.lowerArm", "mech.role.rack", "mech.role.tieRod", "mech.role.upperArm", "mech.role.upright"]
 }

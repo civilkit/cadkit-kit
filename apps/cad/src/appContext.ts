@@ -62,6 +62,8 @@ import { importLine, type SldprtStage, progress, progressFraction, progressText,
 import { withKernelProgress } from './kernelProgress';
 import { makeThumbRenderer } from './library/renderThumb';
 import { cacheSize, clearOnlineCache, library as onlineLibrary, online, setOnlineEnabled, startOnlineTextures } from './onlineRuntime';
+import { createMechStore } from './mech/store';
+import { createStressStore } from './mech/stress/store';
 import { createMotionStore } from './motion/store';
 import { createAssemblyState } from './assembly/state';
 import { resetPageZoom, watchPageZoom } from './pageZoom';
@@ -210,6 +212,8 @@ window.addEventListener('pagehide', () => kernelRouter.dispose());
 export const asmState = createAssemblyState();
 
 export const motionState = createMotionStore();
+export const stressState = createStressStore();
+export const mechState = createMechStore();
 
 export const pluginJointValues = signal<Record<string, number>>({});
 

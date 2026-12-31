@@ -152,6 +152,8 @@ for (const f of readdirSync(join(ROOT, 'apps/cad/public/icons'))) copyFileSync(j
 // the Rayzee assets (Photo preview and Render image): the generated studio environment and the denoise weights (the app build has no public folder)
 if (existsSync(join(ROOT, 'apps/cad/public/rayzee'))) cpSync(join(ROOT, 'apps/cad/public/rayzee'), join(OUT, 'rayzee'), { recursive: true });
 // the What's new page (tools/make_whats_new.mjs writes it; its clips and posters sit beside it): served at <site>/whats-new/
+// the stress solver wasm and its licence notices (loaded on first use, in its own worker)
+cpSync(join(ROOT, 'apps/cad/public/fea'), join(OUT, 'fea'), { recursive: true });
 if (existsSync(join(ROOT, 'apps/cad/public/whats-new'))) cpSync(join(ROOT, 'apps/cad/public/whats-new'), join(OUT, 'whats-new'), { recursive: true });
 
 // 5d. documentation (PAGES_DOCS=1): the user guide at <site>/docs/cad/ and the kernel book at <site>/docs/cad/kernel/ (mdBook), where <site> is the folder that

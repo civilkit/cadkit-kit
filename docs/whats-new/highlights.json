@@ -1,9 +1,41 @@
 {
+  "0.8.70": [
+    {
+      "id": "suspension",
+      "title": "Suspension and steering",
+      "blurb": "Move a double wishbone through its travel and steering and read camber, caster and toe, with curves and the force in each link. A ready sample opens in one click.",
+      "guide": "/docs/cad/assemblies/suspension.html",
+      "guideText": "Suspension and steering"
+    },
+    {
+      "id": "part-stress",
+      "title": "Stress check of one part",
+      "blurb": "Pick a part of the linkage and see it coloured by stress under the forces at that position, with the peak and the safety factor. It is a quick guide: the part must be one solid.",
+      "guide": "/docs/cad/assemblies/suspension.html#stress-check",
+      "guideText": "Stress check"
+    },
+    {
+      "id": "hover-curvature",
+      "title": "Clean highlights over curvature colours",
+      "blurb": "Hover and selection highlights no longer break into blotches when the part is coloured by curvature.",
+      "guide": "/docs/cad/analysis/measure.html#surface-analysis",
+      "guideText": "Surface analysis"
+    },
+    {
+      "id": "own-hardpoints",
+      "title": "Set it up on your own assembly",
+      "blurb": "Click which parts are the upright, arms, tie rod and rack, then enter or pick the hardpoints, and move your own parts.",
+      "guide": "/docs/cad/assemblies/suspension.html",
+      "guideText": "Suspension and steering"
+    }
+  ],
   "0.8.69": [
     {
       "id": "own-texture",
       "title": "Use your own picture as a texture",
-      "blurb": "Pick a body and give it a picture of your own, with a normal map and a roughness map if you have them. The pictures are saved in the part file, and it works with the online libraries off."
+      "blurb": "Pick a body and give it a picture of your own, with a normal map and a roughness map if you have them. The pictures are saved in the part file, and it works with the online libraries off.",
+      "guide": "/docs/cad/assemblies/appearance.html#use-your-own-picture",
+      "guideText": "Your own textures"
     },
     {
       "id": "ball-flats",

@@ -1,0 +1,23 @@
+// Strings of the Suspension section of the Motion list. Merged into the English catalogue.
+export const mechStrings: Record<string, string> = {
+  'mech.title': 'Suspension', 'mech.note': 'A double wishbone: move the wheel up and down and steer it, and read camber, caster, toe and the link forces. Display only: the model is not changed.',
+  'mech.empty': 'This file has no suspension set up. The sample is a ready double wishbone.', 'mech.sample': 'Open the sample double wishbone',
+  'mech.travel': 'Wheel travel', 'mech.steer': 'Steering rack', 'mech.play': 'Play', 'mech.pause': 'Pause', 'mech.reset': 'Reset',
+  'mech.camber': 'Camber', 'mech.caster': 'Caster', 'mech.toe': 'Toe', 'mech.curvesOver': 'Curves over',
+  'mech.forces': 'Forces with {load} N under the wheel', 'mech.tension': 'pull', 'mech.compression': 'push',
+  'mech.force.tieRod': 'Tie rod', 'mech.force.spring': 'Spring', 'mech.force.lowerPivot': 'Lower arm pivot', 'mech.force.upperPivot': 'Upper arm pivot',
+  'mech.reach': 'The linkage cannot go further: it stops at travel {travel} mm, rack {steer} mm.', 'mech.loose': 'Something in this linkage is free to move, so the wheel angles are not defined. Check the parts and hardpoints.', 'mech.failed': 'The linkage could not be solved at these values. Move the sliders back, or check the hardpoints.',
+  'mech.stress.title': 'Stress check', 'mech.stress.part': 'Part', 'mech.stress.material': 'Material', 'mech.stress.steel': 'Steel', 'mech.stress.aluminium': 'Aluminium',
+  'mech.stress.run': 'Check stress', 'mech.stress.running': 'Checking…', 'mech.stress.clear': 'Hide colours', 'mech.stress.peak': 'Peak stress', 'mech.stress.safety': 'Safety factor on yield',
+  'mech.stress.deflection': 'Largest deflection', 'mech.stress.note': 'Forces from this position, not moving. Each joint force is spread over the nearest face, so the stress right at a joint is only a guide.',
+  'mech.stress.notSolid': 'This part is not a single closed solid, so it cannot be checked. Overlapping tubes must be joined into one body first.',
+  'mech.stress.noForces': 'There are no forces on this part here: the linkage could not be held at this position.', 'mech.stress.failed': 'The stress check did not finish for this part.',
+  'mech.points': 'Parts and hardpoints (mm)', 'mech.create': 'Set up on this assembly', 'mech.pick': 'Pick',
+  'mech.pickPoint': 'Pick point: {name}', 'mech.pickParts': 'Pick parts: {name}',
+  'mech.picking.point': 'Click a corner or a face in the view to set: {name}.', 'mech.picking.part': 'Click a part in the view to add it to {name}, or to take it off.',
+  'mech.role.upright': 'Upright', 'mech.role.lowerArm': 'Lower arm', 'mech.role.upperArm': 'Upper arm', 'mech.role.tieRod': 'Tie rod', 'mech.role.rack': 'Steering rack',
+  'mech.point.lowerFront': 'Lower arm front pivot', 'mech.point.lowerRear': 'Lower arm rear pivot', 'mech.point.lowerBall': 'Lower ball joint',
+  'mech.point.upperFront': 'Upper arm front pivot', 'mech.point.upperRear': 'Upper arm rear pivot', 'mech.point.upperBall': 'Upper ball joint',
+  'mech.point.tieInner': 'Tie rod inner end', 'mech.point.tieOuter': 'Tie rod outer end', 'mech.point.springLower': 'Spring on the arm', 'mech.point.springUpper': 'Spring on the chassis',
+  'mech.point.wheelCentre': 'Wheel centre',
+};

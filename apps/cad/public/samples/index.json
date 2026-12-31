@@ -1179,6 +1179,19 @@
   ]
  },
  {
+  "id": "suspension-double-wishbone",
+  "title": "Suspension: double wishbone",
+  "file": "suspension-double-wishbone.ckpart",
+  "detail": "Suspension: double wishbone (tie rod and steering rack: move the wheel and steer it in Motion > Suspension, and read camber, caster and toe)",
+  "category": "mechanisms",
+  "tags": [
+   "mechanism",
+   "motion",
+   "suspension",
+   "assembly"
+  ]
+ },
+ {
   "id": "assembly-slider-crank",
   "title": "Assembly: slider-crank",
   "file": "assembly-slider-crank.ckpart",

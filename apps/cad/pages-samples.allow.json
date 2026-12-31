@@ -2,6 +2,7 @@
   "_comment": "Samples published on the public static site (npm run build:pages). Anything not listed is left out. Never list heavy/ (the build refuses).",
   "samples": [
     "mounting-plate",
+    "suspension-double-wishbone",
     "parametric-bracket",
     "threaded-bolt",
     "threaded-bolt-helix",

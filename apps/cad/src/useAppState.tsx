@@ -80,7 +80,7 @@ import { effectiveWorkspace, layout, layoutPref, narrowTablet, phoneViewport } f
 import { poseKeyOfName } from './assembly/display';
 import { componentOfName, insertIds, isExploded } from './assembly/model';
 import { viewOwner } from './treeActions';
-import { analysisStore, app, asmState, base, busyNote, continuityStore, controller, faceHistoryStore, netStore, hlNames, importing, kernelRouter, lookStore, motionState, pickBlocked, platform, pluginJointValues, pluginManager, refreshExactCurvature, refreshMeshes, rejections, savedIconSet, savedTheme, shaderStore, shownBody, startupAutosave, store, timed, write } from './appContext';
+import { analysisStore, app, asmState, base, busyNote, continuityStore, controller, faceHistoryStore, netStore, hlNames, importing, kernelRouter, lookStore, mechState, motionState, pickBlocked, platform, pluginJointValues, pluginManager, refreshExactCurvature, refreshMeshes, rejections, savedIconSet, savedTheme, shaderStore, shownBody, startupAutosave, store, timed, write } from './appContext';
 import type { useWizards } from './useWizards';
 import type { useFileActions } from './useFileActions';
 import type { useSelectionSummary } from './useSelectionSummary';
@@ -740,6 +740,14 @@ export function useAppState(deps: AppStateDeps) {
     if (!name || !d || !mesh) return;
     const pick = trailPick(name, mesh as never, insertIds(d as never));
     if (pick) { store.select([]); motionState.setTrail(pick.comp, pick.point); }
+  }), []);
+  // Suspension: the next vertex or face picked while a hardpoint or a role is waiting for one is that point, or that part
+  useEffect(() => effect(() => {
+    if (!mechState.picking.value) return;
+    const name = store.selection.value.at(-1), d = controller.document(), mesh = controller.bodyFaces();
+    if (!name || !d || !mesh) return;
+    const pick = trailPick(name, mesh as never, insertIds(d as never));
+    if (pick) { store.select([]); void mechState.picked({ comp: pick.comp, point: [pick.point[0]!, pick.point[1]!, pick.point[2]!] }); }
   }), []);
   // a motion pose changes only the drawn body, so it is followed by a signals effect made once: a playing study does not redraw App per frame.
   // The pose is drawn with matrices only (the body is built once, each frame writes the placements of the parts); when the poses stop for a moment the exact posed body

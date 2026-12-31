@@ -47,6 +47,7 @@
 
 - [Assemblies and mates](assemblies/assemblies.md)
 - [Motion studies](assemblies/motion.md)
+- [Suspension and steering](assemblies/suspension.md)
 - [Materials and appearance](assemblies/appearance.md)
 
 # Files

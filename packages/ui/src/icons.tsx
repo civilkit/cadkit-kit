@@ -415,6 +415,7 @@ const ICONS: Record<string, string> = {
   explode: P('M9 9h6v6H9z') + A('M12 7V3M10.5 4.5 12 3l1.5 1.5M12 17v4M10.5 19.5 12 21l1.5-1.5M7 12H3M4.5 10.5 3 12l1.5 1.5M17 12h4M19.5 10.5 21 12l-1.5 1.5'),
   // ---- motion
   'motion-drive': T('M3 8h18M3 16h18') + O(9, 8, 2.4) + O(15, 16, 2.4) + A('M9 8h0M15 16h0'),
+  'motion-suspension': T('M4 7l10 2M4 17l10-2M14 9v6') + O(17.5, 12, 3.2) + D(4, 7, 1.4) + D(4, 17, 1.4),
   'motion-find': P('M4 12h16') + A('M7 8 4 12l3 4M17 8l3 4-3 4') + T('M12 5v14') + D(12, 12, 1.6),
   'motion-new-study': P('M4 6h16v12H4z') + T('M4 10h16') + A('M12 12.5v4M10 14.5h4'),
   'motion-key': P('M12 4 20 12 12 20 4 12z') + A('M12 9 15 12 12 15 9 12z'),

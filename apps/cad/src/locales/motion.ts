@@ -1,8 +1,8 @@
 // Strings of the motion studies (docs/spec-motion-studies.md). Merged into the English catalogue.
 export const motionStrings: Record<string, string> = {
   'tab.Motion': 'Motion', 'group.Drive': 'Drive', 'group.Study': 'Study', 'group.Playback': 'Playback', 'group.Clip': 'Clip',
-  'cmd.motion-drive': 'Motion sliders', 'cmd.motion-find': 'Find limits', 'cmd.motion-new-study': 'New study', 'cmd.motion-key': 'Key the sliders', 'cmd.motion-autokey': 'Auto key (moving a slider sets a key at the scrub time)', 'cmd.motion-play': 'Play / pause the study', 'cmd.motion-export': 'Export clip',
-  'rb.motion-drive': 'Sliders', 'rb.motion-find': 'Limits', 'rb.motion-new-study': 'New study', 'rb.motion-key': 'Key', 'rb.motion-autokey': 'Auto key', 'rb.motion-play': 'Play', 'rb.motion-export': 'Export',
+  'cmd.motion-drive': 'Motion sliders', 'cmd.motion-find': 'Find limits', 'cmd.motion-suspension': 'Suspension and steering', 'cmd.motion-new-study': 'New study', 'cmd.motion-key': 'Key the sliders', 'cmd.motion-autokey': 'Auto key (moving a slider sets a key at the scrub time)', 'cmd.motion-play': 'Play / pause the study', 'cmd.motion-export': 'Export clip',
+  'rb.motion-drive': 'Sliders', 'rb.motion-find': 'Limits', 'rb.motion-suspension': 'Steering', 'rb.motion-new-study': 'New study', 'rb.motion-key': 'Key', 'rb.motion-autokey': 'Auto key', 'rb.motion-play': 'Play', 'rb.motion-export': 'Export',
   'asm.sec.motion': 'Motion',
   'motion.title': 'Drive the mechanism', 'motion.loading': 'Looking for mates that can move...', 'motion.none': 'No mate can be driven yet. Add a hinge, slot, distance, angle, gear, screw or rack and pinion mate.',
   'motion.trail': 'Trail', 'motion.trail.picking': 'Click a vertex or a face...', 'motion.trail.tip': 'Draw the path of a point while the study plays: click this, then a vertex or a face of a component', 'motion.trail.hide': 'Hide trail', 'motion.trail.show': 'Show trail', 'motion.trail.clear': 'Clear trail',

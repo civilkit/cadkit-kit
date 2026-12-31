@@ -1,0 +1,537 @@
+{
+ "format": "ck-part",
+ "version": 1,
+ "upAxis": "z",
+ "name": "Double wishbone suspension",
+ "material": "steel",
+ "rollback": null,
+ "counters": {},
+ "seq": 8,
+ "features": [
+  {
+   "type": "insertPart",
+   "id": "F1",
+   "name": "Chassis",
+   "fixed": true,
+   "part": {
+    "format": "ck-part",
+    "version": 1,
+    "name": "Chassis",
+    "material": "steel",
+    "features": [
+     {
+      "type": "frame",
+      "id": "F1",
+      "profile": {
+       "kind": "roundTube",
+       "d": 24,
+       "t": 3,
+       "id": "rt-24",
+       "label": "Round 24x3"
+      },
+      "corner": "butt",
+      "lines": [
+       [
+        [
+         150,
+         300,
+         190
+        ],
+        [
+         -150,
+         300,
+         190
+        ]
+       ],
+       [
+        [
+         110,
+         370,
+         430
+        ],
+        [
+         -130,
+         370,
+         420
+        ]
+       ],
+       [
+        [
+         -150,
+         300,
+         190
+        ],
+        [
+         -130,
+         370,
+         420
+        ]
+       ],
+       [
+        [
+         150,
+         300,
+         190
+        ],
+        [
+         110,
+         370,
+         430
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "insertPart",
+   "id": "F2",
+   "name": "Upright",
+   "fixed": true,
+   "part": {
+    "format": "ck-part",
+    "version": 1,
+    "name": "Upright",
+    "material": "steel",
+    "features": [
+     {
+      "type": "frame",
+      "id": "F1",
+      "profile": {
+       "kind": "roundTube",
+       "d": 28,
+       "t": 3,
+       "id": "rt-28",
+       "label": "Round 28x3"
+      },
+      "corner": "butt",
+      "lines": [
+       [
+        [
+         0,
+         640,
+         180
+        ],
+        [
+         -15,
+         610,
+         440
+        ]
+       ],
+       [
+        [
+         0,
+         640,
+         180
+        ],
+        [
+         0,
+         700,
+         300
+        ]
+       ],
+       [
+        [
+         0,
+         700,
+         300
+        ],
+        [
+         105,
+         630,
+         260
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "insertPart",
+   "id": "F3",
+   "name": "Wheel",
+   "fixed": true,
+   "part": {
+    "format": "ck-part",
+    "version": 1,
+    "name": "Wheel",
+    "material": "steel",
+    "features": [
+     {
+      "type": "frame",
+      "id": "F1",
+      "profile": {
+       "kind": "roundTube",
+       "d": 600,
+       "t": 24,
+       "id": "rt-600",
+       "label": "Round 600x24"
+      },
+      "corner": "butt",
+      "lines": [
+       [
+        [
+         0,
+         680,
+         300
+        ],
+        [
+         0,
+         720,
+         300
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "insertPart",
+   "id": "F4",
+   "name": "Lower arm",
+   "fixed": true,
+   "dz": 185,
+   "part": {
+    "format": "ck-part",
+    "version": 1,
+    "name": "Lower arm",
+    "material": "steel",
+    "features": [
+     {
+      "type": "sketch",
+      "id": "F1",
+      "plane": {
+       "kind": "std",
+       "id": "front"
+      },
+      "points": [
+       {
+        "id": "p1",
+        "x": 180,
+        "y": 278
+       },
+       {
+        "id": "p2",
+        "x": -180,
+        "y": 278
+       },
+       {
+        "id": "p3",
+        "x": -25,
+        "y": 665
+       },
+       {
+        "id": "p4",
+        "x": 25,
+        "y": 665
+       },
+       {
+        "id": "p5",
+        "x": 150,
+        "y": 300
+       },
+       {
+        "id": "p6",
+        "x": -150,
+        "y": 300
+       },
+       {
+        "id": "p7",
+        "x": 0,
+        "y": 640
+       },
+       {
+        "id": "p8",
+        "x": 0,
+        "y": 520
+       }
+      ],
+      "entities": [
+       {
+        "type": "line",
+        "id": "e1",
+        "p1": "p1",
+        "p2": "p2"
+       },
+       {
+        "type": "line",
+        "id": "e2",
+        "p1": "p2",
+        "p2": "p3"
+       },
+       {
+        "type": "line",
+        "id": "e3",
+        "p1": "p3",
+        "p2": "p4"
+       },
+       {
+        "type": "line",
+        "id": "e4",
+        "p1": "p4",
+        "p2": "p1"
+       },
+       {
+        "type": "circle",
+        "id": "e5",
+        "c": "p5",
+        "r": 9
+       },
+       {
+        "type": "circle",
+        "id": "e6",
+        "c": "p6",
+        "r": 9
+       },
+       {
+        "type": "circle",
+        "id": "e7",
+        "c": "p7",
+        "r": 9
+       },
+       {
+        "type": "circle",
+        "id": "e8",
+        "c": "p8",
+        "r": 9
+       }
+      ],
+      "constraints": []
+     },
+     {
+      "type": "extrude",
+      "id": "F2",
+      "op": "add",
+      "sketch": "F1",
+      "end": "mid",
+      "depth": 22
+     }
+    ]
+   }
+  },
+  {
+   "type": "insertPart",
+   "id": "F5",
+   "name": "Upper arm",
+   "fixed": true,
+   "part": {
+    "format": "ck-part",
+    "version": 1,
+    "name": "Upper arm",
+    "material": "steel",
+    "features": [
+     {
+      "type": "frame",
+      "id": "F1",
+      "profile": {
+       "kind": "roundTube",
+       "d": 22,
+       "t": 3,
+       "id": "rt-22",
+       "label": "Round 22x3"
+      },
+      "corner": "butt",
+      "lines": [
+       [
+        [
+         110,
+         370,
+         430
+        ],
+        [
+         -15,
+         610,
+         440
+        ]
+       ],
+       [
+        [
+         -130,
+         370,
+         420
+        ],
+        [
+         -15,
+         610,
+         440
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "insertPart",
+   "id": "F6",
+   "name": "Tie rod",
+   "fixed": true,
+   "part": {
+    "format": "ck-part",
+    "version": 1,
+    "name": "Tie rod",
+    "material": "steel",
+    "features": [
+     {
+      "type": "frame",
+      "id": "F1",
+      "profile": {
+       "kind": "roundTube",
+       "d": 16,
+       "t": 3,
+       "id": "rt-16",
+       "label": "Round 16x3"
+      },
+      "corner": "butt",
+      "lines": [
+       [
+        [
+         110,
+         290,
+         262
+        ],
+        [
+         105,
+         630,
+         260
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "insertPart",
+   "id": "F7",
+   "name": "Steering rack",
+   "fixed": true,
+   "part": {
+    "format": "ck-part",
+    "version": 1,
+    "name": "Steering rack",
+    "material": "steel",
+    "features": [
+     {
+      "type": "frame",
+      "id": "F1",
+      "profile": {
+       "kind": "roundTube",
+       "d": 36,
+       "t": 3,
+       "id": "rt-36",
+       "label": "Round 36x3"
+      },
+      "corner": "butt",
+      "lines": [
+       [
+        [
+         110,
+         -290,
+         262
+        ],
+        [
+         110,
+         290,
+         262
+        ]
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "mechanism": {
+  "corner": {
+   "lowerFront": [
+    150,
+    300,
+    190
+   ],
+   "lowerRear": [
+    -150,
+    300,
+    190
+   ],
+   "lowerBall": [
+    0,
+    640,
+    180
+   ],
+   "upperFront": [
+    110,
+    370,
+    430
+   ],
+   "upperRear": [
+    -130,
+    370,
+    420
+   ],
+   "upperBall": [
+    -15,
+    610,
+    440
+   ],
+   "tieInner": [
+    110,
+    290,
+    262
+   ],
+   "tieOuter": [
+    105,
+    630,
+    260
+   ],
+   "springLower": [
+    0,
+    520,
+    184
+   ],
+   "springUpper": [
+    0,
+    420,
+    560
+   ],
+   "wheelCentre": [
+    0,
+    700,
+    300
+   ],
+   "camber": -0.5,
+   "toe": 0,
+   "tyreRadius": 300
+  },
+  "bind": {
+   "upright": [
+    "F2",
+    "F3"
+   ],
+   "lowerArm": [
+    "F4"
+   ],
+   "upperArm": [
+    "F5"
+   ],
+   "tieRod": [
+    "F6"
+   ],
+   "rack": [
+    "F7"
+   ]
+  },
+  "travel": [
+   -60,
+   60
+  ],
+  "rack": [
+   -25,
+   25
+  ],
+  "load": 3000
+ }
+}

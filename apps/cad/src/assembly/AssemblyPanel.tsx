@@ -20,6 +20,9 @@ import { isConnectorMateKind, KIND_GROUPS, MATE_KINDS, draftOf, draftProblem, ha
 import { isComplete, mateRefOf, nextEmptySlot } from './mateRef';
 import type { AsmComponent, AsmFeatureError, AsmReport } from './kernel';
 import { massText } from '../inspect/mass';
+import { MotionSections } from '../mech/MechanismSection';
+import type { MechStore } from '../mech/store';
+import type { StressStore } from '../mech/stress/store';
 import { MotionPanel } from '../motion/MotionPanel';
 import type { MotionStore } from '../motion/store';
 import type { PluginJointEntry } from '../pluginMotion';
@@ -70,6 +73,8 @@ export interface AsmHost {
   interference: AsmInterference;
   /** Motion studies (the Motion section); absent where the app cannot drive a mechanism. */
   motion?: MotionStore;
+  mech?: MechStore;
+  stress?: StressStore;
   /** Plugin-declared hinge/slide joints surfaced in the Motion section. */
   pluginJoints?: { entries: readonly PluginJointEntry[]; values: Readonly<Record<string, number>>; onChange(id: string, value: number): void; onReset(): void };
   /** Available external component sources (open tabs, library parts, files) for linked component status and sync. */
@@ -93,7 +98,7 @@ export function AssemblyPanel(p: AsmProps): JSX.Element {
         : p.section === 'mates' ? <MatesSection host={host} />
         : p.section === 'interference' ? <InterferenceSection host={host} />
         : p.section === 'bom' ? <BomSection host={host} />
-        : p.section === 'motion' ? (host.motion ? <MotionPanel store={host.motion} pluginJoints={host.pluginJoints?.entries} pluginJointValues={host.pluginJoints?.values} onPluginJointChange={host.pluginJoints?.onChange} onPluginJointReset={host.pluginJoints?.onReset} /> : <div class="empty">{t('motion.none')}</div>)
+        : p.section === 'motion' ? (host.motion ? (host.mech ? <MotionSections mech={host.mech} stress={host.stress} motion={<MotionPanel store={host.motion} pluginJoints={host.pluginJoints?.entries} pluginJointValues={host.pluginJoints?.values} onPluginJointChange={host.pluginJoints?.onChange} onPluginJointReset={host.pluginJoints?.onReset} />} /> : <MotionPanel store={host.motion} pluginJoints={host.pluginJoints?.entries} pluginJointValues={host.pluginJoints?.values} onPluginJointChange={host.pluginJoints?.onChange} onPluginJointReset={host.pluginJoints?.onReset} />) : <div class="empty">{t('motion.none')}</div>)
         : <ExplodeSection host={host} />}
     </div>
   );

@@ -4,6 +4,16 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.70 - 2026-12-31
+
+- **Suspension and steering.** In the Motion tab, move a double wishbone through its travel and steering, with camber, caster and toe curves and the force in each link. Try the sample, or pick the points on your own assembly.
+- **Stress check under those forces.** Pick one part and see it coloured by stress.
+
+- A part that takes a moment to rebuild no longer opens to a blank view. If one already does, press Z to frame it.
+
+- A fillet stopped by its time limit now says it ran out of time, not only that it cannot be built.
+- Hover and selection highlights no longer break into blotches over curvature colours.
+
 ## 0.8.69 - 2026-12-28
 
 - **Fillets added one after another.** More corners now come out as when the edges are picked together, and a corner that does not finish cleanly shows a warning. This is not solved for every part: the 0.8.68 note said step corners round the same in any order, which was too broad.

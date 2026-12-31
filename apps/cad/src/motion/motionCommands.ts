@@ -22,6 +22,7 @@ export function motionCommands(a: MotionActions): Command[] {
   return [
     { id: 'motion-drive', label: t('cmd.motion-drive'), tab: 'Motion', group: 'Drive', enabled: a.hasDrivers, run: a.open },
     { id: 'motion-find', label: t('cmd.motion-find'), tab: 'Motion', group: 'Drive', enabled: a.hasDrivers, run: a.findLimits },
+    { id: 'motion-suspension', label: t('cmd.motion-suspension'), tab: 'Motion', group: 'Drive', enabled: a.hasDocument, run: a.open },
     { id: 'motion-new-study', label: t('cmd.motion-new-study'), tab: 'Motion', group: 'Study', enabled: a.hasDrivers, run: a.newStudy },
     { id: 'motion-key', label: t('cmd.motion-key'), tab: 'Motion', group: 'Study', enabled: a.hasStudy, run: a.keyAll },
     { id: 'motion-autokey', label: t('cmd.motion-autokey'), tab: 'Motion', group: 'Study', enabled: a.hasStudy, pressed: a.isAutoKey, run: a.toggleAutoKey },

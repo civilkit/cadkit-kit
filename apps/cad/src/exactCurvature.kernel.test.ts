@@ -43,4 +43,12 @@ describe('curvatureMap on the real kernel', () => {
     const bodies = readCurvatureBodies(raw);
     expect(bodies.length).toBeGreaterThanOrEqual(1);
   }, 120_000);
+
+  it('every triangle names its face, so a hover or selection tint can be cut from this mesh (the cylinder: each face has triangles)', async () => {
+    const s = await open([ring, { type: 'extrude', id: 'F2', op: 'new', sketch: 'F1', end: 'blind', depth: 20 }]);
+    const [b] = readCurvatureBodies(await sessionQuery<unknown>(s, { type: 'curvatureMap' }));
+    expect(b!.faces).toHaveLength(3);
+    expect(b!.triFace).toHaveLength(b!.positions.length / 9);
+    expect(new Set(b!.triFace)).toEqual(new Set([0, 1, 2]));
+  });
 });

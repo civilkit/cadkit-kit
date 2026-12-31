@@ -31,7 +31,17 @@ Tick **Wood grain** to draw growth rings on any part (a solid wood material has 
 
 Under the Surface group, **Choose a texture...** opens a list of wood textures from the [Poly Haven](https://polyhaven.com) library (search by name; the thumbnail shows the look). Pick one and the part is drawn with it: the colour image and, when the texture has them, its roughness image and its normal map, projected onto the part from the three axes, so it works on any shape without texture coordinates. **Texture size** sets how large one tile of the image is in millimetres (it starts at the real size of the sheet the texture was photographed from), and **Texture relief** sets how strongly the texture's normal map (its fine bumps and grooves, shown by the light) is drawn, from 0 (flat) to 1 (strong, the middle is the texture as photographed). **Remove texture** goes back to the colour and the grain. The author is credited under the texture. Poly Haven textures are public domain (CC0), so they may be used in any work.
 
-Textures come from the internet, so they depend on **Settings > General > Use online libraries**, which is **off** until you turn it on (or press **Allow online libraries** in the list). With it off the app contacts nothing; with it on it contacts `api.polyhaven.com`, `dl.polyhaven.org` and `cdn.polyhaven.com` and sends only which texture you are looking at, never your part. Each downloaded texture (about 1.5 MB at 1K) is kept in the browser, up to 120 MB with the oldest removed first, so a part that uses it still shows it offline; **Clear downloaded textures** in the same Settings section empties the cache. A part opened on a computer that has not downloaded its texture shows its plain colour until online libraries are on. The texture choice is kept on this device with the part's other appearance settings, not in the part file.
+Textures come from the internet, so they depend on **Settings > General > Use online libraries**, which is **off** until you turn it on (or press **Allow online libraries** in the list). With it off the app contacts nothing; with it on it contacts `api.polyhaven.com`, `dl.polyhaven.org` and `cdn.polyhaven.com` and sends only which texture you are looking at, never your part. Each downloaded texture (about 1.5 MB at 1K) is kept in the browser, up to 120 MB with the oldest removed first, so a part that uses it still shows it offline; **Clear downloaded textures** in the same Settings section empties the cache. A part opened on a computer that has not downloaded its texture shows its plain colour until online libraries are on. A texture chosen for the whole part is remembered on this device with the part's other appearance settings, not in the part file. A texture on a body is saved with the part.
+
+### Use your own picture
+
+In the list that **Choose a texture...** opens, **Use my own picture...** takes a PNG, JPEG or WebP file of up to 12 MB and draws it the same way as a library texture. A picture more than 2048 pixels on its longest side, or over 1.5 MB, is made smaller to keep the part file small. Each tile starts at 400 mm: change it with **Texture size**.
+
+**Add normal map...** gives the picture fine bumps and grooves (a normal map in the OpenGL convention, green pointing up), shown at the strength **Texture relief** sets. **Add roughness map...** makes some areas glossier than others.
+
+Your pictures are saved in the part file, so they need no online library and go wherever the part goes. A texture on a body is saved with that body's appearance. A texture chosen for the whole part is remembered only in this browser, like the part's other appearance settings, so on another computer the picture is in the file but has to be picked again.
+
+**Remove texture** stops drawing it and keeps the picture in the file. **Delete from file** takes it out of the part.
 
 ## Steel grades from the standards
 
@@ -239,7 +249,7 @@ Limits:
 - Colour and finish are not written to STEP, STL or DXF exports. See [Exporting](../files/export.md).
 - A section view cuts opaque bodies only. Translucent bodies are not cut, and two translucent bodies that overlap are blended by the distance of their centres.
 - Zebra and curvature analysis colour opaque bodies only.
-- There are no cast shadows, ambient occlusion or textures.
+- The 3D view has cast shadows and ambient occlusion only with **Studio render** on.
 - Each browser keeps its own Display choices and custom materials.
 
 ## Next

@@ -1,4 +1,5 @@
 // The dialogs and sheets over the workspace (WorkspaceDialogs), moved from main.tsx's JSX return.
+import { openSuspensionSample } from './mech/openSample';
 import { applyAccent, saveAccent, savedAccent } from './accentColour';
 import { WhatsNewCallout } from './WhatsNewCallout';
 import { availableLocales, locale as localeSignal, PSEUDO, setLocale } from '@kit/i18n';
@@ -56,7 +57,7 @@ import { resetLayout } from './useLayout';
 import { LAYOUT_KEY, layoutPref } from './layoutMode';
 import { makeDrawingHost } from './drawing/host';
 import { HoverScope } from './appChrome';
-import { agentLink, app, base, controller, files, hubStore, importing, kernelRouter, motionState, platform, pluginManager, siteLinks, snapshots, store, tabSet, timed, write } from './appContext';
+import { agentLink, app, base, controller, files, hubStore, importing, kernelRouter, mechState, motionState, platform, pluginManager, siteLinks, snapshots, store, tabSet, timed, write } from './appContext';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { TeardropChoice } from './TeardropDialog';
 import type { CatalogItem } from './catalog/shapes';
@@ -285,6 +286,11 @@ export interface WorkspaceDialogsProps {
 
 export function WorkspaceDialogs(props: WorkspaceDialogsProps) {
   const { addTeardrop, alertsOpen, answerKnurl, autoUpdate, catalog, changeAutoUpdate, changeExport, changeMass, changeNav, changePie, check, chooseEmbed, chooseKnurl, chrome, commands, commandsRef, commitMeshImport, confirmSketch, doc, dragging, drawerEl, drawingOpen, editingFeature, editingNow, editorGone, embedMode, embedNow, embedOpt, entityOut, exportPrefs, facts, failures, fileIds, finishSave, guard, guardSave, guarded, helpContext, hoverLabel, hubOpen, iconSet, importReport, importSkpBytes, importSkpMesh, importStepFeature, importStepText, isDirty, kindDlg, knurlAsk, knurlFail, lastStep, left, libraryActions, load, massPrefs, meshDlg, meshPick, moveDelta, moveDlg, multiSelRef, navH, navPrefs, onPreviewResult, openBearing, openDrawer, openRecent, openRecognised, openScrew, palette, phone, phoneCat, phoneCats, phoneOrTablet, pickMtlForDialog, piePrefs, printPlateDlg, propsBody, pyNotes, recogOpen, recoverOpen, redraw, renderDlg, reportOpen, reportSnap, restore, restoreSession, ribbonCommands, ribbonLayout, right, rightMode, rows, runRecognise, samples, saveAsOpen, saveThumbs, selText, selectConstraintTargets, setAlertsOpen, setDrawerTab, setDrawingOpen, setGuard, setGuardSave, setHubOpen, setIconSetState, setImportReport, setKindDlg, setMeshDlg, setMoveDlg, setPalette, setPhoneCat, setPluginTick, setPrintPlateDlg, setPyNotes, setRecogOpen, setRecoverOpen, setRenderDlg, setReportOpen, setReportSnap, setRestore, setSamples, setSaveAsOpen, setSettings, setSheet, setSheetSnap, setShortcutSheet, setSketchPrefs, setTab, setTeardrop, setTheme, setTray, setTriPrefs, settings, sheet, sheetSnap, sheetUi, shortcutSheet, showNotices, sketchCommands, sketchControls, sketchDraftNow, sketchKeyRef, sketchOnMeshPlane, sketchPrefs, sketchUndoRef, sketching, stNow, stopMeshPick, stored, tab, teardrop, theme, toggleAlerts, toggleDrawer, toggleSheet, tray, triPrefs, updatePrefs, updateWatch, warnEntries, withViewUp, ws } = props;
+  mechState.sampleOpener(() => void guarded(() => openSuspensionSample({   // the Suspension section's one-click sample
+    list: async () => platform.listSamples?.(), read: async (url) => (await fetch(url)).text(),
+    load: (text) => load(text, { file: null }), note: (x) => files.noteSample(x.id, x.title, x.url),
+    showPanel: () => commandsRef.current.find((c) => c.id === 'motion-suspension')?.run(),
+  })));
   return (
     <>
       {rightMode === 'docked' ? right : null}

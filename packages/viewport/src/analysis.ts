@@ -246,7 +246,7 @@ export function combSegments(polys: number[][][], size: number, scaleFactor = 1,
 // ---- exact curvature from the kernel ----
 
 /** One body of the kernel's `curvatureMap` reply: a triangle soup (3 floats per vertex in `positions` and `normals`, two per vertex in `k`: the principal curvatures k1 and k2). */
-export interface ExactCurvatureBody { id: string | null; positions: Float32Array; normals: Float32Array; k: Float32Array }
+export interface ExactCurvatureBody { id: string | null; positions: Float32Array; normals: Float32Array; k: Float32Array; /** face names, and the face of each triangle (an index into them; -1 for none) */ faces?: string[]; triFace?: Int32Array }
 
 /** Read the `bodies` of a `curvatureMap` reply (buffers may arrive as typed arrays or plain number arrays); entries that are not whole soups are left out. */
 export function readCurvatureBodies(raw: unknown): ExactCurvatureBody[] {
@@ -265,7 +265,10 @@ export function readCurvatureBodies(raw: unknown): ExactCurvatureBody[] {
     if (!positions || !normals || !k) continue;
     const nv = positions.length / 3;
     if (nv === 0 || !Number.isInteger(nv) || normals.length !== positions.length || k.length !== nv * 2) continue;
-    out.push({ id: typeof (b as { id?: unknown }).id === 'string' ? ((b as { id: string }).id) : null, positions, normals, k });
+    const d = (m.triFace as { data?: unknown } | undefined)?.data ?? m.triFace, names = (b as { faces?: unknown }).faces;
+    const triFace = d instanceof Int32Array ? d : Array.isArray(d) || ArrayBuffer.isView(d) ? Int32Array.from(d as unknown as ArrayLike<number>) : null;
+    const tints = triFace && triFace.length === nv / 3 && Array.isArray(names) ? { faces: names.map(String), triFace } : {};
+    out.push({ id: typeof (b as { id?: unknown }).id === 'string' ? ((b as { id: string }).id) : null, positions, normals, k, ...tints });
   }
   return out;
 }

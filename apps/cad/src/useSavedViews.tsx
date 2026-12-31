@@ -153,7 +153,7 @@ export function useSavedViews(deps: SavedViewsDeps) {
   }, [app.viewport, activeView]);
   // the current view is remembered in this browser (debounced), never written into the document: an orbit must not mark the part modified
   const viewSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rememberCurrentView = (): void => { const s = captureView(); const nm = controller.document()?.name; if (s && nm && !sketching) saveViewState(nm, s); };
+  const rememberCurrentView = (): void => { const s = captureView(); const nm = controller.document()?.name; if (s && nm && !sketching && !app.viewport?.awaitingFit) saveViewState(nm, s); };
   useEffect(() => {
     if (!app.viewport) return;
     const off = app.viewport.onFrame(() => { if (viewSaveTimer.current) clearTimeout(viewSaveTimer.current); viewSaveTimer.current = setTimeout(rememberCurrentView, 600); });

@@ -258,7 +258,7 @@ export class Controller {
         // viewer-state fields kept in the file: the exploded view and the drawing sheet
         this.documentId = `d${++docIdSeq}-${Math.random().toString(36).slice(2, 8)}`;
         this.docExtra = {}; this.extraRev++;
-        for (const k of ['explode', 'drawing', 'script', 'scriptLang', 'scriptSig', 'appearance', 'faceAppearance', 'bodyNames', 'view', 'sources', 'cosmeticKnurls', 'meshes', 'underlays', 'pluginRuns', 'allowedOverlaps', 'wireMesh', 'textures']) { const v = (doc as unknown as Record<string, unknown>)[k]; if (v) this.docExtra[k] = structuredClone(v); }
+        for (const k of ['explode', 'drawing', 'script', 'scriptLang', 'scriptSig', 'appearance', 'faceAppearance', 'bodyNames', 'view', 'sources', 'cosmeticKnurls', 'meshes', 'underlays', 'pluginRuns', 'allowedOverlaps', 'wireMesh', 'textures', 'mechanism']) { const v = (doc as unknown as Record<string, unknown>)[k]; if (v) this.docExtra[k] = structuredClone(v); }
         this.rollbackAnchor = fromFile.anchor; this.rejected = null; this.lastIds = []; this.docName = null; this.material = null; this.materialSteps = []; this.redoStack = []; this.docSteps.clear();
         this.tipNoteV = null; this.limits = new Map();
         this.dropSketchSession();   // a sketch open on the old part has nothing to stand on in the new one
@@ -2331,7 +2331,7 @@ export class Controller {
   massProps(): Promise<MassRaw | null> { return this.inspect((s) => queryMass(s)); }
   /** The kernel's continuity check (G0 gap, G1 angle, G2 curvature difference) along the edges of `faces`, or of the whole body. Null without a kernel session or when the request fails. */
   continuity(faces: string[], q: { required: Level; whole: boolean }): Promise<ContReport | null> { return this.inspect((s) => queryContinuity(s, faces, q)); }
-  /** The kernel's exact curvature of the solid and of each surface body (its `curvatureMap`), for the Gaussian and mean maps. Null without a kernel session or when the request fails. */
+  mbdRun(q: { type: 'mbdRun' }): Promise<unknown> { return this.inspect(async (s) => sessionQuery<unknown>(s, q).catch(() => null)); }   // a mechanism run (kernel docs/mbd.md); null from a kernel without it
   curvatureMap(): Promise<ExactCurvatureBody[] | null> { return this.inspect(async (s) => readCurvatureBodies(await sessionQuery<unknown>(s, { type: 'curvatureMap' }))); }
   /** The control net of face `face` (the Freeform net, else the face's own: see netSource.ts), or the kernel's refusal. Null without a kernel session or when the request fails. */
   /** "Keep as Freeform" of the Control net: the dragged moves as one Freeform feature (one undo step); true when it was added. */

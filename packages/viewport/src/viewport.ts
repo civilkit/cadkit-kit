@@ -7,7 +7,7 @@ import { OrbitRig } from './orbitrig';
 import { PenGuard, TouchGuard } from './touchguard';
 import { groundPlane, poseForDirection, switchUpAxis, upVector, viewDirection, type OrbitMode, type OrbitPivot, type UpAxis } from './camerarig';
 import { backToFront, finishParams, hiddenSets, lookMaterial, looksTinted, lookOpacity, pickThrough, rangeCentre, rangeSphere, separateBodies, sortTrianglesBackToFront, triangleCentroids, withoutFaces, PICK_OPACITY, type BodyViewSpec } from './bodyview';
-import { groupByFace, edgeSegments, visibleEdges, facesGeometry, namesBox, nameOwner, withoutOwned, positionsBox, type BodyMesh, type Grouped } from './meshgeom';
+import { groupByFace, edgeSegments, visibleEdges, namesBox, nameOwner, withoutOwned, positionsBox, type BodyMesh, type Grouped } from './meshgeom';
 import { pickFace, nearestEdge } from './pick';
 import { sketchPolylines, selectedSketchPolylines, curvePolylines, planeOutlines, axisLines, type Polyline } from './layers';
 import { smoothNormals } from './smoothNormals';
@@ -1843,6 +1843,7 @@ export class Viewport {
   /** True until a body has been framed; `requestFit()` asks for the next body to be framed (a document was loaded or started). */
   private needFit = true;
   requestFit(): void { this.needFit = true; }
+  get awaitingFit(): boolean { return this.needFit; }   // nothing framed yet, so the camera is not a view worth keeping
   /** While true a new body does not re-fit the camera (the catalog keeps the view still while shapes are placed on a part). */
   setHoldView(on: boolean): void { this.holdView = on; }
   /** names of the faces and edges that belong to surface bodies (tinted) */
@@ -2066,10 +2067,16 @@ export class Viewport {
     const size = b ? Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) : 1;
     const faces = ['shaded', 'translucent'].includes(styleSpec(this.look.style).faces);
     if (this.cagePreview && this.cagePreviewOwnColours) return;   // the preview brings its own colours and legend
+    const was = this.analysis.exactShown;
     this.analysis.hideExact();
     this.analysis.apply({ mesh: this.mesh, grouped: this.grouped, faces, tints: this.baseTints, o: this.analysisOpts, lines: this.combLines, size, combVisible: true, dragging: this.handleLayer.dragging });
     const m = this.analysisOpts.mode;
     if (this.exactCurv && faces && (m === 'gaussian' || m === 'mean')) this.analysis.showExact(this.mesh, this.exactCurv, m);
+    if (!was && !this.analysis.exactShown) return;
+    if (this.highlightAsked.length) this.setHighlight(this.highlightAsked);
+    if (this.hoverObj) this.setHover(...this.hoverAsked);
+    if (this.featureHoverIds.length) this.setFeatureHover(this.featureHoverIds, this.featureHoverSolid);
+    this.buildIssueMeshes();
   }
 
   /** The environment of the reflections: the HDRI when one is chosen and loaded (loading starts here), else the built-in studio light. */
@@ -2411,7 +2418,11 @@ export class Viewport {
   }
 
   /** The face or edge under the pointer: a lighter fill for a face, an amber thick line for an edge (selected ones keep their own look). */
+  private hoverAsked: [string | null, boolean, number[][][] | null | undefined] = [null, false, null];
+  private highlightAsked: string[] = [];
+
   setHover(name: string | null, force = false, lines?: number[][][] | null): void {   // `lines`: polylines to light instead of a name (edges the view no longer holds, a Fillet card's)
+    this.hoverAsked = [name, force, lines];
     this.dropFat(this.hoverObj);
     this.hoverObj = null;
     this.requestRender();
@@ -2425,13 +2436,7 @@ export class Viewport {
       return;
     }
     if (!this.grouped || !name) return;
-    const pos: number[] = [], nor: number[] = [];
-    const faces = new Set(this.expandNames([name]));
-    for (const r of this.grouped.ranges) {
-      if (!faces.has(r.name)) continue;
-      pushAll(pos, this.grouped.positions.subarray(r.start * 3, (r.start + r.count) * 3));
-      pushAll(nor, this.grouped.normals.subarray(r.start * 3, (r.start + r.count) * 3));
-    }
+    const { positions: pos, normals: nor } = this.analysis.faceTint(this.grouped, this.expandNames([name]));
     if (!pos.length) return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -2467,7 +2472,7 @@ export class Viewport {
     const want = new Set(ids);
     if (this.grouped) {
       const names = this.grouped.ranges.map((r) => r.name).filter((n) => want.has(this.ownerFn(n) ?? '') && !this.hiddenIds.has(this.ownerFn(n) ?? ''));
-      const g = names.length ? facesGeometry(this.grouped, names) : null;
+      const g = names.length ? this.analysis.faceTint(this.grouped, names) : null;
       if (g && g.positions.length) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(g.positions, 3));
@@ -2530,7 +2535,7 @@ export class Viewport {
     for (const sev of ['error', 'warn', 'info'] as const) {
       const names = Object.keys(this.issueFaces).filter((n) => this.issueFaces[n] === sev);
       if (!names.length) continue;
-      const { positions, normals } = facesGeometry(this.grouped, names);
+      const { positions, normals } = this.analysis.faceTint(this.grouped, names);
       if (!positions.length) continue;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -2556,7 +2561,7 @@ export class Viewport {
     this.dropIssueHover();
     this.requestRender();
     if (!this.grouped || !names.length) return;
-    const g = facesGeometry(this.grouped, names);
+    const g = this.analysis.faceTint(this.grouped, names);
     if (g.positions.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(g.positions, 3));
@@ -2595,6 +2600,7 @@ export class Viewport {
 
   setHighlight(names: string[]): void {
     const asked = names;
+    this.highlightAsked = [...asked];
     names = this.expandNames(names);
     this.selectedNames = new Set([...asked, ...names]);
     this.dropFat(this.edgeHighlight);
@@ -2613,14 +2619,7 @@ export class Viewport {
       this.highlight = null;
     }
     if (this.grouped && names.length) {
-      const want = new Set(names);
-      const pos: number[] = [];
-      const nor: number[] = [];
-      for (const r of this.grouped.ranges) {
-        if (!want.has(r.name)) continue;
-        pushAll(pos, this.grouped.positions.subarray(r.start * 3, (r.start + r.count) * 3));
-        pushAll(nor, this.grouped.normals.subarray(r.start * 3, (r.start + r.count) * 3));
-      }
+      const { positions: pos, normals: nor } = this.analysis.faceTint(this.grouped, names);
       if (pos.length) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

@@ -3,6 +3,7 @@ import { diagStrings } from '@kit/viewdata';
 import { inspectStrings } from './inspect';
 import { assemblyStrings } from './assembly';
 import { motionStrings } from './motion';
+import { mechStrings } from './mech';
 import { subdStrings } from './subd';
 import { needsStrings } from './needs';
 import { drawingStrings } from './drawing';
@@ -1448,7 +1449,7 @@ export const en: Catalog = {
   'app.sketch.defstate.full': 'fully defined', 'app.sketch.defstate.under': 'under defined', 'app.sketch.defstate.over': 'over defined',
   ...inspectStrings,
   ...assemblyStrings,
-  ...motionStrings,
+  ...motionStrings, ...mechStrings,
   ...subdStrings,
   ...needsStrings,
   ...drawingStrings,
