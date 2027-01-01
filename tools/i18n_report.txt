@@ -180,6 +180,7 @@ app.sketch.field.dyTip
 app.sketch.field.factorTip
 app.sketch.field.copiesTip
 catalog.cancelled
+pull.notFlat
 select.list.empty
 select.box.window
 select.box.crossing

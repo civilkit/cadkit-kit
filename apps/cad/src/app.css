@@ -769,10 +769,19 @@ canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: no
 /* size box: the "resize about" menu (bottom left of the canvas) and the floating number labels */
 .sizebox-about { position: absolute; left: 14px; bottom: 14px; z-index: var(--z-hud); display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: var(--r-3); font-size: var(--fs-3);
   background: rgba(var(--glass-rgb), max(var(--alpha), .9)); color: var(--text); outline: 1px solid var(--line, rgba(128,128,128,.4)); outline-offset: -1px; }
+.pull-hint.warn { border-color: var(--warn); }
+.pull-meter { position: absolute; left: 14px; bottom: 88px; z-index: var(--z-hud); padding: 3px 8px; border-radius: var(--r-2); background: var(--panel); border: 1px solid var(--line); font-size: var(--fs-2); color: var(--text-2); font-variant-numeric: tabular-nums; pointer-events: none; }
+.row-live { flex: 0 0 auto; padding: 0 6px; border-radius: var(--r-2); background: var(--accent); color: var(--on-accent); font-size: var(--fs-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tree .row:has(.row-live) { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 .sizebox-about-title { opacity: .7; margin-right: 2px; }
 .sizebox-about button { font: inherit; font-size: var(--fs-3); padding: 2px 8px; border-radius: var(--r-2); border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; }
 .sizebox-about button:hover { border-color: var(--accent); }
 .sizebox-about button.on { background: var(--accent); color: var(--on-accent); }
+.pull-choice { bottom: 48px; border: 1px solid var(--accent); }
+.pull-choice button { font-weight: 600; padding: 4px 10px; }
+.pull-choice button:disabled { opacity: .6; cursor: default; }
+.pull-row:has(+ .pull-choice) { bottom: 84px; }
+.pull-row ~ .pull-meter { bottom: 124px; }
 .vp-size-label:hover { border-color: #fff !important; }
 @media (pointer: coarse) { .vp-size-label { padding: 9px 12px !important; font-size: var(--fs-4) !important; } }   /* a fingertip taps it to type an exact value */
 

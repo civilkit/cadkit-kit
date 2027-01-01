@@ -18,7 +18,7 @@ export type Ast =
 
 const UNIT: Record<string, number> = {
   mm: 1, cm: 10, m: 1000, km: 1e6, um: 1e-3, 'µm': 1e-3, nm: 1e-6, in: 25.4, ft: 304.8, yd: 914.4, mi: 1609344, mil: 0.0254, thou: 0.0254,
-  deg: 1, '°': 1, rad: 180 / Math.PI, gon: 0.9,
+  '"': 25.4, deg: 1, '°': 1, rad: 180 / Math.PI, gon: 0.9,
 };
 
 type Tok = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'label'; v: string } | { t: 'range'; v: string } | { t: 'op'; v: string };
@@ -37,7 +37,7 @@ function lex(src: string): Tok[] {
     if ((m = at(/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y))) {
       i += m[0].length;
       let v = Number(m[0]);
-      const u = /\s*([A-Za-z°µ]+)/y; u.lastIndex = i;
+      const u = /\s*([A-Za-z°µ]+|")/y; u.lastIndex = i;
       const um = u.exec(s);
       if (um && Object.prototype.hasOwnProperty.call(UNIT, um[1])) { v *= UNIT[um[1]]; i += um[0].length; }
       else if (um && /^[A-Za-z°µ]+$/.test(um[1]) && !/^[eE]$/.test(um[1])) throw new FcExprError(`unit "${um[1]}" is not supported`);
@@ -46,7 +46,7 @@ function lex(src: string): Tok[] {
     }
     if ((m = at(/\$?[A-Za-z_µ][A-Za-z0-9_µ]*/y))) { out.push({ t: 'id', v: m[0].replace(/\$/g, '') }); i += m[0].length; continue; }
     if ((m = at(/==|!=|<=|>=|&&|\|\|/y))) { out.push({ t: 'op', v: m[0] }); i += 2; continue; }
-    if ('+-*/%^(),;.?:<>=!'.includes(c)) { out.push({ t: 'op', v: c === ';' ? ',' : c }); i++; continue; }
+    if ('+-*/%^(),;.?:<>=![]'.includes(c)) { out.push({ t: 'op', v: c === ';' ? ',' : c }); i++; continue; }
     throw new FcExprError(`cannot read "${s.slice(i, i + 8)}"`);
   }
   return out;
@@ -79,6 +79,8 @@ export function parse(src: string): Ast {
   const and = bin(['&&'], cmp);
   const or: () => Ast = bin(['||'], and);
   const primary = (): Ast => {
+    const own = isOp('.') && T[p + 1]?.t === 'id'; // `.Length`: a property of the object itself
+    if (own) p++;
     const t = T[p++];
     if (!t) throw new FcExprError('unexpected end');
     if (t.t === 'num') return { k: 'num', v: t.v };
@@ -92,7 +94,12 @@ export function parse(src: string): Ast {
         return { k: 'call', fn: t.v.toLowerCase(), args };
       }
       const path = [t.t === 'label' ? `<<${t.v}>>` : t.v];
-      while (isOp('.') && T[p + 1] && (T[p + 1].t === 'id')) { p++; path.push((T[p++] as { v: string }).v); }
+      for (;;) {
+        const q = T[p + 1], end = T[p + 2];
+        if (isOp('.') && (q?.t === 'id' || q?.t === 'label')) { p += 2; path.push(q.v); } // (a name with other signs in it is written <<name>>)
+        else if (isOp('[') && q?.t === 'num' && end?.t === 'op' && end.v === ']') { p += 3; path.push(`[${q.v}]`); } // an item of a list
+        else break;
+      }
       // a range written Sheet.A1:B3 is lexed as id "Sheet" "." range
       if (isOp('.') && T[p + 1]?.t === 'range') { p++; const [a, b] = (T[p++] as { v: string }).v.split(':'); return { k: 'ref', path, range: [a, b] }; }
       if (path.length === 1 && path[0].toLowerCase() === 'pi') return { k: 'num', v: Math.PI };

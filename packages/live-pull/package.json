@@ -1,0 +1,6 @@
+{
+  "name": "@kit/live-pull",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts"
+}

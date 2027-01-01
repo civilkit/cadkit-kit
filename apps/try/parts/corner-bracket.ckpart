@@ -1,0 +1,321 @@
+{
+ "format": "ck-part",
+ "version": 1,
+ "upAxis": "z",
+ "name": "corner-bracket",
+ "variables": [
+  {
+   "name": "width",
+   "expr": "70",
+   "unit": "mm",
+   "comment": "along the base"
+  },
+  {
+   "name": "height",
+   "expr": "55",
+   "unit": "mm",
+   "comment": "of the upright"
+  },
+  {
+   "name": "depth",
+   "expr": "60",
+   "unit": "mm",
+   "comment": "front to back"
+  },
+  {
+   "name": "thick",
+   "expr": "8",
+   "unit": "mm",
+   "comment": "of the plate"
+  }
+ ],
+ "features": [
+  {
+   "type": "sketch",
+   "id": "F1",
+   "name": "Profile",
+   "plane": {
+    "kind": "std",
+    "id": "yz"
+   },
+   "points": [
+    {
+     "id": "p1",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "p2",
+     "x": 60,
+     "y": 0
+    },
+    {
+     "id": "p3",
+     "x": 60,
+     "y": 8
+    },
+    {
+     "id": "p4",
+     "x": 8,
+     "y": 8
+    },
+    {
+     "id": "p5",
+     "x": 8,
+     "y": 55
+    },
+    {
+     "id": "p6",
+     "x": 0,
+     "y": 55
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "e4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p5"
+    },
+    {
+     "id": "e5",
+     "type": "line",
+     "p1": "p5",
+     "p2": "p6"
+    },
+    {
+     "id": "e6",
+     "type": "line",
+     "p1": "p6",
+     "p2": "p1"
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "horizontal",
+     "refs": [
+      "e1"
+     ]
+    },
+    {
+     "id": "c2",
+     "type": "vertical",
+     "refs": [
+      "e2"
+     ]
+    },
+    {
+     "id": "c3",
+     "type": "horizontal",
+     "refs": [
+      "e3"
+     ]
+    },
+    {
+     "id": "c4",
+     "type": "vertical",
+     "refs": [
+      "e4"
+     ]
+    },
+    {
+     "id": "c5",
+     "type": "horizontal",
+     "refs": [
+      "e5"
+     ]
+    },
+    {
+     "id": "c6",
+     "type": "vertical",
+     "refs": [
+      "e6"
+     ]
+    },
+    {
+     "id": "c7",
+     "type": "hdist",
+     "refs": [
+      "p1",
+      "p2"
+     ],
+     "value": 60,
+     "expr": "depth"
+    },
+    {
+     "id": "c8",
+     "type": "vdist",
+     "refs": [
+      "p2",
+      "p3"
+     ],
+     "value": 8,
+     "expr": "thick"
+    },
+    {
+     "id": "c9",
+     "type": "hdist",
+     "refs": [
+      "p5",
+      "p6"
+     ],
+     "value": 8,
+     "expr": "thick"
+    },
+    {
+     "id": "c10",
+     "type": "vdist",
+     "refs": [
+      "p1",
+      "p6"
+     ],
+     "value": 55,
+     "expr": "height"
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F2",
+   "name": "Bracket",
+   "op": "add",
+   "sketch": "F1",
+   "end": "blind",
+   "depth": "=width"
+  },
+  {
+   "type": "fillet",
+   "id": "F3",
+   "name": "Inside corner",
+   "radius": 6,
+   "edges": [
+    {
+     "faces": [
+      "F2.S.e3",
+      "F2.S.e4"
+     ],
+     "at": [
+      35.0,
+      8,
+      8
+     ]
+    }
+   ]
+  },
+  {
+   "type": "sketch",
+   "id": "F4",
+   "name": "Base holes",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "O",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "h1",
+     "x": 14.0,
+     "y": 37.2
+    },
+    {
+     "id": "h2",
+     "x": 56.0,
+     "y": 37.2
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "point",
+     "p": "h1"
+    },
+    {
+     "id": "e2",
+     "type": "point",
+     "p": "h2"
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "h1"
+     ],
+     "value": 14.0,
+     "expr": "width/5"
+    },
+    {
+     "id": "c2",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "h1"
+     ],
+     "value": 37.2,
+     "expr": "depth*0.62"
+    },
+    {
+     "id": "c3",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "h2"
+     ],
+     "value": 56.0,
+     "expr": "width*4/5"
+    },
+    {
+     "id": "c4",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "h2"
+     ],
+     "value": 37.2,
+     "expr": "depth*0.62"
+    }
+   ]
+  },
+  {
+   "type": "hole",
+   "id": "F5",
+   "name": "Bolts in the base",
+   "sketch": "F4",
+   "kind": "simple",
+   "diameter": 9,
+   "end": "through",
+   "flip": true
+  }
+ ],
+ "seq": 30,
+ "rollback": null,
+ "material": "steel",
+ "counters": {}
+}

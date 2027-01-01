@@ -1,6 +1,7 @@
 // The feature editor session: the feature being edited and its draft, the live preview and its diagnostics,
 // the draft operations (opsFromDraft, onDraft, onConfirm, onCancel), the edge-flange sketch editing, threads,
 // the move/rotate ball and the contextual handles. Extracted from main.tsx.
+import { livePullOn } from './livePull/state';
 import { withoutUsedPicks } from './usedPicks';
 import { boundaryOps, boundaryStateFor, faultOf, keepTangent, tangencyRefused, toSlots, toWire } from './boundarySlots';
 import { findMax, findThickness, thickenGroup, thickenGroupOps, thickenMade, thickenSurfaces, thickenTryOps } from './thickenRules';
@@ -14,7 +15,7 @@ import type { JSX } from 'preact';
 import type { Workspace } from '@kit/store';
 import { EditOp } from '@ck/session';
 import { autoSizeFix, cutProblem, editorFixes } from './editorFixes';
-import { featureLabel, loftMoveAfter } from './featureCreators';
+import { featureLabel, loftMoveAfter, notRound } from './featureCreators';
 import { blendSpanFromFaces } from './procSurfaceRules';
 import { chainRefs, noRoundEdges } from './roundChain';
 import { faceNames } from './featureCommands';
@@ -45,7 +46,7 @@ import { useTriBall } from './triball/useTriBall';
 import { componentOfName, insertIds } from './assembly/model';
 import { sketchShapes, shapeAtPoint, sketchOpenChains, defaultShapeIds, toggleRegion, nextExtrudeTarget } from '@kit/sketch';
 import { restRegionTarget, type RestRegion } from './restRegion';
-import { app, controller, hlNames, motionState, netStore, store, timed } from './appContext';
+import { app, controller, hlNames, motionState, netStore, platform, store, timed } from './appContext';
 import { useFreeformNet } from './useFreeformNet';
 import type { useSketchSession } from './useSketchSession';
 
@@ -244,6 +245,10 @@ export function useFeatureEditor(deps: FeatureDeps) {
     faceRun: (faces: string[], beforeId?: string) => controller.faceRun(faces, beforeId),
     selectedFaces: () => faceNames(store.selection.value),
     blendOptions: (kind: 'fillet' | 'chamfer', picks: unknown[], beforeId?: string) => controller.blendOptions(kind, picks, beforeId),
+    roundFace: async (face: string, beforeId: string) => {
+      const edges = await controller.edgesBeforeCached(beforeId);
+      return edges.some((e) => e.faces?.includes(face)) ? !notRound({ edges } as unknown as Parameters<typeof notRound>[0], face) : null;
+    },
     marker: (id: string) => controller.markerOf(id),
     thickenSurfaces: (id: string) => thickenSurfaces(docFeatures(), thickenIds(id), {}),
     thickenLimit: async (id: string, draft: Record<string, unknown>) => {
@@ -628,6 +633,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
     create: (ops) => createFeature(ops),
     commitInPlace: commitHandleOps,
     editingId, selectedId, sketching: !!sketching, enabled: ws.handles && !tri.on && !subdEdit.active, strip: ws.selectionStrip !== false && !tri.on && !subdEdit.active, restStrip,
+    livePull: livePullOn(ws) && !tri.on && !subdEdit.active, frameMeter: ws.frameMeter === true, wasmUrl: () => platform.wasmUrl(),
     thread: threadEntry && editingId ? { id: editingId, entry: threadEntry, maxLength: threadExtent?.length ?? null, ops: (length) => opsFromDraft({ ...draft, length }) } : null,
     depthArrow,
     holePlace: editingFeature?.type === 'hole' && editingId && typeof editingFeature.face === 'string' && Array.isArray((draft.at ?? editingFeature.at)) && ((draft.at ?? editingFeature.at) as unknown[]).length === 3

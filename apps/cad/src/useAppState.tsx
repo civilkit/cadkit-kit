@@ -564,7 +564,7 @@ export function useAppState(deps: AppStateDeps) {
   // An edges field is read on the body its feature is applied to (the features before it), not the body on screen, which has the
   // feature applied: an edge the feature shortened or split names the edge it was, and the tangent chain runs on the edges as they were
   // (see listPick.ts). Built once when the editor opens; a pick made before it is ready waits for it.
-  useEffect(() => { if (editingId && controller.document()?.features.some((f) => f.id === editingId && (f.type === 'fillet' || f.type === 'chamfer'))) void controller.edgesBeforeCached(editingId).then((edges) => { beforeRef.current = { id: editingId, edges }; setBeforeVer((v) => v + 1); }, () => {}); }, [editingId, controller.revision]);
+  useEffect(() => { if (editingId && controller.document()?.features.some((f) => f.id === editingId && (f.type === 'fillet' || f.type === 'chamfer' || f.type === 'dome' || f.type === 'shell' || f.type === 'deleteFace'))) void controller.edgesBeforeCached(editingId).then((edges) => { beforeRef.current = { id: editingId, edges }; setBeforeVer((v) => v + 1); }, () => {}); }, [editingId, controller.revision]);
   const fieldNow = (id: string | null, path: string): unknown => {
     if (draftRef.current[path] !== undefined) return draftRef.current[path];
     const f = id ? controller.document()?.features.find((x) => x.id === id) as unknown as Record<string, unknown> | undefined : undefined;
@@ -639,8 +639,16 @@ export function useAppState(deps: AppStateDeps) {
   const selComp = selOwner && compAppearances.has(selOwner) ? { id: selOwner, name: ((controller.document()?.features ?? []) as Array<{ id: string; name?: string }>).find((f) => f.id === selOwner)?.name ?? selOwner } : null;
   /** The tree row that owns the face under the pointer; read inside <HoverScope> so a hover redraws only the tree. */
   /** What a card's reference (a chip, a field) stands for in the view now (see refHover.ts). */
-  const refWorld = (): RefWorld => ({ canHighlight: (n) => app.viewport?.canHighlight(n) ?? false, featureIds: new Set((late.doc!?.features ?? []).map((f) => String((f as { id?: unknown }).id))), // an edge reference names an edge of the body the feature is applied to: for a Fillet or Chamfer that edge is gone from the body on screen
-    edges: beforeRef.current && beforeRef.current.id === editingId && beforeRef.current.edges.length ? beforeRef.current.edges : controller.shownEdges() });
+  const refWorld = (): RefWorld => {
+    const beforeEdges = beforeRef.current && beforeRef.current.id === editingId && beforeRef.current.edges.length ? beforeRef.current.edges : null;
+    const beforeFaces = beforeEdges ? new Set(beforeEdges.flatMap((e) => e.faces ?? [])) : null;
+    return {
+      canHighlight: (n) => (app.viewport?.canHighlight(n) ?? false) || (beforeFaces?.has(n) ?? false),
+      featureIds: new Set((late.doc!?.features ?? []).map((f) => String((f as { id?: unknown }).id))),
+      // an edge/face reference names geometry on the body the feature is applied to: for Fillet, Chamfer, Dome, Shell or Delete Face that geometry is consumed from the body on screen
+      edges: beforeEdges ?? controller.shownEdges(),
+    };
+  };
   /** The pointer, the focus or a tap is on a reference of the open card: light it like a model hover; null puts it out. */
   const lightRef = (r: unknown | null, group?: unknown[]): void => {
     const w = r === null ? null : refWorld();

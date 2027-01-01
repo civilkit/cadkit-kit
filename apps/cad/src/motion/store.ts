@@ -582,7 +582,7 @@ export function createMotionStore() {
     /** The auto key rule: a key at the scrub time for this slider; the first key of a slider after time 0 also gets a start key at 0 (the value it had before), so the motion begins where the mechanism was. */
     keyFromSlider(mate: string, x: number, before: number) {
       const s = study();
-      if (!s || playing.value) return;
+      if (!s || s.source === 'physics' || playing.value) return;
       const t = Math.max(0, Math.min(s.duration, time.value));
       let next = s;
       const hasTrack = s.tracks.some((tr) => tr.driver === mate);
@@ -687,15 +687,15 @@ export function createMotionStore() {
     setEase(e: Ease) { ease.value = e; },
     setLoop(l: LoopMode) { store.editStudy({ loop: l }); },
     setDuration(x: number) { if (Number.isFinite(x) && x > 0) store.editStudy({ duration: x }); },
-    /** A key for `mate` at the scrub time, at the value its slider holds now. */
+    /** A key for `mate` at the scrub time, at the value its slider holds now. Blocked on baked physics studies so the baked motion is not overwritten. */
     addKey(mate: string) {
       const s = study();
-      if (s) store.editStudy(withKey(s, mate, time.value, store.shown(mate), ease.value));
+      if (s && s.source !== 'physics') store.editStudy(withKey(s, mate, time.value, store.shown(mate), ease.value));
     },
-    /** A key at time `t` (a click on the timeline), at the slider's value. */
+    /** A key at time `t` (a click on the timeline), at the slider's value. Blocked on baked physics studies so the baked motion is not overwritten. */
     addKeyAt(mate: string, t: number) {
       const s = study();
-      if (!s) return;
+      if (!s || s.source === 'physics') return;
       const at = Math.max(0, Math.min(s.duration, t));
       // on a track with keys the new one takes the motion's value there, so adding it does not change the motion
       store.editStudy(withKey(s, mate, at, poseRequestAt(resolveKeys(s, deps?.resolve), at)[mate] ?? store.shown(mate), ease.value));

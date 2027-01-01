@@ -315,6 +315,7 @@ export function useCommands(deps: CommandsDeps) {
       hasDocument: () => controller.document() !== null,
       hasDrivers: () => (motionState.drivers.value?.length ?? 0) > 0 || (controller.document()?.features ?? []).some((f) => f.type === 'mate'),
       hasStudy: () => motionState.study() !== null && (motionState.drivers.value?.length ?? 0) > 0,
+      canKey: () => { const s = motionState.study(); return s !== null && s.source !== 'physics' && (motionState.drivers.value?.length ?? 0) > 0; },
       isPlaying: () => motionState.playing.value,
       isAutoKey: () => motionState.autoKey.value,
       toggleAutoKey: () => motionState.setAutoKey(!motionState.autoKey.value),

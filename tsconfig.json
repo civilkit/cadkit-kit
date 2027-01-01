@@ -19,6 +19,8 @@
       "@ck/part-model": ["../kernel/packages/part-model/src/index.ts"],
       "@ck/kernel-client/browser": ["../kernel/packages/kernel-client/src/browser.ts"],
       "@ck/kernel-client/node": ["../kernel/packages/kernel-client/src/worker.ts"],
+      "@ck/kernel-client/host": ["../kernel/packages/kernel-client/src/wasm-host.ts"],
+      "@ck/kernel-client/protocol": ["../kernel/packages/kernel-client/src/protocol.ts"],
       "@ck/kernel-client/native": ["../kernel/packages/kernel-client/src/native.ts"],
       "@ck/kernel-client/mock": ["../kernel/packages/kernel-client/src/mock-service.ts"]
     }

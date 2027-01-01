@@ -53,12 +53,16 @@ export interface HandleSpec {
   look?: 'diamond';
   /** A planar widget that reports the modifier keys itself (the move pad / anchor): its drag is the raw pointer move, the sink decides what Shift, Ctrl and Alt do. */
   reportMods?: boolean;
+  /** Digits typed during the drag are not taken (the number they would set is not known yet). */
+  noTyping?: boolean;
   /** Overrides the kind's hit priority (lower wins): the anchor diamond wins over the pad it sits on, only at its own spot. */
   priority?: number;
   /** The widget hides (and cannot be hit) while `spanWorld` is smaller than `showMinPx` on screen, so crowded handles clear off a small shape. */
   spanWorld?: number;
   showMinPx?: number;
-  /** Dot, cube and pad: the pick radius in pixels around the centre when that is larger than the drawn size plus the usual margin (finger-sized targets on touch). */
+  /** Arrow: a press on a face the session accepts (`setHandles`' third argument) that moves becomes a drag of this handle, with a finger too. */
+  grabFace?: boolean;
+  /** Dot, cube and pad: the pick radius in pixels around the centre when that is larger than the drawn size plus the usual margin (finger-sized targets on touch). Arrow: how far from its line a press still takes it. */
   hitPx?: number;
 }
 
@@ -282,7 +286,7 @@ export function hitHandle(specs: HandleSpec[], project: Project, px: number, py:
       if (c) { const e = Math.hypot(px - c[0], py - c[1]) - size; d = e <= Math.max(tol, (s.hitPx ?? 0) - size) ? Math.max(0, e) : null; }
     } else if (s.kind === 'arrow') {
       const a = project(s.origin), b = project(V.add(s.origin, V.mul(axis, size * w)));
-      if (a && b) { const e = distToSegment(px, py, a, b); d = e <= tol ? e : null; }
+      if (a && b) { const e = distToSegment(px, py, a, b); d = e <= Math.max(tol, s.hitPx ?? 0) ? e : null; }
     } else if (s.kind === 'ring') {
       const pts = ringPoints(s.origin, axis, size * w).map(project);
       let m = Infinity;

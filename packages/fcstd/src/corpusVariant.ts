@@ -26,6 +26,7 @@ export function diffDumps(base: any, v1: any): Change[] {
       // patterns derive the one of Offset / Length that their Mode does not use
       const mode = String(o.properties?.Mode?.enum ?? '');
       if (/Pattern$/.test(o.typeId) && ((k === 'Offset' && /^(Extent|Overall length)$/i.test(mode)) || (k === 'Length' && /^Spacing$|^Offset$/i.test(mode)))) continue;
+      if (/Helix$/.test(o.typeId) && k === (/^pitch-height/i.test(mode) ? 'Turns' : /^pitch-turns/i.test(mode) ? 'Height' : /^height-turns/i.test(mode) ? 'Pitch' : '')) continue; // so does a helix
       out.push({ object: o.name, prop: k, from: a.properties?.[k], to: v, value: num(v) });
     }
     // an expression that was replaced (the new value is what FreeCAD computed for it)

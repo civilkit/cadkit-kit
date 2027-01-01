@@ -351,6 +351,8 @@ export class TriBallLayer {
 
   render(): void {
     const cv = this.canvas;
+    // nothing to draw: asking for the size here would lay out the page in every picture of the part
+    if (!this.view || !this.shown()) { if (cv.width > 1) cv.width = cv.height = 1; this.lastGeom = null; return; }
     const r = this.host.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));

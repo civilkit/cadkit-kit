@@ -66,7 +66,7 @@ import { hiddenByDocument } from './sketchAutoHide';
 import { planDrop } from './files/drop';
 import { openMany, type PickedDoc } from './files/openMany';
 import { partNameOf, DropKind } from './files/names';
-import { importFcstd, resolveReferences, fcstdResolvers } from '@kit/fcstd';
+import { openFcstdFile } from './files/fcstdFile';
 import { importPyCadWithPreview, bodyCount, bodiesMade, looksLikePyCad, reportText, PyError } from '@kit/pycad';
 import { previewViewData, pyPreview, storedPyPreview, wantPyPreview } from './files/pycadPreview';
 import { importAec } from '@kit/aec';
@@ -1177,17 +1177,11 @@ export function useFileActions(deps: FileDeps) {
     if (r.trap || !r.ok) throw new Error(String(r.trap ?? r.error ?? 'the kernel could not rebuild the part'));
     return new Session(partBefore as unknown as PartDoc, transport, 'import', tag);
   };
-  /** A FreeCAD file becomes a new part with the mapped features; what could not be mapped is listed in a notice (see packages/fcstd). */
-  const importFcstdBytes = (bytes: Uint8Array, file: string) => guarded(async () => {
-    // the kernel names the edges and faces FreeCAD's stored shapes point at (fillets, chamfers, Thickness, Draft, up to face, sketches on faces); a feature it cannot find them for is left out and listed
-    const r = await resolveReferences(await importFcstd(bytes, partNameOf(file)), fcstdResolvers((partBefore) => importSession(partBefore)));
-    if (!r.part.features.length) { store.notify(t('files.fcstd.failed', { name: file, message: r.warnings[0]?.message ?? 'nothing to import' }), 'error'); return; }
-    await load(JSON.stringify(r.part), { file: null, quiet: true });
-    app.viewport?.fit();
-    const total = r.steps.length + r.skipped.length;
-    if (r.warnings.length) store.notify(t('files.fcstd.done', { name: file, features: r.steps.length, total, warnings: r.warnings.length, first: `${r.warnings[0].object}: ${r.warnings[0].message}` }), 'warn');
-    else store.notify(t('files.fcstd.clean', { name: file, total }));
-  });
+  /** A FreeCAD file becomes a new part: its full history, its history up to a step with the rest as an exact solid, or its exact solid (see packages/fcstd/src/result.ts); the notice says which. */
+  const importFcstdBytes = (bytes: Uint8Array, file: string) => guarded(() => openFcstdFile(bytes, file, {
+    t, line: (now) => { importing.value = now; }, transport: () => kernelRouter.transport(), notify: (text, level) => store.notify(text, level), begin: () => { app.importTab = tabSet.activeId; }, back: () => backToImportTab(file),
+    show: async (part) => { await load(JSON.stringify(part), { file: null, quiet: true }); app.viewport?.fit(); },
+  }));
   /** A Python CAD program (Sand3D style) becomes a part or an assembly; the program is read, never run. What could not be built is listed in the notice and in the full report. */
   const importPyCadText = (text: string, file: string) => guarded(async () => {
     if (!looksLikePyCad(text)) { store.notify(t('files.pycad.notCad', { name: file }), 'warn'); return; }

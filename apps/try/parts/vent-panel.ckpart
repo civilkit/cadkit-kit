@@ -1,0 +1,375 @@
+{
+ "format": "ck-part",
+ "version": 1,
+ "upAxis": "z",
+ "name": "vent-panel",
+ "variables": [
+  {
+   "name": "width",
+   "expr": "130",
+   "unit": "mm",
+   "comment": "of the panel"
+  },
+  {
+   "name": "height",
+   "expr": "84",
+   "unit": "mm",
+   "comment": "of the panel"
+  },
+  {
+   "name": "thick",
+   "expr": "10",
+   "unit": "mm",
+   "comment": "of the panel"
+  },
+  {
+   "name": "slot_width",
+   "expr": "7",
+   "unit": "mm",
+   "comment": "of each slot"
+  },
+  {
+   "name": "slot_length",
+   "expr": "52",
+   "unit": "mm",
+   "comment": "of each slot"
+  },
+  {
+   "name": "bar_width",
+   "expr": "6",
+   "unit": "mm",
+   "comment": "between two slots"
+  }
+ ],
+ "features": [
+  {
+   "type": "sketch",
+   "id": "F1",
+   "name": "Panel outline",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p1",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "p2",
+     "x": 130,
+     "y": 0
+    },
+    {
+     "id": "p3",
+     "x": 130,
+     "y": 84
+    },
+    {
+     "id": "p4",
+     "x": 0,
+     "y": 84
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "e4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p1"
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "horizontal",
+     "refs": [
+      "e1"
+     ]
+    },
+    {
+     "id": "c2",
+     "type": "vertical",
+     "refs": [
+      "e2"
+     ]
+    },
+    {
+     "id": "c3",
+     "type": "horizontal",
+     "refs": [
+      "e3"
+     ]
+    },
+    {
+     "id": "c4",
+     "type": "vertical",
+     "refs": [
+      "e4"
+     ]
+    },
+    {
+     "id": "c5",
+     "type": "hdist",
+     "refs": [
+      "p1",
+      "p2"
+     ],
+     "value": 130,
+     "expr": "width"
+    },
+    {
+     "id": "c6",
+     "type": "vdist",
+     "refs": [
+      "p2",
+      "p3"
+     ],
+     "value": 84,
+     "expr": "height"
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F2",
+   "name": "Panel",
+   "op": "add",
+   "sketch": "F1",
+   "end": "blind",
+   "depth": "=thick"
+  },
+  {
+   "type": "fillet",
+   "id": "F3",
+   "name": "Round corners",
+   "radius": 7,
+   "edges": [
+    {
+     "faces": [
+      "F2.S.e1",
+      "F2.S.e4"
+     ],
+     "at": [
+      0,
+      0,
+      5.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e1",
+      "F2.S.e2"
+     ],
+     "at": [
+      130,
+      0,
+      5.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e2",
+      "F2.S.e3"
+     ],
+     "at": [
+      130,
+      84,
+      5.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e3",
+      "F2.S.e4"
+     ],
+     "at": [
+      0,
+      84,
+      5.0
+     ]
+    }
+   ]
+  },
+  {
+   "type": "sketch",
+   "id": "F4",
+   "name": "Slot outline",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "O",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "p1",
+     "x": 16,
+     "y": 16.0
+    },
+    {
+     "id": "p2",
+     "x": 23,
+     "y": 16.0
+    },
+    {
+     "id": "p3",
+     "x": 23,
+     "y": 68.0
+    },
+    {
+     "id": "p4",
+     "x": 16,
+     "y": 68.0
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "e4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p1"
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "horizontal",
+     "refs": [
+      "e1"
+     ]
+    },
+    {
+     "id": "c2",
+     "type": "vertical",
+     "refs": [
+      "e2"
+     ]
+    },
+    {
+     "id": "c3",
+     "type": "horizontal",
+     "refs": [
+      "e3"
+     ]
+    },
+    {
+     "id": "c4",
+     "type": "vertical",
+     "refs": [
+      "e4"
+     ]
+    },
+    {
+     "id": "c5",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "p1"
+     ],
+     "value": 16,
+     "expr": "16"
+    },
+    {
+     "id": "c6",
+     "type": "hdist",
+     "refs": [
+      "p1",
+      "p2"
+     ],
+     "value": 7,
+     "expr": "slot_width"
+    },
+    {
+     "id": "c7",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "p1"
+     ],
+     "value": 16.0,
+     "expr": "(height-slot_length)/2"
+    },
+    {
+     "id": "c8",
+     "type": "vdist",
+     "refs": [
+      "p1",
+      "p4"
+     ],
+     "value": 52,
+     "expr": "slot_length"
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F5",
+   "name": "Slot",
+   "op": "cut",
+   "sketch": "F4",
+   "end": "throughBoth",
+   "depth": 10
+  },
+  {
+   "type": "lpattern",
+   "id": "F6",
+   "name": "Row of slots",
+   "seeds": [
+    "F5"
+   ],
+   "dir": {
+    "kind": "axis",
+    "axis": "x"
+   },
+   "spacing": "=slot_width+bar_width",
+   "count": 8
+  }
+ ],
+ "seq": 30,
+ "rollback": null,
+ "material": "aluminium",
+ "counters": {}
+}

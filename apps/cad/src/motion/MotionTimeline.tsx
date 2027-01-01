@@ -88,7 +88,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
     return () => { window.clearInterval(id); window.removeEventListener('resize', place); };
   }, [embedded]);
   const dropKey = () => { store.deleteSelectedKey(); (box.current?.querySelector('.mtl-scrub') as HTMLElement | null)?.focus(); };
-  const issueText = !s.solved || !study ? null
+  const issueText = !s.solved || !study || study.source === 'physics' ? null
     : !s.issue ? t(s.checked === false ? 'motion.study.clearUnchecked' : 'motion.study.clear')
     : s.issue.kind === 'solver' ? t('motion.study.solver', { time: s.issue.time })
     : t(s.issue.kind === 'near' ? 'motion.study.near' : 'motion.study.hit', { time: s.issue.time, a: store.nameOf(s.issue.a ?? ''), b: store.nameOf(s.issue.b ?? ''), gap: +(s.issue.distance ?? 0).toFixed(3) });
@@ -122,7 +122,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
       <label class="mtl-f"><span>{t('motion.study.duration')}</span><input {...numberAttrs('positive')} type="number" min="0.1" step="any" value={study.duration} aria-label={t('motion.study.duration')} onChange={(ev) => { const el = ev.target as HTMLInputElement, x = parseFloat(el.value); if (x > 0) store.setDuration(x); else el.value = String(study.duration); }} /></label>
       {pastEnd ? <span class="mtl-time mtl-bad" role="status" data-past-end>{t('motion.study.pastEnd', { n: pastEnd })}</span> : null}
       <label class="mtl-f"><span>{t('motion.study.loop')}</span><select value={study.loop} aria-label={t('motion.study.loop')} onChange={(ev) => store.setLoop((ev.target as HTMLSelectElement).value as LoopMode)}>{(['once', 'loop', 'pingpong'] as const).map((m) => <option key={m} value={m}>{t('motion.study.loop.' + m)}</option>)}</select></label>
-      <label class="mtl-f mtl-chk" title={t('motion.study.collideTip')}><input type="checkbox" data-collide checked={s.collide} aria-label={t('motion.study.collide')} onChange={(ev) => store.setCollide((ev.target as HTMLInputElement).checked)} /><span>{t('motion.study.collide')}</span></label>
+      {study?.source === 'physics' ? null : <label class="mtl-f mtl-chk" title={t('motion.study.collideTip')}><input type="checkbox" data-collide checked={s.collide} aria-label={t('motion.study.collide')} onChange={(ev) => store.setCollide((ev.target as HTMLInputElement).checked)} /><span>{t('motion.study.collide')}</span></label>}
       <label class="mtl-f"><span>{t('motion.study.ease')}</span><select value={s.ease} aria-label={t('motion.study.ease')} onChange={(ev) => store.setEase((ev.target as HTMLSelectElement).value as Ease)}>{(['inOut', 'linear'] as const).map((m) => <option key={m} value={m}>{t('motion.study.ease.' + m)}</option>)}</select></label>
       <button class="btn" disabled={!s.picked} title={s.picked ? undefined : t('motion.study.pickKey')} onClick={dropKey}>{t('motion.study.deleteKey')}</button>
       {hasClip ? (
@@ -166,7 +166,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
       </div>
       {!study ? <div class="mtl-note">{t('motion.study.none')}</div> : (
         <>
-          <div class="mtl-tracks">
+          {isBaked ? null : <div class="mtl-tracks">
             {(s.drivers ?? []).map((d) => {
               const track = study.tracks.find((tr) => tr.driver === d.mate);
               const unit = d.unit === 'deg' ? '°' : ' mm';
@@ -197,7 +197,7 @@ export function MotionTimeline({ store, hasClip, embedded = false }: { store: Mo
                 </div>
               );
             })}
-          </div>
+          </div>}
           {pickedKey ? (
             <label class="mtl-note mtl-keyval">
               <span>{t('motion.study.keyValue', { name: store.label(s.picked!.mate) })}</span>

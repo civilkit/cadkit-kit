@@ -98,6 +98,8 @@ export class ViewCube {
   }
 
   private onLost = (e: Event): void => { e.preventDefault(); };
+  /** The camera's turn the cube was last drawn for. */
+  private readonly shown = new THREE.Quaternion(0, 0, 0, 0);
   private onRestored = (): void => { this.refreshTheme(); };
 
   private themeColours(): { face: string; edge: string; text: string; accent: string } {
@@ -209,7 +211,11 @@ export class ViewCube {
   }
 
   /** Point the cube at the main camera's orientation and draw it. Call whenever the host draws. */
-  render(camera: THREE.Camera, target: THREE.Vector3): void {
+  /** `still`: only the part changes (a face is being pulled), so a cube that shows the right side already is not drawn again. */
+  render(camera: THREE.Camera, target: THREE.Vector3, still = false): void {
+    const seen = still && this.shown.angleTo(camera.quaternion) < 1e-6;
+    if (seen) return;
+    this.shown.copy(camera.quaternion);
     if (++this.frames % 20 === 1) { const c = this.themeColours(); if (c.face + c.edge + c.text + c.accent !== this.paint) this.refreshTheme(); }
     const dir = camera.position.clone().sub(target).normalize();
     this.cam.position.copy(dir.multiplyScalar(CAM_DIST));

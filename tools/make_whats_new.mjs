@@ -252,7 +252,11 @@ const reveal = () => { const el = location.hash.length > 1 ? document.getElement
 addEventListener('hashchange', reveal); reveal();
 // play a clip only while it is on screen
 const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { const v = e.target; if (e.isIntersecting) { v.play().catch(() => {}); } else v.pause(); }), { threshold: 0.4 }) : null;
-document.querySelectorAll('video[data-autoplay]').forEach((v) => { if (io && !matchMedia('(prefers-reduced-motion: reduce)').matches) io.observe(v); else v.controls = true; });
+// a clip that has played keeps its decoder and buffer until its sources are taken away: hundreds of them crash the tab, so a clip far off screen is emptied
+// (its poster stays) and gets its sources back when it comes near again
+const hold = (v, on) => { let changed = false; v.querySelectorAll('source').forEach((s) => { const from = on ? 'data-src' : 'src', to = on ? 'src' : 'data-src'; if (s.hasAttribute(from)) { s.setAttribute(to, s.getAttribute(from)); s.removeAttribute(from); changed = true; } }); if (changed) v.load(); };
+const near = io ? new IntersectionObserver((es) => es.forEach((e) => { const v = e.target; if (e.isIntersecting) hold(v, true); else { v.pause(); hold(v, false); } }), { rootMargin: '100% 0px' }) : null;
+document.querySelectorAll('video[data-autoplay]').forEach((v) => { if (near) near.observe(v); if (io && !matchMedia('(prefers-reduced-motion: reduce)').matches) io.observe(v); else v.controls = true; });
 </script>
 </body>
 </html>

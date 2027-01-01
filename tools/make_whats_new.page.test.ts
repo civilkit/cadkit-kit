@@ -133,3 +133,26 @@ describe('the script of the page', () => {
     for (const m of doc.querySelectorAll('details.month')) expect(!!m.querySelector('[data-showall]')).toBe(!!m.querySelector('details.rel'));
   });
 });
+
+describe('clips off screen', () => {
+  it('a clip far off screen is emptied so the tab does not keep hundreds of players, and filled again when it comes back', () => {
+    const watchers: Array<{ cb: (e: unknown[]) => void; margin?: string }> = [];
+    const w = window as unknown as Record<string, unknown>;
+    w.IntersectionObserver = class { constructor(cb: (e: unknown[]) => void, o: { rootMargin?: string }) { watchers.push({ cb, margin: o?.rootMargin }); } observe() {} };
+    w.matchMedia = () => ({ matches: false });
+    let loads = 0;
+    HTMLMediaElement.prototype.load = () => { loads++; };
+    HTMLMediaElement.prototype.pause = () => {};
+    const v = load().querySelector('video[data-autoplay]') as HTMLVideoElement;
+    const near = watchers.find((x) => x.margin)!;
+    const srcs = () => [...v.querySelectorAll('source')].map((s) => s.getAttribute('src'));
+    const had = srcs();
+    near.cb([{ target: v, isIntersecting: false }]);
+    expect(srcs()).toEqual(had.map(() => null));
+    expect(loads).toBe(1);
+    near.cb([{ target: v, isIntersecting: true }]);
+    expect(srcs()).toEqual(had);
+    expect(loads).toBe(2);
+    delete w.IntersectionObserver;
+  });
+});

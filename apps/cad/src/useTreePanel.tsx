@@ -47,6 +47,7 @@ import { layout, narrowTablet } from './layoutMode';
 import { componentOfName, insertIds } from './assembly/model';
 import { faceOwner } from './treeActions';
 import { HoverScope } from './appChrome';
+import { liveNote } from './livePull/PullUi';
 import { app, askMotionKernel, asmState, bodyRowsFor, controller, hlNames, stressState, base, mechState, motionState, platform, pluginJointValues, shownBody, store, timed } from './appContext';
 import type { useWizards } from './useWizards';
 
@@ -246,7 +247,7 @@ export function useTreePanel(deps: TreePanelDeps) {
       onToggleRef={(id) => { if (id.startsWith('mesh:')) toggleMeshShown(id.slice(5)); else if (id.startsWith(UNDERLAY_ROW)) underlayActions.toggleShown(id.slice(UNDERLAY_ROW.length)); }}
       onOpenRef={(id) => { if (id === 'material') openMaterial(); else if (id.startsWith('mesh:')) openMesh(id.slice(5)); else if (id.startsWith(UNDERLAY_ROW)) underlayActions.open(id.slice(UNDERLAY_ROW.length)); else if (id.startsWith('knurl:')) openKnurlEdit({ cosmeticIndex: Number(id.slice(6)) }); else if (id === 'front' || id === 'top' || id === 'right') startNewSketch(id); }}
       status={store.featureStatus.value} warnings={warningTips(allWarnEntries)} selectedId={selectedId} onWarning={showWarning}
-      hiddenIds={hid.ids} onToggleHide={toggleHideFeature} onHoverFeature={setTreeHover} onHoverFolder={setFolderHover} hoverId={hoverRowOf(hv)}
+      hiddenIds={hid.ids} onToggleHide={toggleHideFeature} onHoverFeature={setTreeHover} onHoverFolder={setFolderHover} hoverId={hoverRowOf(hv)} liveNote={liveNote}
       {...ti.treeProps}
       reveal={rev.reveal} onSelectGroup={selectGroupFaces} onSelectFaces={(id) => selectGroupFaces([id])}
       onEdit={startEditing}

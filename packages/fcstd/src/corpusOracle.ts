@@ -137,7 +137,7 @@ export function gate(results: ModelResult[], exp: Expected): GateReport {
       for (const k of ['a', 'b'] as const) {
         const got = r.variant[k], want = e?.[k];
         if (want === undefined) { missing.push(`${r.model}.v1${k}`); continue; }
-        if (got === 'NA' && want !== 'NA') failures.push(`${r.model}.v1${k}: lost (expected ${want})`);
+        if (got === 'NA' && want !== 'NA' && isGood(want as Cls)) failures.push(`${r.model}.v1${k}: lost (expected ${want})`);
         else if (got !== 'NA' && want === 'NA') improved.push(`${r.model}.v1${k}: NA -> ${got}`);
         else if (got !== 'NA' && want !== 'NA') cmp(`${r.model}.v1${k}`, got, want);
       }

@@ -6,8 +6,8 @@ const src = (f: string) => readFileSync(join(process.cwd(), 'apps/cad/src', f), 
 
 describe('an import from another program', () => {
   it('a FreeCAD file shows its own notice only: the part is loaded without the generic Opened line', () => {
-    const body = /const importFcstdBytes = [\s\S]*?files\.fcstd\.clean/.exec(src('useFileActions.tsx'))?.[0] ?? '';
-    expect(body).toContain('await load(JSON.stringify(r.part), { file: null, quiet: true });');
+    const body = /const importFcstdBytes = [\s\S]*?\n  \}\)\);/.exec(src('useFileActions.tsx'))?.[0] ?? '';
+    expect(body).toContain('await load(JSON.stringify(part), { file: null, quiet: true });');
   });
   it('the tablet top bar keeps room for the document name', () => {
     const css = src('app.css');

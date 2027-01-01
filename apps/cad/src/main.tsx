@@ -132,7 +132,6 @@ import { mateFeature, newDraft, draftProblem } from './assembly/mateKinds';
 import { claudeCodeProvider } from './chat/claudeCode';
 import { dragHasFiles, planDrop } from './files/drop';
 import { dropKind, partNameOf, OPEN_ACCEPT, IMPORT_ACCEPT, type DropKind } from './files/names';
-import { importFcstd, resolveReferences, fcstdResolvers } from '@kit/fcstd';
 import { importPyCadWithPreview, bodyCount, bodiesMade, looksLikePyCad, reportText, PyError, runPyCadLive, type Feat } from '@kit/pycad';
 import { detectScriptLang } from './scriptLang';
 import { previewViewData, pyPreview, storedPyPreview, wantPyPreview } from './files/pycadPreview';

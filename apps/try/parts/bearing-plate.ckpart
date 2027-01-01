@@ -1,0 +1,496 @@
+{
+ "format": "ck-part",
+ "version": 1,
+ "upAxis": "z",
+ "name": "bearing-plate",
+ "variables": [
+  {
+   "name": "width",
+   "expr": "90",
+   "unit": "mm",
+   "comment": "of the plate"
+  },
+  {
+   "name": "depth",
+   "expr": "64",
+   "unit": "mm",
+   "comment": "of the plate"
+  },
+  {
+   "name": "thick",
+   "expr": "10",
+   "unit": "mm",
+   "comment": "of the plate"
+  },
+  {
+   "name": "inset",
+   "expr": "11",
+   "unit": "mm",
+   "comment": "of the holes from the edge"
+  }
+ ],
+ "features": [
+  {
+   "type": "sketch",
+   "id": "F1",
+   "name": "Plate outline",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p1",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "p2",
+     "x": 90,
+     "y": 0
+    },
+    {
+     "id": "p3",
+     "x": 90,
+     "y": 64
+    },
+    {
+     "id": "p4",
+     "x": 0,
+     "y": 64
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "e4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p1"
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "horizontal",
+     "refs": [
+      "e1"
+     ]
+    },
+    {
+     "id": "c2",
+     "type": "vertical",
+     "refs": [
+      "e2"
+     ]
+    },
+    {
+     "id": "c3",
+     "type": "horizontal",
+     "refs": [
+      "e3"
+     ]
+    },
+    {
+     "id": "c4",
+     "type": "vertical",
+     "refs": [
+      "e4"
+     ]
+    },
+    {
+     "id": "c5",
+     "type": "hdist",
+     "refs": [
+      "p1",
+      "p2"
+     ],
+     "value": 90,
+     "expr": "width"
+    },
+    {
+     "id": "c6",
+     "type": "vdist",
+     "refs": [
+      "p2",
+      "p3"
+     ],
+     "value": 64,
+     "expr": "depth"
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F2",
+   "name": "Plate",
+   "op": "add",
+   "sketch": "F1",
+   "end": "blind",
+   "depth": "=thick"
+  },
+  {
+   "type": "fillet",
+   "id": "F3",
+   "name": "Round corners",
+   "radius": 8,
+   "edges": [
+    {
+     "faces": [
+      "F2.S.e1",
+      "F2.S.e4"
+     ],
+     "at": [
+      0,
+      0,
+      5.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e1",
+      "F2.S.e2"
+     ],
+     "at": [
+      90,
+      0,
+      5.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e2",
+      "F2.S.e3"
+     ],
+     "at": [
+      90,
+      64,
+      5.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e3",
+      "F2.S.e4"
+     ],
+     "at": [
+      0,
+      64,
+      5.0
+     ]
+    }
+   ]
+  },
+  {
+   "type": "sketch",
+   "id": "F4",
+   "name": "Boss circle",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "O",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "p1",
+     "x": 45.0,
+     "y": 32.0
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "circle",
+     "c": "p1",
+     "r": 19
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "p1"
+     ],
+     "value": 45.0,
+     "expr": "width/2"
+    },
+    {
+     "id": "c2",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "p1"
+     ],
+     "value": 32.0,
+     "expr": "depth/2"
+    },
+    {
+     "id": "c3",
+     "type": "radius",
+     "refs": [
+      "e1"
+     ],
+     "value": 19
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F5",
+   "name": "Boss",
+   "op": "add",
+   "sketch": "F4",
+   "end": "blind",
+   "depth": "=thick+16"
+  },
+  {
+   "type": "sketch",
+   "id": "F6",
+   "name": "Bore circle",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "O",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "p1",
+     "x": 45.0,
+     "y": 32.0
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "circle",
+     "c": "p1",
+     "r": 11
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "p1"
+     ],
+     "value": 45.0,
+     "expr": "width/2"
+    },
+    {
+     "id": "c2",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "p1"
+     ],
+     "value": 32.0,
+     "expr": "depth/2"
+    },
+    {
+     "id": "c3",
+     "type": "radius",
+     "refs": [
+      "e1"
+     ],
+     "value": 11
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F7",
+   "name": "Bore",
+   "op": "cut",
+   "sketch": "F6",
+   "end": "throughBoth",
+   "depth": 10
+  },
+  {
+   "type": "sketch",
+   "id": "F8",
+   "name": "Hole centres",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "O",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "h1",
+     "x": 11,
+     "y": 11
+    },
+    {
+     "id": "h2",
+     "x": 79,
+     "y": 11
+    },
+    {
+     "id": "h3",
+     "x": 79,
+     "y": 53
+    },
+    {
+     "id": "h4",
+     "x": 11,
+     "y": 53
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "point",
+     "p": "h1"
+    },
+    {
+     "id": "e2",
+     "type": "point",
+     "p": "h2"
+    },
+    {
+     "id": "e3",
+     "type": "point",
+     "p": "h3"
+    },
+    {
+     "id": "e4",
+     "type": "point",
+     "p": "h4"
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "h1"
+     ],
+     "value": 11,
+     "expr": "inset"
+    },
+    {
+     "id": "c2",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "h1"
+     ],
+     "value": 11,
+     "expr": "inset"
+    },
+    {
+     "id": "c3",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "h2"
+     ],
+     "value": 79,
+     "expr": "width-inset"
+    },
+    {
+     "id": "c4",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "h2"
+     ],
+     "value": 11,
+     "expr": "inset"
+    },
+    {
+     "id": "c5",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "h3"
+     ],
+     "value": 79,
+     "expr": "width-inset"
+    },
+    {
+     "id": "c6",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "h3"
+     ],
+     "value": 53,
+     "expr": "depth-inset"
+    },
+    {
+     "id": "c7",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "h4"
+     ],
+     "value": 11,
+     "expr": "inset"
+    },
+    {
+     "id": "c8",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "h4"
+     ],
+     "value": 53,
+     "expr": "depth-inset"
+    }
+   ]
+  },
+  {
+   "type": "hole",
+   "id": "F9",
+   "name": "Bolt holes",
+   "sketch": "F8",
+   "kind": "simple",
+   "diameter": 6.6,
+   "end": "through",
+   "flip": true
+  }
+ ],
+ "seq": 30,
+ "rollback": null,
+ "material": "aluminium",
+ "counters": {}
+}

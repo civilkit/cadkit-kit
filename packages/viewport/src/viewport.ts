@@ -9,6 +9,7 @@ import { groundPlane, poseForDirection, switchUpAxis, upVector, viewDirection, t
 import { backToFront, finishParams, hiddenSets, lookMaterial, looksTinted, lookOpacity, pickThrough, rangeCentre, rangeSphere, separateBodies, sortTrianglesBackToFront, triangleCentroids, withoutFaces, PICK_OPACITY, type BodyViewSpec } from './bodyview';
 import { groupByFace, edgeSegments, visibleEdges, namesBox, nameOwner, withoutOwned, positionsBox, type BodyMesh, type Grouped } from './meshgeom';
 import { pickFace, nearestEdge } from './pick';
+import { LiveStage } from './liveLayer';
 import { sketchPolylines, selectedSketchPolylines, curvePolylines, planeOutlines, axisLines, type Polyline } from './layers';
 import { smoothNormals } from './smoothNormals';
 import { StudioRender, syncGpu, STUDIO_BG, STUDIO_ENV_BOOST, DEFAULT_BUDGET_MS } from './studioRender';
@@ -23,7 +24,7 @@ import { buildBoxDimensions, label as textLabel } from './dimensions';
 import { clampInsets, insetShift, NO_INSETS, sameInsets, type SafeInsets } from './safeArea';
 import { constructionColour, CONSTRUCTION_PX } from './sketchLook';
 import { bodyScreenPx, isRightClick, rightClickSlop, scaledPickTol } from './navTolerance';
-import { navButtons, wheelFactor, zoomAbout, zoomedDistance } from './navButtons';
+import { navButtons, wheelFactor, zoomAbout, zoomedDistance } from './navButtons'; import { compileAhead } from './warm';
 import { RefPlanes, PLANE_PICK_TOL, planeSheet, type RefPlaneId } from './refplanes';
 import { HoverPlane, hoverQuad, type HoverPlaneRef } from './hoverPlane';
 import { HandleLayer } from './handleLayer';
@@ -105,7 +106,6 @@ export interface ViewThread {
   /** Set on the copies a pattern or mirror makes of a thread: the id of the thread they follow. */
   instanceOf?: string;
 }
-
 
 /** What the sketch-edit overlay draws: the solved sketch and its plane frame. */
 export interface SketchEditShape {
@@ -207,8 +207,6 @@ export type SketchPreviewShape =
   | { kind: 'marker'; at: { x: number; y: number }; style: MarkerStyle; /** a snap onto the model rather than the sketch: drawn in the model colour */ model?: boolean };
 
 export type StdView = 'iso' | 'front' | 'top' | 'right' | 'back' | 'left' | 'bottom';
-
-
 import { SectionView } from './sectionView';
 import { skyColors, sanitizeHour } from './sky';
 import type { SectionSpec } from './section';
@@ -256,13 +254,11 @@ export class Viewport {
   /** the bodies with a texture or clear coat: a mesh and a material of their own over their range of the shared buffer (see separateBodies) */
   private own: Array<{ mesh: THREE.Mesh; key: string }> = [];
   /** vertices of the shared buffer up to the end of the own bodies (the opaque ones come first): what the main mesh draws while the own meshes are folded back in */
-  private ownEnd = 0;
-  private opaqueEnd = 0;
+  private ownEnd = 0; private opaqueEnd = 0;
   private faceLookMap = new Map<string, { color: string | null; roughness: number | null; metalness: number | null }>();
   private edgeMats: LineMaterial[] = [];
   private edgeWidth: EdgeWidth = 'thin';
-  private silhouette = true;
-  private darkBg = false;
+  private silhouette = true; private darkBg = false;
   private lightPreset: LightPreset = 'studio';
   private lightIntensity = 1;
   private reflections = true;
@@ -809,13 +805,19 @@ export class Viewport {
   holdFit(): void { this.needFit = false; }
   triBallScreen() { return this.triball.screen(); }
   triBallDragging(): boolean { return this.triball.dragging; }
+  updateHandle(id: string, patch: Partial<HandleSpec>): void { this.handleLayer.patch(id, patch); } handleDragging(): boolean { return this.handleLayer.dragging; } handleHovered(): boolean { return this.handleLayer.hovered; }
+  /** The body on screen while a face is pulled (liveLayer.ts, docs/live-pull-app.md). */
+  readonly live = new LiveStage(() => ({
+    scene: this.scene, grouped: this.glass.length || this.own.length || this.poseDraw ? null : this.grouped, edges: this.edges, mesh: this.mesh, hull: this.hull, lines: [this.edgeLines, this.hiddenEdgeLines],
+    hide: [this.sketchLines, this.sketchQuiet, this.dimGroup, this.curveLines], clearTints: () => { this.dropFat(this.hoverObj); this.hoverObj = null; this.lastHover = null; this.setHighlight([]); },
+    redraw: () => this.requestRender(), now: () => { if (this.raf) { cancelAnimationFrame(this.raf); this.frame(); } }, compile: (m) => { compileAhead(this.renderer, this.camera, this.scene, m); this.handleLayer.warm(this.renderer); } }));
   /** While set (the Measure tool), a click whose ray meets a reference mesh in front of the body picks the point there: `fn` answers with
    *  the selection name and the distance along the unit ray, and the name goes to `onPick` like any other. null: meshes are not picked. */
   setMeshPicker(fn: ((ray: { o: [number, number, number]; d: [number, number, number] }) => { name: string; t: number } | null) | null): void { this.meshPicker = fn; }
   /** Route the next clicks on the body to `fn` (a pick for the ball's menus); null restores selecting. */
   setPickIntercept(fn: ((name: string | null, point: [number, number, number] | null) => void) | null, o: { faces?: boolean } = {}): void { this.pickIntercept = fn; this.interceptFaces = !!o.faces; this.dom.style.cursor = fn ? 'crosshair' : ''; }
-  /** True while a handle is being dragged. */
-  handleDragging(): boolean { return this.handleLayer.dragging; }
+  /** `hold` is asked with the face under every press of the first button that hits no handle (handleLayer.ts, HandleGuard). */
+  setPressGuard(hold: ((face: string | null, touch: boolean) => 'hold' | 'block' | null) | null, done: () => void = () => {}): void { this.applySketchButtons(!!hold); this.handleLayer.guard = hold ? { press: (x, y, touch) => hold(this.nameAt(this.hit(x, y)), touch), done: (e) => { done(); if (e) { this.down = { x: e.clientX, y: e.clientY }; this.onUp(e); } } } : null; }
   /** The control cage of a subdivision feature (points, edges, creases, selection), drawn over the part and pickable by `mode`; null removes it. */
   setCage(shape: CageShape | null, sink: CageSink | null, mode: CageMode = 'point'): void { this.cageLayer.set(shape, sink, mode); }
   cageActive(): boolean { return this.cageLayer.active; }
@@ -1001,12 +1003,12 @@ export class Viewport {
   }
 
   /** In a sketch the left button picks and rubber-bands (tool or Select), so the right button turns the view and the middle one pans. */
-  private applySketchButtons(): void {
+  private applySketchButtons(guarded = !!this.handleLayer.guard): void {
     const sketching = this.sketchTool || !!this.sketchEdit;
     this.controls.zoomToCursor = sketching;   // in a sketch the wheel zooms towards the pointer, so a small detail can be reached without panning first
     this.controls.mouseButtons = navButtons(sketching);   // model: middle orbits, Shift+middle pans, Ctrl+middle zooms (midZoomDown)
-    // a finger belongs to the active tool (press = first point, drag = size, lift = place); two fingers pan and pinch the view
-    this.controls.touches = { ONE: this.sketchTool ? TOUCH_NONE : THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    // a finger belongs to the active tool (press = first point, drag = size, lift = place); two fingers pan and pinch the view; where one finger on the part pulls, two turn it
+    this.controls.touches = { ONE: this.sketchTool ? TOUCH_NONE : THREE.TOUCH.ROTATE, TWO: guarded && !sketching ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN };
   }
 
   /** Draw what the active tool is about to make: amber lines, dotted guides and snap markers, on top of everything. */
@@ -1662,7 +1664,6 @@ export class Viewport {
     }
   }
 
-  /** Show a body, or clear the scene when body is null (empty or failed document). */
   /** Show the document's reference meshes (an imported STL): shaded, placed by a matrix, optionally translucent or with edges. They are not part of the body: no picking, no section. */
   setMeshes(list: readonly MeshView[]): void {
     if (this.refMeshes.set(list)) this.requestRender();
@@ -1696,6 +1697,7 @@ export class Viewport {
   private poseWant: { rest: ViewBody; pose: ReadonlyMap<string, Rig>; keyOf: (name: string) => string | null } | null = null;
   private poseDraw: { rest: ViewBody; tex: PoseTexture; comps: string[]; pose: ReadonlyMap<string, Rig>; keyOf: (name: string) => string | null } | null = null;
 
+  /** Show a body, or clear the scene when body is null (empty or failed document). */
   setBody(body: ViewBody | null): void {
     // a rebuild of the rest body (a look or a body-view change) draws it posed again
     const pw = this.poseWant ?? (this.poseDraw && body === this.poseDraw.rest ? { rest: body, pose: this.poseDraw.pose, keyOf: this.poseDraw.keyOf } : null);
@@ -1838,8 +1840,7 @@ export class Viewport {
     if (this.needFit && !this.keepView && !this.holdView && this.previewFade === null && !this.triball.active && this.edges.length > 0) { this.fit(); this.needFit = false; }
   }
 
-  private keepView = false;
-  private holdView = false;
+  private keepView = false; private holdView = false;
   /** True until a body has been framed; `requestFit()` asks for the next body to be framed (a document was loaded or started). */
   private needFit = true;
   requestFit(): void { this.needFit = true; }
@@ -2870,7 +2871,6 @@ export class Viewport {
     }
   }
 
-
   // ---- Inspect: section view and measurement leaders (see section.ts, sectionView.ts, measureMarks.ts) ----
   private readonly sectionView: SectionView;
   private sectionSpec: SectionSpec | null = null;
@@ -3100,7 +3100,7 @@ export class Viewport {
   }
 
   private clearBody(): void {
-    this.clearLayers();
+    this.live?.end(); this.clearLayers();
     this.dropThreadGroup();
     this.dropFat(this.threadFocusObj); this.threadFocusObj = null;
     this.dropFat(this.hoverObj); this.hoverObj = null;
@@ -3610,7 +3610,7 @@ export class Viewport {
       this.cageLayer.render(this.renderer, this.camera);
       this.handleLayer.render(this.renderer);
       this.triball.render();
-      this.viewCube?.render(this.camera, this.controls.target);
+      this.viewCube?.render(this.camera, this.controls.target, this.live.active);
       this.frameHooks?.forEach((h) => h());
       // a capture asked for is read in this very task, while the drawing buffer still holds the frame
       if (this.captures.length) { const q = this.captures.splice(0); this.dom.toBlob((b) => { for (const r of q) r(b); }, 'image/png'); }

@@ -1,0 +1,216 @@
+{
+ "format": "ck-part",
+ "version": 1,
+ "upAxis": "z",
+ "name": "tray",
+ "variables": [
+  {
+   "name": "length",
+   "expr": "110",
+   "unit": "mm",
+   "comment": "outside"
+  },
+  {
+   "name": "width",
+   "expr": "70",
+   "unit": "mm",
+   "comment": "outside"
+  },
+  {
+   "name": "height",
+   "expr": "32",
+   "unit": "mm",
+   "comment": "outside"
+  },
+  {
+   "name": "wall",
+   "expr": "3",
+   "unit": "mm",
+   "comment": "thickness"
+  }
+ ],
+ "features": [
+  {
+   "type": "sketch",
+   "id": "F1",
+   "name": "Outline",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "p1",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "p2",
+     "x": 110,
+     "y": 0
+    },
+    {
+     "id": "p3",
+     "x": 110,
+     "y": 70
+    },
+    {
+     "id": "p4",
+     "x": 0,
+     "y": 70
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "e4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p1"
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "horizontal",
+     "refs": [
+      "e1"
+     ]
+    },
+    {
+     "id": "c2",
+     "type": "vertical",
+     "refs": [
+      "e2"
+     ]
+    },
+    {
+     "id": "c3",
+     "type": "horizontal",
+     "refs": [
+      "e3"
+     ]
+    },
+    {
+     "id": "c4",
+     "type": "vertical",
+     "refs": [
+      "e4"
+     ]
+    },
+    {
+     "id": "c5",
+     "type": "hdist",
+     "refs": [
+      "p1",
+      "p2"
+     ],
+     "value": 110,
+     "expr": "length"
+    },
+    {
+     "id": "c6",
+     "type": "vdist",
+     "refs": [
+      "p2",
+      "p3"
+     ],
+     "value": 70,
+     "expr": "width"
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F2",
+   "name": "Block",
+   "op": "add",
+   "sketch": "F1",
+   "end": "blind",
+   "depth": "=height"
+  },
+  {
+   "type": "fillet",
+   "id": "F3",
+   "name": "Round corners",
+   "radius": 10,
+   "edges": [
+    {
+     "faces": [
+      "F2.S.e1",
+      "F2.S.e4"
+     ],
+     "at": [
+      0,
+      0,
+      16.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e1",
+      "F2.S.e2"
+     ],
+     "at": [
+      110,
+      0,
+      16.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e2",
+      "F2.S.e3"
+     ],
+     "at": [
+      110,
+      70,
+      16.0
+     ]
+    },
+    {
+     "faces": [
+      "F2.S.e3",
+      "F2.S.e4"
+     ],
+     "at": [
+      0,
+      70,
+      16.0
+     ]
+    }
+   ]
+  },
+  {
+   "type": "shell",
+   "id": "F4",
+   "name": "Hollow",
+   "faces": [
+    "F2.C1"
+   ],
+   "thickness": "=wall"
+  }
+ ],
+ "seq": 30,
+ "rollback": null,
+ "material": "abs",
+ "counters": {}
+}

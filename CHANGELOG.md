@@ -4,6 +4,14 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.72 - 2027-01-01
+
+- **Open FreeCAD files.** An .FCStd file opens with its history and spreadsheet values where they can be rebuilt and checked; where not, its shape comes in as an exact solid, and the message says which.
+- **Rounds into round and conical walls.** A round or chamfer that runs into a boss now ends on its wall. Before, it could cut a slot out of the boss, stop short, or be refused.
+- **Baked physics studies read honestly.** The timeline of a baked run no longer shows Key rows with a slider value, or a collision switch that does nothing on it.
+- **Domes on more faces.** A dome now takes a rectangle or another single outline, not only a circle, with a choice of shape, tangent edges and a dish.
+- **Fillet past a step.** Where a radius is too big for the face beside it, an option keeps the round on that face's far edge.
+
 ## 0.8.71 - 2026-12-31
 
 - **SolidWorks import.** A step that cannot be read is now kept as the file's own solid and the steps after it stay editable. More free-form parts come in as closed solids, and the import message says how many steps were kept.

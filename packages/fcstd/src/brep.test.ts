@@ -33,4 +33,16 @@ describe('BRep text reader', () => {
     expect(e).toHaveLength(12);
     expect(near(e[11].at, [0, 15, 10])).toBe(true); // the edge the chamfer corpus model names Edge12
   });
+  // two edges: one on a line behind a B-spline whose numbers run over several lines, at a place made of two (turn, then move)
+  const TWO = ['CASCADE Topology V1, (c) Matra-Datavision', 'Locations 3', '1', '0 -1 0 0', '1 0 0 0', '0 0 1 0', '1', '1 0 0 100', '0 1 0 0', '0 0 1 0', '2  1 1 2 1 0', 'Curve2ds 0', 'Curves 2', '7 0 0  1 2 2', ' 0 0 0  5 5 5', '', ' 0 2', ' 1 2', '1 0 0 0 1 0 0',
+    'Polygon3D 0', 'PolygonOnTriangulations 0', 'Surfaces 0', 'Triangulations 0', '', 'TShapes 3', 'Ve', '1e-07', '0 0 0', '0 0', '', '0101101', '*', 'Ve', '1e-07', '10 0 0', '0 0', '', '0101101', '*', 'Ed', ' 1e-07 1 1 0', '1  2 0 0 10', '0', '', '0101000', '+3 0 -2 0 *', '', '+1 3 '].join('\n');
+  it('reads numbers that run over line ends, and a place made of others in their order', () => {
+    expect(brepEdges(TWO)).toHaveLength(1);
+    expect(near(brepEdges(TWO)[0].at, [100, 5, 0])).toBe(true);
+    expect(brepEdges(TWO.replace(/\n/g, '\r'))[0].curve).toBe('line');
+  });
+  it('a shape that cannot be read has no edges and no faces; it never throws', () => {
+    for (let n = 0; n < TWO.length; n += 7) { expect(() => brepEdges(TWO.slice(0, n))).not.toThrow(); expect(() => brepFaces(TWO.slice(0, n))).not.toThrow(); }
+    expect(brepEdges('nothing')).toEqual([]);
+  });
 });

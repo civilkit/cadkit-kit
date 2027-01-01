@@ -567,10 +567,10 @@ function ExtrudeOptions(p: { eff: Wire; change: Change; pickingPath?: string | n
 
 /** What the open-profile hint card can do beyond changing the feature's own fields; the app implements them (each is ONE undo step). */
 export interface ThinActions {
+  roundFace?(face: string, beforeId: string): Promise<boolean | null>;   // one circle round it, before the feature? (null: no edge data)
   thickenSurfaces?(id: string): string[];   // the surfaces of the Thickens edited together
   thickenLimit?(id: string, draft: Wire): Promise<ThickenLimit | null>;   // the largest wall that builds (null: no limit)
-  /** Add the closing line to the sketch. */
-  closeWithLine(sketchId: string): void;
+  closeWithLine(sketchId: string): void;   // add the closing line to the sketch
   /** Join near loose ends and drop duplicate lines in the sketch. */
   joinGaps(sketchId: string): void;
   /** Turn the extrude into a surface extrude. */
@@ -1758,7 +1758,7 @@ function optionsForType(a: OptionsArgs & { eff: Wire }, doc: PartDoc | null, act
     case 'combine': return { hide, node: <CombineOptions {...common} /> };
     case 'sphere': case 'torus': case 'coil': return { hide, node: <SolidOptions {...common} doc={doc} /> };
     case 'pipe': return { hide, node: <PipeOptions {...common} doc={doc} /> };
-    case 'dome': return { hide, node: <DomeOptions {...common} /> };
+    case 'dome': return { hide, node: <DomeOptions {...common} actions={actions} /> };
     case 'boundingSolid': return { hide, node: <BoundingSolidOptions {...common} /> };
     case 'cellGrid': return { hide, node: <CellGridOptions {...common} actions={actions} /> };
     case 'scale': return { hide, node: <ScaleOptions {...common} /> };

@@ -44,10 +44,17 @@ export function makeParams(env: {
   const labelOf = (o: PObj) => env.attr(o, 'Label') ?? o.name;
   const byRef = (n: string): PObj | undefined => {
     if (n.startsWith('<<')) { const l = n.slice(2, -2); for (const o of objs.values()) if (labelOf(o) === l) return o; return undefined; }
-    return objs.get(n);
+    const o = objs.get(n); // (the name goes before a label that reads the same)
+    if (o) return o;
+    const called = [...objs.values()].filter((q) => labelOf(q) === n);
+    return called.length === 1 ? called[0] : undefined;
   };
+  const engines = new Map<PObj, Map<string, string>>();
   const engine = (o: PObj) => {
+    const had = engines.get(o);
+    if (had) return had;
     const m = new Map<string, string>();
+    engines.set(o, m);
     for (const e of Array.from(o.props.get('ExpressionEngine')?.querySelectorAll('Expression') ?? [])) m.set((e.getAttribute('path') ?? '').replace(/^\./, ''), e.getAttribute('expression') ?? '');
     return m;
   };
@@ -89,9 +96,10 @@ export function makeParams(env: {
       else for (const [a, c] of cs) if (c.alias === rest[0]) addr = a;
       return addr ? cellVar(sheet, addr, false) : null;
     }
-    if (!head) return null;
-    if (path.length === 3 && path[1] === 'Constraints') return constraintVar(head, path[2]);
-    if (path.length === 2) return propVar(head, path[1]);
+    // a path that does not begin with an object is one of the object itself
+    const o = head ?? from, rest = head ? path.slice(1) : path;
+    if (rest.length === 2 && rest[0] === 'Constraints') return constraintVar(o, rest[1]);
+    if (rest.length === 1) return propVar(o, rest[0]);
     return null;
   }
 
@@ -156,19 +164,24 @@ export function makeParams(env: {
     });
   }
 
-  function constraintVar(sk: PObj, name: string): Var | null {
+  /** The path of the expression on a constraint: by its name, or by its place in the list. */
+  const consPath = (sk: PObj, name: string, idx: number) => { const e = engine(sk); return [...(name ? [`Constraints.${name}`, `Constraints.<<${name}>>`] : []), `Constraints[${idx}]`].find((p) => e.has(p)); };
+
+  /** The variable of a constraint, by its name or as `[n]`. */
+  function constraintVar(sk: PObj, ref: string): Var | null {
+    const list = env.constraints(sk), nth = /^\[(\d+)\]$/.exec(ref), at = nth ? Number(nth[1]) : list.findIndex((x) => x.name === ref), c = list[at];
+    if (!c) return null;
+    const name = c.name || `[${at}]`, path = consPath(sk, c.name, at);
     return make(`${sk.name}.Constraints.${name}`, () => {
-      const c = env.constraints(sk).find((x) => x.name === name);
-      if (!c) return null;
       const stored = c.type === 9 ? (c.value * 180) / Math.PI : c.value;
-      const e = engine(sk).get(`Constraints.${name}`);
+      const e = path && engine(sk).get(path);
       let expr = String(stored), value = stored;
       if (e) {
         const t = translate(sk, e);
         if (!('why' in t) && t.expr !== null && Math.abs(t.value - stored) <= REL * Math.max(1, Math.abs(stored))) { expr = t.expr; value = t.value; }
         else warn(sk.name, 'expressions', `constraint ${name} = ${e} is kept as the number ${stored}${'why' in t ? ` (${t.why})` : t.expr === null ? ' (no kernel equivalent)' : ` (the expression gives ${t.value})`}`);
       }
-      return { nameHint: `${sk.name}_${name}`, expr, value, path: `${sk.name}.Constraints.${name}`, source: `${sk.name}.Constraints.${name}` };
+      return { nameHint: `${sk.name}_${c.name || at}`, expr, value, path: `${sk.name}.Constraints.${name}`, source: `${sk.name}.Constraints.${name}` };
     });
   }
 
@@ -193,5 +206,5 @@ export function makeParams(env: {
 
   /** the variable already made for a key (`Obj.Prop`, `Sketch.Constraints.Name`), if any */
   const peek = (key: string) => cache.get(key) ?? null;
-  return { variables, bound, hasExpr, exprPaths, constraintVar, propVar, peek, FcExprError, refsOf };
+  return { consPath, variables, bound, hasExpr, exprPaths, constraintVar, propVar, peek, FcExprError, refsOf };
 }

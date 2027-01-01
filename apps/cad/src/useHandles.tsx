@@ -23,6 +23,7 @@ import { gestureHint, menuItems, selectionKind, stripItems, type MenuItem } from
 import { SelectionStrip, stripPlace } from './SelectionStrip';
 import { mateEditorOpen } from './assembly/state';
 import { safeStorage } from '@kit/platform';
+import { useLivePull } from './livePull/useLivePull';
 
 export interface HandlesDeps {
   controller: Controller;
@@ -44,6 +45,10 @@ export interface HandlesDeps {
   strip?: boolean;
   /** A sketch region picked at rest: its strip (Extrude / Cut) shows instead of the selection's. */
   restStrip?: { at: { x: number; y: number; box: DOMRect }; items: MenuItem[]; run(id: string): void } | null;
+  /** Pulling flat faces with a live picture (livePull/useLivePull.tsx) is on, and its frame counter. */
+  livePull?: boolean;
+  frameMeter?: boolean;
+  wasmUrl?(): string;
   /** The Thread editor is open on this thread: the length handle at its far end (see handles/threadHandle.ts). */
   thread?: ThreadHandleCtx | null;
   /** The Hole editor is open on a hole that sits on a face: the handle that slides it round the surface (see handles/holePlace.ts). */
@@ -117,6 +122,10 @@ export function useHandles(p: HandlesDeps) {
     return planHandles(c);
   };
 
+  // pulling any flat face: only while no other handles are on screen
+  const [handled, setHandled] = useState(false);
+  const live = useLivePull({ controller: p.controller, store: p.store, viewport: p.viewport, commitInPlace: p.commitInPlace, wasmUrl: p.wasmUrl ?? (() => ''), on: p.livePull === true && !!p.wasmUrl && !p.sketching && !p.editingId && !handled && !mateEditorOpen.value, others: handled, meter: p.frameMeter === true });
+
   // Re-plan whenever the selection, the pick mode, the document (revision) or the reasons to hide change.
   const sel = p.store.selection.value;
   const th = p.thread;
@@ -125,14 +134,15 @@ export function useHandles(p: HandlesDeps) {
   const placeKey = p.holePlace ? [p.holePlace.id, p.holePlace.face, ...p.holePlace.at].join('|') : '';
   useEffect(() => {
     const vp = p.viewport();
-    if (!vp || dragging.current) return;
+    if (!vp || dragging.current || live.pull.pulling) return;
     const s = plan();
     session.current = s;
+    setHandled(!!s);
     setBoxOn(s?.kind === 'size-box');
     if (!s?.target || s.target !== fieldsFor.current) setFieldsOpen(false);     // a replan after a gesture keeps the fields of the same shape open
     const doc = p.controller.document();
     const onShape = s?.kind === 'size-box' && s.target ? (face: string) => ownerShape(doc, face) === s.target : null;
-    vp.setHandles(s ? s.specs : null, s ? runner.current!.sink(s) : null, onShape);
+    if (s || !live.pull.state) vp.setHandles(s ? s.specs : null, s ? runner.current!.sink(s) : null, onShape);
   }, [sel, p.store.mode.value, p.controller.revision, p.editingId, p.selectedId, p.sketching, p.enabled, threadKey, arrowKey, placeKey, tick, about]);
   useEffect(() => () => { p.viewport()?.setHandles(null, null); }, []);
 
@@ -194,14 +204,14 @@ export function useHandles(p: HandlesDeps) {
         <button key={m} type="button" role="radio" aria-checked={about === m} class={about === m ? 'on' : ''} title={t(`sizebox.about.${m}.tip`)} onClick={() => setAbout(m)}>{t(`sizebox.about.${m}`)}</button>
       ))}
     </div>
-  ) : null;
+  ) : <>{live.meanings}{live.meter}</>;
   const info = fieldsOpen ? session.current?.move : undefined;
   const fieldsEl = info ? (
     <MoveFields info={info} values={scopeOf(p.controller.document()).values} onClose={() => setFieldsOpen(false)}
       onApply={(du, dv) => { setFieldsOpen(false); void runner.current!.commit(info.to(du, dv)); }}
       onLock={(pt) => { setFieldsOpen(false); void runner.current!.commit(info.lockTo(pt)); }} />
   ) : null;
-  const hintEl = hint ? <div class="handle-hint" role="status">{hint}</div> : null;
+  const hintEl = hint ? <div class="handle-hint" role="status">{hint}</div> : live.hint;
   // the tool strip beside a selection: placed where the last plain click on the canvas (no drag) let go
   const [pickAt, setPickAt] = useState<{ x: number; y: number; sel: string; box: DOMRect } | null>(null);
   useEffect(() => {

@@ -32,6 +32,18 @@ const arrow: HandleSpec = { id: 'a', kind: 'arrow', origin: [0, 0, 0], axis: [1,
 const dotAt0: HandleSpec = { id: 'd', kind: 'cube', look: 'diamond', drag: 'plane', origin: [0, 0, 0], axis: [0, 0, 1], sizePx: 4.5, hitPx: 14 };
 
 describe('HandleLayer hover and click', () => {
+  it('says whether the pointer is on a handle, until it leaves the handle or the canvas', () => {
+    const t = setup([dotAt0]);
+    expect(t.layer.hovered).toBe(false);
+    t.ev('pointermove', 408, 300);
+    expect(t.layer.hovered).toBe(true);
+    t.ev('pointermove', 600, 100);
+    expect(t.layer.hovered).toBe(false);
+    t.ev('pointermove', 408, 300);
+    t.ev('pointerleave', 408, 300);
+    expect([t.layer.hovered, t.dom.style.cursor]).toEqual([false, '']);
+    t.dispose();
+  });
   it('a rebuild of the same handles keeps the hover and the cursor (no flicker while a tool redraws on every pointer move)', () => {
     const t = setup([dotAt0]);
     t.ev('pointermove', 408, 300);
@@ -278,6 +290,72 @@ describe('HandleLayer move pad and shape surface', () => {
     t.dispose();
     t = setup([{ ...arrow, base: 3 }]);
     expect(document.querySelectorAll('.vp-size-label').length).toBe(0);
+    t.dispose();
+  });
+});
+
+describe('HandleLayer press guard (a press on a face whose handles are not there yet)', () => {
+  const pull: HandleSpec = { id: 'p', kind: 'arrow', origin: [0, 0, 0], axis: [1, 0, 0], sizePx: 54, base: 0, scale: 1, grabFace: true };
+  const surface = { hit: () => [0, -20, 0] as [number, number, number], click: vi.fn() };
+  it('hold: the handles set by the guard get the press, the view never sees it, and new handles under the press keep it', () => {
+    const t = setup([]), done = vi.fn();
+    t.layer.guard = { press: () => { t.layer.set([pull], t.sink, surface); return 'hold'; }, done };
+    t.ev('pointerdown', 400, 445);
+    expect(t.later).not.toHaveBeenCalled();
+    t.layer.set([{ ...pull, base: 10, scale: 2 }], t.sink, surface);      // the plan arrives before the hand has moved
+    t.ev('pointermove', 430, 445);
+    expect(t.sink.onStart).toHaveBeenCalledWith('p');
+    expect((t.sink.onDrag as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1]).toBeGreaterThan(10);
+    t.ev('pointerup', 430, 445);
+    expect(t.sink.onCommit).toHaveBeenCalledTimes(1);
+    expect(done).not.toHaveBeenCalled();
+    t.dispose();
+  });
+  it('block: nothing is dragged and the view does not turn; a press released in place is still a click', () => {
+    const t = setup([]), done = vi.fn();
+    t.layer.guard = { press: () => 'block', done };
+    t.ev('pointerdown', 400, 445); t.ev('pointermove', 470, 445); t.ev('pointerup', 470, 445);
+    expect(t.later).not.toHaveBeenCalled();
+    expect(done.mock.calls).toEqual([[null]]);
+    t.ev('pointerdown', 400, 445); t.ev('pointerup', 400, 445);
+    expect(done.mock.calls[1][0]).not.toBeNull();
+    t.dispose();
+  });
+  it('two fingers: what the first began is called off and the view gets both; a late second finger is ignored', () => {
+    const t = setup([]), finger = (type: string, id: number, x: number, at: number) => {
+      const e = new MouseEvent(type, { clientX: x, clientY: 445, button: 0, bubbles: true, cancelable: true });
+      Object.defineProperties(e, { pointerId: { value: id }, pointerType: { value: 'touch' }, timeStamp: { value: at } });
+      t.dom.dispatchEvent(e);
+    };
+    vi.stubGlobal('PointerEvent', class extends MouseEvent { pointerId: number; pointerType = 'touch'; constructor(n: string, i: PointerEventInit) { super(n, i); this.pointerId = i.pointerId!; } });
+    t.layer.guard = { press: () => { t.layer.set([pull], t.sink, surface); return 'hold'; }, done: vi.fn() };
+    finger('pointerdown', 1, 400, 0); finger('pointermove', 1, 430, 50);
+    expect(t.sink.onStart).toHaveBeenCalledTimes(1);
+    finger('pointerdown', 2, 500, 100);
+    expect(t.sink.onCancel).toHaveBeenCalledTimes(1);
+    expect(t.later.mock.calls.map(([e]) => (e as PointerEvent).pointerId)).toEqual([1, 2]);
+    finger('pointerup', 1, 430, 200); finger('pointerup', 2, 500, 200);
+    finger('pointerdown', 1, 400, 1000); finger('pointermove', 1, 430, 1050); finger('pointerdown', 2, 500, 1900); finger('pointermove', 2, 600, 1950); finger('pointerup', 2, 600, 2000);
+    expect(t.later).toHaveBeenCalledTimes(2);
+    finger('pointerup', 1, 430, 2100);
+    expect(t.sink.onCommit).toHaveBeenCalledTimes(1);
+    const second = new MouseEvent('pointerdown', { clientX: 400, clientY: 445, button: 0, bubbles: true, cancelable: true });
+    Object.defineProperties(second, { pointerId: { value: 9 }, pointerType: { value: 'touch' }, isPrimary: { value: false } });
+    t.dom.dispatchEvent(second);                                            // the first finger lies beside the part: the view has it
+    expect(t.later).toHaveBeenCalledTimes(3);
+    vi.unstubAllGlobals();
+    t.dispose();
+  });
+  it('empty space, the other buttons and a handle itself are left alone', () => {
+    const t = setup([]), press = vi.fn(() => null);
+    t.layer.guard = { press, done: vi.fn() };
+    t.ev('pointerdown', 10, 10);
+    expect(t.later).toHaveBeenCalledTimes(1);
+    t.ev('pointerdown', 10, 10, { button: 2 }); t.ev('pointerdown', 10, 10, { button: 1 });
+    expect([t.later.mock.calls.length, press.mock.calls.length]).toEqual([3, 1]);
+    t.layer.set([dotAt0], t.sink);
+    t.ev('pointerdown', 400, 300);
+    expect([press.mock.calls.length, (t.sink.onStart as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 1]);
     t.dispose();
   });
 });

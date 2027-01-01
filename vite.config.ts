@@ -31,6 +31,9 @@ const renameInternalWord = (): import('vite').Plugin => ({
   },
 });
 
+// a kernel suite asked for by name without a kernel must not end as "nothing to do": say what is missing
+if (process.env.VITEST && process.argv.some((a) => a.includes('.kernel.test')) && !process.env.CK_WASM && !process.env.CK_KERNEL_URL) throw new Error('A kernel test was asked for, but neither CK_WASM (path of ck_wasm.wasm) nor CK_KERNEL_URL is set.');
+
 export default defineConfig(({ command }) => ({
   plugins: [preact(), ...(pages ? [renameInternalWord()] : [])],
   ...(pages ? {
@@ -72,6 +75,8 @@ export default defineConfig(({ command }) => ({
       '@kit/cli': here('./packages/cli/src/index.ts'),
       '@kit/agent-link': here('./packages/agent-link/src/index.ts'),
       '@kit/snapshot': here('./packages/snapshot/src/index.ts'),
+      '@kit/live-pull': here('./packages/live-pull/src/index.ts'),
+      '@kit/live-view': here('./packages/live-view/src/index.ts'),
       '@kit/viewdata': here('./packages/viewdata/src/index.ts'),
       // the app's headless drawing layer (views, dimensions, callouts, SVG / PDF / DXF); the MCP `drawing` tool imports it on demand
       '@kit/cad-drawing': here('./packages/drawing/src/drawing/headless.ts'),
@@ -81,6 +86,8 @@ export default defineConfig(({ command }) => ({
       '@ck/part-model': FW + '/packages/part-model/src/index.ts',
       '@ck/kernel-client/browser': FW + '/packages/kernel-client/src/browser.ts',
       '@ck/kernel-client/node': FW + '/packages/kernel-client/src/worker.ts',
+      '@ck/kernel-client/host': FW + '/packages/kernel-client/src/wasm-host.ts',
+      '@ck/kernel-client/protocol': FW + '/packages/kernel-client/src/protocol.ts',
       '@ck/kernel-client/native': FW + '/packages/kernel-client/src/native.ts',
       '@ck/kernel-client/mock': FW + '/packages/kernel-client/src/mock-service.ts',
       }).map(([find, replacement]) => ({ find, replacement })),
@@ -90,7 +97,7 @@ export default defineConfig(({ command }) => ({
     environment: 'jsdom',
     // Pure-logic and kernel packages that never touch DOM globals run in `node` to avoid per-file jsdom startup overhead.
     environmentMatchGlobs: [
-      ['packages/{aec,agent-link,agent-tools,cli,f3d,i18n,io,ipt,motion,plugin,plugin-wasm,pycad,readback,script,sketch,skill,snapshot,solidcraft,store}/**/*.test.ts', 'node'],
+      ['packages/{aec,agent-link,agent-tools,cli,f3d,i18n,io,ipt,live-pull,motion,plugin,plugin-wasm,pycad,readback,script,sketch,skill,snapshot,solidcraft,store}/**/*.test.ts', 'node'],
     ],
     // without a kernel (no CK_WASM, no CK_KERNEL_URL) the suites that need one are left out instead of failing: `*.kernel.test.*` and the MCP server test (it starts the kernel)
     exclude: [...configDefaults.exclude, ...(process.env.CK_WASM || process.env.CK_KERNEL_URL ? [] : ['**/*.kernel.test.{ts,tsx}', 'packages/mcp/src/mcp.test.ts'])],

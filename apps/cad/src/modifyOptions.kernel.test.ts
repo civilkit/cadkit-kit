@@ -143,3 +143,27 @@ describe('shell, draft, press pull, delete face', { skip: !process.env.CK_WASM, 
     near(await delta([...rounded, { type: 'deleteFace', id: 'F4', faces: ['F3.B0'], mode: 'heal', edges: [] }], 8000), 0);
   });
 });
+
+describe('fillet holding the far edge, and the dome shapes the panel offers', { skip: !process.env.CK_WASM, timeout: 300_000 }, () => {
+  // an L-shaped step: a floor 30 deep in front of a wall 10 high, 40 long
+  const STEP = [{ type: 'sketch', id: 'F1', plane: { kind: 'std', id: 'front' },
+    points: [[0, 0], [40, 0], [40, 5], [10, 5], [10, 15], [0, 15]].map(([x, y], i) => ({ id: 'p' + i, x, y })),
+    entities: [0, 1, 2, 3, 4, 5].map((i) => ({ id: 'e' + i, type: 'line', p1: 'p' + i, p2: 'p' + ((i + 1) % 6) })), constraints: [] }, ext('F2', 'F1', 40)];
+  it('past the largest smooth radius it builds another shape than the plain round', async () => {
+    const corner = { faces: ['F2.S.e2', 'F2.S.e3'], at: [10, 5, 20] };
+    const vol = async (x: Wire) => {
+      const s = await open([...STEP, { type: 'fillet', id: 'F3', radius: 25, edges: [corner], ...x }]);
+      const errors = (await s.verify()).regen.errors;
+      console.log('STEPBLOCK', JSON.stringify(x), JSON.stringify(errors), (await s.facts()).volume);
+      expect(errors).toEqual([]);
+      return (await s.facts()).volume!;
+    };
+    expect(Math.abs((await vol({ holdEdge: true })) - (await vol({})))).toBeGreaterThan(10);
+  });
+  it('a rectangular face takes an automatic dome, a smooth one and a reversed smooth one', async () => {
+    const f = (x: Wire) => delta([...BOX, { type: 'dome', id: 'F3', face: 'F2.C1', height: 3, ...x }], 10000);
+    expect(await f({})).toBeGreaterThan(0);
+    expect(await f({ elliptical: false })).toBeGreaterThan(0);
+    expect(await f({ elliptical: false, tangent: false, flip: true })).toBeLessThan(0);
+  });
+});

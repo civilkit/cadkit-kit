@@ -28,9 +28,11 @@ describe('importer on the corpus (real FreeCAD documents)', () => {
     }
   }, 300_000);   // it imports the whole corpus: it ran into the 60 s limit on a loaded CI box (and locally with other jobs running)
 
-  it('says which Part workbench objects it does not import', async () => {
+  it('reads all Part workbench primitives of a document into one part, each a body of its own, and names the one it cannot make', async () => {
     const r = await imp('60_part_primitives');
-    expect(r.warnings.filter((w) => w.code === 'unsupportedObject').map((w) => w.object)).toEqual(expect.arrayContaining(['Box', 'Cylinder', 'Sphere']));
+    expect(r.steps.filter((s) => !s.held).map((s) => s.fc)).toEqual(expect.arrayContaining(['Box', 'Cylinder', 'Sphere', 'Cone']));
+    expect(r.steps.filter((s) => s.held).map((s) => s.fc)).toEqual(['Ellipsoid']);
+    expect(r.part.features.filter((f) => f.op === 'newBody').length).toBeGreaterThan(3);
   });
 
   it('LinearPattern and PolarPattern are imported (a type prefix test once took LinearPattern for a datum line)', async () => {
@@ -116,25 +118,30 @@ describe('importer on the corpus (real FreeCAD documents)', () => {
   });
 
   it('refuses what it cannot build instead of building something else', async () => {
-    const r = await imp('14_sketch_bspline');
-    expect(r.skipped).toEqual(['Pad']);
-    expect(r.warnings.find((w) => w.object === 'Pad')?.message).toMatch(/BSplineCurve/);
-    expect((await imp('29_pad_profile_face')).warnings.find((w) => w.code === 'profileFace')).toBeTruthy();
     expect((await imp('23_pad_custom_direction', 'BodyAxis')).warnings.find((w) => w.code === 'customVector')).toBeTruthy();
+  });
+
+  it('a B-spline of a sketch is an open control-point spline with its knots; the face of another feature is drawn as a sketch', async () => {
+    const r = await imp('14_sketch_bspline');
+    expect(r.skipped).toEqual([]);
+    const s = feat(r, 'sketch')[0], c = s.entities.find((e: any) => e.type === 'cvspline');
+    expect(c.knots).toHaveLength(c.pts.length + c.degree + 1);
+    expect((await imp('29_pad_profile_face')).skipped).toEqual([]);
   });
 
   it('PartDesign primitives: a box is a constrained rectangle and an extrusion, a cone a revolved profile, a sphere the sphere feature', async () => {
     const box = await imp('55_primitives_additive', 'BodyBox');
     expect(feat(box, 'extrude')[0]).toMatchObject({ op: 'add', end: 'blind', depth: 30 });
-    expect(feat(box, 'sketch')[0].constraints.map((c: any) => c.type)).toEqual(['horizontal', 'vertical', 'horizontal', 'vertical', 'hdist', 'vdist']);
+    expect(feat(box, 'sketch')[0].constraints.map((c: any) => c.type)).toEqual(['coincident', 'horizontal', 'vertical', 'horizontal', 'vertical', 'hdist', 'vdist']);
     expect(feat(await imp('55_primitives_additive', 'BodySphere'), 'sphere')[0]).toMatchObject({ center: [10, 20, 30], radius: 6 });
     expect(feat(await imp('55_primitives_additive', 'BodyCone'), 'revolve')).toHaveLength(1);
     expect(feat(await imp('56_primitives_subtractive', 'BodyBox'), 'extrude').pop()).toMatchObject({ op: 'cut' });
     const w = await imp('55_primitives_additive', 'BodyWedge');
-    expect(w.skipped).toEqual(['AddWedge']);
+    expect(w.skipped).toEqual([]);
+    expect(w.part.features.at(-1)!.type).toBe('loft'); // between its two rectangles
     const r = await imp('55_primitives_additive', 'BodyBox');
     r.params!.find((x) => x.path === 'AddBox.Length')!.set(r.part, 20);
-    expect(feat(r, 'sketch')[0].constraints.find((c: any) => c.id === 'k5').expr).toBe('20');
+    expect(feat(r, 'sketch')[0].constraints.find((c: any) => c.type === 'hdist').expr).toBe('20');
   });
 
   it('face references: Thickness, Draft, up to face and a sketch on a face wait for the kernel (resolveReferences) instead of being guessed', async () => {
@@ -171,15 +178,16 @@ describe('importer on the corpus (real FreeCAD documents)', () => {
     expect((r.part.features.find((f) => f.id === rq.feature) as any).plane).toEqual({ kind: 'face', id: 'F2.S.top' });
   });
 
-  it('a Part workbench primitive is imported by name (opts.object), turned about Z or not; other Part objects are refused by name', async () => {
+  it('a Part workbench primitive is imported by name (opts.object), turned or not; a boolean is read from its operands', async () => {
     const box = await importFcstd(bytes('60_part_primitives'), 'x', { object: 'Box' });
     expect(box.steps.map((s) => s.fc)).toEqual(['Box']);
     const sk = feat(box, 'sketch')[0];
-    expect(sk.points.filter((p: any) => /^p\d$/.test(p.id)).map((p: any) => Math.round(p.x * 1000) / 1000)).toEqual([0, 9.659, 4.483, -5.176]); // 10 x 20 rectangle turned 15 degrees about Z
+    expect(sk.points.filter((p: any) => /^p\d$/.test(p.id)).map((p: any) => Math.round(p.x * 1000) / 1000)).toEqual([0, 10, 10, 0]); // a 10 x 20 rectangle square to a plane that is turned 15 degrees about Z
+    expect(feat(box, 'plane')[0]).toMatchObject({ mode: 'frame' });
     expect(feat(box, 'extrude')[0]).toMatchObject({ depth: 30 });
     const cut = await importFcstd(bytes('61_part_boolean'), 'x', { object: 'Cut' });
-    expect(cut.skipped).toEqual(['Cut']);
-    expect(cut.warnings.find((w) => w.object === 'Cut')?.code).toBe('unsupportedObject');
+    expect(cut.skipped).toEqual([]);
+    expect(cut.part.features.filter((f) => f.op).map((f) => f.op)).toEqual(['add', 'cut']);
     expect(feat(await importFcstd(bytes('86_spreadsheet_formulas'), 'x', { object: 'Box' }), 'extrude')[0].depth).toBeTypeOf('string'); // bound to Data.* cells
   });
 });

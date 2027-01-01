@@ -90,7 +90,7 @@ export const motionStrings: Record<string, string> = {
   'motion.physics.friction': 'Friction',
   'motion.physics.bounce': 'Bounce',
   'motion.physics.fixed': 'Fixed',
-  'motion.study.bakedPhysics': 'Baked physics run — play, scrub or export directly.',
+  'motion.study.bakedPhysics': 'Baked physics run: play, scrub or export it. The collision check does not apply; contacts were solved in the run.',
   'cmd.motion-physics': 'Physics',
   'motion.physics.fixedBodies': 'Parts & material physics',
   'motion.physics.noBodies': 'No meshed parts available for physics simulation.',

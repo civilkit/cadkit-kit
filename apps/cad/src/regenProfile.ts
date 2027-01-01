@@ -78,8 +78,10 @@ export function progressText(t: T, p: ProgressState): string {
 
 /** The one line and bar of a SolidCraft import: it reads the file feature by feature, then the kernel rebuilds the part (counted when the kernel reports it, else a bar by the last build time or a moving one). The clock is the overlay's, over both steps. */
 export type SldprtStage = 'reading' | 'history' | 'checking' | 'body';
-export function importLine(t: T, imp: { name: string; done: number; total: number; phase?: 'reading' | 'building'; /** a SolidWorks import: what the kernel is doing in its steps (it reports no count there) */ sldprt?: SldprtStage | true }, p: ProgressState | null): { label: string; fraction: number | null } {
-  if (imp.sldprt) {
+export type FcstdStage = 'reading' | 'history' | 'checking' | 'solid';
+export function importLine(t: T, imp: { name: string; done: number; total: number; phase?: 'reading' | 'building'; /** a SolidWorks import: what the kernel is doing in its steps (it reports no count there) */ sldprt?: SldprtStage | true; freecad?: FcstdStage | true }, p: ProgressState | null): { label: string; fraction: number | null } {
+  if (imp.freecad && imp.phase !== 'building') return { label: imp.freecad === 'history' ? t('files.fcstd.history', { name: imp.name }) : imp.freecad === 'checking' ? t('files.fcstd.checking', { name: imp.name }) : imp.freecad === 'solid' ? t('files.fcstd.solid', { name: imp.name }) : t('files.fcstd.reading', { name: imp.name }), fraction: null };
+  if (imp.sldprt || imp.freecad) {
     const quiet0 = p && p.done > 0 && (p.quietMs ?? 0) >= QUIET_MS ? t('app.progress.quiet', { ago: clockText(p.quietMs!) }) : '';
     if (imp.phase !== 'building') return { label: (imp.sldprt === 'history' ? t('files.sldprt.history.stage', { name: imp.name }) : imp.sldprt === 'checking' ? t('files.sldprt.checking', { name: imp.name }) : imp.sldprt === 'body' ? t('files.sldprt.body', { name: imp.name }) : t('files.sldprt.reading', { name: imp.name })), fraction: null };
     if (p && p.done > 0 && p.total > 0) return { label: (p.name ? t('files.sldprt.rebuildingNamed', { name: imp.name, done: p.done, total: p.total, feature: p.name }) : t('files.sldprt.rebuilding', { name: imp.name, done: p.done, total: p.total })) + quiet0, fraction: progressFraction(p) };

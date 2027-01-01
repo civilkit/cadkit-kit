@@ -2,10 +2,11 @@
 // (axis and centre), then the Operation as the same segmented control as Extrude. Every field the generic editor would show
 // for these types is drawn here (managedPaths in optionRules.ts), so nothing is shown twice or under a wrong heading.
 import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import type { PartDoc } from '@ck/part-model';
 import { EditorSection as Section, fmtNum } from '@kit/ui';
 import { t } from './i18n';
-import { Num, OpField, RefText, Segmented, Select, bodyRefText } from './FeatureOptions';
+import { Check, Num, OpField, RefText, Segmented, Select, bodyRefText, type ThinActions } from './FeatureOptions';
 import { sketchInfos } from './surfaceRules';
 import { sweepPathChoices, sweepPathPatch, sweepPathValue } from './procSurfaceRules';
 
@@ -102,13 +103,35 @@ export function PipeOptions(p: Props): JSX.Element {
   );
 }
 
-/** Dome: the height of the cap on the picked round face; a negative height cuts a dimple instead. */
-export function DomeOptions(p: { eff: Wire; change(patch: Wire): void }): JSX.Element {
-  const h = Number(p.eff.height);
+/**
+ * Dome: the height, the shape, and the two options the kernel reads only for a smooth dome. On a round face the choice is the
+ * spherical cap or an elliptical dome (tangent and reverse are ignored there); a negative height cuts a dish.
+ */
+export function DomeOptions(p: { eff: Wire; change(patch: Wire): void; actions?: ThinActions }): JSX.Element {
+  const [round, setRound] = useState(false);
+  const face = typeof p.eff.face === 'string' ? p.eff.face : '';
+  const id = typeof p.eff.id === 'string' ? p.eff.id : '';
+  useEffect(() => {
+    let live = true;
+    void p.actions?.roundFace?.(face, id).then((r) => { if (live) setRound(r === true); }).catch(() => {});
+    return () => { live = false; };
+  }, [face, id, !!p.actions?.roundFace]);
+  const elliptical = p.eff.elliptical === true;
+  const shape = elliptical ? 'elliptical' : !round && p.eff.elliptical === false ? 'smooth' : 'auto';
+  const smooth = !round && !elliptical;
+  const dish = (Number(p.eff.height) < 0) !== (smooth && Boolean(p.eff.flip));
+  const shapes: Array<[string, string]> = round
+    ? [['auto', t('opt.dome.shape.cap')], ['elliptical', t('opt.dome.shape.elliptical')]]
+    : [['auto', t('opt.dome.shape.auto')], ['elliptical', t('opt.dome.shape.elliptical')], ['smooth', t('opt.dome.shape.smooth')]];
   return (
-    <Section id="dome" title={t('opt.section.dome')}>
+    <Section id="dome" title={t('opt.section.dome')} help={t('opt.dome.help')}>
       <Num name="height" label={t('opt.dome.height')} value={p.eff.height} unit="mm" onChange={(v) => p.change({ height: v })} />
-      <div class="fedit-note" data-note="dome-kind">{t(h < 0 ? 'opt.dome.dimple' : 'opt.dome.cap')}</div>
+      <Select name="domeShape" label={t('opt.dome.shape')} value={shape} options={shapes} onChange={(v) => p.change(v === 'elliptical' ? { elliptical: true, flip: undefined } : { elliptical: v === 'smooth' ? false : undefined })} />
+      {smooth ? <>
+        <Check name="tangent" label={t('opt.dome.tangent')} value={p.eff.tangent ?? true} onChange={(v) => p.change({ tangent: v ? undefined : false })} />
+        <Check name="flip" label={t('opt.dome.flip')} value={Boolean(p.eff.flip)} onChange={(v) => p.change({ flip: v || undefined })} />
+      </> : null}
+      <div class="fedit-note" data-note="dome-kind">{t(dish ? elliptical ? 'opt.dome.elliptical.down' : 'opt.dome.dimple' : 'opt.dome.cap')}</div>
     </Section>
   );
 }

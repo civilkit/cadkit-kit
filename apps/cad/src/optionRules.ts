@@ -102,7 +102,7 @@ export function managedPaths(type: string): Set<string> {
     case 'extrude': return new Set(['end', 'depth', 'flip', 'draft', 'draftOut', 'endRef', 'endOffset', 'start', 'startRef', 'startOffset', 'twist', 'twistCentre', 'endScale', 'thin', 'op', 'body', 'target']);
     case 'revolve': return new Set(['end', 'angle', 'flip', 'thin', 'op', 'body', 'target']);
     case 'chamfer': return new Set(['chamferType', 'distance', 'distance2', 'angle', 'face', 'flip', 'startOffset', 'endOffset', 'startDistance', 'endDistance']);
-    case 'fillet': return new Set(['radius', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'points', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2', 'startOffset', 'endOffset', 'setback']);
+    case 'fillet': return new Set(['radius', 'holdEdge', 'cornerStyle', 'filletType', 'radii', 'radiusLaw', 'points', 'distance', 'distance2', 'profile', 'rho', 'shape', 'side1', 'center', 'side2', 'startOffset', 'endOffset', 'setback']);
     case 'shell': return new Set(['thickness', 'outward', 'inside', 'faceThickness']);
     case 'rib': return new Set(['thickness', 'side', 'fillet', 'draft', 'target']);
     case 'loft': return new Set(['sketches', 'guides', 'surface', 'op', 'body', 'target', 'startNormal', 'endNormal', 'centreLine', 'connectors', 'railSmoothing', 'twist']);
@@ -111,7 +111,7 @@ export function managedPaths(type: string): Set<string> {
     case 'torus': return new Set(['center', 'op', 'body', 'axis', 'majorRadius', 'minorRadius']);
     case 'coil': return new Set(['center', 'op', 'body', 'revolutions', 'height', 'axis', 'radius', 'wireRadius', 'pitch', 'leftHand']);
     case 'pipe': return new Set(['path', 'radius', 'wall', 'op', 'body']);
-    case 'dome': return new Set(['height']);
+    case 'dome': return new Set(['height', 'tangent', 'elliptical', 'flip']);
     case 'boundingSolid': return new Set(['bodies', 'padding', 'op']);
     case 'cellGrid': return new Set(['shape', 'size', 'web', 'pitch', 'stagger', 'margin', 'angle', 'rows', 'columns', 'area', 'depth', 'keepPartial']);
     case 'combine': return new Set(['op', 'keepTools', 'pieces']);
@@ -552,6 +552,7 @@ export function scaleTaperAngle(reach: unknown, endScale: unknown, distance: unk
 export interface BlendOption { ok: boolean; reason?: string }
 /** The kernel's blendOptions answer (the part the Fillet panel uses). */
 export interface BlendOptionsReply {
+  largestSmoothRadius?: number;
   fillet?: { circular?: BlendOption; conic?: BlendOption; chordal?: BlendOption; curvature?: BlendOption; variableRadius?: BlendOption; fullRound?: BlendOption; cornerStyle?: BlendOption };
   chamfer?: { equal?: BlendOption; distances?: BlendOption; angle?: BlendOption; variable?: BlendOption };
 }

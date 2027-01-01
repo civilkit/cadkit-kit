@@ -4,7 +4,7 @@ import { EditorSection as Section, fmtNum } from '@kit/ui';
 import { t } from './i18n';
 import { BlendExtras } from './BlendExtras';
 import { VariableRadii } from './RadiusPoints';
-import { FaceField, Num, Segmented, Select, TangentChain, useBlendOptions, type ThinActions } from './FeatureOptions';
+import { Check, FaceField, Num, Segmented, Select, TangentChain, useBlendOptions, type ThinActions } from './FeatureOptions';
 import {
   CORNER_STYLES, FILLET_KINDS, FILLET_PROFILES, FULL_ROUND_FACES, cornerStyleOf, cornerStylePatch, cornerStyleRefusal, distancesOf, filletKindOf, filletKindRefusal, filletProfileOf,
   patchDistance, patchFilletKind, patchFilletProfile, profileRefusal, type FilletKind, type FilletProfile, type FullRoundFace,
@@ -41,6 +41,12 @@ export function FilletOptions(p: { eff: Wire; change: Change; actions?: ThinActi
         </> : null}
         {kind === 'variable' ? <VariableRadii eff={eff} change={change} chord={chord} /> : null}
         {kind === 'constant' ? <Num name="radius" label={t(chord ? 'opt.fillet.chord' : 'opt.fillet.radius')} value={eff.radius} unit="mm" onChange={(v) => change({ radius: v })} /> : null}
+        {kind === 'constant' && profile === 'circular' && typeof blend?.largestSmoothRadius === 'number' ? (
+          <div class="fedit-note" data-path="largestSmoothRadius">{t('opt.fillet.largestSmoothRadius', { r: fmtNum(blend.largestSmoothRadius) })}</div>
+        ) : null}
+        {kind === 'constant' && profile === 'circular' && (typeof blend?.largestSmoothRadius === 'number' || eff.holdEdge) ? (
+          <Check name="holdEdge" label={t('opt.fillet.holdEdge')} value={Boolean(eff.holdEdge)} onChange={(v) => change({ holdEdge: v || undefined })} />
+        ) : null}
         {kind === 'constant' || kind === 'variable' ? <>
           <Select name="profile" label={t('opt.fillet.profile')} value={profile} options={FILLET_PROFILES.map((f): [string, string] | [string, string, string] => { const no = profileRefusal(blend, f); return no ? [f, t('opt.fillet.profile.' + f), no] : [f, t('opt.fillet.profile.' + f)]; })} onChange={(v) => change(patchFilletProfile(eff, v as FilletProfile))} />
           {profile === 'conic' ? <Num name="rho" label={t('opt.fillet.rho')} value={eff.rho ?? 0.5} unit="" onChange={(v) => change({ rho: v })} /> : null}

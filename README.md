@@ -61,6 +61,7 @@ Limits and known gaps are in the guide ("Limits and known gaps"). The app is in 
 | `apps/cad` | the application (Preact, Vite): editor, panels, file handling, library browser |
 | `packages/viewport` | the 3D viewport |
 | `packages/sketch` | the 2D sketch editor |
+| `packages/live-pull` | pulling a face: which number in the history moves it, and the frames of the drag (`docs/live-pull.md`) |
 | `packages/script`, `packages/skill`, `packages/agent-tools`, `packages/agent-link`, `packages/mcp`, `packages/cli` | scripting, headless CLI and agent access |
 | `packages/io`, `packages/fcstd`, `packages/f3d`, `packages/solidcraft`, `packages/snapshot`, `packages/viewdata` | importers, renders and view data |
 | `packages/platform`, `packages/store`, `packages/ui`, `packages/i18n` | platform layer, state, components, strings |

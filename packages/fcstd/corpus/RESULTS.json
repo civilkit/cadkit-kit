@@ -2,11 +2,11 @@
  "generatedBy": "corpus.kernel.test.ts",
  "freecad": "1.1.4",
  "totals": {
-  "EXACT": 49,
+  "EXACT": 62,
   "CLOSE": 1,
-  "APPROX": 0,
-  "UNSUPPORTED": 33,
-  "MISMATCH": 1,
+  "APPROX": 1,
+  "UNSUPPORTED": 20,
+  "MISMATCH": 0,
   "FAILED": 0
  },
  "models": [
@@ -121,15 +121,13 @@
      "diff": {
       "vol": 1.5743265226917902e-15,
       "area": 5.398199698280153e-7,
-      "com": 1.9595988358232623e-15,
+      "com": 1.9845995088461833e-15,
       "box": 0.0226532163398403,
       "boxOut": 0,
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "constraints:Sketch"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -142,73 +140,97 @@
   },
   {
    "model": "13_sketch_conics",
-   "cls": "UNSUPPORTED",
-   "problem": "Body: Pad (Pad): notImported: its sketch Sketch cannot be built (geometry: ArcOfEllipse (geometry 0) is not mapped; geometry: ArcOfHyperbola (geometry 2) is not mapped; geometry: ArcOfParabola (geometry 3) is not mapped; sketchGeometry: 1 profile curve(s) of ArcOfEllipse cannot be mapped, so the sketch cannot be built)",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 1.5078185156567782e-16,
    "targets": [
     {
      "name": "Body",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "Pad (Pad): notImported: its sketch Sketch cannot be built (geometry: ArcOfEllipse (geometry 0) is not mapped; geometry: ArcOfHyperbola (geometry 2) is not mapped; geometry: ArcOfParabola (geometry 3) is not mapped; sketchGeometry: 1 profile curve(s) of ArcOfEllipse cannot be mapped, so the sketch cannot be built)",
-     "volDiff": null,
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 1.5078185156567782e-16,
+     "diff": {
+      "vol": 1.5078185156567782e-16,
+      "area": 3.144303587933548e-14,
+      "com": 4.356206787496242e-16,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
      "warnings": [
       "geometry:Sketch",
       "geometry:Sketch",
-      "geometry:Sketch",
-      "sketchGeometry:Sketch",
-      "notImported:Pad",
-      "noFeatures:Body"
+      "constraints:Sketch"
      ]
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "Body: Pad (Pad): notImported: its sketch Sketch cannot be built (geometry: ArcOfEllipse (geometry 0) is not mapped; geometry: ArcOfHyperbola (geometry 2) is not mapped; geometry: ArcOfParabola (geometry 3) is not mapped; sketchGeometry: 1 profile curve(s) of ArcOfEllipse cannot be mapped, so the sketch cannot be built)",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "Pad.Length",
-    "problemB": "Body: Pad not imported"
+    "problemB": ""
    }
   },
   {
    "model": "14_sketch_bspline",
-   "cls": "UNSUPPORTED",
-   "problem": "Body: Pad (Pad): notImported: its sketch Sketch cannot be built (geometry: BSplineCurve (geometry 0) is not mapped; sketchGeometry: 1 profile curve(s) of BSplineCurve cannot be mapped, so the sketch cannot be built)",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 0,
    "targets": [
     {
      "name": "Body",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "Pad (Pad): notImported: its sketch Sketch cannot be built (geometry: BSplineCurve (geometry 0) is not mapped; sketchGeometry: 1 profile curve(s) of BSplineCurve cannot be mapped, so the sketch cannot be built)",
-     "volDiff": null,
-     "warnings": [
-      "geometry:Sketch",
-      "sketchGeometry:Sketch",
-      "notImported:Pad",
-      "noFeatures:Body"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 0,
+     "diff": {
+      "vol": 0,
+      "area": 6.396431885170934e-14,
+      "com": 1.9984014443252818e-15,
+      "box": 0.3890150561928696,
+      "boxOut": 4.440892098500626e-16,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ]
   },
   {
    "model": "15_sketch_bspline_periodic",
-   "cls": "UNSUPPORTED",
-   "problem": "Body: Pad (Pad): notImported: its sketch Sketch cannot be built (geometry: BSplineCurve (geometry 0) is not mapped; sketchGeometry: 1 profile curve(s) of BSplineCurve cannot be mapped, so the sketch cannot be built)",
-   "volDiff": null,
+   "cls": "APPROX",
+   "problem": "Body: first deviating feature Pad (APPROX: vol 3.1e-4, area 7.6e-6, com 0.00115mm, box 0.637mm, faces 4 vs 3); vol 3.1e-4, area 7.6e-6, com 0.00115mm, box 0.637mm, faces 4 vs 3",
+   "volDiff": 0.00031230822954097804,
    "targets": [
     {
      "name": "Body",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "Pad (Pad): notImported: its sketch Sketch cannot be built (geometry: BSplineCurve (geometry 0) is not mapped; sketchGeometry: 1 profile curve(s) of BSplineCurve cannot be mapped, so the sketch cannot be built)",
-     "volDiff": null,
-     "warnings": [
-      "geometry:Sketch",
-      "sketchGeometry:Sketch",
-      "notImported:Pad",
-      "noFeatures:Body"
-     ]
+     "cls": "APPROX",
+     "problem": "first deviating feature Pad (APPROX: vol 3.1e-4, area 7.6e-6, com 0.00115mm, box 0.637mm, faces 4 vs 3); vol 3.1e-4, area 7.6e-6, com 0.00115mm, box 0.637mm, faces 4 vs 3",
+     "volDiff": 0.00031230822954097804,
+     "diff": {
+      "vol": 0.00031230822954097804,
+      "area": 0.000007571232752619827,
+      "com": 0.0011493800239810515,
+      "box": 0.6366434646963564,
+      "boxOut": 4.440892098500626e-16,
+      "solids": null,
+      "faces": [
+       4,
+       3
+      ]
+     },
+     "features": [
+      {
+       "fc": "Pad",
+       "cls": "APPROX",
+       "diff": "vol 3.1e-4, area 7.6e-6, com 0.00115mm, box 0.637mm, faces 4 vs 3"
+      }
+     ],
+     "warnings": []
     }
    ]
   },
@@ -228,8 +250,8 @@
       "vol": 1.6318339877249794e-16,
       "area": 0,
       "com": 4.440892098500626e-16,
-      "box": 4.486552694338043e-17,
-      "boxOut": 4.486552694338043e-17,
+      "box": 3.55134479801573e-16,
+      "boxOut": 0,
       "solids": null,
       "faces": null
      },
@@ -240,10 +262,10 @@
    ],
    "variant": {
     "a": "EXACT",
-    "b": "MISMATCH",
+    "b": "EXACT",
     "problemA": "",
     "change": "Sketch.Constraints.Len, Sketch.Constraints.Dia",
-    "problemB": "Body: com 0.463mm, box out 0.702mm"
+    "problemB": ""
    }
   },
   {
@@ -267,9 +289,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyXY"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyXZ",
@@ -286,9 +306,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyXZ"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyYZ",
@@ -305,9 +323,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyYZ"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -320,46 +336,51 @@
   },
   {
    "model": "18_sketch_on_datum_plane",
-   "cls": "UNSUPPORTED",
-   "problem": "Body: Pad (Pad): notImported: its sketch Sketch cannot be built (planeUnsupported: the sketch plane is not parallel to a standard plane (needs a custom plane frame in the kernel))",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 9.947598300641407e-16,
    "targets": [
     {
      "name": "Body",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "Pad (Pad): notImported: its sketch Sketch cannot be built (planeUnsupported: the sketch plane is not parallel to a standard plane (needs a custom plane frame in the kernel))",
-     "volDiff": null,
-     "warnings": [
-      "planeUnsupported:Sketch",
-      "notImported:Pad",
-      "noFeatures:Body"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 9.947598300641407e-16,
+     "diff": {
+      "vol": 9.947598300641407e-16,
+      "area": 7.105427357601004e-16,
+      "com": 2.5121479338940403e-15,
+      "box": 4.7455171181037133e-7,
+      "boxOut": 4.4061020254559935e-7,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "Body: Pad (Pad): notImported: its sketch Sketch cannot be built (planeUnsupported: the sketch plane is not parallel to a standard plane (needs a custom plane frame in the kernel))",
+    "a": "EXACT",
+    "b": "NA",
+    "problemA": "",
     "change": "DatumPlane.AttachmentOffset, Pad.Direction, Pad.Placement",
-    "problemB": "Body: Pad not imported"
+    "problemB": "the importer has no parameter for DatumPlane.AttachmentOffset, Pad.Direction, Pad.Placement"
    }
   },
   {
    "model": "19_sketch_attach_modes",
    "cls": "EXACT",
    "problem": "",
-   "volDiff": 7.579122514774402e-16,
+   "volDiff": 6.063298011819521e-16,
    "targets": [
     {
      "name": "Box",
      "kind": "part",
      "cls": "EXACT",
      "problem": "",
-     "volDiff": 7.579122514774402e-16,
+     "volDiff": 6.063298011819521e-16,
      "diff": {
-      "vol": 7.579122514774402e-16,
-      "area": 2.0670334131202914e-16,
+      "vol": 6.063298011819521e-16,
+      "area": 4.134066826240583e-16,
       "com": 8.881784197001252e-16,
       "box": 2.586911591606622e-7,
       "boxOut": 2.586911591606622e-7,
@@ -464,9 +485,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyOne"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyTwo",
@@ -483,9 +502,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTwo"
-     ]
+     "warnings": []
     },
     {
      "name": "BodySym",
@@ -502,9 +519,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodySym"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyRev",
@@ -521,9 +536,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyRev"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyNoRefine",
@@ -540,9 +553,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyNoRefine"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -574,9 +585,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPos"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyNeg",
@@ -593,9 +602,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyNeg"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -608,8 +615,8 @@
   },
   {
    "model": "22_pad_up_to",
-   "cls": "UNSUPPORTED",
-   "problem": "BodyUpToLast: PadUpToLast (Pad): endCondition: Pad end type 1 (up to last) is not mapped",
+   "cls": "EXACT",
+   "problem": "",
    "volDiff": 1.4157509643073183e-16,
    "targets": [
     {
@@ -627,20 +634,24 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyUpToFirst"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyUpToLast",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "PadUpToLast (Pad): endCondition: Pad end type 1 (up to last) is not mapped",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyUpToLast",
-      "endCondition:PadUpToLast"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 1.4157509643073183e-16,
+     "diff": {
+      "vol": 1.4157509643073183e-16,
+      "area": 3.663265096923248e-16,
+      "com": 3.66205343881779e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyUpToFace",
@@ -657,56 +668,57 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyUpToFace"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "BodyUpToLast: PadUpToLast (Pad): endCondition: Pad end type 1 (up to last) is not mapped",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "SketchUpToFirst.Constraints.R",
-    "problemB": "BodyUpToLast: PadUpToLast not imported"
+    "problemB": ""
    }
   },
   {
    "model": "23_pad_custom_direction",
    "cls": "UNSUPPORTED",
-   "problem": "BodyVector: PadVector (Pad): customVector: custom extrusion direction not mapped",
-   "volDiff": null,
+   "problem": "BodyAxis: PadAxis (Pad): customVector: extrusion along DatumLine., which is not square to the sketch, is not mapped",
+   "volDiff": 0,
    "targets": [
     {
      "name": "BodyVector",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "PadVector (Pad): customVector: custom extrusion direction not mapped",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyVector",
-      "customVector:PadVector",
-      "noFeatures:BodyVector"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 0,
+     "diff": {
+      "vol": 0,
+      "area": 0,
+      "com": 5.329070518200751e-15,
+      "box": 8.881784197001252e-16,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyAxis",
      "kind": "body",
      "cls": "UNSUPPORTED",
-     "problem": "PadAxis (Pad): customVector: extrusion along a reference axis is not mapped",
+     "problem": "PadAxis (Pad): customVector: extrusion along DatumLine., which is not square to the sketch, is not mapped",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyAxis",
-      "customVector:PadAxis",
-      "noFeatures:BodyAxis"
+      "customVector:PadAxis"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "BodyVector: PadVector (Pad): customVector: custom extrusion direction not mapped",
+    "b": "NA",
+    "problemA": "BodyAxis: PadAxis (Pad): customVector: extrusion along DatumLine., which is not square to the sketch, is not mapped",
     "change": "PadVector.Direction",
-    "problemB": "BodyVector: PadVector not imported | BodyAxis: PadAxis not imported"
+    "problemB": "the importer has no parameter for PadVector.Direction"
    }
   },
   {
@@ -730,9 +742,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyOn"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyOff",
@@ -752,9 +762,7 @@
        10
       ]
      },
-     "warnings": [
-      "multipleBodies:BodyOff"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -786,9 +794,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyLength"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyRev",
@@ -805,9 +811,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyRev"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyThrough",
@@ -824,9 +828,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyThrough"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyThroughMid",
@@ -843,9 +845,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyThroughMid"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyTwo",
@@ -862,9 +862,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTwo"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyUpToFace",
@@ -881,9 +879,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyUpToFace"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyMid",
@@ -900,9 +896,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyMid"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -916,7 +910,7 @@
   {
    "model": "26_pocket_taper_direction",
    "cls": "UNSUPPORTED",
-   "problem": "BodyDir: Pocket2 (Pocket): customVector: custom extrusion direction not mapped",
+   "problem": "BodyDir: Pocket2: held as the stored solid (F7: the tool only grazes the body: it reaches 1.78e-15 mm into it, below the model's tolerance, so the boolean merges it away and it removes nothing)",
    "volDiff": 6.303462152600735e-16,
    "targets": [
     {
@@ -934,28 +928,25 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTaper"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyDir",
      "kind": "body",
      "cls": "UNSUPPORTED",
-     "problem": "Pocket2 (Pocket): customVector: custom extrusion direction not mapped",
+     "problem": "Pocket2: held as the stored solid (F7: the tool only grazes the body: it reaches 1.78e-15 mm into it, below the model's tolerance, so the boolean merges it away and it removes nothing)",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyDir",
-      "customVector:Pocket2"
+      "stepDiffers:Pocket2"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "BodyDir: Pocket2 (Pocket): customVector: custom extrusion direction not mapped",
+    "problemA": "BodyDir: Pocket2: held as the stored solid (F7: the tool only grazes the body: it reaches 1.78e-15 mm into it, below the model's tolerance, so the boolean merges it away and it removes nothing)",
     "change": "Pocket.TaperAngle",
-    "problemB": "BodyDir: Pocket2 not imported"
+    "problemB": "BodyDir: Pocket2 held as the stored solid"
    }
   },
   {
@@ -979,9 +970,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyFirst"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyFace",
@@ -998,9 +987,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyFace"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -1032,9 +1019,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyRef"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyMain",
@@ -1043,7 +1028,6 @@
      "problem": "Pad (Pad): endCondition: Pad end type 5 (up to shape) is not mapped",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyMain",
       "endCondition:Pad"
      ]
     }
@@ -1058,27 +1042,36 @@
   },
   {
    "model": "29_pad_profile_face",
-   "cls": "UNSUPPORTED",
-   "problem": "Body: FacePad (Pad): profileFace: the profile is PartDesign::Pad Face6, not a sketch; profiles from faces of other features are not mapped",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 0,
    "targets": [
     {
      "name": "Body",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "FacePad (Pad): profileFace: the profile is PartDesign::Pad Face6, not a sketch; profiles from faces of other features are not mapped",
-     "volDiff": null,
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 0,
+     "diff": {
+      "vol": 0,
+      "area": 1.6240976817373719e-16,
+      "com": 1.7763568394002505e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
      "warnings": [
-      "profileFace:FacePad"
+      "fixedProfile:FacePad"
      ]
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "Body: FacePad (Pad): profileFace: the profile is PartDesign::Pad Face6, not a sketch; profiles from faces of other features are not mapped",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "FacePad.Length",
-    "problemB": "Body: FacePad not imported"
+    "problemB": ""
    }
   },
   {
@@ -1102,9 +1095,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyFull"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyPart",
@@ -1121,9 +1112,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPart"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyMid",
@@ -1140,9 +1129,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyMid"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyRev",
@@ -1159,9 +1146,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyRev"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyCons",
@@ -1178,9 +1163,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyCons"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyOrigin",
@@ -1197,9 +1180,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyOrigin"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyV",
@@ -1216,9 +1197,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyV"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -1250,9 +1229,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyFull"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyPart",
@@ -1269,9 +1246,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPart"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyMid",
@@ -1288,9 +1263,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyMid"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyRev",
@@ -1307,9 +1280,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyRev"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -1323,39 +1294,43 @@
   {
    "model": "32_revolution_datum_edge_axis",
    "cls": "UNSUPPORTED",
-   "problem": "BodyEdge: Rev (Revolution): axisUnsupported: revolve axis Base.Edge2 is not a sketch axis, construction line or origin axis lying in the sketch plane",
-   "volDiff": null,
+   "problem": "BodyDatum: RevDatum (Revolution): axisUnsupported: revolve axis AxisLine. is not an axis or line lying in the sketch plane",
+   "volDiff": 3.3599641546131485e-16,
    "targets": [
     {
      "name": "BodyEdge",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "Rev (Revolution): axisUnsupported: revolve axis Base.Edge2 is not a sketch axis, construction line or origin axis lying in the sketch plane",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyEdge",
-      "axisUnsupported:Rev"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 3.3599641546131485e-16,
+     "diff": {
+      "vol": 3.3599641546131485e-16,
+      "area": 5.593641338638769e-16,
+      "com": 3.76822190084106e-15,
+      "box": 0.007709503173828125,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyDatum",
      "kind": "body",
      "cls": "UNSUPPORTED",
-     "problem": "RevDatum (Revolution): axisUnsupported: revolve axis AxisLine. is not a sketch axis, construction line or origin axis lying in the sketch plane",
+     "problem": "RevDatum (Revolution): axisUnsupported: revolve axis AxisLine. is not an axis or line lying in the sketch plane",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyDatum",
-      "axisUnsupported:RevDatum",
-      "noFeatures:BodyDatum"
+      "axisUnsupported:RevDatum"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "BodyEdge: Rev (Revolution): axisUnsupported: revolve axis Base.Edge2 is not a sketch axis, construction line or origin axis lying in the sketch plane",
+    "problemA": "BodyEdge: Rev: held as the stored solid (the volume differs by 11 %)",
     "change": "Rev.Angle, RevDatum.Angle",
-    "problemB": "BodyEdge: Rev not imported | BodyDatum: RevDatum not imported"
+    "problemB": "BodyDatum: RevDatum not imported"
    }
   },
   {
@@ -1379,9 +1354,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyCons"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyOrigin",
@@ -1398,9 +1371,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyOrigin"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -1415,7 +1386,7 @@
    "model": "35_fillet",
    "cls": "EXACT",
    "problem": "",
-   "volDiff": 3.6273239623947735e-11,
+   "volDiff": 6.87230511832093e-11,
    "targets": [
     {
      "name": "BodyVert",
@@ -1432,9 +1403,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyVert"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyAll",
@@ -1451,28 +1420,24 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyAll"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyTop",
      "kind": "body",
      "cls": "EXACT",
      "problem": "",
-     "volDiff": 3.6273239623947735e-11,
+     "volDiff": 6.87230511832093e-11,
      "diff": {
-      "vol": 3.6273239623947735e-11,
-      "area": 3.681418399865611e-11,
-      "com": 2.4319168474452405e-10,
+      "vol": 6.87230511832093e-11,
+      "area": 4.5507494850172674e-11,
+      "com": 2.473026908195237e-10,
       "box": 1.0010838596205482e-13,
       "boxOut": 0,
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTop"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -1485,9 +1450,9 @@
   },
   {
    "model": "36_chamfer",
-   "cls": "CLOSE",
-   "problem": "BodyAll: vol 1.1e-4, area 7.6e-4, faces 18 vs 26",
-   "volDiff": 0.0001132759401902005,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 4.636074034864267e-16,
    "targets": [
     {
      "name": "BodyEqual",
@@ -1504,9 +1469,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyEqual"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyTwo",
@@ -1523,9 +1486,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTwo"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyTwoFlip",
@@ -1542,9 +1503,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTwoFlip"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyAngle",
@@ -1561,51 +1520,32 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyAngle"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyAll",
      "kind": "body",
-     "cls": "CLOSE",
-     "problem": "vol 1.1e-4, area 7.6e-4, faces 18 vs 26",
-     "volDiff": 0.0001132759401902005,
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 4.636074034864267e-16,
      "diff": {
-      "vol": 0.0001132759401902005,
-      "area": 0.0007571870289919498,
-      "com": 7.742959950613001e-15,
-      "box": 6.478136672086374e-15,
-      "boxOut": 5.329070518200751e-15,
+      "vol": 4.636074034864267e-16,
+      "area": 4.4227554910410637e-16,
+      "com": 8.140289677804162e-15,
+      "box": 7.973958188510059e-16,
+      "boxOut": 0,
       "solids": null,
-      "faces": [
-       18,
-       26
-      ]
+      "faces": null
      },
-     "features": [
-      {
-       "fc": "BaseAll",
-       "cls": "EXACT",
-       "diff": ""
-      },
-      {
-       "fc": "ChAll",
-       "cls": "CLOSE",
-       "diff": "vol 1.1e-4, area 7.6e-4, faces 18 vs 26"
-      }
-     ],
-     "warnings": [
-      "multipleBodies:BodyAll"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "CLOSE",
-    "b": "CLOSE",
-    "problemA": "BodyAll: vol 1.1e-4, area 7.6e-4, faces 18 vs 26",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "ChEqual.Size, ChTwo.Size2",
-    "problemB": "BodyAll: vol 1.1e-4, area 7.6e-4, faces 18 vs 26"
+    "problemB": ""
    }
   },
   {
@@ -1725,9 +1665,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyIn"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyOut",
@@ -1744,9 +1682,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyOut"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -1778,9 +1714,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyIn"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyOut",
@@ -1797,9 +1731,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyOut"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyArc",
@@ -1808,7 +1740,6 @@
      "problem": "ThickArc (Thickness): thicknessJoin: an outward thickness with rounded (Arc) corners is not mapped; the kernel makes sharp corners",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyArc",
       "thicknessJoin:ThickArc"
      ]
     }
@@ -1842,9 +1773,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyDepth"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyThrough",
@@ -1861,9 +1790,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyThrough"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyAngled",
@@ -1880,9 +1807,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyAngled"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyAngledDepth",
@@ -1899,9 +1824,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyAngledDepth"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyTwo",
@@ -1918,9 +1841,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTwo"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -1952,9 +1873,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyBore"
-     ]
+     "warnings": []
     },
     {
      "name": "BodySink",
@@ -1971,9 +1890,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodySink"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyDrill",
@@ -1982,7 +1899,6 @@
      "problem": "HoleDrill (Hole): holeCut: counterdrill holes are not mapped",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyDrill",
       "holeCut:HoleDrill"
      ]
     }
@@ -2051,7 +1967,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyM6",
       "holeThread:HoleM6"
      ]
     },
@@ -2071,7 +1986,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyM8x1",
       "holeThread:HoleM8x1"
      ]
     },
@@ -2091,7 +2005,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyM6Left",
       "holeThread:HoleM6Left"
      ]
     },
@@ -2111,7 +2024,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyUNC",
       "holeThread:HoleUNC"
      ]
     },
@@ -2131,7 +2043,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyNPT",
       "holeThread:HoleNPT"
      ]
     }
@@ -2166,7 +2077,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyUNF",
       "holeThread:HoleUNF"
      ]
     },
@@ -2186,7 +2096,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyUNEF",
       "holeThread:HoleUNEF"
      ]
     },
@@ -2206,7 +2115,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyBSP",
       "holeThread:HoleBSP"
      ]
     },
@@ -2226,7 +2134,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyBSW",
       "holeThread:HoleBSW"
      ]
     },
@@ -2246,7 +2153,6 @@
       "faces": null
      },
      "warnings": [
-      "multipleBodies:BodyBSF",
       "holeThread:HoleBSF"
      ]
     }
@@ -2283,7 +2189,6 @@
      "problem": "HoleTaper (Hole): holeTapered: tapered holes are not mapped",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyTaper",
       "holeTapered:HoleTaper"
      ]
     },
@@ -2294,7 +2199,6 @@
      "problem": "HoleTaperDeep (Hole): holeTapered: tapered holes are not mapped",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyTaperDeep",
       "holeTapered:HoleTaperDeep"
      ]
     }
@@ -2328,9 +2232,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPlane"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyAxis",
@@ -2347,9 +2249,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyAxis"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -2381,9 +2281,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyLength"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyOffset",
@@ -2400,9 +2298,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyOffset"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyRev",
@@ -2419,9 +2315,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyRev"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyY",
@@ -2438,9 +2332,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyY"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -2472,9 +2364,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyFull"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyPart",
@@ -2491,9 +2381,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPart"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyOffset",
@@ -2510,9 +2398,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyOffset"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -2525,29 +2411,34 @@
   },
   {
    "model": "50_multitransform",
-   "cls": "UNSUPPORTED",
-   "problem": "Body: LinearPattern (LinearPattern): pattern: pattern direction X_Axis. (only origin axes and sketch axes through the origin are mapped) or originals not mapped | Mirrored (Mirrored): mirror: mirror plane YZ_Plane. (only origin planes and sketch axes along a coordinate plane are mapped) or originals not mapped | MultiTransform (MultiTransform): unsupportedFeature: PartDesign::MultiTransform is not mapped yet",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 2.9605947323337506e-16,
    "targets": [
     {
      "name": "Body",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "LinearPattern (LinearPattern): pattern: pattern direction X_Axis. (only origin axes and sketch axes through the origin are mapped) or originals not mapped | Mirrored (Mirrored): mirror: mirror plane YZ_Plane. (only origin planes and sketch axes along a coordinate plane are mapped) or originals not mapped | MultiTransform (MultiTransform): unsupportedFeature: PartDesign::MultiTransform is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "pattern:LinearPattern",
-      "mirror:Mirrored",
-      "unsupportedFeature:MultiTransform"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.9605947323337506e-16,
+     "diff": {
+      "vol": 2.9605947323337506e-16,
+      "area": 0,
+      "com": 2.8435583831733384e-15,
+      "box": 6.439293542825908e-15,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "Body: LinearPattern (LinearPattern): pattern: pattern direction X_Axis. (only origin axes and sketch axes through the origin are mapped) or originals not mapped | Mirrored (Mirrored): mirror: mirror plane YZ_Plane. (only origin planes and sketch axes along a coordinate plane are mapped) or originals not mapped | MultiTransform (MultiTransform): unsupportedFeature: PartDesign::MultiTransform is not mapped yet",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "LinearPattern.Occurrences",
-    "problemB": "Body: LinearPattern,Mirrored,MultiTransform not imported"
+    "problemB": ""
    }
   },
   {
@@ -2578,205 +2469,284 @@
   {
    "model": "52_loft",
    "cls": "UNSUPPORTED",
-   "problem": "BodyAdd: Loft (AdditiveLoft): unsupportedFeature: PartDesign::AdditiveLoft is not mapped yet",
-   "volDiff": null,
+   "problem": "Body3Smooth: Loft3Smooth: held as the stored solid (the volume differs by 6.4 %)",
+   "volDiff": 1.2030071496271415e-15,
    "targets": [
     {
      "name": "BodyAdd",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "Loft (AdditiveLoft): unsupportedFeature: PartDesign::AdditiveLoft is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyAdd",
-      "unsupportedFeature:Loft",
-      "noFeatures:BodyAdd"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 0,
+     "diff": {
+      "vol": 0,
+      "area": 3.139039095007276e-16,
+      "com": 9.048567900059011e-16,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "Body3Ruled",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "Loft3Ruled (AdditiveLoft): unsupportedFeature: PartDesign::AdditiveLoft is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:Body3Ruled",
-      "unsupportedFeature:Loft3Ruled",
-      "noFeatures:Body3Ruled"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 7.795668872339385e-16,
+     "diff": {
+      "vol": 7.795668872339385e-16,
+      "area": 6.37007877912617e-16,
+      "com": 3.5541020335252974e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "Body3Smooth",
      "kind": "body",
      "cls": "UNSUPPORTED",
-     "problem": "Loft3Smooth (AdditiveLoft): unsupportedFeature: PartDesign::AdditiveLoft is not mapped yet",
+     "problem": "Loft3Smooth: held as the stored solid (the volume differs by 6.4 %)",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:Body3Smooth",
-      "unsupportedFeature:Loft3Smooth",
-      "noFeatures:Body3Smooth"
+      "stepDiffers:Loft3Smooth"
      ]
     },
     {
      "name": "BodySub",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "LoftSub (SubtractiveLoft): unsupportedFeature: PartDesign::SubtractiveLoft is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodySub",
-      "unsupportedFeature:LoftSub"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 1.2030071496271415e-15,
+     "diff": {
+      "vol": 1.2030071496271415e-15,
+      "area": 5.323000672380247e-16,
+      "com": 0,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "BodyAdd: Loft (AdditiveLoft): unsupportedFeature: PartDesign::AdditiveLoft is not mapped yet",
+    "b": "NA",
+    "problemA": "Body3Smooth: Loft3Smooth: held as the stored solid (the volume differs by 6.4 %)",
     "change": "B.AttachmentOffset, C1.Constraints.R",
-    "problemB": "BodyAdd: Loft not imported | Body3Ruled: Loft3Ruled not imported | Body3Smooth: Loft3Smooth not imported | BodySub: LoftSub not imported"
+    "problemB": "the importer has no parameter for B.AttachmentOffset"
    }
   },
   {
    "model": "53_pipe",
-   "cls": "UNSUPPORTED",
-   "problem": "BodyLine: PipeLine (AdditivePipe): unsupportedFeature: PartDesign::AdditivePipe is not mapped yet",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 9.604102520157107e-16,
    "targets": [
     {
      "name": "BodyLine",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "PipeLine (AdditivePipe): unsupportedFeature: PartDesign::AdditivePipe is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyLine",
-      "unsupportedFeature:PipeLine",
-      "noFeatures:BodyLine"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.680566250056495e-16,
+     "diff": {
+      "vol": 2.680566250056495e-16,
+      "area": 3.655317613713402e-16,
+      "com": 3.787573920096388e-15,
+      "box": 0.012449144140748974,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyArc",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "PipeArc (AdditivePipe): unsupportedFeature: PartDesign::AdditivePipe is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyArc",
-      "unsupportedFeature:PipeArc",
-      "noFeatures:BodyArc"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.5597522138907804e-16,
+     "diff": {
+      "vol": 2.5597522138907804e-16,
+      "area": 0,
+      "com": 5.4505599743653085e-15,
+      "box": 1.8950206067250766,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyFrenet",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "PipeFrenet (AdditivePipe): unsupportedFeature: PartDesign::AdditivePipe is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyFrenet",
-      "unsupportedFeature:PipeFrenet",
-      "noFeatures:BodyFrenet"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.5597522138907804e-16,
+     "diff": {
+      "vol": 2.5597522138907804e-16,
+      "area": 0,
+      "com": 5.4505599743653085e-15,
+      "box": 1.8950206067250766,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodySub",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "PipeSub (SubtractivePipe): unsupportedFeature: PartDesign::SubtractivePipe is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodySub",
-      "unsupportedFeature:PipeSub"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 9.604102520157107e-16,
+     "diff": {
+      "vol": 9.604102520157107e-16,
+      "area": 5.976326945992788e-16,
+      "com": 8.140289677804162e-15,
+      "box": 6.661338147750939e-16,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "BodyLine: PipeLine (AdditivePipe): unsupportedFeature: PartDesign::AdditivePipe is not mapped yet",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "ProfileLine.Constraints.R, ProfileSub.Constraints.R",
-    "problemB": "BodyLine: PipeLine not imported | BodyArc: PipeArc not imported | BodyFrenet: PipeFrenet not imported | BodySub: PipeSub not imported"
+    "problemB": ""
    }
   },
   {
    "model": "54_helix",
-   "cls": "UNSUPPORTED",
-   "problem": "BodyPitchHeight: HelixPitchHeight (AdditiveHelix): unsupportedFeature: PartDesign::AdditiveHelix is not mapped yet",
-   "volDiff": null,
+   "cls": "CLOSE",
+   "problem": "BodySub: vol 2.2e-6, area 2.0e-6, com 1.6e-5mm, faces 7 vs 9",
+   "volDiff": 0.0000021675829667180007,
    "targets": [
     {
      "name": "BodyPitchHeight",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "HelixPitchHeight (AdditiveHelix): unsupportedFeature: PartDesign::AdditiveHelix is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyPitchHeight",
-      "unsupportedFeature:HelixPitchHeight",
-      "noFeatures:BodyPitchHeight"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.3653221305528017e-7,
+     "diff": {
+      "vol": 2.3653221305528017e-7,
+      "area": 1.7439480006477783e-7,
+      "com": 0.000003612515083469037,
+      "box": 9.36058394328047,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyTurns",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "HelixTurns (AdditiveHelix): unsupportedFeature: PartDesign::AdditiveHelix is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyTurns",
-      "unsupportedFeature:HelixTurns",
-      "noFeatures:BodyTurns"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.3653221305528017e-7,
+     "diff": {
+      "vol": 2.3653221305528017e-7,
+      "area": 1.7439480006477783e-7,
+      "com": 0.000003612515083469037,
+      "box": 9.36058394328047,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyHeightTurns",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "HelixHeightTurns (AdditiveHelix): unsupportedFeature: PartDesign::AdditiveHelix is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyHeightTurns",
-      "unsupportedFeature:HelixHeightTurns",
-      "noFeatures:BodyHeightTurns"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.3655291838519097e-7,
+     "diff": {
+      "vol": 2.3655291838519097e-7,
+      "area": 1.7108497587862756e-7,
+      "com": 0.0000036127219836035817,
+      "box": 9.360584009262125,
+      "boxOut": 0,
+      "solids": null,
+      "faces": [
+       4,
+       3
+      ]
+     },
+     "warnings": []
     },
     {
      "name": "BodyLeft",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "HelixLeft (AdditiveHelix): unsupportedFeature: PartDesign::AdditiveHelix is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyLeft",
-      "unsupportedFeature:HelixLeft",
-      "noFeatures:BodyLeft"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.3653222990164153e-7,
+     "diff": {
+      "vol": 2.3653222990164153e-7,
+      "area": 1.7439481138540245e-7,
+      "com": 0.000003612515155286807,
+      "box": 9.36058395056147,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodySub",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "HelixSub (SubtractiveHelix): unsupportedFeature: PartDesign::SubtractiveHelix is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodySub",
-      "unsupportedFeature:HelixSub"
-     ]
+     "cls": "CLOSE",
+     "problem": "vol 2.2e-6, area 2.0e-6, com 1.6e-5mm, faces 7 vs 9",
+     "volDiff": 0.0000021675829667180007,
+     "diff": {
+      "vol": 0.0000021675829667180007,
+      "area": 0.0000020357311956345048,
+      "com": 0.00001606974163129768,
+      "box": 14.045298754957653,
+      "boxOut": 0,
+      "solids": null,
+      "faces": [
+       7,
+       9
+      ]
+     },
+     "features": [
+      {
+       "fc": "Base",
+       "cls": "EXACT",
+       "diff": ""
+      },
+      {
+       "fc": "HelixSub",
+       "cls": "CLOSE",
+       "diff": "vol 2.2e-6, area 2.0e-6, com 1.6e-5mm, faces 7 vs 9"
+      }
+     ],
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "BodyPitchHeight: HelixPitchHeight (AdditiveHelix): unsupportedFeature: PartDesign::AdditiveHelix is not mapped yet",
-    "change": "HelixPitchHeight.Pitch, HelixPitchHeight.Turns, HelixSub.Height, HelixSub.Turns",
-    "problemB": "BodyPitchHeight: HelixPitchHeight not imported | BodyTurns: HelixTurns not imported | BodyHeightTurns: HelixHeightTurns not imported | BodyLeft: HelixLeft not imported | BodySub: HelixSub not imported"
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
+    "change": "HelixPitchHeight.Pitch, HelixSub.Height",
+    "problemB": ""
    }
   },
   {
    "model": "55_primitives_additive",
    "cls": "UNSUPPORTED",
-   "problem": "BodyWedge: AddWedge (AdditiveWedge): unsupportedFeature: PartDesign::AdditiveWedge is not mapped",
+   "problem": "BodyEllipsoid: AddEllipsoid (AdditiveEllipsoid): unsupportedObject: Ellipsoid is not mapped",
    "volDiff": 1.3027551975274565e-15,
    "targets": [
     {
@@ -2794,9 +2764,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyBox"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyCylinder",
@@ -2813,9 +2781,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyCylinder"
-     ]
+     "warnings": []
     },
     {
      "name": "BodySphere",
@@ -2832,9 +2798,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodySphere"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyCone",
@@ -2851,9 +2815,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyCone"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyTorus",
@@ -2870,21 +2832,24 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTorus"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyWedge",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "AddWedge (AdditiveWedge): unsupportedFeature: PartDesign::AdditiveWedge is not mapped",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyWedge",
-      "unsupportedFeature:AddWedge",
-      "noFeatures:BodyWedge"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 3.4802093180086543e-16,
+     "diff": {
+      "vol": 3.4802093180086543e-16,
+      "area": 2.4589590823472174e-16,
+      "com": 0,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyPrism",
@@ -2901,104 +2866,66 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPrism"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyEllipsoid",
      "kind": "body",
      "cls": "UNSUPPORTED",
-     "problem": "AddEllipsoid (AdditiveEllipsoid): unsupportedFeature: PartDesign::AdditiveEllipsoid is not mapped",
+     "problem": "AddEllipsoid (AdditiveEllipsoid): unsupportedObject: Ellipsoid is not mapped",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyEllipsoid",
-      "unsupportedFeature:AddEllipsoid",
-      "noFeatures:BodyEllipsoid"
+      "unsupportedObject:AddEllipsoid"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "BodyWedge: AddWedge (AdditiveWedge): unsupportedFeature: PartDesign::AdditiveWedge is not mapped",
+    "problemA": "BodyEllipsoid: AddEllipsoid (AdditiveEllipsoid): unsupportedObject: Ellipsoid is not mapped",
     "change": "AddBox.Length, AddCylinder.Radius, AddSphere.Radius",
-    "problemB": "BodyWedge: AddWedge not imported | BodyEllipsoid: AddEllipsoid not imported"
+    "problemB": "BodyEllipsoid: AddEllipsoid not imported"
    }
   },
   {
    "model": "56_primitives_subtractive",
-   "cls": "MISMATCH",
-   "problem": "BodyBox: first deviating feature SubBox (MISMATCH: area 0.0115, com 0.0699mm, faces 11 vs 12); area 0.0115, com 0.0699mm, faces 11 vs 12",
-   "volDiff": 4.0704657981445745e-16,
+   "cls": "UNSUPPORTED",
+   "problem": "BodyEllipsoid: SubEllipsoid (SubtractiveEllipsoid): unsupportedObject: Ellipsoid is not mapped",
+   "volDiff": 4.0606218663473687e-16,
    "targets": [
     {
      "name": "BodyBox",
      "kind": "body",
-     "cls": "MISMATCH",
-     "problem": "first deviating feature SubBox (MISMATCH: area 0.0115, com 0.0699mm, faces 11 vs 12); area 0.0115, com 0.0699mm, faces 11 vs 12",
-     "volDiff": 4.0704657981445745e-16,
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.0352328990722873e-16,
      "diff": {
-      "vol": 4.0704657981445745e-16,
-      "area": 0.011494252873563218,
-      "com": 0.06993006993007711,
+      "vol": 2.0352328990722873e-16,
+      "area": 0,
+      "com": 5.0242958677880805e-15,
       "box": 0,
       "boxOut": 0,
       "solids": null,
-      "faces": [
-       11,
-       12
-      ]
+      "faces": null
      },
-     "features": [
-      {
-       "fc": "BaseBox",
-       "cls": "EXACT",
-       "diff": ""
-      },
-      {
-       "fc": "SubBox",
-       "cls": "MISMATCH",
-       "diff": "area 0.0115, com 0.0699mm, faces 11 vs 12"
-      }
-     ],
-     "warnings": [
-      "multipleBodies:BodyBox"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyCylinder",
      "kind": "body",
-     "cls": "MISMATCH",
-     "problem": "first deviating feature SubCylinder (MISMATCH: area 0.00909, com 0.0548mm, faces 8 vs 9); area 0.00909, com 0.0548mm, faces 8 vs 9",
+     "cls": "EXACT",
+     "problem": "",
      "volDiff": 2.0321831770994314e-16,
      "diff": {
       "vol": 2.0321831770994314e-16,
-      "area": 0.00909486769344195,
-      "com": 0.05484064846219994,
+      "area": 0,
+      "com": 6.153480596427404e-15,
       "box": 0,
       "boxOut": 0,
       "solids": null,
-      "faces": [
-       8,
-       9
-      ]
+      "faces": null
      },
-     "features": [
-      {
-       "fc": "BaseCylinder",
-       "cls": "EXACT",
-       "diff": ""
-      },
-      {
-       "fc": "SubCylinder",
-       "cls": "MISMATCH",
-       "diff": "area 0.00909, com 0.0548mm, faces 8 vs 9"
-      }
-     ],
-     "warnings": [
-      "multipleBodies:BodyCylinder"
-     ]
+     "warnings": []
     },
     {
      "name": "BodySphere",
@@ -3015,9 +2942,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodySphere"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyCone",
@@ -3034,9 +2959,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyCone"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyTorus",
@@ -3053,73 +2976,59 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyTorus"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyWedge",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "SubWedge (SubtractiveWedge): unsupportedFeature: PartDesign::SubtractiveWedge is not mapped",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:BodyWedge",
-      "unsupportedFeature:SubWedge"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 4.0606218663473687e-16,
+     "diff": {
+      "vol": 4.0606218663473687e-16,
+      "area": 0,
+      "com": 0,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyPrism",
      "kind": "body",
-     "cls": "MISMATCH",
-     "problem": "first deviating feature SubPrism (MISMATCH: area 0.00988, com 0.0598mm, faces 12 vs 13); area 0.00988, com 0.0598mm, faces 12 vs 13",
+     "cls": "EXACT",
+     "problem": "",
      "volDiff": 2.033184797589296e-16,
      "diff": {
       "vol": 2.033184797589296e-16,
-      "area": 0.009881756135562797,
-      "com": 0.05979646865071331,
+      "area": 0,
+      "com": 3.552713678800501e-15,
       "box": 0,
       "boxOut": 0,
       "solids": null,
-      "faces": [
-       12,
-       13
-      ]
+      "faces": null
      },
-     "features": [
-      {
-       "fc": "BasePrism",
-       "cls": "EXACT",
-       "diff": ""
-      },
-      {
-       "fc": "SubPrism",
-       "cls": "MISMATCH",
-       "diff": "area 0.00988, com 0.0598mm, faces 12 vs 13"
-      }
-     ],
-     "warnings": [
-      "multipleBodies:BodyPrism"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyEllipsoid",
      "kind": "body",
      "cls": "UNSUPPORTED",
-     "problem": "SubEllipsoid (SubtractiveEllipsoid): unsupportedFeature: PartDesign::SubtractiveEllipsoid is not mapped",
+     "problem": "SubEllipsoid (SubtractiveEllipsoid): unsupportedObject: Ellipsoid is not mapped",
      "volDiff": null,
      "warnings": [
-      "multipleBodies:BodyEllipsoid",
-      "unsupportedFeature:SubEllipsoid"
+      "unsupportedObject:SubEllipsoid"
      ]
     }
    ]
   },
   {
    "model": "57_boolean_feature",
-   "cls": "UNSUPPORTED",
-   "problem": "MainCut: BoolCut (Boolean): unsupportedFeature: PartDesign::Boolean is not mapped yet",
-   "volDiff": 2.680566250056495e-16,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 1.7435254109537155e-15,
    "targets": [
     {
      "name": "BodyToolCut",
@@ -3136,20 +3045,24 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyToolCut"
-     ]
+     "warnings": []
     },
     {
      "name": "MainCut",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "BoolCut (Boolean): unsupportedFeature: PartDesign::Boolean is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:MainCut",
-      "unsupportedFeature:BoolCut"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (ToolPadCut, BodyToolCut);",
+     "volDiff": 1.7435254109537155e-15,
+     "diff": {
+      "vol": 1.7435254109537155e-15,
+      "area": 3.1064231312269276e-16,
+      "com": 2.5121479338940403e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyToolFuse",
@@ -3166,20 +3079,24 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyToolFuse"
-     ]
+     "warnings": []
     },
     {
      "name": "MainFuse",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "BoolFuse (Boolean): unsupportedFeature: PartDesign::Boolean is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:MainFuse",
-      "unsupportedFeature:BoolFuse"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (ToolPadFuse, BodyToolFuse);",
+     "volDiff": 7.968435927990383e-16,
+     "diff": {
+      "vol": 7.968435927990383e-16,
+      "area": 4.912662642688968e-16,
+      "com": 0,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "BodyToolCommon",
@@ -3196,34 +3113,38 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyToolCommon"
-     ]
+     "warnings": []
     },
     {
      "name": "MainCommon",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "BoolCommon (Boolean): unsupportedFeature: PartDesign::Boolean is not mapped yet",
-     "volDiff": null,
-     "warnings": [
-      "multipleBodies:MainCommon",
-      "unsupportedFeature:BoolCommon"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (ToolPadCommon, BodyToolCommon);",
+     "volDiff": 2.010424687542371e-16,
+     "diff": {
+      "vol": 2.010424687542371e-16,
+      "area": 2.31972079331812e-16,
+      "com": 0,
+      "box": 0.00001621246337890625,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "MainCut: BoolCut (Boolean): unsupportedFeature: PartDesign::Boolean is not mapped yet",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "ToolSketchCut.Constraints.R",
-    "problemB": "MainCut: BoolCut not imported | MainFuse: BoolFuse not imported | MainCommon: BoolCommon not imported"
+    "problemB": ""
    }
   },
   {
    "model": "58_binders",
-   "cls": "UNSUPPORTED",
-   "problem": "BodyUse: SketchBinder (SubShapeBinder): unsupportedFeature: PartDesign::SubShapeBinder is not mapped yet | UsePad (Pad): profileFace: the profile is PartDesign::SubShapeBinder , not a sketch; profiles from faces of other features are not mapped | FaceBinder (ShapeBinder): unsupportedFeature: PartDesign::ShapeBinder is not mapped",
+   "cls": "EXACT",
+   "problem": "",
    "volDiff": 9.094947017729285e-16,
    "targets": [
     {
@@ -3241,30 +3162,37 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodySrc"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyUse",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "SketchBinder (SubShapeBinder): unsupportedFeature: PartDesign::SubShapeBinder is not mapped yet | UsePad (Pad): profileFace: the profile is PartDesign::SubShapeBinder , not a sketch; profiles from faces of other features are not mapped | FaceBinder (ShapeBinder): unsupportedFeature: PartDesign::ShapeBinder is not mapped",
-     "volDiff": null,
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 6.456124995859282e-16,
+     "diff": {
+      "vol": 6.456124995859282e-16,
+      "area": 5.121232916326886e-16,
+      "com": 3.352800008858181e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
      "warnings": [
-      "multipleBodies:BodyUse",
-      "unsupportedFeature:SketchBinder",
-      "profileFace:UsePad",
-      "unsupportedFeature:FaceBinder"
+      "reference:SketchBinder",
+      "fixedProfile:UsePad",
+      "reference:FaceBinder",
+      "fixedPlane:BossSketch"
      ]
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "BodyUse: SketchBinder (SubShapeBinder): unsupportedFeature: PartDesign::SubShapeBinder is not mapped yet | UsePad (Pad): profileFace: the profile is PartDesign::SubShapeBinder , not a sketch; profiles from faces of other features are not mapped | FaceBinder (ShapeBinder): unsupportedFeature: PartDesign::ShapeBinder is not mapped",
+    "a": "EXACT",
+    "b": "NA",
+    "problemA": "",
     "change": "SrcSketch.Constraints.Width",
-    "problemB": "BodyUse: SketchBinder,UsePad,FaceBinder not imported"
+    "problemB": "the importer has no parameter for SrcSketch.Constraints.Width"
    }
   },
   {
@@ -3302,8 +3230,8 @@
   {
    "model": "60_part_primitives",
    "cls": "UNSUPPORTED",
-   "problem": "CylinderPart: CylinderPart (Part::Cylinder): primitiveAngle: a partial cylinder / cone is not mapped; noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": 2.552554914073591e-15,
+   "problem": "Ellipsoid: Ellipsoid (Part::Ellipsoid): unsupportedObject: Ellipsoid is not mapped",
+   "volDiff": 2.3094544460665822e-15,
    "targets": [
     {
      "name": "Box",
@@ -3320,70 +3248,41 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle"
-     ]
+     "warnings": []
     },
     {
      "name": "Cylinder",
      "kind": "part",
      "cls": "EXACT",
      "problem": "",
-     "volDiff": 8.685034650183042e-16,
+     "volDiff": 1.1580046200244056e-15,
      "diff": {
-      "vol": 8.685034650183042e-16,
-      "area": 7.237528875152536e-16,
-      "com": 3.54587822790367e-16,
-      "box": 0,
+      "vol": 1.1580046200244056e-15,
+      "area": 6.031274062627113e-16,
+      "com": 1.6308294129204137e-16,
+      "box": 0.009689729083514015,
       "boxOut": 0,
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle"
-     ]
+     "warnings": []
     },
     {
      "name": "CylinderPart",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "CylinderPart (Part::Cylinder): primitiveAngle: a partial cylinder / cone is not mapped; noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle",
-      "primitiveAngle:CylinderPart",
-      "noFeatures:CylinderPart"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 1.3027551975274565e-15,
+     "diff": {
+      "vol": 1.3027551975274565e-15,
+      "area": 8.844484219670056e-16,
+      "com": 2.220446049250313e-15,
+      "box": 0.0029148881691272166,
+      "boxOut": 0.0000038137938247473357,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "Sphere",
@@ -3400,868 +3299,736 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle"
-     ]
+     "warnings": []
     },
     {
      "name": "Cone",
      "kind": "part",
      "cls": "EXACT",
      "problem": "",
-     "volDiff": 1.2407192357404348e-16,
+     "volDiff": 1.861078853610652e-15,
      "diff": {
-      "vol": 1.2407192357404348e-16,
-      "area": 3.7089525858339892e-16,
-      "com": 1.3663068581307086e-15,
-      "box": 0.012032617801995422,
-      "boxOut": 0,
+      "vol": 1.861078853610652e-15,
+      "area": 6.181587643056648e-16,
+      "com": 1.3711459742037393e-15,
+      "box": 0.010584481554169271,
+      "boxOut": 1.7763568394002505e-15,
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle"
-     ]
+     "warnings": []
     },
     {
      "name": "Torus",
      "kind": "part",
      "cls": "EXACT",
      "problem": "",
-     "volDiff": 7.679256641672341e-16,
+     "volDiff": 8.959132748617732e-16,
      "diff": {
-      "vol": 7.679256641672341e-16,
+      "vol": 8.959132748617732e-16,
       "area": 1.919814160418085e-16,
-      "com": 4.164934720752217e-16,
-      "box": 0.8420388652947624,
+      "com": 4.904050583907664e-16,
+      "box": 0.8391625427015685,
       "boxOut": 0,
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle"
-     ]
+     "warnings": []
     },
     {
      "name": "Wedge",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "Wedge (Part::Wedge): unsupportedObject: Part::Wedge is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle",
-      "unsupportedObject:Wedge",
-      "noFeatures:Wedge"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 1.740104659004327e-15,
+     "diff": {
+      "vol": 1.740104659004327e-15,
+      "area": 1.1065315870562478e-15,
+      "com": 1.9860273225978185e-15,
+      "box": 0.000002754287294237656,
+      "boxOut": 0.000002754287294237656,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "Prism",
      "kind": "part",
      "cls": "EXACT",
      "problem": "",
-     "volDiff": 2.552554914073591e-15,
+     "volDiff": 2.3094544460665822e-15,
      "diff": {
-      "vol": 2.552554914073591e-15,
-      "area": 2.285950015049628e-15,
-      "com": 5.029545063878052e-16,
+      "vol": 2.3094544460665822e-15,
+      "area": 2.0781363773178437e-16,
+      "com": 1.112598875310223e-15,
       "box": 0.000007787989126444205,
       "boxOut": 0.000007786406229115528,
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle"
-     ]
+     "warnings": []
     },
     {
      "name": "Ellipsoid",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "Ellipsoid (Part::Ellipsoid): unsupportedObject: Part::Ellipsoid is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "Ellipsoid (Part::Ellipsoid): unsupportedObject: Ellipsoid is not mapped",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle",
-      "unsupportedObject:Ellipsoid",
-      "noFeatures:Ellipsoid"
+      "unsupportedObject:Ellipsoid"
      ]
     },
     {
      "name": "Plane",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "Plane (Part::Plane): unsupportedObject: Part::Plane is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "Plane (Part::Plane): unsupportedObject: Part::Plane is not mapped; notHeld: the stored shape of Plane cannot be used: the file gives this part as surfaces (a surface model), not as a solid",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Helix",
-      "unsupportedObject:Circle",
       "unsupportedObject:Plane",
-      "noFeatures:Plane"
+      "notHeld:Plane"
      ]
     },
     {
      "name": "Helix",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "Helix (Part::Helix): unsupportedObject: Part::Helix is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "Helix (Part::Helix): unsupportedObject: Part::Helix is not mapped; notHeld: the stored shape of Helix cannot be used: the BRep text holds wire (1 wires, edges or vertices) and no face or solid",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Circle",
       "unsupportedObject:Helix",
-      "noFeatures:Helix"
+      "notHeld:Helix"
      ]
     },
     {
      "name": "Circle",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "Circle (Part::Circle): unsupportedObject: Part::Circle is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "Circle (Part::Circle): unsupportedObject: Part::Circle is not mapped; notHeld: the stored shape of Circle cannot be used: the BRep text holds edge (1 wires, edges or vertices) and no face or solid",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cylinder",
-      "unsupportedObject:CylinderPart",
-      "unsupportedObject:Sphere",
-      "unsupportedObject:Cone",
-      "unsupportedObject:Torus",
-      "unsupportedObject:Wedge",
-      "unsupportedObject:Prism",
-      "unsupportedObject:Ellipsoid",
-      "unsupportedObject:Plane",
-      "unsupportedObject:Helix",
       "unsupportedObject:Circle",
-      "noFeatures:Circle"
+      "notHeld:Circle"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "CylinderPart: CylinderPart (Part::Cylinder): primitiveAngle: a partial cylinder / cone is not mapped; noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "problemA": "Ellipsoid: Ellipsoid (Part::Ellipsoid): unsupportedObject: Ellipsoid is not mapped",
     "change": "Box.Length, Cylinder.Radius, CylinderPart.Angle",
-    "problemB": "CylinderPart: CylinderPart not imported | Wedge: Wedge not imported | Ellipsoid: Ellipsoid not imported | Plane: Plane not imported | Helix: Helix not imported | Circle: Circle not imported"
+    "problemB": "Ellipsoid: Ellipsoid not imported | Plane: Plane not imported | Helix: Helix not imported | Circle: Circle not imported"
    }
   },
   {
    "model": "61_part_boolean",
    "cls": "UNSUPPORTED",
-   "problem": "Cut: Cut (Part::Cut): unsupportedObject: Part::Cut is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": null,
+   "problem": "Section: Section (Part::Section): unsupportedObject: Part::Section is not mapped; notHeld: the stored shape of Section cannot be used: the BRep text holds compound (2 wires, edges or vertices) and no face or solid",
+   "volDiff": 1.4265207907803124e-15,
    "targets": [
     {
      "name": "Cut",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "Cut (Part::Cut): unsupportedObject: Part::Cut is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Cyl2",
-      "unsupportedObject:Fuse",
-      "unsupportedObject:Common",
-      "unsupportedObject:MultiFuse",
-      "unsupportedObject:MultiCommon",
-      "unsupportedObject:Section",
-      "unsupportedObject:Cut",
-      "noFeatures:Cut"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (Box, Cyl);",
+     "volDiff": 1.4265207907803124e-15,
+     "diff": {
+      "vol": 1.4265207907803124e-15,
+      "area": 4.659634696840391e-16,
+      "com": 2.5121479338940403e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "Fuse",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "Fuse (Part::Fuse): unsupportedObject: Part::Fuse is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Cyl2",
-      "unsupportedObject:Cut",
-      "unsupportedObject:Common",
-      "unsupportedObject:MultiFuse",
-      "unsupportedObject:MultiCommon",
-      "unsupportedObject:Section",
-      "unsupportedObject:Fuse",
-      "noFeatures:Fuse"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (Box, Cyl);",
+     "volDiff": 1.195265389198558e-15,
+     "diff": {
+      "vol": 1.195265389198558e-15,
+      "area": 3.275108428459312e-16,
+      "com": 3.076740298213702e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "Common",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "Common (Part::Common): unsupportedObject: Part::Common is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Cyl2",
-      "unsupportedObject:Cut",
-      "unsupportedObject:Fuse",
-      "unsupportedObject:MultiFuse",
-      "unsupportedObject:MultiCommon",
-      "unsupportedObject:Section",
-      "unsupportedObject:Common",
-      "noFeatures:Common"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (Box, Cyl);",
+     "volDiff": 4.020849375084741e-16,
+     "diff": {
+      "vol": 4.020849375084741e-16,
+      "area": 0,
+      "com": 3.552713678800501e-15,
+      "box": 0.009355428620867445,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "MultiFuse",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "MultiFuse (Part::MultiFuse): unsupportedObject: Part::MultiFuse is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Cyl2",
-      "unsupportedObject:Cut",
-      "unsupportedObject:Fuse",
-      "unsupportedObject:Common",
-      "unsupportedObject:MultiCommon",
-      "unsupportedObject:Section",
-      "unsupportedObject:MultiFuse",
-      "noFeatures:MultiFuse"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (Box, Cyl, Cyl2);",
+     "volDiff": 9.792737630601541e-16,
+     "diff": {
+      "vol": 9.792737630601541e-16,
+      "area": 4.827882642325073e-16,
+      "com": 1.8115356374411765e-14,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "MultiCommon",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "MultiCommon (Part::MultiCommon): unsupportedObject: Part::MultiCommon is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Cyl2",
-      "unsupportedObject:Cut",
-      "unsupportedObject:Fuse",
-      "unsupportedObject:Common",
-      "unsupportedObject:MultiFuse",
-      "unsupportedObject:Section",
-      "unsupportedObject:MultiCommon",
-      "noFeatures:MultiCommon"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (Box, Cyl, Cyl2);",
+     "volDiff": 5.626903376002389e-16,
+     "diff": {
+      "vol": 5.626903376002389e-16,
+      "area": 9.327289133986436e-16,
+      "com": 2.5121479338940403e-15,
+      "box": 2.6645352591003757e-15,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "Section",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "Section (Part::Section): unsupportedObject: Part::Section is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "Section (Part::Section): unsupportedObject: Part::Section is not mapped; notHeld: the stored shape of Section cannot be used: the BRep text holds compound (2 wires, edges or vertices) and no face or solid",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Cyl2",
-      "unsupportedObject:Cut",
-      "unsupportedObject:Fuse",
-      "unsupportedObject:Common",
-      "unsupportedObject:MultiFuse",
-      "unsupportedObject:MultiCommon",
       "unsupportedObject:Section",
-      "noFeatures:Section"
+      "notHeld:Section"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "Cut: Cut (Part::Cut): unsupportedObject: Part::Cut is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "problemA": "Section: Section (Part::Section): unsupportedObject: Part::Section is not mapped; notHeld: the stored shape of Section cannot be used: the BRep text holds compound (1 wires, edges or vertices) and no face or solid",
     "change": "Box.Height, Cyl.Radius",
-    "problemB": "Cut: Cut not imported | Fuse: Fuse not imported | Common: Common not imported | MultiFuse: MultiFuse not imported | MultiCommon: MultiCommon not imported | Section: Section not imported"
+    "problemB": "Section: Section not imported"
    }
   },
   {
    "model": "62_part_extrusion",
    "cls": "UNSUPPORTED",
-   "problem": "ExStraight: ExStraight (Part::Extrusion): unsupportedObject: Part::Extrusion is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": null,
+   "problem": "ExHollow: ExHollow (Part::Extrusion): surface: an extrusion that is not a solid is not mapped; notHeld: the stored shape of ExHollow cannot be used: the file gives this part as surfaces (a surface model), not as a solid",
+   "volDiff": 3.0316490059097607e-16,
    "targets": [
     {
      "name": "ExStraight",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ExStraight (Part::Extrusion): unsupportedObject: Part::Extrusion is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:ExTaper",
-      "unsupportedObject:ExSym",
-      "unsupportedObject:ExTwo",
-      "unsupportedObject:ExCustom",
-      "unsupportedObject:ExHollow",
-      "unsupportedObject:ExStraight",
-      "noFeatures:ExStraight"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 3.0316490059097607e-16,
+     "diff": {
+      "vol": 3.0316490059097607e-16,
+      "area": 0,
+      "com": 0,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "ExTaper",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ExTaper (Part::Extrusion): unsupportedObject: Part::Extrusion is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:ExStraight",
-      "unsupportedObject:ExSym",
-      "unsupportedObject:ExTwo",
-      "unsupportedObject:ExCustom",
-      "unsupportedObject:ExHollow",
-      "unsupportedObject:ExTaper",
-      "noFeatures:ExTaper"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 0,
+     "diff": {
+      "vol": 0,
+      "area": 0,
+      "com": 3.66205343881779e-15,
+      "box": 0.0000011754538994077703,
+      "boxOut": 8.311714232434042e-7,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "ExSym",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ExSym (Part::Extrusion): unsupportedObject: Part::Extrusion is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:ExStraight",
-      "unsupportedObject:ExTaper",
-      "unsupportedObject:ExTwo",
-      "unsupportedObject:ExCustom",
-      "unsupportedObject:ExHollow",
-      "unsupportedObject:ExSym",
-      "noFeatures:ExSym"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 3.0316490059097607e-16,
+     "diff": {
+      "vol": 3.0316490059097607e-16,
+      "area": 0,
+      "com": 7.579122514774402e-17,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "ExTwo",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ExTwo (Part::Extrusion): unsupportedObject: Part::Extrusion is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:ExStraight",
-      "unsupportedObject:ExTaper",
-      "unsupportedObject:ExSym",
-      "unsupportedObject:ExCustom",
-      "unsupportedObject:ExHollow",
-      "unsupportedObject:ExTwo",
-      "noFeatures:ExTwo"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 0,
+     "diff": {
+      "vol": 0,
+      "area": 0,
+      "com": 0,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "ExCustom",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ExCustom (Part::Extrusion): unsupportedObject: Part::Extrusion is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:ExStraight",
-      "unsupportedObject:ExTaper",
-      "unsupportedObject:ExSym",
-      "unsupportedObject:ExTwo",
-      "unsupportedObject:ExHollow",
-      "unsupportedObject:ExCustom",
-      "noFeatures:ExCustom"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.1436995702562476e-16,
+     "diff": {
+      "vol": 2.1436995702562476e-16,
+      "area": 2.246482353341514e-16,
+      "com": 3.9968028886505635e-15,
+      "box": 8.881784197001252e-16,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "ExHollow",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "ExHollow (Part::Extrusion): unsupportedObject: Part::Extrusion is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "ExHollow (Part::Extrusion): surface: an extrusion that is not a solid is not mapped; notHeld: the stored shape of ExHollow cannot be used: the file gives this part as surfaces (a surface model), not as a solid",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:ExStraight",
-      "unsupportedObject:ExTaper",
-      "unsupportedObject:ExSym",
-      "unsupportedObject:ExTwo",
-      "unsupportedObject:ExCustom",
-      "unsupportedObject:ExHollow",
-      "noFeatures:ExHollow"
+      "surface:ExHollow",
+      "notHeld:ExHollow"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "ExStraight: ExStraight (Part::Extrusion): unsupportedObject: Part::Extrusion is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "problemA": "ExHollow: ExHollow (Part::Extrusion): surface: an extrusion that is not a solid is not mapped; notHeld: the stored shape of ExHollow cannot be used: the file gives this part as surfaces (a surface model), not as a solid",
     "change": "ExStraight.LengthFwd, ExTaper.TaperAngle",
-    "problemB": "ExStraight: ExStraight not imported | ExTaper: ExTaper not imported | ExSym: ExSym not imported | ExTwo: ExTwo not imported | ExCustom: ExCustom not imported | ExHollow: ExHollow not imported"
+    "problemB": "ExHollow: ExHollow not imported"
    }
   },
   {
    "model": "63_part_revolution",
    "cls": "UNSUPPORTED",
-   "problem": "Rev360: Rev360 (Part::Revolution): unsupportedObject: Part::Revolution is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": null,
+   "problem": "RevShell: RevShell (Part::Revolution): surface: a revolution that is not a solid is not mapped",
+   "volDiff": 6.031274062627114e-16,
    "targets": [
     {
      "name": "Rev360",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "Rev360 (Part::Revolution): unsupportedObject: Part::Revolution is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Rev90",
-      "unsupportedObject:RevShell",
-      "unsupportedObject:Rev360",
-      "noFeatures:Rev360"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 6.031274062627114e-16,
+     "diff": {
+      "vol": 6.031274062627114e-16,
+      "area": 5.654319433712919e-16,
+      "com": 9.348465190379244e-16,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "Rev90",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "Rev90 (Part::Revolution): unsupportedObject: Part::Revolution is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Rev360",
-      "unsupportedObject:RevShell",
-      "unsupportedObject:Rev90",
-      "noFeatures:Rev90"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 1.2062548125254228e-16,
+     "diff": {
+      "vol": 1.2062548125254228e-16,
+      "area": 0,
+      "com": 2.0350724194510405e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "RevShell",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "RevShell (Part::Revolution): unsupportedObject: Part::Revolution is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "RevShell (Part::Revolution): surface: a revolution that is not a solid is not mapped",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Rev360",
-      "unsupportedObject:Rev90",
-      "unsupportedObject:RevShell",
-      "noFeatures:RevShell"
+      "surface:RevShell"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "Rev360: Rev360 (Part::Revolution): unsupportedObject: Part::Revolution is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "problemA": "RevShell: RevShell (Part::Revolution): surface: a revolution that is not a solid is not mapped",
     "change": "Rev90.Angle",
-    "problemB": "Rev360: Rev360 not imported | Rev90: Rev90 not imported | RevShell: RevShell not imported"
+    "problemB": "RevShell: RevShell not imported"
    }
   },
   {
    "model": "64_part_fillet_chamfer",
    "cls": "UNSUPPORTED",
-   "problem": "FilletConst: FilletConst (Part::Fillet): unsupportedObject: Part::Fillet is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": null,
+   "problem": "FilletVar: FilletVar (Part::Fillet): edgeReferences: a rounding that changes along the edge is not mapped",
+   "volDiff": 4.573647191190015e-16,
    "targets": [
     {
      "name": "FilletConst",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "FilletConst (Part::Fillet): unsupportedObject: Part::Fillet is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:BoxA",
-      "unsupportedObject:BoxB",
-      "unsupportedObject:BoxC",
-      "unsupportedObject:BoxD",
-      "unsupportedObject:FilletVar",
-      "unsupportedObject:ChamferEq",
-      "unsupportedObject:ChamferTwo",
-      "unsupportedObject:FilletConst",
-      "noFeatures:FilletConst"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (BoxA);",
+     "volDiff": 4.573647191190015e-16,
+     "diff": {
+      "vol": 4.573647191190015e-16,
+      "area": 4.212971088033643e-16,
+      "com": 1.9860273225978185e-15,
+      "box": 6.280369834735101e-16,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "FilletVar",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "FilletVar (Part::Fillet): unsupportedObject: Part::Fillet is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "FilletVar (Part::Fillet): edgeReferences: a rounding that changes along the edge is not mapped",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:BoxA",
-      "unsupportedObject:BoxB",
-      "unsupportedObject:BoxC",
-      "unsupportedObject:BoxD",
-      "unsupportedObject:FilletConst",
-      "unsupportedObject:ChamferEq",
-      "unsupportedObject:ChamferTwo",
-      "unsupportedObject:FilletVar",
-      "noFeatures:FilletVar"
+      "edgeReferences:FilletVar"
      ]
     },
     {
      "name": "ChamferEq",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ChamferEq (Part::Chamfer): unsupportedObject: Part::Chamfer is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:BoxA",
-      "unsupportedObject:BoxB",
-      "unsupportedObject:BoxC",
-      "unsupportedObject:BoxD",
-      "unsupportedObject:FilletConst",
-      "unsupportedObject:FilletVar",
-      "unsupportedObject:ChamferTwo",
-      "unsupportedObject:ChamferEq",
-      "noFeatures:ChamferEq"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (BoxC);",
+     "volDiff": 1.5208941501219535e-16,
+     "diff": {
+      "vol": 1.5208941501219535e-16,
+      "area": 4.1638110650016665e-16,
+      "com": 3.66205343881779e-15,
+      "box": 3.5035511213743576e-16,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "ChamferTwo",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ChamferTwo (Part::Chamfer): unsupportedObject: Part::Chamfer is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:BoxA",
-      "unsupportedObject:BoxB",
-      "unsupportedObject:BoxC",
-      "unsupportedObject:BoxD",
-      "unsupportedObject:FilletConst",
-      "unsupportedObject:FilletVar",
-      "unsupportedObject:ChamferEq",
-      "unsupportedObject:ChamferTwo",
-      "noFeatures:ChamferTwo"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (BoxD);",
+     "volDiff": 4.570325134537328e-16,
+     "diff": {
+      "vol": 4.570325134537328e-16,
+      "area": 2.0859439047580114e-16,
+      "com": 1.7763568394002505e-15,
+      "box": 3.552713678800501e-15,
+      "boxOut": 3.552713678800501e-15,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "FilletConst: FilletConst (Part::Fillet): unsupportedObject: Part::Fillet is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "b": "NA",
+    "problemA": "FilletVar: FilletVar (Part::Fillet): edgeReferences: a rounding that changes along the edge is not mapped",
     "change": "BoxA.Height, FilletConst.Edges",
-    "problemB": "FilletConst: FilletConst not imported | FilletVar: FilletVar not imported | ChamferEq: ChamferEq not imported | ChamferTwo: ChamferTwo not imported"
+    "problemB": "the importer has no parameter for FilletConst.Edges"
    }
   },
   {
    "model": "65_part_mirror",
-   "cls": "UNSUPPORTED",
-   "problem": "MirrorYZ: MirrorYZ (Part::Mirroring): unsupportedObject: Part::Mirroring is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 9.094947017729285e-16,
    "targets": [
     {
      "name": "MirrorYZ",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "MirrorYZ (Part::Mirroring): unsupportedObject: Part::Mirroring is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:MirrorOblique",
-      "unsupportedObject:MirrorYZ",
-      "noFeatures:MirrorYZ"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (Box);",
+     "volDiff": 9.094947017729285e-16,
+     "diff": {
+      "vol": 9.094947017729285e-16,
+      "area": 5.684341886080803e-16,
+      "com": 0,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "MirrorOblique",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "MirrorOblique (Part::Mirroring): unsupportedObject: Part::Mirroring is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:MirrorYZ",
-      "unsupportedObject:MirrorOblique",
-      "noFeatures:MirrorOblique"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (Box);",
+     "volDiff": 9.094947017729285e-16,
+     "diff": {
+      "vol": 9.094947017729285e-16,
+      "area": 5.684341886080803e-16,
+      "com": 6.466036496704424e-15,
+      "box": 4.869818370658876e-15,
+      "boxOut": 1.7763568394002505e-15,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "MirrorYZ: MirrorYZ (Part::Mirroring): unsupportedObject: Part::Mirroring is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "a": "EXACT",
+    "b": "NA",
+    "problemA": "",
     "change": "Box.Length, MirrorYZ.Base",
-    "problemB": "MirrorYZ: MirrorYZ not imported | MirrorOblique: MirrorOblique not imported"
+    "problemB": "the importer has no parameter for MirrorYZ.Base"
    }
   },
   {
    "model": "66_part_loft",
    "cls": "UNSUPPORTED",
-   "problem": "LoftRuled: LoftRuled (Part::Loft): unsupportedObject: Part::Loft is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": null,
+   "problem": "LoftOpen: LoftOpen (Part::Loft): surface: a loft that is not a solid is not mapped; notHeld: the stored shape of LoftOpen cannot be used: the file gives this part as surfaces (a surface model), not as a solid",
+   "volDiff": 1.2992781453898973e-16,
    "targets": [
     {
      "name": "LoftRuled",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "LoftRuled (Part::Loft): unsupportedObject: Part::Loft is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:LoftOpen",
-      "unsupportedObject:LoftThreeSmooth",
-      "unsupportedObject:LoftRuled",
-      "noFeatures:LoftRuled"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 1.2992781453898973e-16,
+     "diff": {
+      "vol": 1.2992781453898973e-16,
+      "area": 3.139039095007276e-16,
+      "com": 6.102566270965976e-16,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "LoftOpen",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "LoftOpen (Part::Loft): unsupportedObject: Part::Loft is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "LoftOpen (Part::Loft): surface: a loft that is not a solid is not mapped; notHeld: the stored shape of LoftOpen cannot be used: the file gives this part as surfaces (a surface model), not as a solid",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:LoftRuled",
-      "unsupportedObject:LoftThreeSmooth",
-      "unsupportedObject:LoftOpen",
-      "noFeatures:LoftOpen"
+      "surface:LoftOpen",
+      "notHeld:LoftOpen"
      ]
     },
     {
      "name": "LoftThreeSmooth",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "LoftThreeSmooth (Part::Loft): unsupportedObject: Part::Loft is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "LoftThreeSmooth: held as the stored solid (the volume differs by 6.4 %)",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:LoftRuled",
-      "unsupportedObject:LoftOpen",
-      "unsupportedObject:LoftThreeSmooth",
-      "noFeatures:LoftThreeSmooth"
+      "stepDiffers:LoftThreeSmooth"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "LoftRuled: LoftRuled (Part::Loft): unsupportedObject: Part::Loft is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "b": "NA",
+    "problemA": "LoftOpen: LoftOpen (Part::Loft): surface: a loft that is not a solid is not mapped; notHeld: the stored shape of LoftOpen cannot be used: the file gives this part as surfaces (a surface model), not as a solid",
     "change": "B.Placement",
-    "problemB": "LoftRuled: LoftRuled not imported | LoftOpen: LoftOpen not imported | LoftThreeSmooth: LoftThreeSmooth not imported"
+    "problemB": "the importer has no parameter for B.Placement"
    }
   },
   {
    "model": "67_part_sweep",
-   "cls": "UNSUPPORTED",
-   "problem": "SweepLine: SweepLine (Part::Sweep): unsupportedObject: Part::Sweep is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 2.056741820248824e-7,
    "targets": [
     {
      "name": "SweepLine",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "SweepLine (Part::Sweep): unsupportedObject: Part::Sweep is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:SpineHelix",
-      "unsupportedObject:SweepArc",
-      "unsupportedObject:SweepArcFrenet",
-      "unsupportedObject:SweepHelix",
-      "unsupportedObject:SweepLine",
-      "noFeatures:SweepLine"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.680566250056495e-16,
+     "diff": {
+      "vol": 2.680566250056495e-16,
+      "area": 3.655317613713402e-16,
+      "com": 3.787573920096388e-15,
+      "box": 0.012449144140748974,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "SweepArc",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "SweepArc (Part::Sweep): unsupportedObject: Part::Sweep is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:SpineHelix",
-      "unsupportedObject:SweepLine",
-      "unsupportedObject:SweepArcFrenet",
-      "unsupportedObject:SweepHelix",
-      "unsupportedObject:SweepArc",
-      "noFeatures:SweepArc"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.5597522138907804e-16,
+     "diff": {
+      "vol": 2.5597522138907804e-16,
+      "area": 0,
+      "com": 5.083595253572669e-15,
+      "box": 1.8950206067250766,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "SweepArcFrenet",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "SweepArcFrenet (Part::Sweep): unsupportedObject: Part::Sweep is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:SpineHelix",
-      "unsupportedObject:SweepLine",
-      "unsupportedObject:SweepArc",
-      "unsupportedObject:SweepHelix",
-      "unsupportedObject:SweepArcFrenet",
-      "noFeatures:SweepArcFrenet"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.5597522138907804e-16,
+     "diff": {
+      "vol": 2.5597522138907804e-16,
+      "area": 0,
+      "com": 5.083595253572669e-15,
+      "box": 1.8950206067250766,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "SweepHelix",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "SweepHelix (Part::Sweep): unsupportedObject: Part::Sweep is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:SpineHelix",
-      "unsupportedObject:SweepLine",
-      "unsupportedObject:SweepArc",
-      "unsupportedObject:SweepArcFrenet",
-      "unsupportedObject:SweepHelix",
-      "noFeatures:SweepHelix"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 2.056741820248824e-7,
+     "diff": {
+      "vol": 2.056741820248824e-7,
+      "area": 1.3123120089685768e-7,
+      "com": 0.000002627086986064552,
+      "box": 7.3972833715296975,
+      "boxOut": 0,
+      "solids": null,
+      "faces": [
+       4,
+       3
+      ]
+     },
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "SweepLine: SweepLine (Part::Sweep): unsupportedObject: Part::Sweep is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "Profile.Constraints.R",
-    "problemB": "SweepLine: SweepLine not imported | SweepArc: SweepArc not imported | SweepArcFrenet: SweepArcFrenet not imported | SweepHelix: SweepHelix not imported"
+    "problemB": ""
    }
   },
   {
    "model": "68_part_offset",
    "cls": "UNSUPPORTED",
-   "problem": "OffArc: OffArc (Part::Offset): unsupportedObject: Part::Offset is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+   "problem": "OffArc: OffArc (Part::Offset): unsupportedObject: Part::Offset is not mapped",
    "volDiff": null,
    "targets": [
     {
      "name": "OffArc",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "OffArc (Part::Offset): unsupportedObject: Part::Offset is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "OffArc (Part::Offset): unsupportedObject: Part::Offset is not mapped",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:OffInter",
-      "unsupportedObject:OffIn",
-      "unsupportedObject:Off2D",
-      "unsupportedObject:Off2DInter",
-      "unsupportedObject:OffArc",
-      "noFeatures:OffArc"
+      "unsupportedObject:OffArc"
      ]
     },
     {
      "name": "OffInter",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "OffInter (Part::Offset): unsupportedObject: Part::Offset is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "OffInter (Part::Offset): unsupportedObject: Part::Offset is not mapped",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:OffArc",
-      "unsupportedObject:OffIn",
-      "unsupportedObject:Off2D",
-      "unsupportedObject:Off2DInter",
-      "unsupportedObject:OffInter",
-      "noFeatures:OffInter"
+      "unsupportedObject:OffInter"
      ]
     },
     {
      "name": "OffIn",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "OffIn (Part::Offset): unsupportedObject: Part::Offset is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "OffIn (Part::Offset): unsupportedObject: Part::Offset is not mapped",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:OffArc",
-      "unsupportedObject:OffInter",
-      "unsupportedObject:Off2D",
-      "unsupportedObject:Off2DInter",
-      "unsupportedObject:OffIn",
-      "noFeatures:OffIn"
+      "unsupportedObject:OffIn"
      ]
     },
     {
      "name": "Off2D",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "Off2D (Part::Offset2D): unsupportedObject: Part::Offset2D is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "Off2D (Part::Offset2D): unsupportedObject: Part::Offset2D is not mapped; notHeld: the stored shape of Off2D cannot be used: the BRep text holds wire (1 wires, edges or vertices) and no face or solid",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:OffArc",
-      "unsupportedObject:OffInter",
-      "unsupportedObject:OffIn",
-      "unsupportedObject:Off2DInter",
       "unsupportedObject:Off2D",
-      "noFeatures:Off2D"
+      "notHeld:Off2D"
      ]
     },
     {
      "name": "Off2DInter",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "Off2DInter (Part::Offset2D): unsupportedObject: Part::Offset2D is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "Off2DInter (Part::Offset2D): unsupportedObject: Part::Offset2D is not mapped; notHeld: the stored shape of Off2DInter cannot be used: the BRep text holds wire (1 wires, edges or vertices) and no face or solid",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:OffArc",
-      "unsupportedObject:OffInter",
-      "unsupportedObject:OffIn",
-      "unsupportedObject:Off2D",
       "unsupportedObject:Off2DInter",
-      "noFeatures:Off2DInter"
+      "notHeld:Off2DInter"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "OffArc: OffArc (Part::Offset): unsupportedObject: Part::Offset is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "problemA": "OffArc: OffArc (Part::Offset): unsupportedObject: Part::Offset is not mapped",
     "change": "OffInter.Value, Off2D.Value",
     "problemB": "OffArc: OffArc not imported | OffInter: OffInter not imported | OffIn: OffIn not imported | Off2D: Off2D not imported | Off2DInter: Off2DInter not imported"
    }
@@ -4269,64 +4036,60 @@
   {
    "model": "69_part_thickness",
    "cls": "UNSUPPORTED",
-   "problem": "ThickIn: ThickIn (Part::Thickness): unsupportedObject: Part::Thickness is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-   "volDiff": null,
+   "problem": "ThickArc: ThickArc: held as the stored solid (the volume differs by 3.7 %)",
+   "volDiff": 9.593825968068862e-16,
    "targets": [
     {
      "name": "ThickIn",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ThickIn (Part::Thickness): unsupportedObject: Part::Thickness is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:BoxIn",
-      "unsupportedObject:BoxOut",
-      "unsupportedObject:BoxArc",
-      "unsupportedObject:ThickOut",
-      "unsupportedObject:ThickArc",
-      "unsupportedObject:ThickIn",
-      "noFeatures:ThickIn"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (BoxIn);",
+     "volDiff": 0,
+     "diff": {
+      "vol": 0,
+      "area": 1.5833821409695828e-16,
+      "com": 7.377764055609925e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "ThickOut",
      "kind": "part",
-     "cls": "UNSUPPORTED",
-     "problem": "ThickOut (Part::Thickness): unsupportedObject: Part::Thickness is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
-     "volDiff": null,
-     "warnings": [
-      "unsupportedObject:BoxIn",
-      "unsupportedObject:BoxOut",
-      "unsupportedObject:BoxArc",
-      "unsupportedObject:ThickIn",
-      "unsupportedObject:ThickArc",
-      "unsupportedObject:ThickOut",
-      "noFeatures:ThickOut"
-     ]
+     "cls": "EXACT",
+     "problem": "imports features after the Body Tip (BoxOut);",
+     "volDiff": 9.593825968068862e-16,
+     "diff": {
+      "vol": 9.593825968068862e-16,
+      "area": 0,
+      "com": 3.552713678800501e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     },
     {
      "name": "ThickArc",
      "kind": "part",
      "cls": "UNSUPPORTED",
-     "problem": "ThickArc (Part::Thickness): unsupportedObject: Part::Thickness is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+     "problem": "ThickArc: held as the stored solid (the volume differs by 3.7 %)",
      "volDiff": null,
      "warnings": [
-      "unsupportedObject:BoxIn",
-      "unsupportedObject:BoxOut",
-      "unsupportedObject:BoxArc",
-      "unsupportedObject:ThickIn",
-      "unsupportedObject:ThickOut",
-      "unsupportedObject:ThickArc",
-      "noFeatures:ThickArc"
+      "stepDiffers:ThickArc"
      ]
     }
    ],
    "variant": {
     "a": "UNSUPPORTED",
     "b": "UNSUPPORTED",
-    "problemA": "ThickIn: ThickIn (Part::Thickness): unsupportedObject: Part::Thickness is not imported (Part workbench objects other than the primitives are not mapped yet); noFeatures: no PartDesign feature could be mapped (the body may be built from a loft, pipe, binder, Part workbench objects or imported shapes)",
+    "problemA": "ThickArc: ThickArc: held as the stored solid (the volume differs by 3.7 %)",
     "change": "ThickIn.Value",
-    "problemB": "ThickIn: ThickIn not imported | ThickOut: ThickOut not imported | ThickArc: ThickArc not imported"
+    "problemB": "ThickArc: ThickArc held as the stored solid"
    }
   },
   {
@@ -4384,10 +4147,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyA",
-      "bodyPlacement:BodyA"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyB",
@@ -4404,10 +4164,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyB",
-      "bodyPlacement:BodyB"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -4439,12 +4196,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyInSub",
-      "bodyPlacement:BodyInSub",
-      "unsupportedObject:Assembly",
-      "unsupportedObject:SubPart"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyInAsm",
@@ -4461,11 +4213,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyInAsm",
-      "unsupportedObject:Assembly",
-      "unsupportedObject:SubPart"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -4497,13 +4245,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:LinkA",
-      "unsupportedObject:LinkB",
-      "unsupportedObject:LinkC",
-      "unsupportedObject:LinkBox"
-     ]
+     "warnings": []
     }
    ],
    "note": "Part objects not compared in a Body model: Box",
@@ -4536,15 +4278,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Array",
-      "unsupportedObject:Array_i0",
-      "unsupportedObject:Array_i1",
-      "unsupportedObject:Array_i2",
-      "unsupportedObject:Group",
-      "unsupportedObject:InGroup1",
-      "unsupportedObject:InGroup2"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -4576,10 +4310,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Sph"
-     ]
+     "warnings": []
     },
     {
      "name": "Cyl",
@@ -4596,10 +4327,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Sph"
-     ]
+     "warnings": []
     },
     {
      "name": "Sph",
@@ -4616,10 +4344,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -4651,11 +4376,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Unit",
-      "unsupportedObject:Link1",
-      "unsupportedObject:Link2"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -4687,10 +4408,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "bodyPlacement:Body",
-      "unsupportedObject:Part"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -4722,11 +4440,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box",
-      "unsupportedObject:Compound",
-      "unsupportedObject:PlainShape"
-     ]
+     "warnings": []
     }
    ],
    "note": "Part objects not compared in a Body model: Compound, PlainShape",
@@ -4740,28 +4454,34 @@
   },
   {
    "model": "79_whole_shape_pattern",
-   "cls": "UNSUPPORTED",
-   "problem": "Body: Pattern (LinearPattern): pattern: pattern direction X_Axis. (only origin axes and sketch axes through the origin are mapped) or originals not mapped | Mirrored (Mirrored): mirror: mirror plane XZ_Plane. (only origin planes and sketch axes along a coordinate plane are mapped) or originals not mapped",
-   "volDiff": null,
+   "cls": "EXACT",
+   "problem": "",
+   "volDiff": 6.116706382368642e-16,
    "targets": [
     {
      "name": "Body",
      "kind": "body",
-     "cls": "UNSUPPORTED",
-     "problem": "Pattern (LinearPattern): pattern: pattern direction X_Axis. (only origin axes and sketch axes through the origin are mapped) or originals not mapped | Mirrored (Mirrored): mirror: mirror plane XZ_Plane. (only origin planes and sketch axes along a coordinate plane are mapped) or originals not mapped",
-     "volDiff": null,
-     "warnings": [
-      "pattern:Pattern",
-      "mirror:Mirrored"
-     ]
+     "cls": "EXACT",
+     "problem": "",
+     "volDiff": 6.116706382368642e-16,
+     "diff": {
+      "vol": 6.116706382368642e-16,
+      "area": 5.995618869954617e-16,
+      "com": 7.119788393144703e-15,
+      "box": 0,
+      "boxOut": 0,
+      "solids": null,
+      "faces": null
+     },
+     "warnings": []
     }
    ],
    "variant": {
-    "a": "UNSUPPORTED",
-    "b": "UNSUPPORTED",
-    "problemA": "Body: Pattern (LinearPattern): pattern: pattern direction X_Axis. (only origin axes and sketch axes through the origin are mapped) or originals not mapped | Mirrored (Mirrored): mirror: mirror plane XZ_Plane. (only origin planes and sketch axes along a coordinate plane are mapped) or originals not mapped",
+    "a": "EXACT",
+    "b": "EXACT",
+    "problemA": "",
     "change": "Pattern.Occurrences",
-    "problemB": "Body: Pattern,Mirrored not imported"
+    "problemB": ""
    }
   },
   {
@@ -4817,9 +4537,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyBlock"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyPattern",
@@ -4836,9 +4554,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPattern"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyRev",
@@ -4855,9 +4571,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyRev"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -4889,9 +4603,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "unsupportedObject:Box"
-     ]
+     "warnings": []
     }
    ],
    "note": "Part objects not compared in a Body model: Box",
@@ -4925,7 +4637,6 @@
       "faces": null
      },
      "warnings": [
-      "unsupportedObject:Box",
       "expressions:Pad2"
      ]
     }
@@ -4992,9 +4703,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyRev"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyFillet",
@@ -5011,9 +4720,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyFillet"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyHole",
@@ -5030,9 +4737,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyHole"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyThick",
@@ -5049,9 +4754,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyThick"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyChamfer",
@@ -5068,9 +4771,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyChamfer"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyLift",
@@ -5087,9 +4788,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyLift"
-     ]
+     "warnings": []
     }
    ],
    "variant": {
@@ -5153,12 +4852,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:Src",
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Link"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyPat",
@@ -5175,12 +4869,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPat",
-      "unsupportedObject:Box",
-      "unsupportedObject:Cyl",
-      "unsupportedObject:Link"
-     ]
+     "warnings": []
     }
    ],
    "note": "Part objects not compared in a Body model: Box, Cyl",
@@ -5243,16 +4932,14 @@
      "volDiff": 0,
      "diff": {
       "vol": 0,
-      "area": 2.15966267434298e-16,
+      "area": 4.31932534868596e-16,
       "com": 1.9860273225978185e-15,
       "box": 8.812204086439124e-7,
       "boxOut": 8.812204086439124e-7,
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:Body"
-     ]
+     "warnings": []
     },
     {
      "name": "BodyPolar",
@@ -5269,9 +4956,7 @@
       "solids": null,
       "faces": null
      },
-     "warnings": [
-      "multipleBodies:BodyPolar"
-     ]
+     "warnings": []
     }
    ],
    "variant": {

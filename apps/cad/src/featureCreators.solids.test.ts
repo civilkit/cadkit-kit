@@ -36,20 +36,15 @@ describe('creators for dome, split face and offset surface', () => {
     expect(domeOps(ctx({ selection: ['F2.C1', 'F2.C0'] }))).toBeNull();
     expect(one(domeOps(ctx({ selection: ['F2.C1'] })))).toMatchObject({ type: 'dome', face: 'F2.C1', height: 2 });
   });
-  it('dome: offered only for a face bounded by one round outline (the kernel refuses any other with invalidValue)', () => {
+  it('dome: offered for any single picked planar face (round, rectangular, elliptical)', () => {
     const ring = (r: number, n = 24) => Array.from({ length: n + 1 }, (_, i) => [r * Math.cos((2 * Math.PI * i) / n), r * Math.sin((2 * Math.PI * i) / n), 5]);
     const edge = (key: string, face: string, pts: number[][]) => ({ key, faces: [face, 'F2.C9'], pts });
     expect(one(domeOps(ctx({ selection: ['F2.C1'], edges: [edge('e', 'F2.C1', ring(10))] })))).toMatchObject({ type: 'dome' });
-    // a rectangle: four edges, so refused (the button is off)
     const rect = [[0, 0, 5], [40, 0, 5], [40, 25, 5], [0, 25, 5]];
     const four = rect.map((p, i) => edge('r' + i, 'F2.C1', [p, rect[(i + 1) % 4]]));
-    expect(domeOps(ctx({ selection: ['F2.C1'], edges: four }))).toBeNull();
-    // one closed outline that is not a circle (an ellipse)
+    expect(one(domeOps(ctx({ selection: ['F2.C1'], edges: four })))).toMatchObject({ type: 'dome' });
     const ell = ring(10).map(([x, y, z]) => [x * 2, y, z]);
-    expect(domeOps(ctx({ selection: ['F2.C1'], edges: [edge('e', 'F2.C1', ell)] }))).toBeNull();
-    // an open arc is not a closed outline either
-    expect(domeOps(ctx({ selection: ['F2.C1'], edges: [edge('e', 'F2.C1', ring(10).slice(0, 12))] }))).toBeNull();
-    // no edge data for the face: not judged
+    expect(one(domeOps(ctx({ selection: ['F2.C1'], edges: [edge('e', 'F2.C1', ell)] })))).toMatchObject({ type: 'dome' });
     expect(one(domeOps(ctx({ selection: ['F2.C1'], edges: [] })))).toMatchObject({ type: 'dome' });
   });
   it('lip joint: widths in millimetres on a solid body, a share of the wall after a Shell', () => {

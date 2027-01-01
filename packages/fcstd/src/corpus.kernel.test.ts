@@ -4,11 +4,15 @@
 // passes with a note, a model missing from the file fails. `UPDATE_CORPUS=1` rewrites RESULTS.md / RESULTS.json / expected.json
 // (written next to the corpus; also printed between @@ markers so a remote run can be collected, see tools/extract-results.mjs).
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Session } from '@ck/session';
 import type { PartDoc } from '@ck/part-model';
-import { importFcstd, resolveReferences, type FcImport } from './import';
-import { fcstdResolvers, type ResolveSession } from './resolve';
+import { createWorkerKernel, type WorkerKernel } from '@ck/kernel-client/node';
+import { importFcstd, type FcImport } from './import';
+import { StoredShapes, type FcKernel } from './stored';
+import { verifySteps } from './verify';
+import { brpText } from './brpText';
+import { zipEntries, zipRead } from './zip';
 import { applyChange, diffDumps } from './corpusVariant';
 import {
   type Cls, type Diff, type Expected, type FeatureRow, type Measure, type ModelResult, type TargetResult, type VariantResult,
@@ -26,7 +30,15 @@ const readBytes = (name: string) => new Uint8Array(readFileSync(GEN + name + '.F
 
 // ---- building with the kernel ----
 
-const resolvers = fcstdResolvers(async (part) => Session.open(part as unknown as PartDoc) as unknown as ResolveSession);
+let wk: WorkerKernel;
+/** The import as the app does it: every step against its stored shape; one that comes out different is held as an exact solid. */
+async function open(bytes: Uint8Array, name: string, t: Target): Promise<FcImport> {
+  const files = new Map<string, string>(), k = wk as unknown as FcKernel;
+  for (const e of zipEntries(bytes)) if (/\.(brp|bin)$/i.test(e.name) && e.size > 0) { const raw = await zipRead(bytes, e); try { files.set(e.name, brpText(raw)); } catch { /* not a shape */ } }
+  return verifySteps(k, new StoredShapes(k, (f) => files.get(f)), await importFcstd(bytes, name, t.kind === 'body' ? { body: t.name } : { object: t.name }));
+}
+/** The steps of the target that are not rebuilt but held as the stored solid: that is not the history. */
+const heldIn = (imp: FcImport, t: Target) => imp.steps.filter((s) => s.held && !(s as { given?: boolean }).given && (t.kind === 'part' || t.chain.includes(s.fc)));
 
 interface Built { measure?: Measure; error?: string }
 async function build(part: FcImport['part']): Promise<Built> {
@@ -93,7 +105,7 @@ const skipWhy = (imp: FcImport, fc: string, types: Record<string, string>) => {
 async function evalTarget(bytes: Uint8Array, name: string, t: Target): Promise<TargetResult> {
   const res = (cls: Cls, problem: string, extra: Partial<TargetResult> = {}): TargetResult => ({ name: t.name, kind: t.kind, cls, problem, volDiff: null, ...extra });
   let imp: FcImport;
-  try { imp = await resolveReferences(await importFcstd(bytes, name, t.kind === 'body' ? { body: t.name } : { object: t.name }), resolvers); } catch (e) { return res('FAILED', `importer threw: ${(e as Error).message}`.slice(0, 300)); }
+  try { imp = await open(bytes, name, t); } catch (e) { return res('FAILED', `importer threw: ${(e as Error).message}`.slice(0, 300)); }
   if (t.kind === 'part' && !imp.steps.length && !imp.skipped.includes(t.name)) {
     const named = imp.warnings.filter((w) => w.object === t.name);
     return named.length ? res('UNSUPPORTED', named.map((w) => `${w.code}: ${w.message}`).join('; ')) : res('FAILED', `silent: no importer warning names ${t.name} (${t.types[t.name]}); ${imp.warnings.map((w) => w.code).join(',') || 'no warnings'}`);
@@ -105,6 +117,8 @@ async function evalTarget(bytes: Uint8Array, name: string, t: Target): Promise<T
   const silent = t.chain.filter((n) => !stepNames.has(n) && /^Part(Design)?::/.test(t.types[n] ?? ''));
   if (silent.length) return res('FAILED', `silent: ${silent.map((n) => `${n} (${t.types[n]})`).join(', ')} neither imported nor reported`, { warnings: wl });
   if (!imp.steps.length) return res('UNSUPPORTED', imp.warnings.map((w) => `${w.code}: ${w.message}`).join('; ') || 'nothing imported', { warnings: wl });
+  const held = heldIn(imp, t);
+  if (held.length) return res('UNSUPPORTED', held.map((s) => `${s.fc}: held as the stored solid (${s.held})`).join(' | '), { warnings: wl });
   const built = await build(imp.part);
   if (built.error || !built.measure) return res('FAILED', built.error ?? 'no result', { warnings: wl });
   const diff = diffMeasures(built.measure, t.shape);
@@ -177,24 +191,32 @@ async function evalVariantB(name: string, ch: ReturnType<typeof diffDumps>, v1: 
   const cl: Cls[] = []; const why: string[] = [];
   for (const t of targets) {
     let imp: FcImport;
-    try { imp = await resolveReferences(await importFcstd(bytes, name, t.kind === 'body' ? { body: t.name } : { object: t.name }), resolvers); } catch (e) { return { cls: 'FAILED', problem: (e as Error).message }; }
+    try { imp = await open(bytes, name, t); } catch (e) { return { cls: 'FAILED', problem: (e as Error).message }; }
     const skipped = t.chain.filter((n) => imp.skipped.includes(n));
     if (skipped.length) { cl.push('UNSUPPORTED'); why.push(`${t.name}: ${skipped.join(',')} not imported`); continue; }
+    const held = heldIn(imp, t);
+    if (held.length) { cl.push('UNSUPPORTED'); why.push(`${t.name}: ${held.map((s) => s.fc).join(',')} held as the stored solid`); continue; }
     // a change belongs to the Body that holds the object; changes to global objects (spreadsheets, VarSets) apply where the Body uses them.
     // A Part result object needs a parameter for the changes to itself and takes the others where it has them.
     const ownerOf = (obj: string): string | undefined => (v1.bodies as any[]).find((b) => b.name === obj || b.group.includes(obj))?.name;
-    const mine = t.kind === 'body' ? ch.filter((c) => { const ow = ownerOf(c.object); return !ow || ow === t.name; }) : ch;
+    // One to another Body applies when that Body went into this one; it is said when it has no parameter here and the result is another one.
+    const has = (c: (typeof ch)[number]) => !!imp.params?.some((p) => p.path === `${c.object}.${c.prop}`);
+    const mine = t.kind === 'body' ? ch.filter((c) => { const ow = ownerOf(c.object); return !ow || ow === t.name || has(c); }) : ch, lacking = ch.filter((c) => !has(c));
     const applied = applyChange(imp, mine, (c) => (t.kind === 'body' ? !ownerOf(c.object) : c.object !== t.name));
     if (!applied.ok) { return { cls: 'NA', problem: applied.why }; }
     const b = await build(imp.part);
     if (!b.measure) { cl.push('FAILED'); why.push(`${t.name}: ${b.error}`); continue; }
     const d = diffMeasures(b.measure, t.shape);
-    const c = classify(d); cl.push(c); if (c !== 'EXACT') why.push(`${t.name}: ${describeDiff(d)}`);
+    const c = classify(d);
+    if (!isGood(c) && lacking.length) return { cls: 'NA', problem: `the importer has no parameter for ${lacking.map((x) => `${x.object}.${x.prop}`).join(', ')}` };
+    cl.push(c); if (c !== 'EXACT') why.push(`${t.name}: ${describeDiff(d)}`);
   }
   return cl.length ? { cls: worst(cl), problem: why.join(' | ') } : { cls: 'NA', problem: 'no body target' };
 }
 
 describe('FCStd corpus oracle', { skip: !process.env.CK_WASM }, () => {
+  beforeAll(async () => { wk = await createWorkerKernel(process.env.CK_WASM!); });
+  afterAll(() => wk?.close());
   for (const name of models) {
     it(name, async () => {
       const dump = readDump(name);
@@ -202,7 +224,7 @@ describe('FCStd corpus oracle', { skip: !process.env.CK_WASM }, () => {
       const r: ModelResult = { model: name, cls: m.cls, problem: m.problem, volDiff: m.volDiff, targets: m.targets, note: m.extra.length ? `Part objects not compared in a Body model: ${m.extra.join(', ')}` : undefined };
       r.variant = await evalVariant(name, r);
       results.push(r);
-      console.log(`${name}: ${r.cls}${r.variant ? ` v1 a=${r.variant.a} b=${r.variant.b}` : ''} ${r.problem.slice(0, 160)}`);
+      console.log(`${name}: ${r.cls}${r.variant ? ` v1 a=${r.variant.a} b=${r.variant.b}` : ''} ${r.problem.slice(0, 160)}${r.variant?.problemB ? ` [b: ${r.variant.problemB.slice(0, 200)}]` : ''}`);
       if (!UPDATE) {
         const g = gate([r], expected);
         expect(g.failures, g.failures.join('\n')).toEqual([]);

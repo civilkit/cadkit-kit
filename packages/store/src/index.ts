@@ -46,6 +46,10 @@ export interface Workspace {
   commandBar: boolean;
   drawerOpen: boolean;
   handles: boolean;                        // direct-manipulation handles on the canvas (arrows and dots to drag)
+  /** Pull any flat face with a live picture of the whole part (docs/live-pull-app.md); unset = on. */
+  livePull?: boolean;
+  /** A small counter of the frames shown while a face is pulled; unset = off. */
+  frameMeter?: boolean;
   opacity: number;                         // 0.15..1, floating panels
   blur: number;                            // px
   lineWidth: number;                       // px, thickness of the hover and selection highlight lines (1..8)
@@ -76,7 +80,7 @@ export function sanitizeWorkspace(raw: unknown, base: Workspace = DEFAULT_WORKSP
   pick('leftPanel', ['docked', 'floating', 'hidden'] as const);
   pick('rightPanel', ['off', 'docked', 'floating'] as const);
   pick('toolLabels', ['icons', 'icons-and-text'] as const);
-  for (const k of ['leftTabs', 'leftCollapsed', 'toolRail', 'sketchPalette', 'selectionBar', 'selectionStrip', 'commandBar', 'drawerOpen', 'handles'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
+  for (const k of ['leftTabs', 'leftCollapsed', 'toolRail', 'sketchPalette', 'selectionBar', 'selectionStrip', 'commandBar', 'drawerOpen', 'handles', 'livePull', 'frameMeter'] as const) if (typeof r[k] === 'boolean') out[k] = r[k] as boolean;
   if (typeof r.opacity === 'number' && Number.isFinite(r.opacity)) out.opacity = Math.min(1, Math.max(0.15, r.opacity));
   if (typeof r.blur === 'number' && Number.isFinite(r.blur)) out.blur = Math.min(30, Math.max(0, r.blur));
   if (typeof r.lineWidth === 'number' && Number.isFinite(r.lineWidth)) out.lineWidth = Math.min(8, Math.max(1, r.lineWidth));

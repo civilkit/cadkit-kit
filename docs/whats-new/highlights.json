@@ -1,4 +1,26 @@
 {
+  "0.8.72": [
+    {
+      "id": "boss-round",
+      "title": "Rounds end cleanly on a boss",
+      "blurb": "A round or chamfer that runs into a round or drafted boss now ends on its wall, where it could cut a slot out of it."
+    },
+    {
+      "id": "freecad-import",
+      "title": "Open FreeCAD files",
+      "blurb": "An .FCStd file opens with its history where it can be rebuilt, and you can edit its steps."
+    },
+    {
+      "id": "freecad-variables",
+      "title": "FreeCAD spreadsheets become variables",
+      "blurb": "Named spreadsheet values come in as variables: change one and the part follows."
+    },
+    {
+      "id": "dome-shapes",
+      "title": "Domes on more faces",
+      "blurb": "A dome on a rectangle or other outline, smooth to the sides, or reversed into a dish."
+    }
+  ],
   "0.8.71": [
     {
       "id": "stress-loads",
@@ -9,6 +31,11 @@
       "id": "physics-bounce",
       "title": "Physics in the Motion tab",
       "blurb": "Drop, bounce and collide the parts of an assembly, or drive a mated mechanism with a motor."
+    },
+    {
+      "id": "physics-hinge",
+      "title": "Drive a hinge and bake the run",
+      "blurb": "The physics motor swings a door to its Limits stop. Bake the run into a motion study, then scrub or play it."
     },
     {
       "id": "render-part-look",

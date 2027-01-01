@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pull any face</title>
+<meta name="claude:search" content="A CadKit try-out page: pick one of twelve 3D parts, grab a flat face and pull it. The part follows live, the number in its history that owns the face changes, and a frame counter shows how smooth it is. A switch shows how the same drag feels with a full rebuild each time. Also: push-pull CAD demo, direct editing, parametric model.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Pull any face</h1>
+    <div class="modes" role="radiogroup" aria-label="How the part follows">
+      <button type="button" role="radio" id="mode-live" aria-checked="true">Live</button>
+      <button type="button" role="radio" id="mode-today" aria-checked="false">Today</button>
+    </div>
+  </header>
+  <nav id="parts" aria-label="Parts"></nav>
+  <main>
+    <div id="stage">
+    <div id="hint" role="status">Loading the part</div>
+    <div id="view">
+      <div id="wait" hidden><div class="bar"><i></i></div><span>Loading the CAD kernel</span></div>
+    </div>
+    <div class="band">
+      <div class="ways">
+        <div id="choice" hidden>
+          <span id="choice-word">This moves</span>
+          <div role="radiogroup" aria-labelledby="choice-word">
+            <button type="button" role="radio" id="choice-all">All</button>
+            <button type="button" role="radio" id="choice-one">Only this one</button>
+          </div>
+        </div>
+        <div id="row" hidden>
+          <span id="row-word">Row</span>
+          <div id="row-ways" role="radiogroup" aria-labelledby="row-word"></div>
+        </div>
+        <div id="plans" role="radiogroup" aria-label="What the pull changes" hidden></div>
+      </div>
+      <div class="tools">
+        <button type="button" id="undo" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3.5 7.5 7 11M3.5 7.5H12a4.5 4.5 0 0 1 0 9H8"/></svg><span>Undo</span></button>
+        <button type="button" id="redo" disabled><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4l3.5 3.5L13 11M16.5 7.5H8a4.5 4.5 0 0 0 0 9h4"/></svg><span>Redo</span></button>
+        <button type="button" id="fit"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg><span>Fit view</span></button>
+      </div>
+    </div>
+    </div>
+    <aside>
+      <section id="meter" aria-label="Frame counter">
+        <div class="figures">
+          <p><b id="m-shown">0</b><span>frames shown</span></p>
+          <p><b id="m-share">&ndash;</b><span>within 16.7 ms</span></p>
+          <p><b id="m-typ">&ndash;</b><span>typical frame</span></p>
+        </div>
+        <svg id="m-bars" role="img" aria-label="Time of the last 60 frames" preserveAspectRatio="none"></svg>
+        <p id="m-note">Pull a face to start counting.</p>
+      </section>
+      <section id="history" aria-label="History">
+        <h2>History <span id="part-name"></span></h2>
+        <ol id="rows"></ol>
+        <p id="check"></p>
+      </section>
+    </aside>
+  </main>
+</div>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

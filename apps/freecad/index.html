@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open FreeCAD files</title>
+<meta name="description" content="Drop FreeCAD files or a whole folder. Each part opens in the browser with its history where it can be rebuilt, and as an exact solid where it cannot. Nothing is uploaded.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Open FreeCAD files</h1>
+    <div class="acts" id="add-more" hidden>
+      <button type="button" data-add="files">Add files</button>
+      <button type="button" data-add="folder">Add a folder</button>
+    </div>
+  </header>
+  <main id="start">
+    <div class="drop">
+      <h2 id="invite">Drop FreeCAD files or a folder here</h2>
+      <p>Each part opens with its history, so you can change its sizes. Where a step cannot be rebuilt, you get the exact solid and the reason.</p>
+      <div class="acts">
+        <button type="button" class="main" data-add="files">Choose files</button>
+        <button type="button" data-add="folder">Choose a folder</button>
+        <button type="button" id="example">Try an example</button>
+      </div>
+      <p class="quiet">Your files stay on this device. Nothing is uploaded.</p>
+    </div>
+  </main>
+  <main id="list" hidden>
+    <div class="count">
+      <p id="count" role="status"></p>
+      <div class="bar" id="bar"><i></i></div>
+      <div id="filter" role="group" aria-label="Show"></div>
+    </div>
+    <ul id="grid"></ul>
+    <p id="none" hidden>No part with this result.</p>
+  </main>
+</div>
+<div id="over" hidden><span>Drop to open</span></div>
+<dialog id="part" aria-labelledby="p-name">
+  <header>
+    <div class="who"><h2 id="p-name"></h2><p id="p-kind"></p></div>
+    <button type="button" id="p-close">Close</button>
+  </header>
+  <div class="split">
+    <div id="stage">
+      <div id="view"></div>
+      <p id="p-say" role="status"></p>
+      <button type="button" id="p-fit">Fit view</button>
+    </div>
+    <aside>
+      <div id="p-why"></div>
+      <button type="button" id="p-long" hidden>Rebuild the history without a time limit</button>
+      <section id="sizes"><h3>Sizes</h3><div id="p-sizes"></div></section>
+      <section id="steps"><h3>History</h3><ol id="p-steps"></ol></section>
+      <div class="foot">
+        <button type="button" id="p-reset" disabled>Back to the file's sizes</button>
+        <button type="button" id="p-save">Save as CadKit part</button>
+      </div>
+    </aside>
+  </div>
+</dialog>
+<input type="file" id="pick-files" accept=".fcstd,.FCStd" multiple hidden>
+<input type="file" id="pick-folder" webkitdirectory multiple hidden>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

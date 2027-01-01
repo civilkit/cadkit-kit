@@ -150,6 +150,11 @@ describe('the longer progress line', () => {
     expect(k.label).toContain('files.sldprt.rebuildingNamed'); expect(k.fraction).toBe(0.25);
     expect(importLine(t, { ...imp, phase: 'building', sldprt: true }, st({ done: 3, total: 12, quietMs: 20000 })).label).toContain('app.progress.quiet');
   });
+  it('the FreeCAD import line names its step, then counts the rebuild', () => {
+    const imp = { name: 'a.FCStd', done: 0, total: 0, phase: 'reading' as const };
+    for (const [stage, key] of [[true, 'reading'], ['history', 'history'], ['checking', 'checking'], ['solid', 'solid']] as const) expect(importLine(t, { ...imp, freecad: stage }, null)).toEqual({ label: `files.fcstd.${key}{"name":"a.FCStd"}`, fraction: null });
+    expect(importLine(t, { ...imp, phase: 'building', freecad: true }, st({ done: 3, total: 12, name: 'Pad' })).fraction).toBe(0.25);
+  });
   it('the import line says so when the count has stood still for the quiet time, in reading and in rebuilding', () => {
     const imp = { name: 'a.sc', done: 40, total: 160 };
     expect(importLine(t, { ...imp, phase: 'reading' }, st({ done: 40, total: 160, quietMs: 20000 })).label).toContain('app.progress.quiet{"ago":"0:20"}');

@@ -3,6 +3,7 @@ import { render, cleanup } from '@testing-library/preact';
 import type { MotionDoc } from '@kit/motion';
 import { createPhysicsWorld } from '@kit/physics';
 import { MotionTimeline } from './MotionTimeline';
+import { motionCommands, type MotionActions } from './motionCommands';
 import { createMotionStore } from './store';
 
 afterEach(cleanup);
@@ -116,5 +117,69 @@ describe('bakePhysicsStudy (hand-worked free-fall + timeline playback)', () => {
     const expectedDzMm = -0.5 * 9.81 * 0.4 * 0.4 * 1000; // -784.8 mm
     expect(dzEndMm).toBeGreaterThan(expectedDzMm - 25);
     expect(dzEndMm).toBeLessThan(expectedDzMm + 25);
+  });
+
+  it('blocks Key, double-click keying, Auto key, and the ribbon Key command on a baked physics study so the baked motion is preserved', async () => {
+    const frames = [
+      new Map([['partA', { r: [0, 0, 0, 1] as [number, number, number, number], t: [0, 0, 0] as [number, number, number] }]]),
+      new Map([['partA', { r: [0, 0, 0, 1] as [number, number, number, number], t: [0, 0, -50] as [number, number, number] }]]),
+    ];
+    const driver = { mate: 'M1', kind: 'angle' as const, unit: 'deg' as const, value: 0, min: 0, max: 110 };
+    const solveSpy = vi.fn(async () => ({ drivers: [driver], poses: [] }));
+    const store = createMotionStore();
+    const attach = (motion: unknown) => {
+      store.attach({
+        docKey: 'doc-bake-key',
+        kernel: 'test-kernel',
+        features: [],
+        motion,
+        solve: solveSpy,
+        sweep: async () => ({ driver: 'M1', from: 0, to: 110, reached: 110, stop: { reason: 'range', value: 110 }, startContacts: [], posesSolved: 1 }),
+        components: () => [{ id: 'partA' }],
+        bodyMeshes: () => ({ partA: boxMesh(0) }),
+        nameOf: (id) => id,
+        show: () => {},
+        copyToLimits: async () => null,
+        save: (m) => attach(m),
+        clip: dummyClip,
+      });
+    };
+    attach(undefined);
+    store.drivers.value = [driver];
+
+    const study = store.bakePhysicsStudy('Baked hinge', 0.5, frames);
+    expect(study).not.toBeNull();
+    solveSpy.mockClear();
+
+    // A baked run has no slider values of its own: no Key row (it would read the slider, not the baked angle), no
+    // "collisions were not checked" line and no live collision switch.
+    const tl = render(<MotionTimeline store={store} embedded hasClip />);
+    expect(tl.container.querySelector('.mtl-key')).toBeNull();
+    expect(tl.container.textContent).not.toMatch(/not checked/i);
+    expect((tl.container.querySelector('[data-collide]') as HTMLInputElement | null)).toBeNull();
+    expect(tl.container.querySelector('[data-baked]')!.textContent).toMatch(/collision check does not apply/i);
+    tl.unmount();
+
+    // Store-level addKey, addKeyAt, and Auto key must all be no-ops and preserve the baked frames.
+    store.addKey('M1');
+    store.addKeyAt('M1', 0.25);
+    store.setAutoKey(true);
+    store.keyFromSlider('M1', 45, 0);
+    expect(store.study()!.tracks).toEqual([]);
+    expect(store.study()!.source).toBe('physics');
+    const built = await store.build();
+    expect(built).not.toBeNull();
+    expect(built!.deltas[1]!.get('partA')!.t[2]).toBe(-50);
+    expect(solveSpy).not.toHaveBeenCalled();
+
+    // Ribbon motion-key command respects canKey=false on a baked study.
+    const no = () => false;
+    const cmds = motionCommands({
+      open() {}, hasDocument: () => true, hasDrivers: () => true, hasStudy: () => true,
+      canKey: () => store.study()?.source !== 'physics',
+      isPlaying: no, isAutoKey: no, toggleAutoKey() {}, findLimits() {}, newStudy() {}, keyAll() {}, togglePlay() {}, exportClip() {},
+    } as MotionActions);
+    const keyCmd = cmds.find((c) => c.id === 'motion-key')!;
+    expect(keyCmd.enabled!()).toBe(false);
   });
 });

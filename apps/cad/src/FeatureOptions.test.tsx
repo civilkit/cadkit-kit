@@ -1025,3 +1025,67 @@ describe('fillet options: radius points', () => {
     expect(m.q('points')).toBeNull();
   });
 });
+
+describe('dome and held-edge options', () => {
+  const DOME = { type: 'dome', id: 'F3', face: 'F2.C1', height: 4 };
+  const EDGE = { faces: ['F2.C1', 'F2.S.e1'], at: [10, 0, 5] };
+  const mountWith = async (feature: Wire, actions: Record<string, unknown>) => {
+    const drafts: Wire[] = [];
+    const r = render(<FeatureEditor feature={feature} onDraft={(d) => drafts.push(d)} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, null, actions as never)} />);
+    await new Promise((res) => setTimeout(res, 600));
+    const q = (path: string) => r.container.querySelector(`[data-path="${path}"]`) as HTMLElement | null;
+    const shapes = () => [...q('domeShape')!.querySelectorAll('option')].map((o) => o.textContent);
+    const pick = (v: string) => fireEvent.change(q('domeShape')!.querySelector('select')!, { target: { value: v } });
+    return { ...r, drafts, q, shapes, pick };
+  };
+  it('a round face offers the spherical cap or elliptical, and no option the kernel would ignore', async () => {
+    const m = await mountWith(DOME, { roundFace: async () => true });
+    expect(m.shapes()).toEqual(['Spherical cap', 'Elliptical']);
+    expect(m.q('tangent')).toBeNull();
+    expect(m.q('flip')).toBeNull();
+    m.pick('elliptical');
+    expect(m.drafts.at(-1)).toMatchObject({ elliptical: true });
+  });
+  it('another face offers automatic, elliptical or smooth, with tangent and reverse', async () => {
+    const m = await mountWith(DOME, { roundFace: async () => false });
+    expect(m.shapes()).toEqual(['Automatic', 'Elliptical', 'Smooth']);
+    expect(m.q('tangent')).not.toBeNull();
+    expect(m.q('flip')).not.toBeNull();
+    m.pick('smooth');
+    expect(m.drafts.at(-1)).toMatchObject({ elliptical: false });
+  });
+  it('elliptical hides tangent and reverse (the kernel ignores one and refuses the other), and clears reverse', async () => {
+    const m = await mountWith({ ...DOME, flip: true }, { roundFace: async () => false });
+    m.pick('elliptical');
+    expect(m.drafts.at(-1)!.flip).toBeUndefined();
+    expect(m.q('tangent')).toBeNull();
+    expect(m.q('flip')).toBeNull();
+  });
+  it('says dish for a negative height or reverse, and cap for both together (they cancel)', async () => {
+    const note = async (f: Wire) => { const m = await mountWith(f, { roundFace: async () => false }); const t = m.container.querySelector('[data-note="dome-kind"]')!.textContent; cleanup(); return t; };
+    const cap = await note(DOME);
+    const dish = await note({ ...DOME, flip: true });
+    expect(dish).not.toBe(cap);
+    expect(await note({ ...DOME, height: -4 })).toBe(dish);
+    expect(await note({ ...DOME, height: -4, flip: true })).toBe(cap);
+  });
+  it('says why an elliptical dome cannot go down, and has a help text', async () => {
+    const m = await mountWith({ ...DOME, height: -4, elliptical: true }, { roundFace: async () => true });
+    expect(m.container.querySelector('[data-note="dome-kind"]')!.textContent).toBe('An elliptical dome only rises: use a height above 0, or another shape.');
+    expect(m.container.querySelector('[data-section="dome"]')!.innerHTML).toContain('?');
+  });
+  it('holding the edge is offered only where the kernel reports a largest smooth radius (or it is already on)', async () => {
+    const fillet = { type: 'fillet', id: 'F3', radius: 2, edges: [EDGE] };
+    const yes = await mountWith(fillet, { blendOptions: async () => ({ largestSmoothRadius: 10, fillet: { circular: { ok: true } } }) });
+    expect(yes.q('holdEdge')).not.toBeNull();
+    expect(yes.container.textContent).toContain('10');
+    fireEvent.click(yes.q('holdEdge')!.querySelector('input')!);
+    expect(yes.drafts.at(-1)).toMatchObject({ holdEdge: true });
+    cleanup();
+    const no = await mountWith(fillet, { blendOptions: async () => ({ fillet: { circular: { ok: true } } }) });
+    expect(no.q('holdEdge')).toBeNull();
+    cleanup();
+    const already = await mountWith({ ...fillet, holdEdge: true }, { blendOptions: async () => ({ fillet: { circular: { ok: true } } }) });
+    expect(already.q('holdEdge')).not.toBeNull();
+  });
+});

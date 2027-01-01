@@ -82,9 +82,9 @@ export function SettingsDialog(p: {
     choose(next);
     setTimeout(() => document.getElementById('settab-' + next)?.focus(), 0);
   };
-  const check = (key: 'leftTabs' | 'toolRail' | 'sketchPalette' | 'selectionBar' | 'selectionStrip' | 'drawerOpen' | 'handles') => (
+  const check = (key: 'leftTabs' | 'toolRail' | 'sketchPalette' | 'selectionBar' | 'selectionStrip' | 'drawerOpen' | 'handles', on = w[key] !== false) => (
     <label class="set-row">
-      <input type="checkbox" checked={w[key] !== false} onChange={(e) => p.onChange({ [key]: (e.currentTarget as HTMLInputElement).checked })} />
+      <input type="checkbox" checked={on} onChange={(e) => p.onChange({ [key]: (e.currentTarget as HTMLInputElement).checked })} />
       <span>{t('settings.' + key)}</span>
     </label>
   );

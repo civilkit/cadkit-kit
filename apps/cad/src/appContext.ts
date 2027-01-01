@@ -61,7 +61,7 @@ import { applyTheme, asTheme, type Theme } from './theme';
 import { startAccent } from './accentColour';
 import { loadIconSet, chooseIconSet } from './iconSetPref';
 import { t } from './i18n';
-import { importLine, type SldprtStage, progress, progressFraction, progressText, startProgress } from './regenProfile';
+import { importLine, type FcstdStage, type SldprtStage, progress, progressFraction, progressText, startProgress } from './regenProfile';
 import { withKernelProgress } from './kernelProgress';
 import { makeThumbRenderer } from './library/renderThumb';
 import { cacheSize, clearOnlineCache, library as onlineLibrary, online, setOnlineEnabled, startOnlineTextures } from './onlineRuntime';
@@ -115,7 +115,7 @@ export const files = new FileManager(platform, browserKV());
 /** The line the busy overlay shows instead of "Rebuilding model" while an export cuts knurl grooves. */
 export const busyNote = signal<string | null>(null);
 
-export const importing = signal<{ name: string; /** epoch ms the import began: one clock for reading and rebuilding */ startedAt: number; done: number; total: number; abort: () => void; /** 'reading' while the importer works, 'building' while the finished part is loaded into the kernel (it cannot be stopped) */ phase?: 'reading' | 'building'; /** a SolidWorks import: the kernel's step (no Cancel, no count) */ sldprt?: SldprtStage | true } | null>(null);
+export const importing = signal<{ name: string; /** epoch ms the import began: one clock for reading and rebuilding */ startedAt: number; done: number; total: number; abort: () => void; /** 'reading' while the importer works, 'building' while the finished part is loaded into the kernel (it cannot be stopped) */ phase?: 'reading' | 'building'; /** a SolidWorks import: the kernel's step (no Cancel, no count) */ sldprt?: SldprtStage | true; /** a FreeCAD import: its step (no Cancel, no count) */ freecad?: FcstdStage | true } | null>(null);
 
 /** This tab's own autosave slot: tabs on one origin no longer overwrite each other's backup. */
 export const tabId = newTabId();

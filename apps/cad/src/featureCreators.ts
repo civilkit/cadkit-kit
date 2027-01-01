@@ -259,10 +259,10 @@ export function boundingSolidOps(c: Ctx): EditOp[] | null {
   const bodies = [...seen.values()].map(bodyRefOf);
   return [{ op: 'add', feature: { type: 'boundingSolid', ...(bodies.length ? { bodies } : {}), padding: 0 } }];
 }
-/** A dome on the picked flat round face (one face only): a fifth of the smallest side high; a negative height is a dimple. */
+/** A dome on the picked planar face (one face only): a fifth of the smallest side high; a negative height or flip is a dish. */
 export function domeOps(c: Ctx): EditOp[] | null {
   const faces = faceMode(c);
-  return faces.length === 1 && c.box && !notRound(c, faces[0]) ? [{ op: 'add', feature: { type: 'dome', face: faces[0], height: niceSize(c.box, 0.2) } }] : null;
+  return faces.length === 1 && c.box ? [{ op: 'add', feature: { type: 'dome', face: faces[0], height: niceSize(c.box, 0.2) } }] : null;
 }
 /** True when the edges of this face are known and are not one closed round outline: the kernel only domes a flat face bounded by one circle (anything else is refused with invalidValue). Unknown edges: not judged (false). */
 export function notRound(c: Ctx, face: string): boolean {

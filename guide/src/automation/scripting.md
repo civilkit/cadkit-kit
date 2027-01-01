@@ -185,7 +185,7 @@ Each read rebuilds everything recorded so far, so read once after a group of fea
 - **Safety:** the script runs with only the API names in scope. Browser functions such as `fetch`, `window` and timers are blocked. This prevents accidents but is **not** a security boundary. Do not run scripts from people you do not trust.
 - **No sketch constraints:** sketches made by a script are plain geometry without constraints.
 - **No separate assemblies:** an assembly is `insertPart` plus `mate` features inside one part.
-- **Not covered by helpers:** closed (ring) lofts, sweep with a kept normal, and surface features such as `fill`, `trimSurface`, `extend` and `projectCurve`. Use `.feature({ type: ... })` for kernel features that have no helper. `dome` is not built in the kernel.
+- **Not covered by helpers:** closed (ring) lofts, sweep with a kept normal, and surface features such as `fill`, `trimSurface`, `extend` and `projectCurve`. Use `.feature({ type: ... })` for kernel features that have no helper.
 - **Patterns take any direction or axis:** a linear pattern's `direction` can be a vector at any angle or a straight edge, and a circular pattern's `axis` a point and a direction (`{ point: [40, 0, 0], dir: [0, 0, 1] }`) or an edge. `.holes.polar` still makes a bolt circle of holes in one feature.
 - **Chamfers:** a chamfer with two distances, or with distance and angle, is reported as unsupported by the kernel today. Cut the bevel instead.
 - **Line numbers** come from the browser. In browsers other than Chrome and Edge, an error may show line 0.

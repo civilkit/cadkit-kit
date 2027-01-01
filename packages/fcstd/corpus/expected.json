@@ -4,31 +4,31 @@
   "11_sketch_polyline_closed": "EXACT",
   "12_sketch_slot_arcs": "EXACT",
   "13_sketch_circle_ellipse": "EXACT",
-  "13_sketch_conics": "UNSUPPORTED",
-  "14_sketch_bspline": "UNSUPPORTED",
-  "15_sketch_bspline_periodic": "UNSUPPORTED",
+  "13_sketch_conics": "EXACT",
+  "14_sketch_bspline": "EXACT",
+  "15_sketch_bspline_periodic": "APPROX",
   "16_sketch_constraint_zoo": "EXACT",
   "17_sketch_base_planes": "EXACT",
-  "18_sketch_on_datum_plane": "UNSUPPORTED",
+  "18_sketch_on_datum_plane": "EXACT",
   "19_sketch_attach_modes": "EXACT",
   "19_sketch_external_geometry": "EXACT",
   "19_sketch_on_face": "EXACT",
   "20_pad_side_types": "EXACT",
   "21_pad_taper": "EXACT",
-  "22_pad_up_to": "UNSUPPORTED",
+  "22_pad_up_to": "EXACT",
   "23_pad_custom_direction": "UNSUPPORTED",
   "24_pad_refine": "EXACT",
   "25_pocket_types": "EXACT",
   "26_pocket_taper_direction": "UNSUPPORTED",
   "27_pocket_up_to_first": "EXACT",
   "28_pad_up_to_shape": "UNSUPPORTED",
-  "29_pad_profile_face": "UNSUPPORTED",
+  "29_pad_profile_face": "EXACT",
   "30_revolution_axes": "EXACT",
   "31_groove": "EXACT",
   "32_revolution_datum_edge_axis": "UNSUPPORTED",
   "33_groove_axes": "EXACT",
   "35_fillet": "EXACT",
-  "36_chamfer": "CLOSE",
+  "36_chamfer": "EXACT",
   "37_dressup_chain": "EXACT",
   "38_fillet_cylinder_edges": "EXACT",
   "39_hole_sketch_points": "EXACT",
@@ -44,24 +44,24 @@
   "47_mirrored": "EXACT",
   "48_linear_pattern": "EXACT",
   "49_polar_pattern": "EXACT",
-  "50_multitransform": "UNSUPPORTED",
+  "50_multitransform": "EXACT",
   "51_scaled": "UNSUPPORTED",
   "52_loft": "UNSUPPORTED",
-  "53_pipe": "UNSUPPORTED",
-  "54_helix": "UNSUPPORTED",
+  "53_pipe": "EXACT",
+  "54_helix": "CLOSE",
   "55_primitives_additive": "UNSUPPORTED",
-  "56_primitives_subtractive": "MISMATCH",
-  "57_boolean_feature": "UNSUPPORTED",
-  "58_binders": "UNSUPPORTED",
+  "56_primitives_subtractive": "UNSUPPORTED",
+  "57_boolean_feature": "EXACT",
+  "58_binders": "EXACT",
   "59_datum_features": "EXACT",
   "60_part_primitives": "UNSUPPORTED",
   "61_part_boolean": "UNSUPPORTED",
   "62_part_extrusion": "UNSUPPORTED",
   "63_part_revolution": "UNSUPPORTED",
   "64_part_fillet_chamfer": "UNSUPPORTED",
-  "65_part_mirror": "UNSUPPORTED",
+  "65_part_mirror": "EXACT",
   "66_part_loft": "UNSUPPORTED",
-  "67_part_sweep": "UNSUPPORTED",
+  "67_part_sweep": "EXACT",
   "68_part_offset": "UNSUPPORTED",
   "69_part_thickness": "UNSUPPORTED",
   "70_body_tip_rolled_back": "EXACT",
@@ -73,7 +73,7 @@
   "76_link_to_part": "EXACT",
   "77_body_in_part_origin": "EXACT",
   "78_compound_and_clone": "EXACT",
-  "79_whole_shape_pattern": "UNSUPPORTED",
+  "79_whole_shape_pattern": "EXACT",
   "80_spreadsheet_params": "EXACT",
   "81_varset_params": "EXACT",
   "82_custom_property_refs": "EXACT",
@@ -90,14 +90,14 @@
   "11_sketch_polyline_closed/Body": "EXACT",
   "12_sketch_slot_arcs/Body": "EXACT",
   "13_sketch_circle_ellipse/Body": "EXACT",
-  "13_sketch_conics/Body": "UNSUPPORTED",
-  "14_sketch_bspline/Body": "UNSUPPORTED",
-  "15_sketch_bspline_periodic/Body": "UNSUPPORTED",
+  "13_sketch_conics/Body": "EXACT",
+  "14_sketch_bspline/Body": "EXACT",
+  "15_sketch_bspline_periodic/Body": "APPROX",
   "16_sketch_constraint_zoo/Body": "EXACT",
   "17_sketch_base_planes/BodyXY": "EXACT",
   "17_sketch_base_planes/BodyXZ": "EXACT",
   "17_sketch_base_planes/BodyYZ": "EXACT",
-  "18_sketch_on_datum_plane/Body": "UNSUPPORTED",
+  "18_sketch_on_datum_plane/Body": "EXACT",
   "19_sketch_attach_modes/Box": "EXACT",
   "19_sketch_external_geometry/Body": "EXACT",
   "19_sketch_on_face/Body": "EXACT",
@@ -109,9 +109,9 @@
   "21_pad_taper/BodyPos": "EXACT",
   "21_pad_taper/BodyNeg": "EXACT",
   "22_pad_up_to/BodyUpToFirst": "EXACT",
-  "22_pad_up_to/BodyUpToLast": "UNSUPPORTED",
+  "22_pad_up_to/BodyUpToLast": "EXACT",
   "22_pad_up_to/BodyUpToFace": "EXACT",
-  "23_pad_custom_direction/BodyVector": "UNSUPPORTED",
+  "23_pad_custom_direction/BodyVector": "EXACT",
   "23_pad_custom_direction/BodyAxis": "UNSUPPORTED",
   "24_pad_refine/BodyOn": "EXACT",
   "24_pad_refine/BodyOff": "EXACT",
@@ -128,7 +128,7 @@
   "27_pocket_up_to_first/BodyFace": "EXACT",
   "28_pad_up_to_shape/BodyRef": "EXACT",
   "28_pad_up_to_shape/BodyMain": "UNSUPPORTED",
-  "29_pad_profile_face/Body": "UNSUPPORTED",
+  "29_pad_profile_face/Body": "EXACT",
   "30_revolution_axes/BodyFull": "EXACT",
   "30_revolution_axes/BodyPart": "EXACT",
   "30_revolution_axes/BodyMid": "EXACT",
@@ -140,7 +140,7 @@
   "31_groove/BodyPart": "EXACT",
   "31_groove/BodyMid": "EXACT",
   "31_groove/BodyRev": "EXACT",
-  "32_revolution_datum_edge_axis/BodyEdge": "UNSUPPORTED",
+  "32_revolution_datum_edge_axis/BodyEdge": "EXACT",
   "32_revolution_datum_edge_axis/BodyDatum": "UNSUPPORTED",
   "33_groove_axes/BodyCons": "EXACT",
   "33_groove_axes/BodyOrigin": "EXACT",
@@ -151,7 +151,7 @@
   "36_chamfer/BodyTwo": "EXACT",
   "36_chamfer/BodyTwoFlip": "EXACT",
   "36_chamfer/BodyAngle": "EXACT",
-  "36_chamfer/BodyAll": "CLOSE",
+  "36_chamfer/BodyAll": "EXACT",
   "37_dressup_chain/Body": "EXACT",
   "38_fillet_cylinder_edges/Body": "EXACT",
   "39_hole_sketch_points/Body": "EXACT",
@@ -191,93 +191,93 @@
   "49_polar_pattern/BodyFull": "EXACT",
   "49_polar_pattern/BodyPart": "EXACT",
   "49_polar_pattern/BodyOffset": "EXACT",
-  "50_multitransform/Body": "UNSUPPORTED",
+  "50_multitransform/Body": "EXACT",
   "51_scaled/Body": "UNSUPPORTED",
-  "52_loft/BodyAdd": "UNSUPPORTED",
-  "52_loft/Body3Ruled": "UNSUPPORTED",
+  "52_loft/BodyAdd": "EXACT",
+  "52_loft/Body3Ruled": "EXACT",
   "52_loft/Body3Smooth": "UNSUPPORTED",
-  "52_loft/BodySub": "UNSUPPORTED",
-  "53_pipe/BodyLine": "UNSUPPORTED",
-  "53_pipe/BodyArc": "UNSUPPORTED",
-  "53_pipe/BodyFrenet": "UNSUPPORTED",
-  "53_pipe/BodySub": "UNSUPPORTED",
-  "54_helix/BodyPitchHeight": "UNSUPPORTED",
-  "54_helix/BodyTurns": "UNSUPPORTED",
-  "54_helix/BodyHeightTurns": "UNSUPPORTED",
-  "54_helix/BodyLeft": "UNSUPPORTED",
-  "54_helix/BodySub": "UNSUPPORTED",
+  "52_loft/BodySub": "EXACT",
+  "53_pipe/BodyLine": "EXACT",
+  "53_pipe/BodyArc": "EXACT",
+  "53_pipe/BodyFrenet": "EXACT",
+  "53_pipe/BodySub": "EXACT",
+  "54_helix/BodyPitchHeight": "EXACT",
+  "54_helix/BodyTurns": "EXACT",
+  "54_helix/BodyHeightTurns": "EXACT",
+  "54_helix/BodyLeft": "EXACT",
+  "54_helix/BodySub": "CLOSE",
   "55_primitives_additive/BodyBox": "EXACT",
   "55_primitives_additive/BodyCylinder": "EXACT",
   "55_primitives_additive/BodySphere": "EXACT",
   "55_primitives_additive/BodyCone": "EXACT",
   "55_primitives_additive/BodyTorus": "EXACT",
-  "55_primitives_additive/BodyWedge": "UNSUPPORTED",
+  "55_primitives_additive/BodyWedge": "EXACT",
   "55_primitives_additive/BodyPrism": "EXACT",
   "55_primitives_additive/BodyEllipsoid": "UNSUPPORTED",
-  "56_primitives_subtractive/BodyBox": "MISMATCH",
-  "56_primitives_subtractive/BodyCylinder": "MISMATCH",
+  "56_primitives_subtractive/BodyBox": "EXACT",
+  "56_primitives_subtractive/BodyCylinder": "EXACT",
   "56_primitives_subtractive/BodySphere": "EXACT",
   "56_primitives_subtractive/BodyCone": "EXACT",
   "56_primitives_subtractive/BodyTorus": "EXACT",
-  "56_primitives_subtractive/BodyWedge": "UNSUPPORTED",
-  "56_primitives_subtractive/BodyPrism": "MISMATCH",
+  "56_primitives_subtractive/BodyWedge": "EXACT",
+  "56_primitives_subtractive/BodyPrism": "EXACT",
   "56_primitives_subtractive/BodyEllipsoid": "UNSUPPORTED",
   "57_boolean_feature/BodyToolCut": "EXACT",
-  "57_boolean_feature/MainCut": "UNSUPPORTED",
+  "57_boolean_feature/MainCut": "EXACT",
   "57_boolean_feature/BodyToolFuse": "EXACT",
-  "57_boolean_feature/MainFuse": "UNSUPPORTED",
+  "57_boolean_feature/MainFuse": "EXACT",
   "57_boolean_feature/BodyToolCommon": "EXACT",
-  "57_boolean_feature/MainCommon": "UNSUPPORTED",
+  "57_boolean_feature/MainCommon": "EXACT",
   "58_binders/BodySrc": "EXACT",
-  "58_binders/BodyUse": "UNSUPPORTED",
+  "58_binders/BodyUse": "EXACT",
   "59_datum_features/Body": "EXACT",
   "60_part_primitives/Box": "EXACT",
   "60_part_primitives/Cylinder": "EXACT",
-  "60_part_primitives/CylinderPart": "UNSUPPORTED",
+  "60_part_primitives/CylinderPart": "EXACT",
   "60_part_primitives/Sphere": "EXACT",
   "60_part_primitives/Cone": "EXACT",
   "60_part_primitives/Torus": "EXACT",
-  "60_part_primitives/Wedge": "UNSUPPORTED",
+  "60_part_primitives/Wedge": "EXACT",
   "60_part_primitives/Prism": "EXACT",
   "60_part_primitives/Ellipsoid": "UNSUPPORTED",
   "60_part_primitives/Plane": "UNSUPPORTED",
   "60_part_primitives/Helix": "UNSUPPORTED",
   "60_part_primitives/Circle": "UNSUPPORTED",
-  "61_part_boolean/Cut": "UNSUPPORTED",
-  "61_part_boolean/Fuse": "UNSUPPORTED",
-  "61_part_boolean/Common": "UNSUPPORTED",
-  "61_part_boolean/MultiFuse": "UNSUPPORTED",
-  "61_part_boolean/MultiCommon": "UNSUPPORTED",
+  "61_part_boolean/Cut": "EXACT",
+  "61_part_boolean/Fuse": "EXACT",
+  "61_part_boolean/Common": "EXACT",
+  "61_part_boolean/MultiFuse": "EXACT",
+  "61_part_boolean/MultiCommon": "EXACT",
   "61_part_boolean/Section": "UNSUPPORTED",
-  "62_part_extrusion/ExStraight": "UNSUPPORTED",
-  "62_part_extrusion/ExTaper": "UNSUPPORTED",
-  "62_part_extrusion/ExSym": "UNSUPPORTED",
-  "62_part_extrusion/ExTwo": "UNSUPPORTED",
-  "62_part_extrusion/ExCustom": "UNSUPPORTED",
+  "62_part_extrusion/ExStraight": "EXACT",
+  "62_part_extrusion/ExTaper": "EXACT",
+  "62_part_extrusion/ExSym": "EXACT",
+  "62_part_extrusion/ExTwo": "EXACT",
+  "62_part_extrusion/ExCustom": "EXACT",
   "62_part_extrusion/ExHollow": "UNSUPPORTED",
-  "63_part_revolution/Rev360": "UNSUPPORTED",
-  "63_part_revolution/Rev90": "UNSUPPORTED",
+  "63_part_revolution/Rev360": "EXACT",
+  "63_part_revolution/Rev90": "EXACT",
   "63_part_revolution/RevShell": "UNSUPPORTED",
-  "64_part_fillet_chamfer/FilletConst": "UNSUPPORTED",
+  "64_part_fillet_chamfer/FilletConst": "EXACT",
   "64_part_fillet_chamfer/FilletVar": "UNSUPPORTED",
-  "64_part_fillet_chamfer/ChamferEq": "UNSUPPORTED",
-  "64_part_fillet_chamfer/ChamferTwo": "UNSUPPORTED",
-  "65_part_mirror/MirrorYZ": "UNSUPPORTED",
-  "65_part_mirror/MirrorOblique": "UNSUPPORTED",
-  "66_part_loft/LoftRuled": "UNSUPPORTED",
+  "64_part_fillet_chamfer/ChamferEq": "EXACT",
+  "64_part_fillet_chamfer/ChamferTwo": "EXACT",
+  "65_part_mirror/MirrorYZ": "EXACT",
+  "65_part_mirror/MirrorOblique": "EXACT",
+  "66_part_loft/LoftRuled": "EXACT",
   "66_part_loft/LoftOpen": "UNSUPPORTED",
   "66_part_loft/LoftThreeSmooth": "UNSUPPORTED",
-  "67_part_sweep/SweepLine": "UNSUPPORTED",
-  "67_part_sweep/SweepArc": "UNSUPPORTED",
-  "67_part_sweep/SweepArcFrenet": "UNSUPPORTED",
-  "67_part_sweep/SweepHelix": "UNSUPPORTED",
+  "67_part_sweep/SweepLine": "EXACT",
+  "67_part_sweep/SweepArc": "EXACT",
+  "67_part_sweep/SweepArcFrenet": "EXACT",
+  "67_part_sweep/SweepHelix": "EXACT",
   "68_part_offset/OffArc": "UNSUPPORTED",
   "68_part_offset/OffInter": "UNSUPPORTED",
   "68_part_offset/OffIn": "UNSUPPORTED",
   "68_part_offset/Off2D": "UNSUPPORTED",
   "68_part_offset/Off2DInter": "UNSUPPORTED",
-  "69_part_thickness/ThickIn": "UNSUPPORTED",
-  "69_part_thickness/ThickOut": "UNSUPPORTED",
+  "69_part_thickness/ThickIn": "EXACT",
+  "69_part_thickness/ThickOut": "EXACT",
   "69_part_thickness/ThickArc": "UNSUPPORTED",
   "70_body_tip_rolled_back/Body": "EXACT",
   "71_two_bodies_placed/BodyA": "EXACT",
@@ -292,7 +292,7 @@
   "76_link_to_part/Inner": "EXACT",
   "77_body_in_part_origin/Body": "EXACT",
   "78_compound_and_clone/Body": "EXACT",
-  "79_whole_shape_pattern/Body": "UNSUPPORTED",
+  "79_whole_shape_pattern/Body": "EXACT",
   "80_spreadsheet_params/Body": "EXACT",
   "81_varset_params/BodyBlock": "EXACT",
   "81_varset_params/BodyPattern": "EXACT",
@@ -331,20 +331,20 @@
    "b": "EXACT"
   },
   "13_sketch_conics": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "16_sketch_constraint_zoo": {
    "a": "EXACT",
-   "b": "MISMATCH"
+   "b": "EXACT"
   },
   "17_sketch_base_planes": {
    "a": "EXACT",
    "b": "EXACT"
   },
   "18_sketch_on_datum_plane": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "NA"
   },
   "19_sketch_attach_modes": {
    "a": "EXACT",
@@ -367,12 +367,12 @@
    "b": "EXACT"
   },
   "22_pad_up_to": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "23_pad_custom_direction": {
    "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "b": "NA"
   },
   "24_pad_refine": {
    "a": "EXACT",
@@ -395,8 +395,8 @@
    "b": "UNSUPPORTED"
   },
   "29_pad_profile_face": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "30_revolution_axes": {
    "a": "EXACT",
@@ -419,8 +419,8 @@
    "b": "EXACT"
   },
   "36_chamfer": {
-   "a": "CLOSE",
-   "b": "CLOSE"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "37_dressup_chain": {
    "a": "EXACT",
@@ -475,8 +475,8 @@
    "b": "EXACT"
   },
   "50_multitransform": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "51_scaled": {
    "a": "UNSUPPORTED",
@@ -484,27 +484,27 @@
   },
   "52_loft": {
    "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "b": "NA"
   },
   "53_pipe": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "54_helix": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "55_primitives_additive": {
    "a": "UNSUPPORTED",
    "b": "UNSUPPORTED"
   },
   "57_boolean_feature": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "58_binders": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "NA"
   },
   "59_datum_features": {
    "a": "EXACT",
@@ -528,19 +528,19 @@
   },
   "64_part_fillet_chamfer": {
    "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "b": "NA"
   },
   "65_part_mirror": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "NA"
   },
   "66_part_loft": {
    "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "b": "NA"
   },
   "67_part_sweep": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "68_part_offset": {
    "a": "UNSUPPORTED",
@@ -587,8 +587,8 @@
    "b": "EXACT"
   },
   "79_whole_shape_pattern": {
-   "a": "UNSUPPORTED",
-   "b": "UNSUPPORTED"
+   "a": "EXACT",
+   "b": "EXACT"
   },
   "80_spreadsheet_params": {
    "a": "EXACT",
@@ -650,7 +650,6 @@
   "31_groove",
   "33_groove_axes",
   "35_fillet",
-  "36_chamfer",
   "37_dressup_chain",
   "38_fillet_cylinder_edges",
   "39_hole_sketch_points",

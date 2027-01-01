@@ -106,6 +106,8 @@ export function FeatureTree(p: {
   onHoverFolder?(ids: string[] | null): void;
   /** The feature under the pointer in the 3D view; its row gets a hover mark and is scrolled into view. */
   hoverId?: string | null;
+  /** What a pull is changing in a row right now ("Width 132 mm"): the row lights up while this draws something. Drawn by a component of its own, so a pull does not redraw the tree. */
+  liveNote?: (id: string) => JSX.Element | null;
   onEdit?(id: string): void;
   /** Click on the row's warning mark: show the full warning (the app opens its diagnostics). */
   onWarning?(id: string): void;
@@ -336,6 +338,7 @@ export function FeatureTree(p: {
           {r.name && !renamingThis && !r.name.toLowerCase().startsWith(kindLabel(r.type).toLowerCase()) ? <span class="row-type">{hl(t('feature.' + r.type, undefined, r.type))}</span> : null}
           {r.note && !renamingThis ? <span class="row-note" data-note={r.note}>{r.note}</span> : null}
           {!failed && !r.suppressed && i < upTo && p.warnings?.[r.id] ? <span class={p.warnings[r.id].info ? 'row-warn row-info' : 'row-warn'} data-warning={p.warnings[r.id].code} title={p.warnings[r.id].hint ?? p.warnings[r.id].code} aria-label={p.warnings[r.id].hint ?? p.warnings[r.id].code} role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); p.onWarning?.(r.id); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); p.onWarning?.(r.id); } }}>{p.warnings[r.id].info ? 'i' : '!'}</span> : null}
+          {p.liveNote?.(r.id)}
           <span class="row-id">{hl(r.id)}</span>
           <span class="row-actions">
             {p.onSelectFaces && !isSketch(r.type) && r.type !== 'plane' && !CURVE_ROWS.has(r.type) ? (

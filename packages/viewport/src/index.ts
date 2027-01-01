@@ -4,6 +4,8 @@ export { sketchPolylines, selectedSketchPolylines, curvePolylines, planeOutlines
 export type { BodyMesh, FaceRange, Grouped } from './meshgeom';
 export type { Frame, Polyline, IdPolylines, IdQuad, SketchLayerItem, CurveLayerItem, PlaneLayerItem } from './layers';
 export { Viewport } from './viewport';
+export type { LiveChange } from './liveLayer';
+export { SlotBuffer } from './slotBuffer';
 export type { StudioEdges } from './viewport';
 export type { PickMode, PlacementHook, PartDragHook } from './viewport';
 export { clipPlane, capFrame, kept, STD_SECTION_NORMAL, type SectionSpec, type StdSectionPlane } from './section';

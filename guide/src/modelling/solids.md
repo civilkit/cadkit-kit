@@ -256,7 +256,15 @@ A bounding solid is the box that just holds the bodies you pick. Pick a face on 
 
 ## Dome
 
-A dome raises a spherical cap on a flat face bounded by one circle. Pick that face and choose **Dome** (**Features > Modify**). Set the **Height**; a negative height cuts a dimple into the body. A face that is not a plain circle is refused, and an oval dome is not built.
+A dome raises a rounded cap on a flat face. Pick the face and choose **Dome** (**Features > Modify**). Set the **Height**; a negative height cuts a dish into the body.
+
+| Setting | What it does |
+|---|---|
+| Shape | On a round face: **Spherical cap** or **Elliptical**. On any other face: **Automatic** (elliptical where the walls are steep, otherwise smooth), **Elliptical** or **Smooth**. |
+| Tangent to neighbours (G1) | Smooth and Automatic only, on a face that is not round: the dome leaves the face's edges without a crease where it can. |
+| Reverse (concave dish) | The same faces: cuts a dish instead of raising a dome. |
+
+An elliptical dome only rises: a negative height with **Elliptical** is refused. A face the chosen shape cannot be built on is reported on the feature.
 
 ## Wrap
 

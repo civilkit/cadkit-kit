@@ -1,0 +1,314 @@
+{
+ "format": "ck-part",
+ "version": 1,
+ "upAxis": "z",
+ "name": "grip-knob",
+ "variables": [
+  {
+   "name": "diameter",
+   "expr": "52",
+   "unit": "mm",
+   "comment": "without the grips"
+  },
+  {
+   "name": "height",
+   "expr": "28",
+   "unit": "mm",
+   "comment": "of the knob"
+  },
+  {
+   "name": "grip_width",
+   "expr": "7",
+   "unit": "mm",
+   "comment": "of each grip"
+  },
+  {
+   "name": "grip_reach",
+   "expr": "4",
+   "unit": "mm",
+   "comment": "how far each grip stands out"
+  },
+  {
+   "name": "grip_height",
+   "expr": "17",
+   "unit": "mm",
+   "comment": "of each grip"
+  },
+  {
+   "name": "bore",
+   "expr": "8",
+   "unit": "mm",
+   "comment": "for the shaft"
+  }
+ ],
+ "features": [
+  {
+   "type": "sketch",
+   "id": "F1",
+   "name": "Knob circle",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "O",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "circle",
+     "c": "O",
+     "r": 26.0
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "radius",
+     "refs": [
+      "e1"
+     ],
+     "value": 26.0,
+     "expr": "diameter/2"
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F2",
+   "name": "Knob",
+   "op": "add",
+   "sketch": "F1",
+   "end": "blind",
+   "depth": "=height"
+  },
+  {
+   "type": "fillet",
+   "id": "F3",
+   "name": "Round top edge",
+   "radius": 3,
+   "edges": [
+    {
+     "faces": [
+      "F2.S.e1",
+      "F2.C1"
+     ],
+     "at": [
+      26.0,
+      0,
+      28
+     ]
+    }
+   ]
+  },
+  {
+   "type": "sketch",
+   "id": "F4",
+   "name": "Grip outline",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "O",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    },
+    {
+     "id": "p1",
+     "x": 23.0,
+     "y": -3.5
+    },
+    {
+     "id": "p2",
+     "x": 30.0,
+     "y": -3.5
+    },
+    {
+     "id": "p3",
+     "x": 30.0,
+     "y": 3.5
+    },
+    {
+     "id": "p4",
+     "x": 23.0,
+     "y": 3.5
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "line",
+     "p1": "p1",
+     "p2": "p2"
+    },
+    {
+     "id": "e2",
+     "type": "line",
+     "p1": "p2",
+     "p2": "p3"
+    },
+    {
+     "id": "e3",
+     "type": "line",
+     "p1": "p3",
+     "p2": "p4"
+    },
+    {
+     "id": "e4",
+     "type": "line",
+     "p1": "p4",
+     "p2": "p1"
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "horizontal",
+     "refs": [
+      "e1"
+     ]
+    },
+    {
+     "id": "c2",
+     "type": "vertical",
+     "refs": [
+      "e2"
+     ]
+    },
+    {
+     "id": "c3",
+     "type": "horizontal",
+     "refs": [
+      "e3"
+     ]
+    },
+    {
+     "id": "c4",
+     "type": "vertical",
+     "refs": [
+      "e4"
+     ]
+    },
+    {
+     "id": "c5",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "p1"
+     ],
+     "value": 23.0,
+     "expr": "diameter/2-3"
+    },
+    {
+     "id": "c6",
+     "type": "hdist",
+     "refs": [
+      "O",
+      "p2"
+     ],
+     "value": 30.0,
+     "expr": "diameter/2+grip_reach"
+    },
+    {
+     "id": "c7",
+     "type": "vdist",
+     "refs": [
+      "p1",
+      "O"
+     ],
+     "value": 3.5,
+     "expr": "grip_width/2"
+    },
+    {
+     "id": "c8",
+     "type": "vdist",
+     "refs": [
+      "O",
+      "p4"
+     ],
+     "value": 3.5,
+     "expr": "grip_width/2"
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F5",
+   "name": "Grip",
+   "op": "add",
+   "sketch": "F4",
+   "end": "blind",
+   "depth": "=grip_height"
+  },
+  {
+   "type": "cpattern",
+   "id": "F6",
+   "name": "Ring of grips",
+   "seeds": [
+    "F5"
+   ],
+   "axis": {
+    "kind": "axis",
+    "axis": "z"
+   },
+   "count": 12
+  },
+  {
+   "type": "sketch",
+   "id": "F7",
+   "name": "Shaft circle",
+   "plane": {
+    "kind": "std",
+    "id": "front"
+   },
+   "points": [
+    {
+     "id": "O",
+     "x": 0,
+     "y": 0,
+     "fixed": true
+    }
+   ],
+   "entities": [
+    {
+     "id": "e1",
+     "type": "circle",
+     "c": "O",
+     "r": 4
+    }
+   ],
+   "constraints": [
+    {
+     "id": "c1",
+     "type": "radius",
+     "refs": [
+      "e1"
+     ],
+     "value": 4,
+     "expr": "bore/2"
+    }
+   ]
+  },
+  {
+   "type": "extrude",
+   "id": "F8",
+   "name": "Shaft hole",
+   "op": "cut",
+   "sketch": "F7",
+   "end": "throughBoth",
+   "depth": 10
+  }
+ ],
+ "seq": 30,
+ "rollback": null,
+ "material": "abs",
+ "counters": {}
+}
