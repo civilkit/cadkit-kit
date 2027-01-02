@@ -55,3 +55,16 @@ describe('Viewport.fit', () => {
     expect(fill(framed(v, all))).toBeCloseTo(0.9, 3);
   });
 });
+
+describe('the Home button', () => {
+  it('shows the whole model from the iso side, however close the camera was (it kept the sketch zoom and filled past the screen)', () => {
+    const v = bare({ upAxis: 'Z', sketchEdit: null, radius: () => Math.hypot(...L) / 2, center: () => new THREE.Vector3() }) as Bare & { homeView(): void; stepAnim(now: number): void };
+    v.camera.position.set(0, 0, 150);   // top-down and close in
+    v.homeView();
+    v.stepAnim(performance.now() + 10_000);
+    const f = framed(v, corners(L[0]!, L[1]!, L[2]!));
+    expect(Math.max(...f.x.map(Math.abs), ...f.y.map(Math.abs))).toBeLessThanOrEqual(1);
+    expect(Math.max(...f.x.map(Math.abs), ...f.y.map(Math.abs))).toBeGreaterThan(0.7);   // and not a speck
+    expect(Math.abs(v.camera.position.x)).toBeGreaterThan(1);   // turned off the top
+  });
+});

@@ -20,6 +20,7 @@ const answer = (k: WasmKernel) => (msg: Record<string, unknown>, block?: Uint8Ar
 let front: ReturnType<typeof twoStep>, build: ReturnType<typeof answer>, pool: Pool, able = false;
 /** What the building kernel handed over: bytes, by the features of the part. */
 const sizes = new Map<string, number>();
+let whole: Port;
 
 beforeAll(async () => {
   if (!existsSync(wasm)) return;
@@ -34,6 +35,7 @@ beforeAll(async () => {
     make: async (part, like) => made(part, like),
     look: async (part) => { const a = w.call({ type: 'regen', tag: 'pull', part }); return { facts: a.ok ? factsOf(a.result) : null, seed: a.ok ? made(part, base.like) : null }; },
   };
+  whole = port;
   pool = new Pool([port]);
   able = await hasLiveFrames({ request: async (m) => front.answer(m) });
 }, 60000);
@@ -105,4 +107,27 @@ describe('samples that say only what differs from the part as it lies there', ()
     expect(front.answer({ type: 'liveImport', path: 'other', s: 2 }, small.data)).toMatchObject({ ok: true, result: { ok: false, error: 'noMold' } });
     planner.close();
   }, 60000);
+});
+
+describe('a build that hands back nothing', () => {
+  // a worker that stopped, or a kernel that gave no reply, hands back no sample at all: that says nothing about the part
+  for (const nth of [1, 2, 3, 4, 5, 6, 8, 10]) {
+    it(`is not taken for the end of the pull (build ${nth} lost): all seven fins of the heat sink still go the whole way`, async (ctx) => {
+      if (!able) { ctx.skip(); return; }
+      let count = 0, armed = false, lost = '';
+      const lossy = new Pool([{ ...whole, make: async (part, like) => { if (armed && ++count === nth) { lost = new Error().stack!.split('\n').slice(2, 6).join(' | '); return null; } return whole.make!(part, like); } }]);
+      const part = partOf('bench-heat_sink'), planner = new Planner(lossy, part, build({ type: 'regen', tag: 'main', part }).result);
+      const r = await planner.plan('F5.S.e15');
+      if (!r.movable) throw new Error(r.reason);
+      const plan = (await r.more!()).find((p) => p.scope === 'matching' && p.count === 7)!;
+      const way = plan.range[1] > -plan.range[0] ? 1 : -1;
+      armed = true;
+      const src = new PullSource(front, planner, plan);
+      src.hold(true);
+      for (let i = 1; i <= 60; i++) { const to = way * Math.min(9, i / 4); src.aim(to); await new Promise((f) => setTimeout(f, 10)); src.frame(to, false); }
+      const [lo, hi] = src.limits(), got = way > 0 ? hi : -lo;
+      src.close(); planner.close();
+      expect(got, `lost in ${lost}`).toBeGreaterThanOrEqual(8);
+    }, 90000);
+  }
 });

@@ -4,8 +4,19 @@ Versions follow `MAJOR.MINOR.PATCH`; the live site's `version.json` carries the 
 
 ## Unreleased
 
+## 0.8.73 - 2027-01-02
+
+- **Reading a stress result.** Choose the colour scale and fix its limits, show or hide the mesh, colours and loads, and see the lowest stress marked. Load arrows are sized by value and spread over large faces. Save the result as a picture with its colour bar.
+- **Accurate motion under gravity.** Motion > Physics can solve the mates and part masses as a mechanism, without contact between parts, and save the run as a study to play on the timeline.
+- **Effort curve for a mechanism.** Motion tab in the Assembly panel: put a weight on a moving part, drive one joint and read the force at the handle through the stroke. A seated press sample shows it.
+- **Loads and peak stress on the part.** A stress check draws the held faces and loads where they act, marks the highest stress and can show the deformed shape.
+- **Draft a flat on a round part.** The flat now drafts whichever way it faces. Before, many directions were refused as too large.
+- **Drag handles stay reachable.** The selection bar keeps off the handles, size labels and view cube, and goes away when you pull one.
+
 ## 0.8.72 - 2027-01-01
 
+- **SolidWorks files open faster.** On our set of 117 test parts, reading takes about half as long as before.
+- **Holes and rounds on imported solids.** Adding one now leaves the rest of the imported shape as it was.
 - **Open FreeCAD files.** An .FCStd file opens with its history and spreadsheet values where they can be rebuilt and checked; where not, its shape comes in as an exact solid, and the message says which.
 - **Rounds into round and conical walls.** A round or chamfer that runs into a boss now ends on its wall. Before, it could cut a slot out of the boss, stop short, or be refused.
 - **Baked physics studies read honestly.** The timeline of a baked run no longer shows Key rows with a slider value, or a collision switch that does nothing on it.

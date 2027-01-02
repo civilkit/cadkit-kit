@@ -1,7 +1,7 @@
 // Three.js scene for one body: shaded mesh, feature edges, face highlight, picking, standard views.
 // Draws on demand (a dirty flag), uses the kernel normals as given, and keeps all geometry in plain
 // typed arrays (nothing here is reactive).
-import * as THREE from 'three';
+import * as THREE from 'three'; import { withEdges } from './previewEdges';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { OrbitRig } from './orbitrig';
 import { PenGuard, TouchGuard } from './touchguard';
@@ -29,7 +29,7 @@ import { RefPlanes, PLANE_PICK_TOL, planeSheet, type RefPlaneId } from './refpla
 import { HoverPlane, hoverQuad, type HoverPlaneRef } from './hoverPlane';
 import { HandleLayer } from './handleLayer';
 import { CageLayer, type CageSink } from './cageLayer';
-import { drawnPoints, fitCamera } from './fitFrame';
+import { drawnPoints, fitCamera, homeFit } from './fitFrame';
 import type { CageMode, CageShape } from './cage';
 import { TriBallLayer, type TriSink, type TriView } from './triballLayer';
 import type { HandleDragSink, HandleSpec } from './handles';
@@ -226,7 +226,7 @@ export class Viewport {
   /** Preference: how far a wheel turn zooms, relative to the default (1). */
   private zoomSpeed = 1;
   private readonly raycaster = new THREE.Raycaster();
-  private readonly dom: HTMLCanvasElement;
+  readonly dom: HTMLCanvasElement;
 
   private mesh: THREE.Mesh | null = null;
   private readonly knurls = new KnurlLayer();
@@ -329,7 +329,7 @@ export class Viewport {
   private sketchRefreshRaf = 0;
   private viewCube: ViewCube | null = null;
   /** A running camera animation (a view change by the cube or the arrow ring): from the camera's pose at the start to `to`, over `ms`. */
-  private anim: { t0: number; ms: number; q0: THREE.Quaternion; q1: THREE.Quaternion; to: ViewPose; from: THREE.Vector3; target: THREE.Vector3; dist: number } | null = null;
+  private anim: { t0: number; ms: number; q0: THREE.Quaternion; q1: THREE.Quaternion; to: ViewPose; from: THREE.Vector3; target: THREE.Vector3; dist: number; distTo: number } | null = null;
   private readonly handleLayer: HandleLayer;
   private readonly cageLayer: CageLayer;
   private readonly triball: TriBallLayer;
@@ -805,7 +805,7 @@ export class Viewport {
   holdFit(): void { this.needFit = false; }
   triBallScreen() { return this.triball.screen(); }
   triBallDragging(): boolean { return this.triball.dragging; }
-  updateHandle(id: string, patch: Partial<HandleSpec>): void { this.handleLayer.patch(id, patch); } handleDragging(): boolean { return this.handleLayer.dragging; } handleHovered(): boolean { return this.handleLayer.hovered; }
+  updateHandle(id: string, patch: Partial<HandleSpec>): void { this.handleLayer.patch(id, patch); } handlesUnder(left: number, top: number, w: number, h: number): boolean { return this.handleLayer.covers(left, top, w, h); } handleDragging(): boolean { return this.handleLayer.dragging; } handleHovered(): boolean { return this.handleLayer.hovered; }
   /** The body on screen while a face is pulled (liveLayer.ts, docs/live-pull-app.md). */
   readonly live = new LiveStage(() => ({
     scene: this.scene, grouped: this.glass.length || this.own.length || this.poseDraw ? null : this.grouped, edges: this.edges, mesh: this.mesh, hull: this.hull, lines: [this.edgeLines, this.hiddenEdgeLines],
@@ -832,7 +832,7 @@ export class Viewport {
   private cagePreviewOwnColours = false; private cageHideModel = false;
   setCageHideModel(hide: boolean): void { if (this.cageHideModel === hide) return; this.cageHideModel = hide; if (!hide) { this.releaseCageHide(); this.applyMeshLook(); } else { this.enforceCagePreview(); this.requestRender(); } }
   /** A triangle mesh shown instead of the model while the cage is dragged (the live preview); null puts the model back. */
-  setCagePreview(m: { positions: ArrayLike<number>; normals: ArrayLike<number>; indices: ArrayLike<number>; colors?: ArrayLike<number>; legend?: Legend } | null): void {
+  setCagePreview(m: { positions: ArrayLike<number>; normals: ArrayLike<number>; indices: ArrayLike<number>; colors?: ArrayLike<number>; legend?: Legend; edges?: ArrayLike<number> } | null): void {
     if (this.cagePreview) { this.scene.remove(this.cagePreview); this.cagePreview.geometry.dispose(); }
     this.cagePreview = null; this.cagePreviewOwnColours = false;
     if (!m) { this.releaseCageHide(); this.analysis.endPreview(); this.applyAnalysis(); this.applyOwnBodies(); this.applyGlassStyle(); this.enforceCagePreview(); this.requestRender(); return; }
@@ -847,7 +847,7 @@ export class Viewport {
     if (m.colors) {   // already coloured (the exact curvature of a control net): drawn as it is, with its own legend
       g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from(m.colors), 3));
       (mat as THREE.MeshStandardMaterial).dispose();
-      this.cagePreview = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      this.cagePreview = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
       this.cagePreview.frustumCulled = false;
       this.cagePreviewOwnColours = true;
       this.analysis.setPreviewLegend(m.legend ?? null);
@@ -856,7 +856,7 @@ export class Viewport {
     this.cagePreview.frustumCulled = false;
     this.analysis.applyPreview(this.cagePreview, this.analysisOpts, ['shaded', 'translucent'].includes(styleSpec(this.look.style).faces));
     }
-    this.scene.add(this.cagePreview);
+    this.scene.add(withEdges(this.cagePreview, m.edges));
     this.enforceCagePreview();
     this.requestRender();
   }
@@ -1692,8 +1692,8 @@ export class Viewport {
     this.poseWant = null;
     return this.poseDraw !== null;
   }
-  /** True while the drawn body is a rest body moved by matrices (setPosed). */
-  get posedDraw(): boolean { return this.poseDraw !== null; }
+  /** True while the drawn body is a rest body moved by matrices (setPosed). endPosed: the pose is over, or showing that body again draws it posed. */
+  get posedDraw(): boolean { return this.poseDraw !== null; } endPosed(): void { this.poseDraw = null; }
   private poseWant: { rest: ViewBody; pose: ReadonlyMap<string, Rig>; keyOf: (name: string) => string | null } | null = null;
   private poseDraw: { rest: ViewBody; tex: PoseTexture; comps: string[]; pose: ReadonlyMap<string, Rig>; keyOf: (name: string) => string | null } | null = null;
 
@@ -2662,13 +2662,13 @@ export class Viewport {
   }
 
   /** Turn the camera about the target to a pose (and move the target to `target`), animated unless the user prefers reduced motion. */
-  private animateTo(pose: ViewPose, target?: THREE.Vector3): void {
+  private animateTo(pose: ViewPose, target?: THREE.Vector3, distTo?: number): void {
     const to = offPolePose(pose, this.upAxis);
     const goal = target ?? this.controls.target.clone();
     const dist = this.camera.position.distanceTo(this.controls.target) || this.radius() * 3;
     const q1 = poseQuaternion(to);
     const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.anim = { t0: performance.now(), ms: reduce ? 0 : 220, q0: this.camera.quaternion.clone(), q1, to: pose, from: this.controls.target.clone(), target: goal, dist };
+    this.anim = { t0: performance.now(), ms: reduce ? 0 : 220, q0: this.camera.quaternion.clone(), q1, to: pose, from: this.controls.target.clone(), target: goal, dist, distTo: distTo ?? dist };
     this.stepAnim(this.anim.t0 + (reduce ? 1 : 0));
   }
 
@@ -2681,9 +2681,9 @@ export class Viewport {
     const t = a.from.clone().lerp(a.target, e);
     this.controls.target.copy(t);
     this.camera.up.set(...pose.up);
-    this.camera.position.copy(t).add(new THREE.Vector3(...pose.dir).normalize().multiplyScalar(a.dist));
+    this.camera.position.copy(t).add(new THREE.Vector3(...pose.dir).normalize().multiplyScalar(a.dist + (a.distTo - a.dist) * e));
     this.camera.lookAt(t);
-    this.controls.update();
+    this.controls.update(); if (a.distTo !== a.dist) this.updateClip();
     if (k >= 1) { this.anim = null; if (this.sketchEdit) this.rebuildSketchGrid(); }
     this.requestRender();
   }
@@ -2730,8 +2730,8 @@ export class Viewport {
   }
   stopTurntable(): void { if (!this.turntableRaf) return; cancelAnimationFrame(this.turntableRaf); this.turntableRaf = 0; for (const f of this.turntableStopFns) f(); this.turntableStopFns = []; }
 
-  /** The home button: the isometric view of the whole model (animated). */
-  homeView(): void { this.setView('iso', true); }
+  /** The home button: the isometric view of the whole model (animated). With nothing to frame (or in a sketch) it only turns. */
+  homeView(): void { const h = this.sketchEdit ? null : homeFit(this.camera, this.upAxis, this.center(), this.radius(), this.insets, this.host, drawnPoints(this.poseDraw ? null : this.mesh, this.box, this.meshFrame)); if (h) this.animateTo(h.pose, h.target, h.dist); else this.setView('iso', true); }
   /** The standard view the camera is on now (within half a degree, with the up axis up), or null when it is somewhere else. */
   standardViewNow(): StdView | null {
     const cur = this.currentPose();

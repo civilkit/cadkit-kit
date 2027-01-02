@@ -5,6 +5,25 @@
   "cmd.studio-edges-none",
   "cmd.studio-edges-normal"
  ],
+ "motion.dynamics.held.${b.why}": [
+  "motion.dynamics.held.limits",
+  "motion.dynamics.held.noGround",
+  "motion.dynamics.held.noMass",
+  "motion.dynamics.held.nothingMoves",
+  "motion.dynamics.held.unmapped"
+ ],
+ "motion.dynamics.mode.${c}": [
+  "motion.dynamics.mode.accurate",
+  "motion.dynamics.mode.approximate"
+ ],
+ "motion.dynamics.stop.${out.stop}": [
+  "motion.dynamics.stop.singular",
+  "motion.dynamics.stop.unsolved"
+ ],
+ "fea.scale.${c as ScaleName}": [
+  "fea.scale.heat",
+  "fea.scale.rainbow"
+ ],
  "motion.clip.fmt.${f}": [
   "motion.clip.fmt.gif",
   "motion.clip.fmt.mp4",
@@ -3092,5 +3111,29 @@
   "pull.row.fill.tip",
   "pull.row.keep.tip",
   "pull.row.spread.tip"
+ ],
+ "press.${what}": [
+  "press.handle",
+  "press.weight"
+ ],
+ "press.pick.${what}": [
+  "press.pick.handle",
+  "press.pick.weight"
+ ],
+ "press.picking.${s.picking}": [
+  "press.picking.handle",
+  "press.picking.weight"
+ ],
+ "press.problem.${s.problem}": [
+  "press.problem.exploded",
+  "press.problem.handleOnGround",
+  "press.problem.noMass",
+  "press.problem.failed",
+  "press.problem.noJoint",
+  "press.problem.noKernel",
+  "press.problem.noRange",
+  "press.problem.noWeight",
+  "press.problem.reach",
+  "press.problem.weightOnGround"
  ]
 }

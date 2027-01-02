@@ -1,4 +1,31 @@
 {
+  "0.8.73": [
+    {
+      "id": "effort-curve",
+      "title": "Effort curve for a mechanism",
+      "blurb": "Put a weight on an assembly, drive one joint and read the force at the handle through the whole stroke."
+    },
+    {
+      "id": "stress-marks",
+      "title": "Loads and peak stress marked on the part",
+      "blurb": "Held faces and loads are drawn where they act, with the highest stress flagged and the deformed shape."
+    },
+    {
+      "id": "draft-flat",
+      "title": "Draft a flat on a round part",
+      "blurb": "The flat now drafts whichever way it faces, where many directions were refused."
+    },
+    {
+      "id": "handles-clear",
+      "title": "Drag handles stay reachable",
+      "blurb": "The selection bar keeps off the handles, size labels and view cube, and goes away when you pull one."
+    },
+    {
+      "id": "gravity-motion",
+      "title": "Accurate motion under gravity",
+      "blurb": "Motion > Physics solves a mated mechanism from its part masses, without contact, and saves the run to play on the timeline."
+    }
+  ],
   "0.8.72": [
     {
       "id": "boss-round",

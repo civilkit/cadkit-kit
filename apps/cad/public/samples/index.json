@@ -1179,6 +1179,17 @@
   ]
  },
  {
+  "id": "assembly-seated-press",
+  "title": "Seated press",
+  "file": "assembly-seated-press.ckpart",
+  "detail": "Seated press (a body-weight lever with a seat and a handle: open Motion, Effort curve)",
+  "category": "mechanisms",
+  "tags": [
+   "hinge",
+   "assembly"
+  ]
+ },
+ {
   "id": "assembly-slot-slider",
   "title": "Assembly: slot slider",
   "file": "assembly-slot-slider.ckpart",

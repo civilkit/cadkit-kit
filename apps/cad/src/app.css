@@ -1595,6 +1595,13 @@ html[data-resizing="corner"], html[data-resizing="corner"] * { cursor: nwse-resi
 /* While sketching the hint line is what is read: it takes the room that is left, and on a narrow window (1440 px and below) the plain model counters
    (Features, Faces, Triangles, Errors ...) give way to it; the buttons among them (Warnings, the drawer) stay. */
 .status > .sketch-hint { flex: 0 0 auto; max-width: 100%; }   /* the hint is the current instruction: it keeps its whole text, the other cells give way */
+/* a long one wraps onto a second line rather than crush those cells (1280 wide); short ones keep their own width. Phones and narrow windows are laid out elsewhere. */
+#app:not([data-narrow]):not([data-layout="phone"]) .status > .sketch-hint { max-width: 440px; white-space: normal; line-height: 1.25; }
+#app:not([data-layout="phone"]) .status > .ready { flex: none; }
+/* on a phone the instruction is all there is room for: it wraps beside the help button (the other cells were already squeezed to nothing) */
+#app[data-layout="phone"] .status:has(> .sketch-hint) > :not(.sketch-hint, .st-help) { display: none; }
+#app[data-layout="phone"] .status > .sketch-hint { flex: 1 1 auto; white-space: normal; line-height: 1.25; }
+#app[data-layout="phone"] .status > .st-help { flex: none; }
 /* the cursor readout gives way to the hint, not the other way round: its delta and snap-name cells shrink (their fixed width is only a ceiling) */
 .status > .st-sketch { flex: 0 1 auto; min-width: 0; }
 .status .st-sketch > .st-delta, .status .st-sketch > .st-snap { flex: 0 1 auto; min-width: 8ch; max-width: 38ch; width: auto; }
@@ -3118,6 +3125,16 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .set-accent .set-hint { color: var(--text-2); font-size: var(--fs-2); }
 
 /* Stress analysis panel (fea/FeaPanel.tsx): floats at the right of the view, the foot of it on a phone */
+.fea-marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; z-index: var(--z-vp-layer); pointer-events: none; }
+.fea-marks .behind { opacity: .35; }
+.fea-marks text { font-size: 12px; font-weight: 600; fill: var(--text); stroke: var(--panel); stroke-width: 3px; paint-order: stroke; }
+.fea-mark-support, .fea-mark-load { filter: drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)); }
+.fea-mark-support path { fill: none; stroke: var(--accent); stroke-width: 2.5px; stroke-linejoin: round; }
+.fea-mark-support circle { fill: var(--accent); }
+.fea-mark-load line, .fea-mark-load .fea-endon { stroke: var(--err); stroke-width: 2.5px; fill: none; }
+.fea-mark-load .fea-endon .fea-out { fill: var(--err); }
+.fea-mark-load .fea-head { fill: var(--err); }
+.fea-mark-peak circle { fill: none; stroke: var(--text); stroke-width: 2px; }
 .fea-panel { display: flex; flex-direction: column; overflow: hidden; }
 .fea-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .fea-panel > .panel-card { min-height: 0; flex: 1; display: flex; flex-direction: column; }
@@ -3128,6 +3145,8 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .fea-face { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 8px; border-radius: 9px; outline: 1px solid var(--line); }
 .fea-face .btn { min-height: 0; padding: 0 4px; }
 .fea-body code { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* a phone-width card is narrower than a label and the field's 120px: the field gives way, not the card */
+.fea-body .fedit-fld .expr-box { min-width: 60px; flex-basis: 60px; }
 .fea-bar { height: 12px; border-radius: 3px; outline: 1px solid var(--line); }
 /* the Render panel's own rows: label above, control the full width, so a dropdown shows its whole choice and a slider has its travel */
 .rprops > .fedit-fld:not(.bool) { grid-template-columns: minmax(0, 1fr); gap: 3px; }
@@ -3149,3 +3168,16 @@ label.set-row:has(> input[type="checkbox"]:first-child) { justify-content: flex-
 .tex-menu .ctx-menu { position: absolute; left: auto !important; top: 100% !important; right: 0; white-space: nowrap; }
 .display-pop .texture-picker { padding: 0 8px; }
 .display-pop .tex-block .fedit-fld:not(.bool), .display-pop .tex-label { font-size: inherit; }
+
+/* phone: the top row starts at the edge (the bottom-left panels that set its inset are far below), and the tool strip fits: the face button above already offers the sketch */
+#app[data-layout="phone"] .ovr-top { left: 8px; }
+#app[data-layout="phone"]:has(.face-sketch-chips) .sel-strip-btn[data-cmd="sketch-on-face"] { display: none; }
+#app[data-layout="phone"] .sel-strip { max-width: calc(100% - 16px); overflow-x: auto; }
+/* phone, empty part: the card clears undo (below) and Measure / Section (left); between them it was 244 px and cut off Front */
+#app[data-layout="phone"] .ovr-bottom:has(.start-card) { left: 84px; bottom: 140px; }
+@media (orientation: portrait) { #app[data-layout="phone"] .ovr-bottom:has(.start-card) { left: 8px; bottom: 212px; } }
+/* phone, sketching: Done / Cancel stay reachable with the Tools tray open (it used to open over them) */
+#app[data-layout="phone"][data-sketching] { grid-template-areas: "top" "vp" "sheet" "status" "skact" "nav"; }
+#app[data-layout="phone"] .sketch-actions { height: 48px; box-sizing: border-box; position: relative; }
+#app[data-layout="phone"][data-tray] .sketch-actions { z-index: calc(var(--z-nav) + 1); }
+#app[data-layout="phone"][data-sketching] .tool-tray { bottom: calc(100% + 48px); }

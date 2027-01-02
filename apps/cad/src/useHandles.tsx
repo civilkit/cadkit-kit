@@ -1,5 +1,6 @@
 // Wires the contextual handles and the canvas context menu into the app: builds the handle session for the current
 // selection, hands its handles to the viewport, and runs drags through the controller's preview. main.tsx only calls this.
+import { stripHandles } from './keepClear';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Command } from '@kit/ui';
 import type { EditOp } from '@ck/session';
@@ -237,6 +238,7 @@ export function useHandles(p: HandlesDeps) {
   // no part-editing chips while a mate is being made: the clicks are picks for it
   const stripEl = mateEditorOpen.value ? null : rs && rsAt ? <SelectionStrip items={rs.items} left={rsAt.left} top={rsAt.top} onRun={rs.run} /> : at && strip.length ? (
     <SelectionStrip items={strip} left={at.left} top={at.top}
+      handles={stripHandles(p.viewport, pickAt!, () => setPickAt(null))}
       onRun={(id) => { const c = ref.current.commands.find((x) => x.id === (id === 'move-body' ? 'triball' : id)); setPickAt(null); if (c && (c.enabled?.() ?? true)) c.run(); }} />
   ) : null;
   return { onContextMenu, menuEl, hintEl, aboutEl, fieldsEl, stripEl, askEl: null };

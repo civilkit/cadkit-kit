@@ -151,6 +151,7 @@ describe('exact curvature from the kernel (curvatureMap)', () => {
     expect(body.visible).toBe(false);
     expect(layer.exactShown).toBe(true);
     expect(scene.children.length).toBe(2);
+    expect(((scene.children[1] as THREE.Mesh).material as THREE.Material).toneMapped).toBe(false);   // matches its legend
     expect(legends.at(-1)).toMatchObject({ mode: 'mean' });
     layer.hideExact();
     expect(body.visible).toBe(true);

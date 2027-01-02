@@ -51,7 +51,7 @@ export const knurlStrings: Record<string, string | Record<string, string>> = {
   'knurl.exportWarn': '{count} cosmetic knurl(s) are not in {file}: the exported solid is a plain cylinder there.',
   'knurl.exportIncluded': 'Included {count} cosmetic knurl(s) as real cuts in {file}.',
   'knurl.exportIncludedCached': 'Included {count} cosmetic knurl(s) as real cuts in {file} (the cut from your last export of this part was reused).',
-  'knurl.exportHeavy': 'Cutting this knurl for the export can take a minute or more (a diamond or pyramid with round grooves, or a dense one). Cancel stops it; after 120 s the export asks what to do.',
+  'knurl.exportHeavy': 'Cutting this knurl for the export can take a minute or more (a dense one, or a diamond or pyramid with narrow round grooves). Cancel stops it; after 120 s the export asks what to do.',
   'knurl.exportBaking': 'Cutting knurl grooves for the export...',
   'knurl.exportHidden': '{count} cosmetic knurl(s) are not in {file}: with bodies hidden the grooves cannot be matched to the visible bodies, so the solid there is a plain cylinder. Show all bodies to include them.',
   'knurl.exportMeshTol': 'The knurl grooves in {file} are meshed at the standard tolerance, not the tolerance you asked for.',

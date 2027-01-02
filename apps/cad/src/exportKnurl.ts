@@ -30,9 +30,9 @@ export function knurlCost(k: CosmeticKnurl): number {
 }
 /** From this many cells a diamond or pyramid takes tens of seconds even as faces (measured: a V pyramid of 90 grooves and 17 rings, 39 s). */
 export const KNURL_HEAVY = 400;
-/** Whether the cut of these records may take a while: any diamond or pyramid with round grooves (crossed as cuts, seconds each) or a dense V one. */
+/** Whether the cut of these records may take a while: a diamond or pyramid with narrow round grooves (crossed as cuts, seconds each) or a dense one. */
 export function mayBeSlow(recs: readonly CosmeticKnurl[]): boolean {
-  return recs.some((k) => k.pattern !== 'straight' && (k.profile === 'round' || knurlCost(k) >= KNURL_HEAVY));
+  return recs.some((k) => k.pattern !== 'straight' && ((k.profile === 'round' && k.width < 2 * k.depth) || knurlCost(k) >= KNURL_HEAVY));
 }
 
 /** The surface facts the scope check reads from the kernel's `describe`. */

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen, fireEvent, cleanup } from '@testing-library/preact';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/preact';
 import { DEFAULT_DISPLAY } from '@kit/store';
 import { t } from './i18n';
 import { DisplayMenu, DISPLAY_LAYERS, DISPLAY_TABS } from './DisplayMenu';
@@ -57,14 +57,14 @@ describe('DisplayMenu panel', () => {
   it('closes on Escape and its close button; a click on something that is not the viewport leaves it open', async () => {
     render(<div><DisplayMenu display={DEFAULT_DISPLAY} onToggle={() => {}} /><p>elsewhere</p></div>);
     displayPanel.value = true;
-    await new Promise((r) => setTimeout(r, 150));
+    await screen.findByRole('button', { name: t('display.close') });
     fireEvent.mouseDown(screen.getByText('elsewhere')); fireEvent.click(screen.getByText('elsewhere'));
     expect(displayPanel.value).toBe(true);
-    fireEvent.keyDown(document.body, { key: 'Escape' });
-    expect(displayPanel.value).toBe(false);
+    // the key listener is added after the panel is drawn, later on a busy machine: press until it is heard
+    await waitFor(() => { fireEvent.keyDown(document.body, { key: 'Escape' }); expect(displayPanel.value).toBe(false); });
+    await waitFor(() => expect(screen.queryByRole('button', { name: t('display.close') })).toBeNull());
     displayPanel.value = true;
-    await new Promise((r) => setTimeout(r, 150));
-    fireEvent.click(screen.getByRole('button', { name: t('display.close') }));
+    fireEvent.click(await screen.findByRole('button', { name: t('display.close') }));
     expect(displayPanel.value).toBe(false);
   });
   it('shows the analysis tab content only on that tab', () => {

@@ -33,7 +33,7 @@ describe('bakedDoc', () => {
     expect(b.rollback).toBeNull();
   });
   it('throws the helper\'s message for grooves it cannot cut', () => {
-    expect(() => bakedDoc(doc(), [rec({ pattern: 'diamond', profile: 'round', count: 60, depth: 0.2, helixAngle: 45 })])).toThrow(/crossings|groove/i);
+    expect(() => bakedDoc(doc(), [rec({ pattern: 'diamond', profile: 'round', count: 60, depth: 0.2, width: 0.3, helixAngle: 45 })])).toThrow(/crossings|groove/i);
   });
 });
 
@@ -45,11 +45,13 @@ describe('knurlCost and mayBeSlow', () => {
     const p = rec({ pattern: 'pyramid', count: 90, depth: 0.15 });
     expect(knurlCost(p)).toBeGreaterThan(1000);
   });
-  it('warns for round diamonds and pyramids and for dense V ones, never for straight grooves', () => {
+  it('warns for narrow round grooves (cut one set against the other) and for dense ones, never for straight grooves', () => {
     expect(mayBeSlow([rec({ count: 500, depth: 0.1 })])).toBe(false);
     expect(mayBeSlow([rec({ pattern: 'diamond', count: 8, depth: 0.2, helixAngle: 45 })])).toBe(false);
     expect(mayBeSlow([rec({ pattern: 'diamond', count: 120, depth: 0.12, helixAngle: 45 })])).toBe(true);
-    expect(mayBeSlow([rec({ pattern: 'pyramid', profile: 'round', count: 24, depth: 0.3 })])).toBe(true);
+    expect(mayBeSlow([rec({ pattern: 'pyramid', profile: 'round', count: 24, depth: 0.3, width: 0.4 })])).toBe(true);
+    expect(mayBeSlow([rec({ pattern: 'diamond', profile: 'round', count: 8, depth: 0.2, width: 0.3, helixAngle: 45 })])).toBe(true);
+    expect(mayBeSlow([rec({ pattern: 'diamond', profile: 'round', count: 8, depth: 0.2, width: 0.4 * 2, helixAngle: 45 })])).toBe(false);   // a band
     expect(mayBeSlow([rec(), rec({ pattern: 'pyramid', count: 90, depth: 0.15 })])).toBe(true);
     expect(KNURL_HEAVY).toBeGreaterThan(24);
   });

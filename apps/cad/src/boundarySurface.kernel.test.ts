@@ -54,6 +54,18 @@ describe('boundary surface on the real kernel', () => {
     const s = await open([...sheets, { ...feature, id: 'B', continuity: ['G1', 'G1'] }]);
     expect((await s.regenReport()).errors).toEqual([]);
   }, 120_000);
+  it('two neighbouring sheet edges selected make a draft that waits for the other sides, not a refused surface', async () => {
+    const sheet = (n: string, origin: number[], xDir: number[], h: number): Wire[] => [
+      { type: 'plane', id: 'P' + n, mode: 'frame', origin, xDir, yDir: [0, 0, 1] },
+      { type: 'sketch', id: 'S' + n, plane: { kind: 'feature', id: 'P' + n }, constraints: [], points: [{ id: 'c', x: 0, y: (h * h - 400) / (2 * h) }, { id: 'a', x: 20, y: 0 }, { id: 'b', x: -20, y: 0 }], entities: [{ id: 'e1', type: 'arc', c: 'c', p1: 'a', p2: 'b' }] },
+      { type: 'surfaceExtrude', id: n, sketch: 'S' + n, end: 'blind', depth: 10 },
+    ];
+    const s = await open([...sheet('W1', [0, -20, 0], [1, 0, 0], 12), ...sheet('W2', [20, 0, 0], [0, 1, 0], 7)]);
+    const edges = ((await s.regenReport()).surfaces as Array<[string, { edges: Array<{ key: string; faces: string[]; mid: number[]; pts: number[][] }> }]>).flatMap((x) => x[1].edges);
+    const top = (face: string, z: number) => edges.find((e) => e.faces.length === 1 && e.faces[0] === face && Math.abs(e.mid[2] - z) < 1e-6)!.key;
+    const [made] = boundarySurfaceOps({ doc: { features: [] }, selection: [top('W1.S.e1', 12), top('W2.S.e1', 7)], selectedId: null, mode: 'edge', edges, box: null } as never)!;
+    expect((made as never as { feature: Wire }).feature.draftNew).toBe(true);
+  }, 120_000);
   it('two U curves that touch are refused on a side the kernel made, which the panel reads as the two touching', async () => {
     const sheet = (n: string, origin: number[], xDir: number[], h: number): Wire[] => [
       { type: 'plane', id: 'P' + n, mode: 'frame', origin, xDir, yDir: [0, 0, 1] },

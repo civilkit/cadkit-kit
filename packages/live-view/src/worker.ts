@@ -33,16 +33,28 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
   if ('base' in m) { if (k) base.set(k, m.base); return; }
   const t0 = performance.now(), at = performance.timeOrigin + t0;
   if (k && ('make' in m || 'look' in m) && k.memory > MOST) { k.restart(); base.again(k); }
-  if ('make' in m) { const s = k ? sampleBy(call, m.make as never, m.like) : null; post({ kind: 'done', id: m.id, reply: s }, bytesOf(s)); return; }
+  // a kernel that stopped is not used again; without an answer the page would wait for this request for ever
+  const again = () => { k = new WasmKernel(module); base.again(k); };
+  if ('make' in m) {
+    let s: Seed | null = null;
+    try { s = k ? sampleBy(call, m.make as never, m.like) : null; } catch { again(); }
+    post({ kind: 'done', id: m.id, reply: s }, bytesOf(s));
+    return;
+  }
   if ('look' in m) {
-    const a = call({ type: 'regen', tag: 'pull', part: m.look }), seed = a.ok ? sampleBy(call, m.look as never, base.like) : null;
-    post({ kind: 'done', id: m.id, reply: { facts: a.ok && a.result ? factsOf(a.result) : null, seed } }, bytesOf(seed));
+    let facts = null, seed: Seed | null = null;
+    try {
+      const a = call({ type: 'regen', tag: 'pull', part: m.look });
+      facts = a.ok && a.result ? factsOf(a.result) : null;
+      seed = a.ok ? sampleBy(call, m.look as never, base.like) : null;
+    } catch { again(); }
+    post({ kind: 'done', id: m.id, reply: { facts, seed } }, bytesOf(seed));
     return;
   }
   let reply: KernelReply;
   if (!k) reply = { ok: false, trap: 'no kernel' };
   else if (m.msg.type === 'liveClose' && m.msg.path === BASE) { base.drop(k); reply = { ok: true }; }
-  else try { reply = toKernelReply(decodeReply(k.raw(JSON.stringify({ id: m.id, msg: m.msg }), m.kept ? base.block : m.block)).value as { ok?: unknown }); } catch (e) { reply = { ok: false, trap: String((e as Error).message ?? e) }; k = new WasmKernel(module); base.again(k); }   // a kernel that stopped is not used again
+  else try { reply = toKernelReply(decodeReply(k.raw(JSON.stringify({ id: m.id, msg: m.msg }), m.kept ? base.block : m.block)).value as { ok?: unknown }); } catch (e) { reply = { ok: false, trap: String((e as Error).message ?? e) }; again(); }
   reply.ms = performance.now() - t0; reply.at = at;
   post({ kind: 'done', id: m.id, reply }, transferList(reply));
 };

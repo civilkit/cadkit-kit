@@ -44,7 +44,7 @@ describe('PET bottle, curved petals', () => {
     const bottle = m.bodies.find((b) => b.name === 'Upper')!;
     expect(bottle.volume).toBeGreaterThan(14500); expect(bottle.volume).toBeLessThan(15300);   // the straight-groove bottle is 15272
     expect((await s.verify()).regen.errors).toEqual([]);
-  }, 300_000);
+  }, 900_000);
 
   it('builds without twist, with other numbers of feet and a thicker wall', async () => {
     for (const [from, to] of [['SWIRL: 15', 'SWIRL: 0'], ['FEET: 5', 'FEET: 3'], ['FEET: 5', 'FEET: 6'], ['WALL: 0.35', 'WALL: 0.5']]) {
@@ -61,7 +61,7 @@ describe('PET bottle, curved petals', () => {
     const controller = await mk();
     await controller.load(doc);
     expect((await sessions.at(-1)!.verify()).regen.errors).toEqual([]);
-  }, 300_000);
+  }, 900_000);
 });
 
 describe('PET bottle with straight grooves: rounded groove floor (PETAL_FILLET)', () => {

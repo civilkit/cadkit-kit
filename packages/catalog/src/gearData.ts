@@ -280,7 +280,22 @@ export function outline(p: GearParams): Outline {
   if (!internal) rIn = Math.max(rIn, 0.05);
   if (!(half(Math.max(rIn, g.rb)) < tau / 2 - 0.002)) warnings.push('tight');
   const nFlank = z > 60 ? 5 : z > 36 ? 6 : 8;
-  const plan = flankPlan(g, rIn, rOut, internal ? 0 : p.rootFillet * g.mn, nFlank);
+  const fillet = internal ? 0 : p.rootFillet * g.mn;
+  let plan = flankPlan(g, rIn, rOut, fillet, nFlank);
+  // Two fillets share the root of every gap. Where the gap is narrower than both (many teeth, a high pressure angle, a large fillet) they would run past
+  // each other and the gap's spline would loop back over itself: the radius is lowered until they just meet, with a land as narrow as the tip's between
+  // them. Where not even 0.1 module fits (the flanks themselves nearly meet) the root stays sharp.
+  const fits = (q: FlankPlan): boolean => q.smooth && q.pts[0].ang <= tau / 2 - (0.04 * g.mn) / rIn;
+  if (plan.smooth && !fits(plan)) {
+    let lo = Math.min(0.1 * g.mn, fillet), hi = fillet;
+    plan = flankPlan(g, rIn, rOut, lo, nFlank);
+    if (!fits(plan)) plan = flankPlan(g, rIn, rOut, 0, nFlank);
+    else for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2, q = flankPlan(g, rIn, rOut, mid, nFlank);
+      if (fits(q)) { lo = mid; plan = q; } else hi = mid;
+    }
+    warnings.push('filletClamped');
+  }
   const cId = d.xy(0, 0);
   // points of every tooth: lower flank (root to tip) and upper flank (root to tip)
   const low: string[][] = [], up: string[][] = [];

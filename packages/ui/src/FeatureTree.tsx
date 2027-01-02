@@ -284,6 +284,8 @@ export function FeatureTree(p: {
     const open = !isCollapsed(r.id);
     const renamingThis = renaming === r.id && !!p.onRename;
     const topOf = (id: string): number => { const o = owner.get(id) ?? id; return topIndex.get(o) ?? -1; };
+    // a sketch tucked under the feature built from it comes before that feature: "here" is just after the sketch, not after its parent
+    const rollHere = () => { const o = owner.get(r.id); return isSketch(r.type) && o && i < indexOf(o) ? p.onRollback?.(i + 1) : moveMarker(topOf(r.id) + 1); };
     return (
       <>
         <div
@@ -312,7 +314,7 @@ export function FeatureTree(p: {
           onMouseLeave={() => { hovered.current = null; p.onHoverFeature?.(null); }}
           onClick={(e) => { const plain = !(e.ctrlKey || e.metaKey || e.shiftKey); if (p.onRename) slow.click(r.id, picked.size === 1 && picked.has(r.id), plain); p.onSelect(r.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }); }}
           onDblClick={() => { slow.cancel(); p.onEdit?.(r.id); }}
-          onContextMenu={p.onContextMenu ? (e: MouseEvent) => { e.preventDefault(); p.onContextMenu!({ kind: 'row', id: r.id }, e.clientX, e.clientY, { ...(p.onRollback ? { rollbackHere: () => moveMarker(topOf(r.id) + 1) } : {}), collapseAllFolders: () => collapseFolders(folderOfTop.get(topIdOf(r.id))) }); } : undefined}
+          onContextMenu={p.onContextMenu ? (e: MouseEvent) => { e.preventDefault(); p.onContextMenu!({ kind: 'row', id: r.id }, e.clientX, e.clientY, { ...(p.onRollback ? { rollbackHere: () => rollHere() } : {}), collapseAllFolders: () => collapseFolders(folderOfTop.get(topIdOf(r.id))) }); } : undefined}
           onDragStart={() => { dragId.current = r.id; dragFolder.current = null; }}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
@@ -351,7 +353,7 @@ export function FeatureTree(p: {
             ) : null}
             {p.onRollback ? (
               <Tip label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')} side="top" delay={350}><button class="row-rb row-act" aria-label={t('ui.tree.rollbackHere', undefined, 'Roll back to here')}
-                onClick={(e) => { e.stopPropagation(); moveMarker(topOf(r.id) + 1); }}><Icon name="rollback" size={15} /></button></Tip>
+                onClick={(e) => { e.stopPropagation(); rollHere(); }}><Icon name="rollback" size={15} /></button></Tip>
             ) : null}
             {p.onToggleHide ? (
               <Tip label={hid.has(r.id) ? t('ui.tree.show', undefined, 'Show') : t('ui.tree.hide', undefined, 'Hide (view only)')} keys="H" side="top" delay={350}><button class={'row-hide row-act' + (hid.has(r.id) ? ' on' : '')} aria-pressed={hid.has(r.id)}

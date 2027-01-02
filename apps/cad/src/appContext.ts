@@ -1,3 +1,4 @@
+import { showBody } from './keepClear';
 import { withSmoothEdges } from './smoothEdges';
 import { createBrowserKernel } from '@ck/kernel-client/browser';
 import { Session, type EditOp } from '@ck/session';
@@ -66,6 +67,7 @@ import { withKernelProgress } from './kernelProgress';
 import { makeThumbRenderer } from './library/renderThumb';
 import { cacheSize, clearOnlineCache, library as onlineLibrary, online, setOnlineEnabled, startOnlineTextures } from './onlineRuntime';
 import { createMechStore } from './mech/store';
+import { createPressStore } from './mech/press/store';
 import { createStressStore } from './mech/stress/store';
 import { createMotionStore } from './motion/store';
 import { createAssemblyState } from './assembly/state';
@@ -217,6 +219,7 @@ export const asmState = createAssemblyState();
 export const motionState = createMotionStore();
 export const stressState = createStressStore();
 export const mechState = createMechStore();
+export const pressState = createPressStore();
 
 export const pluginJointValues = signal<Record<string, number>>({});
 
@@ -461,7 +464,7 @@ const realView: ViewSink = {
       app.lastBody = (b && (b as { mesh?: unknown }).mesh ? withSmoothEdges(b as Parameters<typeof withSmoothEdges>[0]) : b) as ViewBody | null;   // the edges carry smooth / gentle for the Tangent edges layer. TYPE: ViewSink.setBody (controller.ts) is typed unknown
       app.viewport?.setBodyView(bodyViewNow(), false);
       applyMeshes();
-      app.viewport?.setBody(shownBody(app.lastBody));
+      showBody(app.viewport, shownBody(app.lastBody), hlNames());
       refreshExactCurvature();
       app.viewport?.setBodies(controller.selModel()?.bodies() ?? []);
       const body = b as { mesh?: { faceIds: string[]; triFace: ArrayLike<number> }; surfaces?: Array<{ mesh: { faceIds: string[]; triFace: ArrayLike<number> } }> } | null;

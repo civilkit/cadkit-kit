@@ -366,6 +366,16 @@ describe('FeatureTree: a thread under its hole, patterned by', () => {
   });
 });
 
+describe('rolling back to a sketch tucked under its feature', () => {
+  it('rolls to just after the sketch, so the feature built from it goes', () => {
+    const calls: Array<number | null> = [];
+    const rows = [{ id: 'F1', type: 'sketch' }, { id: 'F2', type: 'extrude', uses: ['F1'] }, { id: 'F3', type: 'sketch' }, { id: 'F4', type: 'cut', uses: ['F3'] }];
+    const { container } = render(<FeatureTree rows={rows} status={[]} selectedId="F3" onSelect={() => {}} onMove={() => {}} onRemove={() => {}} onToggleSuppress={() => {}} rollback={null} onRollback={(c) => calls.push(c)} />);
+    fireEvent.click(container.querySelector('.row[data-id="F3"] .row-rb')!);
+    expect(calls).toEqual([3]);
+  });
+});
+
 describe('FeatureTree rollback marker', () => {
   it('sits at the end when nothing is rolled back and greys no row', () => {
     const { container } = render(<FeatureTree {...base} rows={four} rollback={null} onRollback={() => {}} />);

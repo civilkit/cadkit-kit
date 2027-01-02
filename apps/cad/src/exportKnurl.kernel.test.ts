@@ -108,7 +108,7 @@ describe('export with cosmetic knurls against the real kernel', { skip: !process
     expect(b.ok).toBe(false);
     if (!b.ok) expect(b.reason).toBe('failed');
     // too dense to cut (the helper refuses the crossings): the same
-    const dense = knurlCosmetic({ ...DEFAULT_KNURL, target, pattern: 'diamond', profile: 'round', count: 60, depth: 0.2, helixAngle: 45, cosmetic: true });
+    const dense = knurlCosmetic({ ...DEFAULT_KNURL, target, pattern: 'diamond', profile: 'round', count: 60, depth: 0.2, width: 0.3, helixAngle: 45, cosmetic: true });
     c.setUndoableExtra('cosmeticKnurls', [dense]);
     const d = await c.bakeBuild(field(c), 'step', 120);
     expect(d.ok).toBe(false);

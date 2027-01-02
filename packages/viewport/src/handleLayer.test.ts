@@ -359,3 +359,32 @@ describe('HandleLayer press guard (a press on a face whose handles are not there
     t.dispose();
   });
 });
+
+describe('HandleLayer for things that must not cover a handle', () => {
+  it('says whether one is under a box in the window, measuring the canvas once', () => {
+    const t = setup([arrow]);
+    const measure = vi.spyOn(t.dom, 'getBoundingClientRect');
+    expect(t.layer.covers(420, 280, 200, 34)).toBe(true);
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(t.layer.covers(420, 400, 200, 34)).toBe(false);
+    t.dispose();
+  });
+  it('counts the number labels too, which are not handles but must not be covered either', () => {
+    const t = setup([{ ...arrow }, { id: 'n', kind: 'label', origin: [0, 0, 0], axis: [1, 0, 0], text: '20' }]);
+    const el = t.dom.parentElement!.querySelector('.vp-size-label') as HTMLElement;
+    el.getBoundingClientRect = () => ({ left: 100, top: 500, right: 130, bottom: 518, width: 30, height: 18, x: 100, y: 500, toJSON() {} }) as DOMRect;
+    el.style.display = '';
+    expect(t.layer.covers(60, 490, 200, 34)).toBe(true);
+    expect(t.layer.covers(131, 490, 200, 34)).toBe(false);
+    el.style.display = 'none';
+    expect(t.layer.covers(60, 490, 200, 34)).toBe(false);
+    t.dispose();
+  });
+  it('keeps the place of a hover reading free before it shows, so a bar put there now is not over it later', () => {
+    const t = setup([{ ...dotAt0, hoverReadout: true, base: 20, unit: 'mm' }]);
+    // the reading goes above and right of the handle at (400, 300): nothing of the handle itself reaches out there
+    expect(t.layer.covers(440, 272, 20, 10)).toBe(true);
+    expect(t.layer.covers(440, 330, 20, 10)).toBe(false);
+    t.dispose();
+  });
+});

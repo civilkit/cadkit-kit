@@ -4,9 +4,11 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, ButtonRow, CheckField, EditorSection, FieldRow, Note, NumField } from '@kit/ui';
+import { Segmented } from '../FeatureOptions';
 import { FPS, MAX_FRAMES, type BodyMeshMap, type Rigid } from '@kit/motion';
 import type { PhysicsBodyMesh, PhysicsWorldHandle } from '@kit/physics';
 import { t } from '../i18n';
+import { DynamicsSection } from './DynamicsSection';
 import { gearCouplingsForPhysics, mateFaceNamesForPhysics, matesToPhysicsJoints, type GearCoupling } from './physicsMates';
 import { resolvePartPhysics, type PhysicsDocSettings, type PhysicsPartSettings } from './physicsSettings';
 import type { MotionStore } from './store';
@@ -53,6 +55,7 @@ export function PhysicsSection({ store }: { store: MotionStore }): JSX.Element {
   const [simState, setSimState] = useState<SimState>('idle');
   const [bakedInfo, setBakedInfo] = useState<{ name: string; frames: number; sec: number } | null>(null);
   const [recordedCount, setRecordedCount] = useState(0);
+  const [mode, setMode] = useState<'approximate' | 'accurate'>('approximate');
 
   const saved = useSig<PhysicsDocSettings>(() => store.physicsSettings());
   const partIds = useSig<string[]>(() => {
@@ -292,8 +295,15 @@ export function PhysicsSection({ store }: { store: MotionStore }): JSX.Element {
         : undefined;
 
   return (
-    <EditorSection id="motion.physics" title={t('motion.physics.title')} help={t('motion.physics.help')} summary={summary}>
+    <EditorSection id="motion.physics" title={t('motion.physics.title')} help={t(mode === 'accurate' ? 'motion.dynamics.help' : 'motion.physics.help')} summary={summary}>
       <div aria-label={t('motion.physics.title')} data-testid="physics-section">
+        {store.hasDynamics() ? (
+          <Segmented<'approximate' | 'accurate'>
+            name="physics.mode" label={t('motion.dynamics.mode')} value={mode} choices={['approximate', 'accurate']} text={(c) => t(`motion.dynamics.mode.${c}`)}
+            onChange={(v) => { handleReset(); setMode(v); }}
+          />
+        ) : null}
+        {mode === 'accurate' ? <DynamicsSection store={store} /> : <>
         <ButtonRow>
           {simState === 'running' ? (
             <Button kind="primary" data-testid="physics-pause" onClick={handlePause}>{t('motion.physics.pause')}</Button>
@@ -444,6 +454,7 @@ export function PhysicsSection({ store }: { store: MotionStore }): JSX.Element {
         )}
 
         {simState === 'error' ? <div class="fedit-note" role="alert">{t('motion.physics.statusError')}</div> : null}
+        </>}
       </div>
     </EditorSection>
   );

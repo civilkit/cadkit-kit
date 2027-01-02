@@ -2331,7 +2331,7 @@ export class Controller {
   massProps(): Promise<MassRaw | null> { return this.inspect((s) => queryMass(s)); }
   /** The kernel's continuity check (G0 gap, G1 angle, G2 curvature difference) along the edges of `faces`, or of the whole body. Null without a kernel session or when the request fails. */
   continuity(faces: string[], q: { required: Level; whole: boolean }): Promise<ContReport | null> { return this.inspect((s) => queryContinuity(s, faces, q)); }
-  mbdRun(q: { type: 'mbdRun' }): Promise<unknown> { return this.inspect(async (s) => sessionQuery<unknown>(s, q).catch(() => null)); }   // a mechanism run (kernel docs/mbd.md); null from a kernel without it
+  mbdFromMates(densities?: Record<string, number>): Promise<unknown> { return this.inspect(async (s) => sessionQuery<unknown>(s, { type: 'mbdFromMates', ...(densities ? { densities } : {}) } as { type: 'mbdFromMates' }).catch(() => null)); }  mbdRun(q: { type: 'mbdRun' }): Promise<unknown> { return this.inspect(async (s) => sessionQuery<unknown>(s, q).catch(() => null)); }   // a mechanism run (kernel docs/mbd.md); null from a kernel without it The mates as joints: docs/mbd-mates.md
   curvatureMap(): Promise<ExactCurvatureBody[] | null> { return this.inspect(async (s) => readCurvatureBodies(await sessionQuery<unknown>(s, { type: 'curvatureMap' }))); }
   /** The control net of face `face` (the Freeform net, else the face's own: see netSource.ts), or the kernel's refusal. Null without a kernel session or when the request fails. */
   /** "Keep as Freeform" of the Control net: the dragged moves as one Freeform feature (one undo step); true when it was added. */
@@ -2557,7 +2557,7 @@ export class Controller {
     } else {
       const r = await s.preview([], { upTo: n });
       if (!r.ok) this.store.notify(r.hints?.map((h) => h.hint).join('; ') || r.schemaError || 'rolled-back model did not build', 'error');
-      body = r.body;
+      body = r.body ?? r.layers ?? null;   // no solid yet: the sketches, curves and planes are still shown
       if (r.surfaces !== undefined) surfaces = hasSurfaceFeatures(this.sdoc().features as never) ? toViewSurfaces(r.surfaces) : [];
     }
     const sheets = surfaces ?? (await this.surfacesFor(s, this.sdoc(), n));

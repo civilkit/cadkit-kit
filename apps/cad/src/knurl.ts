@@ -4,7 +4,7 @@
 import type { EditOp } from '@ck/session';
 import { t } from './i18n';
 import { groupOps, wizardGroupName } from './wizardGroup';
-import { cosmeticToOpts, knurlCosmeticRecord, knurlEditOps, type CosmeticKnurl, type KnurlOpts } from '@kit/script';
+import { cosmeticToOpts, knurlCosmeticRecord, knurlEditOps, type CosmeticKnurl, type KnurlOpts, roundBandBuilds } from '@kit/script';
 import type { EdgeLike } from './threadData';
 import { coneOfFace, cylinderOfFace } from './threadData';
 import { seatOnFace, type FaceMesh } from './bearing';
@@ -25,7 +25,7 @@ export interface KnurlParams {
   count: number;
   depth: number;
   helixAngle: number;
-  /** diamond and pyramid with V grooves: 'faceted' builds the surface as faces (seconds), 'boolean' cuts the groove sets against each other (slow when dense) */
+  /** diamond and pyramid: 'faceted' builds the surface as faces (seconds), 'boolean' cuts the groove sets against each other (slow when dense) */
   method: (typeof KNURL_METHODS)[number];
   /** the cylinder; null until a face is picked */
   target: KnurlTarget | null;
@@ -119,9 +119,12 @@ export function knurlAnchor(p: KnurlParams): KnurlEnd | null {
 export type KnurlIssueCode = 'noTarget' | 'count' | 'depth' | 'range' | 'cone' | 'kernel';
 export interface KnurlIssue { code: KnurlIssueCode; params: Record<string, string | number>; message: string }
 
-/** Whether the method choice applies: only V diamond and pyramid can be built as faces. */
-export function knurlHasMethod(p: Pick<KnurlParams, 'pattern' | 'profile'>): boolean {
-  return p.pattern !== 'straight' && p.profile === 'v';
+/** Whether the method choice applies: diamond and pyramid can be built as faces, apart from the round ones the band cannot make (see roundBandBuilds). */
+export function knurlHasMethod(p: Pick<KnurlParams, 'pattern' | 'profile'> & Partial<Pick<KnurlParams, 'count' | 'width' | 'depth' | 'ringPitch' | 'range' | 'target'>>): boolean {
+  if (p.pattern === 'straight') return false;
+  if (p.profile === 'v' || !p.target) return true;
+  const [from, to] = p.range ?? [p.target.from, p.target.to], count = p.count ?? 0, depth = p.depth ?? 0;
+  return roundBandBuilds({ pattern: p.pattern, count, depth, width: p.width ?? 2 * depth, length: to - from, ringPitch: p.ringPitch ?? (2 * Math.PI * p.target.radius) / count });
 }
 
 /** The options of the script helper for these parameters. */

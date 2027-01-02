@@ -2,7 +2,8 @@
 // the Assembly panel host, the ordered motion attachment and the face-selection helpers for the tree.
 // Extracted from main.tsx.
 import { analyseInWorker } from './mech/stress/analyse';
-import { useRef } from 'preact/hooks';
+import { readSetup } from './mech/store';
+import { useRef, useMemo } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { WarningEntry } from './featureWarnings';
 import type { Appearance } from '@kit/viewport';
@@ -44,11 +45,12 @@ import { refRows, treeKnurlRows } from './treeModel';
 import { motionDocKey } from './motion/docKey';
 import { AssemblyPanel, type AsmHost, type Section as AsmSection } from './assembly/AssemblyPanel';
 import { layout, narrowTablet } from './layoutMode';
-import { componentOfName, insertIds } from './assembly/model';
+import { mbdInWorker } from './motion/mbdRunner';
+import { componentOfName, insertIds, isExploded } from './assembly/model';
 import { faceOwner } from './treeActions';
 import { HoverScope } from './appChrome';
 import { liveNote } from './livePull/PullUi';
-import { app, askMotionKernel, asmState, bodyRowsFor, controller, hlNames, stressState, base, mechState, motionState, platform, pluginJointValues, shownBody, store, timed } from './appContext';
+import { app, askMotionKernel, asmState, bodyRowsFor, controller, hlNames, stressState, base, mechState, pressState, motionState, platform, pluginJointValues, shownBody, store, timed } from './appContext';
 import type { useWizards } from './useWizards';
 
 export type TreePanelLate = Pick<ReturnType<typeof useWizards>, 'openPlugins' | 'toggleMeshShown' | 'openMesh' | 'openKnurlEdit'>;
@@ -141,6 +143,7 @@ export interface TreePanelDeps {
 
 export function useTreePanel(deps: TreePanelDeps) {
   const { allWarnEntries, appearance, asmSection, cancelAskedRef, cancelSketch, conRows, confirmSketch, constructionMode, defining, deleteConstraint, doc, edit, editComponent, entityOut, finishAnd, freeState, fullyDefineNow, hid, holeSketchRef, holeWalls, hotConstraint, hoverConstraint, hoverRowOf, importDxf, importSvg, inspect, lookChip, lookNormal, markMode, multiSelRef, openMaterial, redraw, refMenuRef, refSel, reportOpen, resetActiveTool, rev, revealLeft, rows, runSuggestion, selConstraint, selEntityRef, selectBodiesRef, selectEntity, selectGroupFacesRef, selectedEntityIds, selectedId, setAsmSection, setConstructionMode, setFolderHover, setLeftTab, setMultiSelection, setRefHover, setRefSel, setReportOpen, setSelConstraint, setSelectedId, setTab, setTreeHover, showFree, showWarning, sketchDraftNow, sketchHint, sketchPlaneLabel, sketchPrefs, sketchToolId, sketching, stNow, startDimEdit, startEditing, startNewSketch, ti, toggleDriven, toggleFree, toggleHideFeature, toggleSelectedConstruction, toggleShowConstraints, toolEntitiesRef, underlayActions, underlayTile, updatePrefs, ws, late } = deps;
+  const pressShape = useMemo(() => JSON.stringify(doc?.features ?? []), [doc]);   // not every render: an assembly's features are large
   // Wizard actions the shell wires once the wizard hook has run (it is called after this hook); read late so every render sees them.
   const openPlugins = (...args: Parameters<TreePanelLate['openPlugins']>): ReturnType<TreePanelLate['openPlugins']> => late.openPlugins!(...args);
   const toggleMeshShown = (...args: Parameters<TreePanelLate['toggleMeshShown']>): ReturnType<TreePanelLate['toggleMeshShown']> => late.toggleMeshShown!(...args);
@@ -283,6 +286,9 @@ export function useTreePanel(deps: TreePanelDeps) {
     editPart: editComponent,
     setExplode: (patch) => asmState.setExplode(patch),
     motion: motionState, mech: mechState, stress: stressState,
+    // any assembly with mates can be driven; a suspension has its own panel
+    press: doc?.features.some((f) => (f as { type: string }).type === 'mate') && !readSetup(controller.docExtraValue('mechanism'))
+      ? { store: pressState, names: Object.fromEntries((doc?.features ?? []).map((f) => [f.id, String((f as { name?: string }).name ?? f.id)])) } : undefined,
     pluginJoints: (() => {
       const entries = readPluginJoints((doc as unknown as { pluginRuns?: Record<string, { meta?: Record<string, unknown> }> } | null)?.pluginRuns);
       return entries.length ? {
@@ -300,14 +306,21 @@ export function useTreePanel(deps: TreePanelDeps) {
     run: (q) => controller.mbdRun(q), show: (p) => motionState.set(p),
     save: (m) => { controller.setUndoableExtra('mechanism', m); controller.onExtraChange?.('mechanism'); },
   });
+  pressState.attach({
+    docKey: `${(doc as { name?: string } | null)?.name ?? ''}|${doc ? [...insertIds(doc as never)].join() : ''}`, shape: pressShape, setup: controller.docExtraValue('mechanism'),
+    joints: () => controller.mbdFromMates() as never, run: (q) => controller.mbdRun(q), show: (p) => motionState.set(p), assemble: () => motionState.reset(), exploded: () => isExploded(asmState.explode.value), up: () => app.viewport?.getUpAxis() ?? 'z',
+    save: (m) => { controller.setUndoableExtra('mechanism', m); controller.onExtraChange?.('mechanism'); },
+  });
   stressState.attach({
     mesh: async () => controller.bodyFaces() as never, componentOf: (f) => componentOfName(f, insertIds(doc as never)) ?? undefined, solveStatics: () => mechState.statics(),
     analyse: (r) => analyseInWorker(r, `${base}fea/tetra_fem.wasm`), show: (m) => app.viewport?.setCagePreview(m),
   });
   motionState.attach({
+    documentId: controller.documentId,
     doc: (doc as { name?: string } | null)?.name, docKey: motionDocKey((doc?.features ?? []) as never), kernel: askMotionKernel(), features: (doc?.features ?? []) as never, motion: (doc as { motion?: unknown } | null)?.motion,
     solve: (poses, o) => controller.solvePoses(poses, o), sweep: (req) => controller.sweepDriver(req), components: () => controller.components(),
     upAxis: () => app.viewport?.getUpAxis() ?? 'z',
+    dynamics: { mates: (densities) => controller.mbdFromMates(densities) as never, run: (q, signal) => mbdInWorker(q, platform.wasmUrl(), signal) },
     bodyMeshes: () => {
       const m = app.lastBody?.mesh;
       if (!m || !m.positions.length || !m.triFace.length) return {};

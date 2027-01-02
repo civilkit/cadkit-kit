@@ -23,6 +23,9 @@ The spline passes through points computed on the involute (6 to 8 per flank, few
 flank and the root circle (or to the radial line when the base circle is above the root circle). Volume against the polygon through the same points
 converges to 0.004 % between 8 and 12 points per flank, so 8 is far finer than any tolerance in use. One spline per gap (not one line per segment)
 keeps the sketch small: a 36 tooth gear is 72 entities. When there is no fillet, or it cannot be built, a corner at the root splits the spline in two with a root arc between.
+Two fillets share the root of a gap: where both do not fit (many teeth, a high pressure angle, a large fillet) the radius is lowered until they leave a land of
+0.08 module between them, and below 0.1 module the root stays sharp. Without that the spline would run back over itself at the root, and the extrude refuses such an
+outline (`profileSelfIntersect`).
 
 Kernel notes found while building this: arcs run counter-clockwise from p1 to p2; sketch coordinates must keep full precision (rounding to 1e-5
 made arcs fail the closed-profile test); a short straight line meeting an involute spline tangentially produced zero-length edges, so the radial
@@ -47,7 +50,7 @@ helix angle and hand, ring rim thickness, and an optional mating gear (teeth, bo
 Pitch, outside, root and base diameter; the transverse contact ratio against the mating gear (the same tooth count when there is none; a pinion of half the
 teeth for a ring; a pinion of the same tooth count for a rack), plus the overlap ratio w sin(beta) / (pi m) for helical gears; the minimum tooth count
 without undercut, 2 ha cos(beta) / sin^2(alpha_t), rounded up (18 at 20 degrees). Below it the editor warns and offers the profile shift that avoids undercut.
-Other warnings: pointed teeth (tip clamped to keep a land), teeth touching at the root, ring tip circle below the base circle.
+Other warnings: pointed teeth (tip clamped to keep a land), root fillet made smaller or left out, teeth touching at the root, ring tip circle below the base circle.
 Herringbone: the readout adds the total face width, the groove and the overlap ratio of one half, (w/2 - g/2) sin(beta) / (pi m); the total contact ratio adds the overlap of the face width less the groove (the chevron halves cancel axial thrust, the overlap is not simply doubled). Warnings: helix angle outside 15 to 45, half the face width twisting more than a quarter turn round the gear, groove at least the face width.
 
 ## Where the parameters live

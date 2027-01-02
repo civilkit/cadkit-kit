@@ -226,7 +226,7 @@ export class HandleLayer {
     if (!this.drag) return { dom: this.dom.getBoundingClientRect(), host: this.host.getBoundingClientRect() };
     return (this.rects ??= { dom: this.dom.getBoundingClientRect(), host: this.host.getBoundingClientRect() });
   }
-  private rect(): DOMRect { return this.drag ? this.both().dom : this.dom.getBoundingClientRect(); }
+  private rect(): DOMRect { return this.held ?? (this.drag ? this.both().dom : this.dom.getBoundingClientRect()); }
   private moved = (): void => { this.rects = null; };
   /** The readout is only measured again when its text gets longer or shorter. */
 
@@ -251,6 +251,24 @@ export class HandleLayer {
     const o = this.ray.ray.origin, d = this.ray.ray.direction;
     return { o: [o.x, o.y, o.z], d: [d.x, d.y, d.z] };
   }
+
+  /** Is there a handle or a number label under this box of the window? For overlays that must not lie over one. */
+  covers(left: number, top: number, w: number, h: number): boolean {
+    if (!this.specs.length) return false;
+    if (this.built.some(({ el }) => { if (!el || el.style.display === 'none') return false; const r = el.getBoundingClientRect(); return r.left < left + w && r.right > left && r.top < top + h && r.bottom > top; })) return true;
+    this.held = this.dom.getBoundingClientRect();   // sampled at many points, measured once
+    try {
+      for (let x = left; x <= left + w; x += 8) for (let y = top; y <= top + h; y += 8) if (this.hitAt(x, y) !== null) return true;
+      // where a handle's reading will show on hover (placeReadout): above and right of it
+      return this.specs.some((s) => {
+        const p = s.hoverReadout ? this.project(restPosition(s, this.worldPerPx(s.origin))) : null;
+        if (!p) return false;
+        const wide = 16 + 7.5 * (this.sink?.format?.(s.id, s.base ?? 0) ?? formatQuantity(s.base ?? 0, s.unit)).length;
+        return p[0] + 14 < left + w && p[0] + 14 + wide > left && p[1] - 30 < top + h && p[1] - 8 > top;
+      });
+    } finally { this.held = null; }
+  }
+  private held: DOMRect | null = null;
 
   private hitAt(x: number, y: number): string | null {
     return this.specs.length ? hitHandle(this.specs, this.project, x, y, this.worldPerPx) : null;

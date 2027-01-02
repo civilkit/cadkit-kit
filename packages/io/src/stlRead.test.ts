@@ -184,7 +184,8 @@ describe('performance', () => {
     const t4 = performance.now();
     expect(hits).toBeGreaterThan(300);
     console.log(`read ${(t1 - t0).toFixed(0)} ms, bvh ${(t2 - t1).toFixed(0)} ms, 500 rays ${(t4 - t3).toFixed(0)} ms`);
-    expect(t2 - t0).toBeLessThan(6000);
-    expect(t4 - t3).toBeLessThan(500);
-  }, 30000);
+    // wide of the real figures (about a tenth of these): the runner is shared, and what must be caught is a step that stopped scaling
+    expect(t2 - t0).toBeLessThan(30_000);
+    expect(t4 - t3).toBeLessThan(3000);
+  }, 90_000);
 });

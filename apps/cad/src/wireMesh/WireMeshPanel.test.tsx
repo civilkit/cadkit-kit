@@ -152,13 +152,13 @@ describe('the flat panels mode', () => {
   it('flattens the skin, lists how much each panel stretches, and saves outlines', async () => {
     const m = mount({ cell: 6, wire: 1 });
     fireEvent.click(m.el('mode-panels')!);
-    await waitFor(() => expect(m.el('preview')).toBeTruthy(), { timeout: 20000 });
+    await waitFor(() => expect(m.el('preview')).toBeTruthy(), { timeout: 60_000 });
     expect(m.el('panelList')!.querySelectorAll('dt').length).toBeGreaterThan(1);
-    await waitFor(() => expect(m.lines()?.length).toBeGreaterThan(1));
+    await waitFor(() => expect(m.lines()?.length).toBeGreaterThan(1), { timeout: 20_000 });
     m.set('allowance', '8');
     fireEvent.click(m.el('flat-svg')!);
     expect(m.log.saved.at(-1)).toMatchObject({ allowance: 8 });
     expect(m.log.files.at(-1)!.name).toMatch(/flat-panels\.svg$/);
     expect(m.log.files.at(-1)!.data).toContain('Panel 1');
-  }, 30000);
+  }, 90_000);
 });

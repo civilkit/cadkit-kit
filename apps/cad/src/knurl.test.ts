@@ -1,5 +1,6 @@
+import { knurlEditOps } from '@kit/script';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KNURL, cosmeticByDefault, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOpts, knurlOps, knurlTarget, readCosmeticKnurls, suggestCount, suggestDepth, startParams, type KnurlParams } from './knurl';
+import { knurlHasMethod, DEFAULT_KNURL, cosmeticByDefault, cosmeticToCutOps, knurlCosmetic, knurlIssue, knurlOpts, knurlOps, knurlTarget, readCosmeticKnurls, suggestCount, suggestDepth, startParams, type KnurlParams } from './knurl';
 
 /** A closed ring of points: a circle of radius r about the axis through c along axis k, at axial position h. */
 function ring(k: number, c: number[], r: number, h: number, n = 48): number[][] {
@@ -64,9 +65,41 @@ describe('knurlIssue / knurlOps', () => {
       expect(ops.map((o) => o.feature.type)).toEqual(['knurlBand']);
       expect(ops[0].feature).toMatchObject({ id: 'F2', axis: 'z', center: [0, 0], radius: 10, from: 0, to: 12, pattern, count: 12, depth: 0.5, angle: 90 });
     }
-    // round grooves and straight have no faceted form: the method choice is ignored
-    expect(knurlOpts(P({ pattern: 'diamond', profile: 'round' }))).not.toHaveProperty('method');
+    // straight grooves are one cut already: no method choice
     expect(knurlOpts(P())).not.toHaveProperty('method');
+  });
+  it('builds a round diamond or pyramid as one band too, with its profile and width', () => {
+    for (const pattern of ['diamond', 'pyramid'] as const) {
+      const ops = knurlOps({ features: [] }, P({ pattern, profile: 'round', count: 12, depth: 0.5, width: 1.4 })) as unknown as Array<{ feature: Record<string, unknown> }>;
+      expect(ops.map((o) => o.feature.type)).toEqual(['knurlBand']);
+      expect(ops[0].feature).toMatchObject({ profile: 'round', width: 1.4, count: 12, depth: 0.5 });
+      expect(ops[0].feature).not.toHaveProperty('angle');
+    }
+  });
+  it('a script that hangs a round knurl on an end face still gets cut grooves, which can follow it', () => {
+    const o = knurlOpts(P({ pattern: 'diamond', profile: 'round', count: 12, depth: 0.5, method: 'boolean' }))!;
+    const { method: _drop, ...bare } = o;
+    const ops = knurlEditOps({ ...bare, onFace: { face: 'F2.C1', at: 12 } }, 3) as unknown as Array<{ feature?: { type: string } }>;
+    expect(ops.map((x) => x.feature?.type)).not.toContain('knurlBand');
+  });
+  it('offers the build choice unless a round groove is narrower than a half circle (a script can set the width)', () => {
+    expect(knurlHasMethod(P({ pattern: 'diamond', profile: 'round', depth: 0.5 }))).toBe(true);
+    expect(knurlHasMethod(P({ pattern: 'diamond', profile: 'round', depth: 0.5, width: 0.8 }))).toBe(false);
+  });
+  it('cuts grooves for a round knurl the band cannot build: under 6 grooves, or a pyramid with rings under 1.25 groove widths', () => {
+    const p = (o: Partial<KnurlParams>) => P({ pattern: 'pyramid', profile: 'round', depth: 0.5, width: 1, ...o });
+    expect(knurlHasMethod(p({ count: 5 }))).toBe(false);
+    expect(knurlHasMethod(p({ pattern: 'diamond', count: 5 }))).toBe(false);
+    expect(knurlHasMethod(p({ range: [0, 1.05] }))).toBe(false);
+    expect(knurlHasMethod(p({ range: [0, 1.2] }))).toBe(false);   // shallow one-ring pyramids are refused up to about 1.2 widths
+    expect(knurlHasMethod(p({ range: [0, 1.3] }))).toBe(true);
+    expect(knurlHasMethod(p({ pattern: 'diamond', range: [0, 1] }))).toBe(true);
+    const ops = knurlOps({ features: [] }, p({ count: 5 })) as unknown as Array<{ feature: { type: string } }>;
+    expect(ops.map((o) => o.feature.type)).not.toContain('knurlBand');
+  });
+  it('cuts round grooves narrower than a half circle as grooves: the band cannot make them', () => {
+    const ops = knurlOps({ features: [] }, P({ pattern: 'diamond', profile: 'round', count: 12, depth: 0.5, width: 0.8 })) as unknown as Array<{ feature: { type: string } }>;
+    expect(ops.map((o) => o.feature.type)).not.toContain('knurlBand');
   });
   it('diamond makes two sweeps, pyramid a cut and a revolve cut (method boolean)', () => {
     const d = knurlOps({ features: [] }, P({ pattern: 'diamond', count: 12, depth: 0.5, helixAngle: 22, method: 'boolean' })) as unknown as Array<{ feature: { type: string } }>;

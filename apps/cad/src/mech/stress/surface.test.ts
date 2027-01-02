@@ -19,6 +19,8 @@ describe('the stress colours', () => {
     expect(s.positions.length).toBe(36);
     expect(s.colors.length).toBe(36);
     expect(s.normals.slice(0, 3)).toEqual([0, 0, 1]);
-    expect(s.colors.slice(24, 27)).toEqual(stressColour(1));   // node 2, the peak, is the ninth corner
+    // node 2, the peak, is the ninth corner; the view takes vertex colours as linear light
+    const shown = s.colors.slice(24, 27).map((c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+    shown.forEach((c, i) => expect(c).toBeCloseTo(stressColour(1)[i]!, 5));
   });
 });

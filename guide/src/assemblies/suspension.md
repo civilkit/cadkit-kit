@@ -4,6 +4,15 @@ See a double wishbone move: raise and lower the wheel, steer it, and read camber
 
 Only the drawing moves. The model is not changed, and measure, section and export use the assembled positions.
 
+## See it move
+
+<video controls muted loop playsinline preload="metadata" width="100%">
+  <source src="/cad/whats-new/clips/guide-steering-suspension.webm#t=0.5" type="video/webm">
+  <source src="/cad/whats-new/clips/guide-steering-suspension.mp4#t=0.5" type="video/mp4">
+</video>
+
+First, the front wheels and wings of a whole car follow the steering, driven as a [motion study](motion.md). Then one front corner goes through its wheel travel while camber, caster and toe update.
+
 ## Try the sample
 
 Open the **Motion** tab of the ribbon and press **Steering**. The **Suspension** section appears in the left panel. In a file with no suspension, press **Open the sample double wishbone**.

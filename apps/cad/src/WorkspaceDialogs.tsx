@@ -329,7 +329,7 @@ export function WorkspaceDialogs(props: WorkspaceDialogsProps) {
       </div>
       {phone && sketching ? (
         <div class="sketch-actions" role="toolbar" aria-label={t('app.sketch.act.label')}>
-          <button class="sa-btn sa-done" data-act="done" onClick={() => void confirmSketch()}><Icon name="check" size={22} /><span>{t('app.sketch.act.done')}</span></button>
+          <button class="sa-btn sa-done" data-act="done" onClick={() => { setTray(false); void confirmSketch(); }}><Icon name="check" size={22} /><span>{t('app.sketch.act.done')}</span></button>
           <button class="sa-btn" data-act="cancel-shape" onClick={() => sketchKeyRef.current?.({ key: 'Escape', preventDefault() { /* a button, not a key */ } } as KeyboardEvent)}><Icon name="close" size={22} /><span>{t('app.sketch.act.cancelShape')}</span></button>
           <button class="sa-btn" data-act="undo" onClick={() => sketchUndoRef.current?.()}><Icon name="undo" size={22} /><span>{t('app.sketch.act.undo')}</span></button>
           <button class="sa-btn" data-act="delete" disabled={!entityOut && !multiSelRef.current.length} onClick={() => sketchKeyRef.current?.({ key: 'Delete', preventDefault() { /* a button, not a key */ } } as KeyboardEvent)}><Icon name="trash" size={22} /><span>{t('app.sketch.act.delete')}</span></button>

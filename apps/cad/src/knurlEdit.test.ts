@@ -79,6 +79,19 @@ describe('cosmetic record: params -> record -> params', () => {
   });
 });
 
+describe('a round band and a round knurl saved before bands could be round', () => {
+  it('reopens a round band as round, with its width', () => {
+    const doc = docWith(P({ pattern: 'diamond', profile: 'round', count: 12, depth: 0.5, width: 1.4 }));
+    expect(knurlOwner(doc, doc.at(-1)!.id)!.params).toMatchObject({ profile: 'round', width: 1.4, method: 'faceted' });
+  });
+  it('reopens a marked round diamond (cut as grooves, its marker says faceted: the old default) as cut grooves', () => {
+    const doc = docWith(P({ pattern: 'diamond', profile: 'round', method: 'boolean', count: 8, depth: 0.4, helixAngle: 60 })) as Array<Record<string, any>>;
+    const tagged = doc.find((f) => f.knurl)!;
+    tagged.knurl.params.method = 'faceted';
+    expect(knurlOwner(doc as never, tagged.id)!.params.method).toBe('boolean');
+  });
+});
+
 describe('boolean and straight knurls are tagged and found again', () => {
   it.each([
     ['straight', P()],

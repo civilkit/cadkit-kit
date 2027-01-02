@@ -47,7 +47,7 @@ describe('sketches on faces', { skip: !process.env.CK_WASM }, () => {
     expect(await bodies()).toBeCloseTo(turn(2), 2);
     r.params.find((p) => p.path === 'HelixPitchHeight.Pitch')!.set(r.part, 8);
     expect(await bodies()).toBeCloseTo(turn(10 / 8), 2);
-  }, 90000);
+  }, 300000); // 29 to 90 s by itself: a loaded test box needs the room
 
   it('a cylinder that is a part of a turn takes an angle over 180 degrees', async () => {
     const r = await openFcstd(k, new Uint8Array(readFileSync(`${GEN}60_part_primitives.FCStd`))), f = r.part.features.find((x) => x.name === 'CylinderPart' && x.type === 'revolve')!;

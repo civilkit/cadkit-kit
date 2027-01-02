@@ -1191,7 +1191,7 @@ export const en: Catalog = {
   'gear.r.faceWidth': 'Total face width', 'gear.r.groove': 'Groove width', 'gear.r.overlapHalf': 'Overlap per half',
   'gear.r.contactNoteHb': 'The chevron halves cancel axial thrust; only each half adds its overlap to the contact ratio — the total is not simply doubled.',
   'gear.warn.undercut': 'Fewer than {z} teeth: the tooth root is undercut in a generated gear. A profile shift of {x} avoids it.', 'gear.warn.pointed': 'The teeth come to a point: raise the module or the tooth count, or lower the addendum or profile shift.',
-  'gear.warn.tipClamped': 'The tooth tip was lowered to keep a land.', 'gear.warn.tight': 'The teeth touch at the root: reduce the backlash, profile shift or dedendum.', 'gear.warn.ringTip': 'The ring tip circle is below the base circle: its teeth were shortened.',
+  'gear.warn.tipClamped': 'The tooth tip was lowered to keep a land.', 'gear.warn.filletClamped': 'The root fillet was made smaller or left out: two fillets of this size do not fit in the gap between the teeth.', 'gear.warn.tight': 'The teeth touch at the root: reduce the backlash, profile shift or dedendum.', 'gear.warn.ringTip': 'The ring tip circle is below the base circle: its teeth were shortened.',
   'gear.warn.helixRange': 'The helix angle {a} degrees is outside the usual 15 to 45 for a herringbone.',
   'gear.warn.sillyTwist': 'Half the face width twists more than a quarter turn around the gear: lower the helix angle or the face width.',
   'gear.warn.grooveWide': 'The centre groove is at least the face width: lower the groove or widen the face.',

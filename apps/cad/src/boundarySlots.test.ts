@@ -148,8 +148,9 @@ describe('U1 and U2 face each other however the four were picked', () => {
     expect(r.swap).toEqual([1, 2]);
     expect(r.slots.continuity).toEqual(['G0', 'G0', 'G1', 'G0']);
   });
-  it('leaves facing picks, two adjacent ones and unknown edges alone', () => {
-    for (const s of [slotsOf(A, B, C, D), slotsOf(A, null, B, null)]) expect(faceEachOther(s, edges).swap).toBeNull();
+  it('leaves facing picks and unknown edges alone', () => {
+    // A with C are facing; two neighbours picked as U curves are moved apart (boundaryOrder.test.ts)
+    for (const s of [slotsOf(A, B, C, D), slotsOf(A, null, C, null)]) expect(faceEachOther(s, edges).swap).toBeNull();
     expect(faceEachOther(slotsOf(A, C, B, D), []).swap).toBeNull();
   });
 });

@@ -25,7 +25,8 @@ export function stressSurface(r: SolvedNodes): ColouredMesh {
         out.indices.push(out.positions.length / 3);
         out.positions.push(...r.nodes[node]!);
         out.normals.push(n[0]! / len, n[1]! / len, n[2]! / len);
-        out.colors.push(...stressColour(r.vonMises[node]! / peak));
+        // linear light, as the view takes vertex colours: shown, they are the scale's own
+        out.colors.push(...stressColour(r.vonMises[node]! / peak).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)));
       }
     }
   }

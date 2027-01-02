@@ -12,12 +12,16 @@ import { dragStep, localOf, worldOf, type Projector, type V2, type V3 } from './
 import { exportClip, ClipError, browserBytes, browserDecode, browserSleep, type ClipFormat, type Recorder } from './exportClip';
 import { fixedComponentIds, type MateComponentFrame, type MateFaceGeo, type MateFeatureLike } from './physicsMates';
 import { readPhysicsSettings, withPhysicsSettings, type PhysicsDocSettings } from './physicsSettings';
+import { findMaterial } from '../materials';
+import { runDynamics, type DynamicsIo, type Outcome } from './dynamics';
 
 type Fail = { error: string; mate?: string } | null;
 export interface ActiveContactBadge { setId?: string; bodyA: string; bodyB: string; penetrationMm?: number }
 export interface MotionDeps {
   /** Which document this is (its name): the panel's own settings start again in another one. */
   doc?: string;
+  /** This open document, not its contents: a copy of the same assembly in another tab has another. */
+  documentId?: string;
   /** A string that changes when the document changes in a way that can change the drivers (mates, parts). */
   docKey: string;
   /** The kernel build the poses are solved by (a hash of its wasm); '' when it is not known: a stored solve then never matches another build. */
@@ -40,6 +44,8 @@ export interface MotionDeps {
   materialOf?(id: string): string | null;
   /** Document-level default material name. */
   docMaterial?: string | null;
+  /** The kernel's `mbdFromMates` and `mbdRun`, for Physics' accurate mode. */
+  dynamics?: Pick<DynamicsIo, 'mates' | 'run'>;
   /** Select and frame these components (a contact, a stop). */
   show(ids: string[]): void;
   /** Add a limits mate for a driver; null when added, else why not. */
@@ -148,7 +154,7 @@ export function createMotionStore() {
     if (sets.length > 0) return null;
     return { id: 'default', name: 'Default', enabled: true, memberIds: [a, b] };
   };
-  const studyKey = (): string => { const s = study(); return s ? JSON.stringify([s.duration, s.loop, s.clearance, s.collide ?? null, resolveKeys(s, deps?.resolve).tracks]) : ''; };   // resolved: a changed variable solves the study again
+  const studyKey = (): string => { const s = study(); return s ? JSON.stringify([s.duration, s.loop, s.clearance, s.collide ?? null, resolveKeys(s, deps?.resolve).tracks, ...(s.run ? [s.run] : [])]) : ''; };   // resolved: a changed variable solves the study again
   /** Whether a study's solve checks collisions: the study's own setting, else on for a small mechanism and off for one with more than 20 moving components or whose last solve took over 30 s (the check is the slow part). */
   const COLLIDE_MAX_MOVING = 20, COLLIDE_MAX_MS = 30000;
   const lastSolveMs = new Map<string, number>();
@@ -224,6 +230,7 @@ export function createMotionStore() {
   let gesture: { before: MotionDoc } | null = null;
   // (the document now differs from what `attach` last read, so it is read again: an undo that brings that very value back must be seen)
   const save = (m: MotionDoc, step = true) => { motion.value = m; motionKey = ''; motionObj = undefined; need().save(m, step && !gesture); };
+  let stopDynamics: (() => void) | null = null;
   const saveStudy = (s: Study) => { save({ ...motion.value, studies: withStudy(motion.value, s) } as MotionDoc); };
 
   const store = {
@@ -249,6 +256,7 @@ export function createMotionStore() {
 
     /** Called on every redraw of the app: hands over the document and the services. Refreshes what depends on the document when it changed. */
     attach(d: MotionDeps) {
+      if (deps && d.documentId !== deps.documentId) stopDynamics?.();
       if (deps && d.doc !== deps.doc) clearance.value = 0;
       deps = d;
       const mk = d.motion === motionObj ? motionKey : JSON.stringify(d.motion ?? null);   // (the stored solves are large: a motion object that is the same one is not looked at again)
@@ -299,12 +307,12 @@ export function createMotionStore() {
       save(withPhysicsSettings(motion.value, next), step);
     },
     /** Bake a recorded physics run (array of per-frame pose maps) into a saved Motion Study so the timeline, scrubbing, and clip export can play it directly. */
-    bakePhysicsStudy(name: string, duration: number, deltas: ReadonlyArray<ReadonlyMap<string, Rigid>>): Study | null {
+    bakePhysicsStudy(name: string, duration: number, deltas: ReadonlyArray<ReadonlyMap<string, Rigid>>, replace = false): Study | null {
       if (deltas.length < 2) return null;
       const dur = Number.isFinite(duration) && duration > 0 ? +duration.toFixed(3) : +((deltas.length - 1) / FPS).toFixed(3);
       const list = studies();
-      const id = newStudyId(list);
-      const s: Study = { id, name: name.trim() || t('motion.physics.bakedName', { n: list.length + 1 }), duration: dur, loop: 'once', clearance: 0, tracks: [], source: 'physics' };
+      const id = (replace ? list.find((x) => x.source === 'physics' && x.name === name)?.id : undefined) ?? newStudyId(list);
+      const s: Study = { id, name: name.trim() || t('motion.physics.bakedName', { n: list.length + 1 }), duration: dur, loop: 'once', clearance: 0, tracks: [], source: 'physics', ...(replace ? { run: Date.now() } : {}) };
       const out: Solved = {
         deltas: deltas.map((m) => new Map(m)),
         contacts: deltas.map(() => null),
@@ -327,6 +335,29 @@ export function createMotionStore() {
       refreshCache();
       showPose(out.deltas[0] ?? null);
       return s;
+    },
+    hasDynamics(): boolean { return !!deps?.dynamics; },
+    async runDynamics(duration: number, signal?: AbortSignal): Promise<Outcome> {
+      const d = deps;
+      if (!d?.dynamics) return { kind: 'failed' };
+      const saved = readPhysicsSettings(motion.value);
+      const own = new AbortController();
+      const cancel = () => own.abort();
+      signal?.addEventListener('abort', cancel);
+      stopDynamics = cancel;
+      const out = await runDynamics({
+        ...d.dynamics,
+        parts: () => d.components().map((c) => c.id),
+        up: () => d.upAxis?.() ?? 'z',
+        densityOf: (id) => {
+          const material = d.materialOf?.(id) ?? d.docMaterial;
+          return saved.parts?.[id]?.density ?? (material ? findMaterial(material)?.density : undefined);
+        },
+      }, duration, own.signal);
+      if (signal?.aborted) return { kind: 'cancelled' };
+      if (deps?.documentId !== d.documentId || deps?.docKey !== d.docKey) return { kind: 'stale' };
+      if (out.kind === 'done') this.bakePhysicsStudy(t('motion.dynamics.runName'), out.duration, out.frames, true);
+      return out;
     },
     measureFaces(names: string[]): Promise<Record<string, MateFaceGeo>> {
       return deps?.measureFaces ? deps.measureFaces(names).catch(() => ({})) : Promise.resolve({});

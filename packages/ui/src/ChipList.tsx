@@ -28,6 +28,8 @@ export function ChipList(p: {
   children?: ComponentChildren;
 }) {
   const tap = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // an empty list would still draw its frame, which reads as a text box
+  if (!p.items.length && !p.children) return null;
   return (
     <ul class={'chips' + (p.class ? ' ' + p.class : '')} onMouseLeave={() => p.onHover?.(null)}>
       {p.items.map((c, i) => (

@@ -47,7 +47,8 @@ describe('which end the band is built from', () => {
     expect(knurlAnchor(P({ cosmetic: true }))).toBeNull();
     expect(knurlAnchor(P({ pattern: 'diamond', method: 'faceted' }))).toBeNull();
     expect(knurlAnchor(P({ pattern: 'diamond', method: 'boolean' }))).not.toBeNull();
-    expect(knurlAnchor(P({ pattern: 'diamond', profile: 'round', method: 'faceted' }))).not.toBeNull();   // round grooves are always cut
+    expect(knurlAnchor(P({ pattern: 'diamond', profile: 'round', method: 'faceted' }))).toBeNull();   // a round band is a band too
+    expect(knurlAnchor(P({ pattern: 'diamond', profile: 'round', width: 0.4, method: 'faceted' }))).not.toBeNull();   // narrower than a half circle: always cut
     expect(knurlAnchor(P({ target: target({ ends: undefined }) }))).toBeNull();
     expect(knurlOpts(P({ cosmetic: true }))).not.toHaveProperty('onFace');
     expect(knurlOpts(P())).toMatchObject({ onFace: { face: 'F2.C1', at: 30 } });

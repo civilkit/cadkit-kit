@@ -1,6 +1,8 @@
 // Where to put the camera so that a set of points fills the view: the exact perspective fit, not a sphere around their box.
 import * as THREE from 'three';
 import { fitLimit, type SafeInsets } from './safeArea';
+import { viewDirection, type UpAxis } from './camerarig';
+import { offPolePose, snapPose, type ViewPose } from './viewnav';
 
 /** How much of the free area a fitted part spans on its tighter side. */
 const FIT_FILL = 0.9;
@@ -85,4 +87,15 @@ export function fitCamera(camera: THREE.PerspectiveCamera, c: THREE.Vector3, r: 
     if (f) { dist = Math.max(f.dist, r * 1e-3); target.addScaledVector(right, f.x).addScaledVector(up, f.y); }
   }
   return { target, position: target.clone().addScaledVector(dir, dist) };
+}
+
+/** The isometric pose that shows all of `points`, with its target and distance. Null when there is nothing to frame. */
+export function homeFit(camera: THREE.PerspectiveCamera, upAxis: UpAxis, c: THREE.Vector3, r: number, insets: SafeInsets,
+  host: { clientWidth: number; clientHeight: number }, points: ReadonlyArray<ArrayLike<number>>): { pose: ViewPose; target: THREE.Vector3; dist: number } | null {
+  if (!points.length) return null;
+  const pose = offPolePose(snapPose(viewDirection('iso', upAxis), upAxis), upAxis), up = camera.up.clone();
+  camera.up.set(...pose.up);   // the fit measures across and up the screen it is going to
+  const at = fitCamera(camera, c, r, new THREE.Vector3(...pose.dir), insets, host, points);
+  camera.up.copy(up);
+  return { pose, target: at.target, dist: at.position.distanceTo(at.target) };
 }

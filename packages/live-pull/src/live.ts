@@ -45,7 +45,12 @@ export function sampleBy(call: (msg: Record<string, unknown>) => Answer, part: D
   call({ type: 'liveClose', path });
   return x?.ok && x.bytes && x.result?.ok !== false ? { errors: a.result.errors ?? [], data: blockOf(x).slice(), topo: a.result.topo } : null;
 }
+/** A part that does not build still comes back as a sample, with its errors. Nothing at all means the kernel did not get to it (a worker that stopped,
+ *  a block it refused): that says nothing about the part, and one such answer would end the pull right there for good. So it is asked once more, whole. */
 export async function makeSample(p: Port, part: Doc, like?: string): Promise<Seed | null> {
+  return (await oneSample(p, part, like)) ?? oneSample(p, part);
+}
+async function oneSample(p: Port, part: Doc, like?: string): Promise<Seed | null> {
   if (p.make) return p.make(part, like);
   const path = `made${++made}`, a = await p.call({ type: 'liveSample', path, s: 0, part, ...(like ? { like } : {}) });
   const x = a.ok && a.result?.ok !== false ? await p.call({ type: 'liveExport', path, s: 0, mold: true }) : null;

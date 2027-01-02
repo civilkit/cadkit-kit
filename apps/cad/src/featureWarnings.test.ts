@@ -104,3 +104,11 @@ describe('surface bodies in an inserted part', () => {
     expect(w.advice).toContain('Repair');
   });
 });
+
+describe('local rails that could not be used', () => {
+  it('says so in plain words, not "built, but with a warning"', () => {
+    const [e] = warningEntries({ F3: { code: 'loftRailSmoothingIgnored', hint: 'x', featureId: 'F3' } as never }, [{ id: 'F3', type: 'loft' }]);
+    expect(e.text).toMatch(/local rails/i);
+    expect(e.advice).toMatch(/natural/i);
+  });
+});

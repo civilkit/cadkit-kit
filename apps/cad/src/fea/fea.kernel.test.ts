@@ -10,6 +10,7 @@ import { findMaterial } from '../materials';
 import { faceGeometry } from './feaModel';
 import { createFeaStore } from './feaStore';
 import { surfaceOf } from './feaSurface';
+import { faceAnchors, faceTitles, marks } from './feaMarks';
 
 
 const sessions: Session[] = [];
@@ -41,5 +42,19 @@ describe.skipIf(!process.env.CK_WASM)('stress analysis of a kernel body', () => 
     expect(phase.result.maxDisplacement.value).toBeCloseTo((10 * 100) / 205000, 4);
     expect(phase.result.vonMises.reduce((a, b) => a + b, 0) / phase.result.vonMises.length).toBeCloseTo(10, 0);
     expect(phase.result.maxVonMises.value).toBeLessThan(20);
+    // what the panel shows of it: six faces named by side, the marks on the bar's two ends
+    const anchors = faceAnchors(surface);
+    const titles = faceTitles(anchors, () => 'Bar', 'z');
+    expect([...titles.values()].sort()).toEqual(['Bar, back', 'Bar, bottom', 'Bar, front', 'Bar, left', 'Bar, right', 'Bar, top']);
+    const drawn = marks(anchors, store.state.value, phase.result, 'displacement', 1000);
+    // the marks sit at the middle of the 10 x 10 ends (once the deformation is taken off)
+    const ends = marks(anchors, store.state.value, null, 'displacement');
+    for (const m of ends) expect([Math.abs(m.at[0]), Math.abs(m.at[1])].sort((a, b) => a - b).map((v) => Math.round(v * 100) / 100)).toContain(5);
+    const peak = drawn[2] as { around?: number[][] };
+    expect(Math.max(...peak.around!.map((n) => n[2]!))).toBeGreaterThan(0.9);   // the analysed mesh's triangles face outward
+    expect(drawn.map((m) => m.kind)).toEqual(['support', 'load', 'peak']);
+    expect(drawn[0]!.at[2]).toBeCloseTo(0, 6);
+    expect(drawn[1]!.at[2]).toBeCloseTo(100 + 1000 * phase.result.maxDisplacement.value, 0);   // the load follows its face
+    expect(drawn[2]!.at[2]).toBeCloseTo(100 + 1000 * phase.result.maxDisplacement.value, 2);
   });
 });

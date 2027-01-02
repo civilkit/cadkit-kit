@@ -32,7 +32,7 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: V3, d: V3, s: number): V3 => [a[0] + d[0] * s, a[1] + d[1] * s, a[2] + d[2] * s];
 
 /** Distance from p to the triangle abc (the closest of its corners, edges or inside). */
-function distance(p: V3, a: V3, b: V3, c: V3): number {
+export function distance(p: V3, a: V3, b: V3, c: V3): number {
   const to = (q: V3) => Math.hypot(...sub(p, q));
   const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
   const d00 = dot(ab, ab), d01 = dot(ab, ac), d11 = dot(ac, ac), d20 = dot(ap, ab), d21 = dot(ap, ac), den = d00 * d11 - d01 * d01;

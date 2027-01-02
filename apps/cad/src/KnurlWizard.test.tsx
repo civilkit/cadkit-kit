@@ -40,7 +40,7 @@ describe('KnurlWizard', () => {
     m.set('from', '2');
     expect(m.drafts.at(-1)?.range).toEqual([2, 12]);
   });
-  it('the build method is offered for a V diamond or pyramid only, faceted by default', () => {
+  it('the build method is offered for a diamond or pyramid that can be built as faces, faceted by default', () => {
     const m = mount(withTarget());
     expect(m.q('[data-path="method"]')).toBeNull();
     fireEvent.change(m.r.container.querySelector('[data-path="pattern"] select') as HTMLSelectElement, { target: { value: 'pyramid' } });
@@ -49,7 +49,7 @@ describe('KnurlWizard', () => {
     fireEvent.change(sel, { target: { value: 'boolean' } });
     expect(m.drafts.at(-1)).toMatchObject({ pattern: 'pyramid', method: 'boolean' });
     fireEvent.change(m.r.container.querySelector('[data-path="profile"] select') as HTMLSelectElement, { target: { value: 'round' } });
-    expect(m.q('[data-path="method"]')).toBeNull();
+    expect(m.q('[data-path="method"]')).not.toBeNull();   // a half circle or wider can be built as faces too
   });
   it('grooves that overlap block a real cut, say why and are not previewed', () => {
     const m = mount(withTarget({ cosmetic: false }));

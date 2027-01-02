@@ -6,7 +6,7 @@ import type { Num, OffsetPlane, Plane, PlaneRef } from '../core';
 import type { PartBuilder, SketchBuilder } from '../recorder';
 import { H } from './h';
 import type { CosmeticKnurl } from '../cosmeticKnurl';
-import { facetedKnurl, facetedRefusal } from './knurlFaceted';
+import { facetedKnurl, facetedRefusal, roundBandBuilds } from './knurlFaceted';
 import { knurlFaceFrame } from './knurlOnFace';
 
 type Axis = 'x' | 'y' | 'z';
@@ -44,7 +44,7 @@ export interface KnurlOpts {
   ringPitch?: Num;
   /** 'cut' (default): cut the grooves, so mass and exports include them. 'cosmetic': only record the knurl for display; the solid stays a plain cylinder, instant at any density */
   mode?: 'cut' | 'cosmetic';
-  /** 'faceted' (default for a V diamond or pyramid): the kernel builds the knurled surface as faces and cuts it once, seconds for any count. 'boolean': cut the grooves one set against the other (slow when dense; needed for round grooves) */
+  /** 'faceted' (default for a diamond or pyramid): the kernel builds the knurled surface as faces and cuts it once, seconds for any count. 'boolean': cut the grooves one set against the other (slow when dense; needed for round grooves narrower than a half circle) */
   method?: 'faceted' | 'boolean';
   /** the end face of the cylinder the band is measured from, { face: 'F2.C1', at }: a flat face whose normal lies along the axis, `at` its position along the axis. The grooves are then built from that face, so the band keeps its distance from it when the part is edited (a longer or shorter shaft). Cut grooves only: a cosmetic knurl and the faceted method are placed at the numbers. */
   onFace?: { face: string; at: Num };
@@ -81,7 +81,7 @@ export const knurlFeatures = {
    *
    * Describe the cylinder (axis x, y or z, centre, radius, axial range from..to). 'straight' cuts axial grooves in one cut (fast). 'diamond' cuts two crossed helical sets, one per hand, each a twisted sweep (slow: the helper stops above 260 groove crossings, count squared times twice the turn fraction, because the kernel's boolean budget fails around 570). 'pyramid' crosses axial grooves with rings for raised square pyramids. Give count (per hand for a diamond) or pitch, and depth (default pitch / 4). profile 'v' (angle, default 90) or 'round' (width, default 2 * depth). mode 'cosmetic' skips the cutting: it records the knurl in the document for display only, instant at any count. Overlapping grooves are refused with the largest count that fits. On a 20 mm diameter, 12 mm band: straight 24 grooves under 1 s, pyramid 24 x 8 about 11 s, diamond 12 + 12 at 22 degrees about 4 s, 16 + 16 at 45 degrees about 23 s.
    * onFace: { face: 'F2.C1', at: 30 } builds the cut grooves from that end face of the cylinder (a flat face whose normal lies along the axis; `at` is where it is) instead of from the numbers from and to, which then only say where the band lies at the moment: change the length of the shaft and the band keeps its distance from the face. Diamond and pyramid need method: 'boolean' for it (the faceted band is one feature with fixed numbers).
-   * faceted (the default for a V diamond or pyramid) builds the surface as faces in the kernel: linear in the groove count, planar flanks (volume within about 3 percent); method 'boolean' cuts the grooves one set against the other (slow when dense; round grooves and straight always use the cuts).
+   * faceted (the default for a diamond or pyramid) builds the surface as faces in the kernel: linear in the groove count, planar flanks (volume within about 3 percent); method 'boolean' cuts the grooves one set against the other (slow when dense; round grooves and straight always use the cuts).
    *
    * @domain features
    * @param o options object { radius, from, to, count | pitch, ... }, the fields below
@@ -100,7 +100,7 @@ export const knurlFeatures = {
    * @param o.helixAngle diamond: angle of the grooves from the axis in degrees, default 30
    * @param o.ringPitch pyramid: spacing of the ring grooves, default the groove pitch
    * @param o.mode 'cut' (default) cuts the grooves; 'cosmetic' only draws them (instant, solid unchanged, not in mass or exports)
-   * @param o.method 'faceted' (default for V diamond and pyramid) | 'boolean'
+   * @param o.method 'faceted' (default for diamond and pyramid) | 'boolean'
    * @param o.onFace { face: 'F2.C1', at } the end face the band is measured from and its position along the axis: the cuts are built from that face and keep their distance from it when the part is edited (cut grooves only; faceted and cosmetic knurls are placed at the numbers)
    * @example
    * part('Knob').sketch('front', (s) => s.circle(15)).extrude(12)
@@ -175,17 +175,19 @@ export const knurlFeatures = {
     if (!roomy(N, chord)) fail(`${N} grooves of width ${chord.toFixed(2)} mm overlap on a radius ${Rmin} ${cone ? 'cone end' : 'cylinder'} (the kernel then silently removes too much); use at most ${maxCount(chord)} grooves or a smaller depth`);
 
     // faceted: the kernel builds the diamond or pyramid surface as faces (knurlFaceted.ts); the cut-based code below is the 'boolean' method
-    const method = o.method ?? (pattern !== 'straight' && profile === 'v' ? 'faceted' : 'boolean');
+    // (some round knurls the band cannot build, and one hung on an end face keeps its cut grooves, which can follow it)
+    const roundBand = (): boolean => roundBandBuilds({ pattern, count: N, depth: d, width: roundWidth, length: to - from, ringPitch: o.ringPitch !== undefined ? H.num(o.ringPitch) : pitch });
+    const method = o.method ?? (pattern !== 'straight' && (profile === 'v' || (o.onFace === undefined && roundBand())) ? 'faceted' : 'boolean');
     if (method !== 'faceted' && method !== 'boolean') fail(`method must be 'faceted' or 'boolean'`);
     if (method === 'faceted' && o.onFace !== undefined) fail(`onFace needs method: 'boolean' for a diamond or pyramid (the faceted band is one feature with fixed numbers and cannot follow a face)`);
     if (method === 'faceted') {
-      const why = facetedRefusal(pattern, profile);
+      const why = facetedRefusal(pattern, profile, roundWidth >= 2 * d);
       if (why) fail(why);
       const ha = o.helixAngle ?? 30;
       if (pattern === 'diamond' && !(ha > 0 && ha < 80)) fail('helixAngle must be between 0 and 80 degrees (0 would be a straight knurl)');
       const rp = o.ringPitch !== undefined ? H.num(o.ringPitch) : pitch;
       if (pattern === 'pyramid' && !(rp > chord / 0.9)) fail(`ringPitch ${rp.toFixed(2)} is too small for grooves ${chord.toFixed(2)} mm wide`);
-      return facetedKnurl(this, line, { axis, center: c, radius: R, ...(cone ? { radius2: R2 } : {}), from, to, pattern: pattern as 'diamond' | 'pyramid', count: N, depth: d, angle: o.angle ?? 90, helixAngle: ha, ringPitch: rp });
+      return facetedKnurl(this, line, { axis, center: c, radius: R, ...(cone ? { radius2: R2 } : {}), from, to, pattern: pattern as 'diamond' | 'pyramid', count: N, depth: d, ...(profile === 'round' ? { profile: 'round' as const, width: roundWidth } : { angle: o.angle ?? 90 }), helixAngle: ha, ringPitch: rp });
     }
 
     const at = o.onFace ? H.num(o.onFace.at) : 0;

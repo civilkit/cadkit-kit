@@ -61,7 +61,7 @@ export function BoundarySurfaceOptions(p: { eff: Wire; change: (patch: Wire) => 
       </Section>
       <Section id="boundaryV" title={t('opt.section.boundaryV')}>
         <div class="fedit-order">{row(1)}{row(3)}</div>
-        {!s.boundaries[1] !== !s.boundaries[3] ? <div class="fedit-note fedit-warn" role="alert" data-note="oneV">{t('opt.boundary.oneV')}</div> : null}
+        {s.boundaries[0] && s.boundaries[2] && !s.boundaries[1] !== !s.boundaries[3] ? <div class="fedit-note fedit-warn" role="alert" data-note="oneV">{t('opt.boundary.oneV')}</div> : null}
         <div class="fedit-hint-line">{t('opt.boundary.note')}</div>
       </Section>
       {readout && readout.deviation !== null ? (

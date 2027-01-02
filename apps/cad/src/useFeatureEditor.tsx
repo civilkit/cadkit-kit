@@ -1,8 +1,11 @@
 // The feature editor session: the feature being edited and its draft, the live preview and its diagnostics,
 // the draft operations (opsFromDraft, onDraft, onConfirm, onCancel), the edge-flange sketch editing, threads,
 // the move/rotate ball and the contextual handles. Extracted from main.tsx.
+import { editingAids } from './editingAids';
 import { livePullOn } from './livePull/state';
 import { withoutUsedPicks } from './usedPicks';
+import { frameFirstSolid } from './firstView';
+import type { Viewport } from '@kit/viewport';
 import { boundaryOps, boundaryStateFor, faultOf, keepTangent, tangencyRefused, toSlots, toWire } from './boundarySlots';
 import { findMax, findThickness, thickenGroup, thickenGroupOps, thickenMade, thickenSurfaces, thickenTryOps } from './thickenRules';
 import { useState, useEffect, useRef } from 'preact/hooks';
@@ -46,13 +49,15 @@ import { useTriBall } from './triball/useTriBall';
 import { componentOfName, insertIds } from './assembly/model';
 import { sketchShapes, shapeAtPoint, sketchOpenChains, defaultShapeIds, toggleRegion, nextExtrudeTarget } from '@kit/sketch';
 import { restRegionTarget, type RestRegion } from './restRegion';
-import { app, controller, hlNames, motionState, netStore, platform, store, timed } from './appContext';
+import { app, controller, hlNames, motionState, netStore, platform, store, timed, feaStore } from './appContext';
 import { useFreeformNet } from './useFreeformNet';
 import type { useSketchSession } from './useSketchSession';
 
 export type FeatureLate = Pick<ReturnType<typeof useSketchSession>, 'newFeatureRef' | 'offerJunction' | 'startEditing' | 'createFeature' | 'addExtrude'>;
 
 export interface FeatureDeps {
+  /** The Measure tool is on: the view's editing aids stay away. */
+  measuring: boolean;
   commands: Command[];
   cornerSelRef: { current: string[] };
   ctxMenuRef: { current: ((n: string | null, x: number, y: number, m: import("@kit/viewport").PickMode) => void) | null };
@@ -88,7 +93,7 @@ export interface FeatureDeps {
 }
 
 export function useFeatureEditor(deps: FeatureDeps) {
-  const { commands, cornerSelRef, ctxMenuRef, doc, draft, draftRef, editingId, editingIdRef, onPreviewResult, pickingPath, previewDiag, redraw, selectedId, setDraft, setEditingId, setLeftTab, setPicked, setPickingPath, setPreviewDiag, setPreviewHint, setProblemPoke, setRefSel, setSelectedId, setTriPrefs, sketching, subdActiveRef, tab, triPrefs, triRef, ws, late } = deps;
+  const { commands, cornerSelRef, ctxMenuRef, doc, draft, draftRef, editingId, editingIdRef, onPreviewResult, pickingPath, previewDiag, redraw, selectedId, setDraft, setEditingId, setLeftTab, setPicked, setPickingPath, setPreviewDiag, setPreviewHint, setProblemPoke, setRefSel, setSelectedId, setTriPrefs, sketching, subdActiveRef, tab, triPrefs, triRef, ws, late, measuring } = deps;
   // Sketch-session actions the shell wires once that hook has run; only handlers call them.
   const newFeatureRef = late.newFeatureRef as FeatureLate['newFeatureRef'];
   const offerJunction = late.offerJunction as FeatureLate['offerJunction'];
@@ -181,6 +186,9 @@ export function useFeatureEditor(deps: FeatureDeps) {
   const restSketch = restTarget ? doc!.features.find((f) => f.id === restTarget.sketchId) : null;
   const restFrame = restSketch ? controller.sketchFrameOf(restSketch.id) : null;
   const lastUp = useRef<{ x: number; y: number; box: DOMRect } | null>(null);
+  const sketchingRef = useRef(false); sketchingRef.current = !!sketching;
+  const openedView = useRef<ReturnType<Viewport['standardViewNow']>>(null);   // see firstView.ts
+  useEffect(() => { if (editingId && newFeatureRef.current === editingId) openedView.current = app.viewport?.standardViewNow() ?? null; }, [editingId]);
   useEffect(() => {
     const up = (e: PointerEvent) => { if (e.target instanceof HTMLCanvasElement) lastUp.current = { x: e.clientX, y: e.clientY, box: e.target.getBoundingClientRect() }; };
     window.addEventListener('pointerup', up, true);
@@ -393,7 +401,7 @@ export function useFeatureEditor(deps: FeatureDeps) {
     }
     if (editingFeature) featureMemory.remember({ ...editingFeature, ...next });   // the options accepted here are the next feature's starting point
     setEditingId(null); setDraft({}); setPicked(null); setPickingPath(null); setPreviewHint(null);
-    if (editingId && newFeatureRef.current === editingId) { newFeatureRef.current = null; offerJunction(editingId); }
+    if (editingId && newFeatureRef.current === editingId) { newFeatureRef.current = null; offerJunction(editingId); frameFirstSolid(controller.document()?.features ?? [], editingId, () => app.viewport, { opened: openedView.current, busy: () => sketchingRef.current || editingIdRef.current !== null }); }
     if (movedAfter) store.notify(t('app.loft.moved', { name: featureLabel(controller.document(), movedAfter as never) }), 'info');
     if (editingId) setSelectedId(editingId);
     setLeftTab('Features');   // back to the history tree, with the feature you just edited selected
@@ -628,12 +636,13 @@ export function useFeatureEditor(deps: FeatureDeps) {
   subdActiveRef.current = subdEdit.active;
   // Freeform editor: the net of its face with the edits applied; a dragged point becomes an edit in the draft (the Control net command keeps the cage when it is on)
   useFreeformNet({ host: controller, vp: () => app.viewport, eff: editingFeature?.type === 'freeform' && !netStore.on.value ? { ...editingFeature, ...draft } : null, patch: (p) => setHandleInject((x) => ({ seq: (x?.seq ?? 0) + 1, patch: p })) });
+  const aids = editingAids({ handles: ws.handles, selectionStrip: ws.selectionStrip !== false, livePull: livePullOn(ws), otherTool: tri.on || subdEdit.active, editing: !!editingId, measuring, stress: feaStore.state.value.open });
   const handles = useHandles({
     controller, store, viewport: () => app.viewport, commands, sketchCommands: () => sketchCommandsRef.current,
     create: (ops) => createFeature(ops),
     commitInPlace: commitHandleOps,
-    editingId, selectedId, sketching: !!sketching, enabled: ws.handles && !tri.on && !subdEdit.active, strip: ws.selectionStrip !== false && !tri.on && !subdEdit.active, restStrip,
-    livePull: livePullOn(ws) && !tri.on && !subdEdit.active, frameMeter: ws.frameMeter === true, wasmUrl: () => platform.wasmUrl(),
+    editingId, selectedId, sketching: !!sketching, enabled: aids.handles, strip: aids.strip, restStrip,
+    livePull: aids.livePull, frameMeter: ws.frameMeter === true, wasmUrl: () => platform.wasmUrl(),
     thread: threadEntry && editingId ? { id: editingId, entry: threadEntry, maxLength: threadExtent?.length ?? null, ops: (length) => opsFromDraft({ ...draft, length }) } : null,
     depthArrow,
     holePlace: editingFeature?.type === 'hole' && editingId && typeof editingFeature.face === 'string' && Array.isArray((draft.at ?? editingFeature.at)) && ((draft.at ?? editingFeature.at) as unknown[]).length === 3

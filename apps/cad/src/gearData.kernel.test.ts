@@ -81,6 +81,16 @@ describe('gears against the real kernel', { skip: !process.env.CK_WASM }, () => 
     console.log('GEARTIME spur20', b.ms);
   }, 120000);
 
+  it('fillets wider than the gap: the settings that gave an outline crossing itself at the root are valid solids', async () => {
+    for (const c of [{ pressureAngle: 30 }, { rootFillet: 0.6 }, { teeth: 40, pressureAngle: 28 }, { teeth: 40, pressureAngle: 22, rootFillet: 0.5 }, { type: 'helical' as const, pressureAngle: 34 }]) {
+      const p = { ...DEFAULT_GEAR, ...c }, name = JSON.stringify(c);
+      const b = await build(p);
+      expect(b.rep.regen.errors, name).toEqual([]);
+      expect(b.rep.validate?.ok, name).toBe(true);
+      near(b.vol, area(p) * p.faceWidth - bore(p), 0.006);
+    }
+  }, 180000);
+
   it('regenerating from the record keeps the ids, adds hub and keyway, removes them again, each as one step', async () => {
     const b = await build({ ...DEFAULT_GEAR, teeth: 16 });
     const first = readGear(b.s.document.features[0])!;

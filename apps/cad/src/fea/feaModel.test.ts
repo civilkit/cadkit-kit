@@ -83,3 +83,40 @@ describe('result', () => {
     expect(nodeValues(r, 'displacement')[5]).toBeCloseTo(0.005);
   });
 });
+
+describe('colour scales and limits', () => {
+  const colourOf = (m: ReturnType<typeof resultMesh>, i: number) => m.colors.slice(3 * i, 3 * i + 3);
+  it('has a second scale that starts green and ends red', () => {
+    const [r0, g0] = ramp(0, 'heat'), [r1, g1] = ramp(1, 'heat');
+    expect(g0!).toBeGreaterThan(r0!);
+    expect(r1!).toBeGreaterThan(g1!);
+  });
+  it('colours between fixed limits, and holds the end colours beyond them', () => {
+    const r = fakeResult({ vonMises: [0, 10, 20, 30, 40, 50] });
+    const at = (range: [number, number]) => resultMesh(r, 'stress', 0, { range });
+    const low = at([25, 45]), all = at([100, 200]);
+    // every value under the lowest limit has the one bottom colour (up to shading)
+    const hue = (c: number[]) => c.map((v) => v / Math.max(...c)).map((v) => v.toFixed(3)).join();
+    expect(new Set(Array.from({ length: all.positions.length / 3 }, (_, i) => hue(colourOf(all, i)))).size).toBe(1);
+    expect(new Set(Array.from({ length: low.positions.length / 3 }, (_, i) => hue(colourOf(low, i)))).size).toBeGreaterThan(1);
+  });
+  it('gives the element edges on request', () => {
+    const r = fakeResult();
+    expect(resultMesh(r, 'stress').edges).toBeUndefined();
+    // one six-node triangle: its three sides, each through its mid node
+    expect(resultMesh(r, 'stress', 0, { edges: true }).edges).toHaveLength(6 * 2 * 3);
+  });
+});
+
+describe('the colours on the part are the legend’s', () => {
+  it('are handed to the view in linear light, so they show as the legend shows them', () => {
+    // one triangle lying flat: its shading is the same everywhere
+    const r = fakeResult({ vonMises: [50, 50, 50, 50, 50, 50] });
+    const m = resultMesh(r, 'stress', 0, { scale: 'heat', range: [0, 50] });
+    const shown = m.colors.slice(0, 3).map((c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+    const red = ramp(1, 'heat'), shade = shown[0]! / red[0];
+    expect(shade).toBeGreaterThan(0.7);
+    expect(shade).toBeLessThanOrEqual(1.001);
+    for (const k of [1, 2]) expect(shown[k]!).toBeCloseTo(red[k]! * shade, 4);
+  });
+});

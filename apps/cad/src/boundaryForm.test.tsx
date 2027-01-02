@@ -73,3 +73,18 @@ describe('boundary surface panel', () => {
     expect(asked).toEqual(['boundaries.0']);
   });
 });
+
+describe('the note about a single V curve', () => {
+  const alert = (boundaries: unknown[]) => {
+    const f = { ...feature, boundaries, continuity: ['G0', 'G0', 'G0', 'G0'] };
+    const r = render(<FeatureEditor feature={f as never} onDraft={() => {}} onConfirm={() => {}} onCancel={() => {}} options={(a) => optionsFor(a, doc)} />);
+    const found = r.container.querySelector('[data-note="oneV"]');
+    r.unmount();
+    return !!found;
+  };
+  it('waits until both U curves are in: before that the panel is asking for U2', () => {
+    const e = edge('W1.S.e1');
+    expect(alert([e, e, null, null])).toBe(false);
+    expect(alert([e, e, e, null])).toBe(true);
+  });
+});

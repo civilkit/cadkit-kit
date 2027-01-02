@@ -8,6 +8,8 @@ import { useSig } from '../motion/useStore';
 import { StressPanel } from './stress/StressPanel';
 import type { StressStore } from './stress/store';
 import { AngleCurve } from './AngleCurve';
+import { PressPanel } from './press/PressPanel';
+import type { PressStore } from './press/store';
 import { POINTS, ROLES, type MechStore } from './store';
 
 const ANGLES = ['camber', 'caster', 'toe'] as const;
@@ -15,10 +17,11 @@ const FORCES = ['tieRod', 'spring', 'lowerPivot', 'upperPivot'] as const;
 const input = (ev: Event): number => parseFloat((ev.currentTarget as HTMLInputElement).value);
 
 /** The Motion section's panels: the suspension goes first when the file has one (the mate panels above it would only say there is nothing to drive). */
-export function MotionSections({ mech, stress, motion }: { mech: MechStore; stress?: StressStore; motion: ComponentChildren }): JSX.Element {
+export function MotionSections({ mech, stress, press, motion }: { mech: MechStore; stress?: StressStore; press?: { store: PressStore; names: Record<string, string> }; motion: ComponentChildren }): JSX.Element {
   const first = useSig(() => mech.setup.value !== null);
   const own = <MechanismSection key="mech" store={mech} stress={stress} />, rest = <Fragment key="motion">{motion}</Fragment>;
-  return <>{first ? [own, rest] : [rest, own]}</>;
+  const effort = press ? <PressPanel key="press" store={press.store} names={press.names} /> : null;
+  return <>{first ? [own, rest] : [effort, rest, own]}</>;
 }
 
 export function MechanismSection({ store, stress }: { store: MechStore; stress?: StressStore }): JSX.Element {

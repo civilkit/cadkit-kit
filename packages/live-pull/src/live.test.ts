@@ -1,5 +1,5 @@
 // The picture of a broken shape is never asked for.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { LivePull, SAME, safeFrame, type Port } from './live';
 import type { Plan } from './types';
 
@@ -84,21 +84,32 @@ describe('samples while the hand moves', () => {
     const live = new LivePull({ front, workers: [worker], plan, reach: 5, seeds: [-3, 0, 2, 4.5].map((s) => ({ s, errors: [], data: new Uint8Array(1), topo: 'a' })) });
     return { live, asked };
   };
-  const drag = async (live: LivePull): Promise<void> => {
-    await new Promise((r) => setTimeout(r, 20));                 // the samples are read
-    void live.grab();
-    for (let i = 1; i < 12; i++) { live.steer(i * 0.05); await new Promise((r) => setTimeout(r, 12)); }
-    live.close();
-  };
-  it('are not built where every picture on the way is proven', async () => {
-    const { live, asked } = pull(() => true);
-    await drag(live);
-    expect(asked.filter((d) => d > 0 && d < 4.5)).toEqual([]);
-  });
-  it('are built from the first place on that is not', async () => {
-    const { live, asked } = pull((s) => s < 2.6);
-    await drag(live);
-    expect(asked[0]).toBe(3.3);
+  describe('with the hand moving', () => {
+    // The hand is driven on a simulated clock: how long it has stood still decides what is built, and a busy machine must not decide that.
+    const drag = async (live: LivePull, still = 0): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(20);                       // the samples are read
+      void live.grab();
+      for (let i = 1; i < 12; i++) { live.steer(i * 0.05); await vi.advanceTimersByTimeAsync(12); }
+      await vi.advanceTimersByTimeAsync(still);
+      live.close();
+    };
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); });
+    afterEach(() => { vi.useRealTimers(); });
+    it('are not built where every picture on the way is proven', async () => {
+      const { live, asked } = pull(() => true);
+      await drag(live);
+      expect(asked.filter((d) => d > 0 && d < 4.5)).toEqual([]);
+    });
+    it('are built once the hand rests, proven or not', async () => {
+      const { live, asked } = pull(() => true);
+      await drag(live, 300);
+      expect(asked.filter((d) => d > 0 && d < 4.5)).toContain(1.1);
+    });
+    it('are built from the first place on that is not', async () => {
+      const { live, asked } = pull((s) => s < 2.6);
+      await drag(live);
+      expect(asked[0]).toBe(3.3);
+    });
   });
   it('whose answers disagree leave the last picture standing', () => {
     const { live } = pull(() => false);

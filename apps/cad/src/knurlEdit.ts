@@ -41,7 +41,8 @@ export function paramsFromBand(f: Feat | null | undefined): KnurlParams | null {
   const count = fin(f.count) ? Math.round(f.count) : fin(f.pitch) && f.pitch > 0 ? Math.round((2 * Math.PI * target.radius) / f.pitch) : NaN;
   if (!(count >= 3) || !fin(f.depth) || !(f.depth > 0)) return null;
   const helix = fin(f.helixAngle) && f.helixAngle > 0 && f.helixAngle < 80 ? f.helixAngle : DEFAULT_KNURL.helixAngle;
-  return { ...DEFAULT_KNURL, pattern: f.pattern, profile: 'v', method: 'faceted', count, depth: f.depth, helixAngle: helix, target, range: null, cosmetic: false, ...extras(f, { pattern: f.pattern, profile: 'v', count, depth: f.depth, radius: target.radius }) };
+  const profile = f.profile === 'round' ? 'round' as const : 'v' as const;
+  return { ...DEFAULT_KNURL, pattern: f.pattern, profile, method: 'faceted', count, depth: f.depth, helixAngle: helix, target, range: null, cosmetic: false, ...extras(f, { pattern: f.pattern, profile, count, depth: f.depth, radius: target.radius }) };
 }
 
 /** The parameters of a cosmetic record (the form the wizard shows it in: cosmetic stays on). */
@@ -61,7 +62,8 @@ function readMark(f: Feat): KnurlMark | null {
   if (!fin(r.count) || !fin(r.depth) || !fin(r.helixAngle)) return null;
   const range = Array.isArray(r.range) && fin(r.range[0]) && fin(r.range[1]) ? ([r.range[0], r.range[1]] as [number, number]) : null;
   const params: KnurlParams = {
-    pattern: r.pattern as KnurlParams['pattern'], profile: r.profile as KnurlParams['profile'], method: r.method as KnurlParams['method'],
+    pattern: r.pattern as KnurlParams['pattern'], profile: r.profile as KnurlParams['profile'], // a marked knurl was cut as grooves (a band carries no marker), whatever the stored choice says: round ones kept the old default, 'faceted'
+    method: r.pattern === 'straight' ? r.method as KnurlParams['method'] : 'boolean',
     count: r.count, depth: r.depth, helixAngle: r.helixAngle, target, range, cosmetic: false,
     ...(fin(r.angle) ? { angle: r.angle } : {}), ...(fin(r.width) ? { width: r.width } : {}), ...(fin(r.ringPitch) ? { ringPitch: r.ringPitch } : {}),
   };

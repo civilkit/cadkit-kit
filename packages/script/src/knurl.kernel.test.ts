@@ -179,7 +179,7 @@ describe("knurl() method 'faceted': diamond and pyramid built as faces by the ke
   }, 900_000);
   it('refuses what it cannot build', async () => {
     await expect(build(knurlLine('straight', `count: 24, method: 'faceted'`))).rejects.toThrow(/faceted/);
-    await expect(build(knurlLine('diamond', `count: 24, profile: 'round', method: 'faceted'`))).rejects.toThrow(/V grooves only/);
+    await expect(build(knurlLine('diamond', `count: 24, profile: 'round', width: 0.4, method: 'faceted'`))).rejects.toThrow(/twice as wide/);
     await expect(build(knurlLine('pyramid', `count: 80, depth: 0.6`))).rejects.toThrow(/overlap/);
   }, 600_000);
 });

@@ -74,13 +74,15 @@ import { setPiesEnabled } from './pieState';
 import { docUpAxis, loadNavPrefs, saveNavPrefs, upAxisToShow, type NavPrefs } from './navPrefs';
 import { loadMassPrefs, saveMassPrefs, setMassPrefs, type MassPrefs } from './massPrefs';
 import { loadTriPrefs, type TriPrefs } from './triball/triballPrefs';
+import { takeFacePicking } from './facePicking';
+import { pickedPoint } from './mech/press/model';
 import { trailColour, trailPick } from './motion/trailPick';
 import { type Section as AsmSection } from './assembly/AssemblyPanel';
 import { effectiveWorkspace, layout, layoutPref, narrowTablet, phoneViewport } from './layoutMode';
 import { poseKeyOfName } from './assembly/display';
 import { componentOfName, insertIds, isExploded } from './assembly/model';
 import { viewOwner } from './treeActions';
-import { analysisStore, feaStore, app, asmState, base, busyNote, continuityStore, controller, faceHistoryStore, netStore, hlNames, importing, kernelRouter, lookStore, mechState, motionState, pickBlocked, platform, pluginJointValues, pluginManager, refreshExactCurvature, refreshMeshes, rejections, savedIconSet, savedTheme, shaderStore, shownBody, startupAutosave, store, timed, write } from './appContext';
+import { analysisStore, feaStore, app, asmState, base, busyNote, continuityStore, controller, faceHistoryStore, netStore, hlNames, importing, kernelRouter, lookStore, mechState, motionState, pickBlocked, platform, pressState, pluginJointValues, pluginManager, refreshExactCurvature, refreshMeshes, rejections, savedIconSet, savedTheme, shaderStore, shownBody, startupAutosave, store, timed, write } from './appContext';
 import type { useWizards } from './useWizards';
 import type { useFileActions } from './useFileActions';
 import type { useSelectionSummary } from './useSelectionSummary';
@@ -760,6 +762,28 @@ export function useAppState(deps: AppStateDeps) {
     const pick = trailPick(name, mesh as never, insertIds(d as never));
     if (pick) { store.select([]); void mechState.picked({ comp: pick.comp, point: [pick.point[0]!, pick.point[1]!, pick.point[2]!] }); }
   }), []);
+  // Effort curve: the same for its weight and handle points, taking faces while it waits
+  useEffect(() => {
+    let back: (() => void) | null = null;
+    return effect(() => {
+      const waiting = !!pressState.state.value.picking;
+      if (waiting === !!back) return;
+      // not subscribed to the filter this changes
+      queueMicrotask(() => {
+        if (pressState.state.peek().picking) back ??= takeFacePicking(store, app.viewport, localStorage.getItem('cad.autopick') !== '0');
+        else { back?.(); back = null; }
+      });
+    });
+  }, []);
+  useEffect(() => effect(() => {
+    if (!pressState.state.value.picking) return;
+    const name = store.selection.value.at(-1), d = controller.document(), mesh = controller.bodyFaces();
+    if (!name || !d || !mesh) return;
+    const pick = trailPick(name, mesh as never, insertIds(d as never));
+    if (pick) { const q = pickedPoint(name, pick.point, app.viewport?.lastPickPoint() ?? null); store.select([]); void pressState.picked({ comp: pick.comp, point: [q[0]!, q[1]!, q[2]!] }); }
+  }), []);
+  // the posed badge's Reset puts the parts back: the effort panel follows
+  useEffect(() => effect(() => { if (!motionState.pose.value) pressState.poseCleared(); }), []);
   // a motion pose changes only the drawn body, so it is followed by a signals effect made once: a playing study does not redraw App per frame.
   // The pose is drawn with matrices only (the body is built once, each frame writes the placements of the parts); when the poses stop for a moment the exact posed body
   // is built, so picking, highlights and sections see the parts where they are.
@@ -789,6 +813,7 @@ export function useAppState(deps: AppStateDeps) {
         if (rest.body && app.viewport.setPosed(rest.body, pose, rest.keyOf)) { settle = setTimeout(exact, 300); return; }
       }
       rest = null;
+      app.viewport.endPosed();
       exact();
     });
     return () => { stop(); if (settle) clearTimeout(settle); };

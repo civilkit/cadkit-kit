@@ -51,6 +51,11 @@ export function faceEachOther(s: Slots, edges: SideEdge[]): { slots: Slots; swap
   const touch = (i: number, j: number): boolean => ends[i]!.some((p) => ends[j]!.some((q) => near(p, q, 0.01)));
   const same = { slots: s, swap: null };
   if (!ends[0] || !ends[2] || !touch(0, 2)) return same;
+  // only two picked and they are neighbours: the second is a V curve, not a U curve to be refused for touching
+  if (!s.boundaries[1] && !s.boundaries[3]) {
+    const moved = <T,>(list: T[]): T[] => list.map((x, k) => (k === 1 ? list[2] : k === 2 ? list[1] : x));
+    return { slots: { boundaries: moved(s.boundaries), continuity: moved(s.continuity), neighbours: moved(s.neighbours), magnitude: moved(s.magnitude) }, swap: [1, 2] };
+  }
   for (const [v, u] of [[1, 2], [3, 2], [1, 0], [3, 0]]) {
     if (!ends[v] || touch(v, 2 - u)) continue;
     const swapped = <T,>(list: T[]): T[] => list.map((x, k) => (k === v ? list[u] : k === u ? list[v] : x));

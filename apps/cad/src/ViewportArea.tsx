@@ -1,5 +1,6 @@
 // The viewport area (#vp): the canvas host and everything layered over it (selection list, sketch chrome,
 // tool rail, HUD overlays, undo card, motion timeline, notices), moved out of main.tsx's JSX return.
+import { useKeepClear } from './keepClear';
 import { MODE_FILTER } from '@kit/store';
 import { faceChipsShown, selectionBarShown } from './faceChips';
 import { photoPreviewOn } from './render/photoSettings';
@@ -21,6 +22,7 @@ import { QuickMeasure } from './inspect/QuickMeasure';
 import { pyPreview } from './files/pycadPreview';
 import { DisplayMenu } from './DisplayMenu';
 import { AnalysisLegend } from './AnalysisControls';
+import { PressMarks } from './mech/press/PressMarks';
 import { FeaHost } from './fea/FeaHost';
 import { ContinuityBar } from './ContinuityBar';
 import { NetBar } from './NetBar';
@@ -61,7 +63,7 @@ import { PosedBadge } from './motion/PosedBadge';
 import { layout } from './layoutMode';
 import { SafeStartCard } from './appChrome';
 import { analysisStore, feaStore, app, bodyRowsFor, busyNote, continuityStore, controller, faceHistoryStore, netStore, fontsApi, importing, lookStore, motionState, shaderStore, store, tabSet } from './appContext';
-import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
+import { useEffect, useRef, type Dispatch, type StateUpdater } from 'preact/hooks';
 import type { AnalysisOptions, Appearance, PickMode } from '@kit/viewport';
 import type { AnnotationItem } from './SketchAnnotations';
 import type { SketchDraft, EquationFields, FieldSpec, EquationResult, TypedPoint, ToolEvent, ToolOutput, TextPatch, PanelSpec } from '@kit/sketch';
@@ -256,6 +258,8 @@ export interface ViewportAreaProps {
 export function ViewportArea(props: ViewportAreaProps) {
   useEffect(() => syncOwnTextures());   // after each redraw: a picture added, undone or opened with another part is loaded again
   const { addUnderlay, an, annotItems, appearance, applyDraft, autoPick, bodyNameOf, boxOn, boxRect, calib, calibrateApply, changeGroundSpacing, changeUnderlay, checkEquation, chooseAutoPick, chrome, commands, compAppearances, conTip, conTipOver, coordBox, defineParam, dimEdit, dimEditEvent, dimMenu, dimTabKey, doc, dragDim, dropDim, editingFeature, editingId, editingNow, editor, editorCard, editorCardLeft, editorGone, emptyPart1, entityFieldEvent, entityOut, eqResultRef, fhData, fhOn, fhOpen, fieldEvent, fieldSeed, finishEditingPart, flipDim, groundSpacing, handles, hid, holeCorner, holeSketchRef, host, hotConstraint, hoverConstraint, hoverFocusTimer, hoverRef, hoverTip, inspect, lastPosRef, lay, left, lk, mateMenu, offsetFace, offsetVal, ortho, partName, phone, phoneOrTablet, pickingPath, placeConTip, placeCornerHolesInSketch, placeTyped, planePick, quickText, railKind, redefinePlaneRef, redraw, refPlane, refSel, reportOpen, rev, right, rightMode, runDimMenu, runMateMenu, runTool, selComp, selConstraint, selIcons, selectConstraintTargets, selectEntity, selectTool, selectedEquation, selectedFace, selectedPlaneFeature, selectedText, setBodyField, setCalib, setConTip, setCoordBox, setDimMenu, setFilter, setHotConstraint, setMateMenu, setMode, setOffsetFace, setOffsetVal, setPlanePick, setRefHover, setReportOpen, setSelConstraint, setUnderlayOpen, sketchAtOffset, sketchBar, sketchDraftNow, sketchHint, sketchPrefs, sketchToolId, sketchToolRef, sketching, stNow, startDimEdit, startEditing, startNewSketch, subdEdit, tab, textEdit, textPickKindRef, textPickRef, ti, toggleBox, toggleDriven, toggleProjection, toolOut, toolStateRef, tri, ulNow, underlayOpen, updatePrefs, useMatColour, viewRail, viewTick, writeUnderlays, ws } = props;
+  const chipEl = useRef<HTMLDivElement>(null);
+  useKeepClear(chipEl, () => app.viewport);
   const chips = faceChipsShown({ sketching: !!sketching, editing: !!editingNow, picking: !!pickingPath, planePick, measuring: inspect.measuring, rendering: photoPreviewOn.value });
   return (
     <>
@@ -274,6 +278,7 @@ export function ViewportArea(props: ViewportAreaProps) {
           onBodyName={bodyNameOf} onReveal={(n) => rev.show(n)} canReveal={(n) => rev.canShow(n)} hidden={!!pickingPath} /> : null}
         <AnalysisLegend legend={analysisStore.legend.value} />
         {feaStore.state.value.open && !sketching && !(editorCard && editingNow) ? <FeaHost doc={doc} partKey={tabSet.activeId + ':' + partName} left={editorCardLeft} /> : null}
+        {!sketching ? <PressMarks /> : null}
         {fhOn && fhData && !sketching ? <FaceDots dots={fhData.dots} place={(d) => { const p = app.viewport?.projectToClient(d.at, d.normal); return p ? { x: p.x, y: p.y, show: p.facing } : null; }} subscribe={(fn) => app.viewport?.onFrame(fn) ?? (() => {})} onOpen={(face, x, y) => faceHistoryStore.show(face, x, y)} featureName={(f) => f} /> : null}
         {fhOpen && fhData && !sketching ? <FaceHistoryPopover face={fhOpen.face} entries={fhData.hist.get(fhOpen.face) ?? []} x={fhOpen.x} y={fhOpen.y} kindLabel={(ty) => t('feature.' + ty, undefined, ty)} onJump={(id) => startEditing(id)} onClose={() => faceHistoryStore.close()} /> : null}
         {netStore.on.value && !sketching ? <NetBar view={netStore.view.value} settings={netStore.settings.value} onSettings={(v) => { netStore.settings.value = v; }} onKeep={netStore.keeper.value ? () => { void netStore.keeper.value?.().then((ok) => { if (ok) netStore.close(); else netStore.view.value = { ...netStore.view.value, text: t('net.keepFailed') }; }); } : null} onReset={() => netStore.putBack()} onClose={() => netStore.close()} /> : null}
@@ -423,9 +428,9 @@ export function ViewportArea(props: ViewportAreaProps) {
             <FilterMenu filters={store.filters.value} onChange={setFilter} />
           </div>
         ) : null}
-        {chips && !selectedFace() && selectedPlaneFeature() ? <button class="face-sketch-chip" data-act="sketch-on-plane" onClick={() => { const p = selectedPlaneFeature(); if (p) startNewSketch({ kind: 'feature', id: p.id }); }}>{t('app.sketch.onPlane')}</button> : null}
+        {chips && !selectedFace() && selectedPlaneFeature() ? <button ref={chipEl as never} class="face-sketch-chip" data-act="sketch-on-plane" onClick={() => { const p = selectedPlaneFeature(); if (p) startNewSketch({ kind: 'feature', id: p.id }); }}>{t('app.sketch.onPlane')}</button> : null}
         {chips && selectedFace() ? (
-          <div class="face-sketch-chips">
+          <div ref={chipEl} class="face-sketch-chips">
             <button class="face-sketch-chip" onClick={() => { const f = selectedFace(); if (f) startNewSketch({ kind: 'face', id: f }); }}>{t('app.sketch.onFace')}</button>
             <button class="face-sketch-chip alt" data-act="sketch-offset" aria-expanded={offsetFace !== null} onClick={() => setOffsetFace(offsetFace ? null : selectedFace())}>{t('app.sketch.atOffset')}</button>
             {offsetFace ? (

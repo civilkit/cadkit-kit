@@ -140,32 +140,54 @@ export const refusalKey = (code: string): string => 'fea.refused.' + ((REFUSAL_C
 
 export type ResultView = 'stress' | 'displacement';
 
-/** 0..1 to blue, cyan, green, yellow, red. */
-export function ramp(x: number): V3 {
+export const SCALES = ['rainbow', 'heat'] as const;
+export type ScaleName = (typeof SCALES)[number];
+const STOPS: Record<ScaleName, V3[]> = {
+  rainbow: [[0.11, 0.25, 0.82], [0, 0.7, 0.85], [0.15, 0.75, 0.25], [0.96, 0.85, 0.1], [0.86, 0.12, 0.1]],
+  heat: [[0.13, 0.62, 0.25], [0.55, 0.77, 0.16], [0.96, 0.85, 0.1], [0.95, 0.52, 0.08], [0.82, 0.09, 0.09]],
+};
+/** 0..1 along a scale: blue to red, or green through yellow and orange to red. */
+export function ramp(x: number, scale: ScaleName = 'rainbow'): V3 {
   const t = Math.min(1, Math.max(0, Number.isFinite(x) ? x : 0)) * 4;
-  const stops: V3[] = [[0.11, 0.25, 0.82], [0, 0.7, 0.85], [0.15, 0.75, 0.25], [0.96, 0.85, 0.1], [0.86, 0.12, 0.1]];
+  const stops = STOPS[scale];
   const i = Math.min(3, Math.floor(t)), f = t - i, a = stops[i]!, b = stops[i + 1]!;
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 }
+
+/** The nodes on the outside of the analysed mesh (all of them when none is listed). */
+export const surfaceNodes = (r: FeaResult): number[] => {
+  const on = new Set(r.boundaryFaces.flatMap((f) => f.nodes));
+  return on.size ? [...on] : r.vonMises.map((_, i) => i);
+};
+/** The node on the surface with the least stress, where it can be seen. */
+export const lowestStressNode = (r: FeaResult): number => surfaceNodes(r).reduce((best, i) => (r.vonMises[i]! < r.vonMises[best]! ? i : best), surfaceNodes(r)[0]!);
 
 export function nodeValues(r: FeaResult, view: ResultView): number[] {
   return view === 'stress' ? r.vonMises : r.displacements.map((d) => Math.hypot(d[0], d[1], d[2]));
 }
 
-export interface ResultMesh { positions: number[]; normals: number[]; indices: number[]; colors: number[] }
+export interface ResultMesh { positions: number[]; normals: number[]; indices: number[]; colors: number[]; /** element sides, as line segments */ edges?: number[] }
+/** `range`: the values the scale runs between (beyond them the end colours); else 0 to the largest. `colours` false draws it plain. */
+export interface ResultLook { scale?: ScaleName; range?: [number, number] | null; edges?: boolean; colours?: boolean }
+const PLAIN: V3 = [0.68, 0.75, 0.8];
+const linear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
-/** The boundary of the analysed mesh (each 6-node triangle as 4), coloured by the value at each node with a light shading. */
-export function resultMesh(r: FeaResult, view: ResultView): ResultMesh {
+/** The boundary of the analysed mesh (each 6-node triangle as 4), coloured by the value at each node with a light shading.
+ *  With `deform`, each node is drawn moved by that many times its displacement. */
+export function resultMesh(r: FeaResult, view: ResultView, deform = 0, look: ResultLook = {}): ResultMesh {
   const values = nodeValues(r, view);
   let max = 0;
   for (const v of values) if (v > max) max = v;
   const out: ResultMesh = { positions: [], normals: [], indices: [], colors: [] };
+  const [lo, hi] = look.range ?? [0, max];
+  const colour = (v: number): V3 => (look.colours === false ? PLAIN : ramp(hi > lo ? (v - lo) / (hi - lo) : v > hi ? 1 : 0, look.scale));
+  const drawn: V3[] = deform ? r.nodes.map((p, i) => [0, 1, 2].map((k) => p[k]! + (r.displacements[i]?.[k] ?? 0) * deform) as V3) : r.nodes;
   // corners a, b, c then the mid nodes ab, bc, ca
   const SUB = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]];
   for (const f of r.boundaryFaces) {
     for (const sub of SUB) {
       const ids = sub.map((k) => f.nodes[k]!);
-      const [a, b, c] = ids.map((i) => r.nodes[i]!) as [V3, V3, V3];
+      const [a, b, c] = ids.map((i) => drawn[i]!) as [V3, V3, V3];
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
       let n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
       const l = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
@@ -173,12 +195,18 @@ export function resultMesh(r: FeaResult, view: ResultView): ResultMesh {
       const shade = 0.75 + 0.25 * Math.abs(n[0]! * 0.4 + n[1]! * 0.55 + n[2]! * 0.73);
       for (const i of ids) {
         out.indices.push(out.positions.length / 3);
-        out.positions.push(...r.nodes[i]!);
+        out.positions.push(...drawn[i]!);
         out.normals.push(n[0]!, n[1]!, n[2]!);
-        const col = ramp(max > 0 ? values[i]! / max : 0);
-        out.colors.push(col[0] * shade, col[1] * shade, col[2] * shade);
+        const col = colour(values[i]!);
+        // the view takes vertex colours as linear light: these are screen colours, as the legend's are
+        out.colors.push(linear(col[0] * shade), linear(col[1] * shade), linear(col[2] * shade));
       }
     }
+  }
+  if (look.edges) {
+    // each side of a six-node triangle through its mid node
+    const SIDES = [[0, 3], [3, 1], [1, 4], [4, 2], [2, 5], [5, 0]];
+    out.edges = r.boundaryFaces.flatMap((f) => SIDES.flatMap((side) => side.flatMap((k) => drawn[f.nodes[k]!]!)));
   }
   return out;
 }

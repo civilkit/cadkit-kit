@@ -1,7 +1,7 @@
 // Stress analysis state: the set-up, the run and its result. Kept for the session, never saved in the part.
 import { signal } from '@preact/signals-core';
 import type { FeaRefusal, FeaResult, FeaSurface } from './types';
-import { autoSize, buildSetup, checkInput, retryFactor, type FeaInput, type LoadDir, type LoadItem, type LoadKind, type ResultView } from './feaModel';
+import { autoSize, buildSetup, checkInput, retryFactor, type ScaleName, type FeaInput, type LoadDir, type LoadItem, type LoadKind, type ResultView } from './feaModel';
 import type { FeaRunner } from './feaRunner';
 import type { MaterialDef } from '../materials';
 
@@ -12,7 +12,13 @@ export type FeaPhase =
   | { state: 'done'; result: FeaResult; size: number }
   | { state: 'refused'; code: string; message: string; faces: string[] };
 
+/** Limits of the colour scale of one view; null keeps its automatic value (0, the largest). */
+export interface FeaLimits { fixed: boolean; lo: number | null; hi: number | null }
+/** How a result is drawn: its scale, each view's limits (in that view's units), and what is shown. */
+export interface FeaLook { scale: ScaleName; limits: Record<ResultView, FeaLimits>; mesh: boolean; colours: boolean; marks: boolean }
+
 export interface FeaState {
+  look: FeaLook;
   open: boolean;
   supports: string[];
   loads: LoadItem[];
@@ -22,6 +28,8 @@ export interface FeaState {
   ownWeight: boolean;
   picking: PickTarget | null;
   view: ResultView;
+  /** draw the result bent by its (exaggerated) movement */
+  deform: boolean;
   phase: FeaPhase;
 }
 
@@ -31,7 +39,7 @@ export interface FeaStoreDeps {
   surface(quality: 'normal' | 'fine'): Promise<FeaSurface | null>;
 }
 
-const START: FeaState = { open: false, supports: [], loads: [{ id: 1, kind: 'force', faces: [], value: 100, dir: 'into' }], material: null, meshSize: null, ownWeight: false, picking: null, view: 'stress', phase: { state: 'idle' } };
+const START: FeaState = { look: { scale: 'rainbow', limits: { stress: { fixed: false, lo: null, hi: null }, displacement: { fixed: false, lo: null, hi: null } }, mesh: false, colours: true, marks: true }, open: false, supports: [], loads: [{ id: 1, kind: 'force', faces: [], value: 100, dir: 'into' }], material: null, meshSize: null, ownWeight: false, picking: null, view: 'stress', deform: false, phase: { state: 'idle' } };
 
 export const loadDefaults = (kind: LoadKind): { value: number; dir: LoadDir } => ({ value: kind === 'force' ? 100 : 1, dir: 'into' });
 
@@ -59,7 +67,7 @@ export function createFeaStore(deps: FeaStoreDeps) {
       const was = seen;
       seen = { part, shape };
       if (!was) return;
-      if (was.part !== part) change({ ...START, open: state.value.open });
+      if (was.part !== part) change({ ...START, open: state.value.open, look: state.value.look });
       else if (was.shape !== shape && state.value.phase.state !== 'idle') change({});
     },
     facesOf,
@@ -88,6 +96,12 @@ export function createFeaStore(deps: FeaStoreDeps) {
     setMeshSize(meshSize: number | null) { change({ meshSize }); },
     setOwnWeight(ownWeight: boolean) { change({ ownWeight }); },
     setView(view: ResultView) { set({ view }); },
+    setLook(patch: Partial<FeaLook>) { set({ look: { ...state.value.look, ...patch } }); },
+    setLimits(patch: Partial<FeaLimits>) {
+      const { look, view } = state.value;
+      set({ look: { ...look, limits: { ...look.limits, [view]: { ...look.limits[view], ...patch } } } });
+    },
+    setDeform(deform: boolean) { set({ deform }); },
     cancel() { change({}); },
 
     async run(material: MaterialDef, up: 'y' | 'z' = 'z'): Promise<void> {

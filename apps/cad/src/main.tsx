@@ -507,7 +507,7 @@ function App() {
     hwOpts, isNewHelixNow, onCancel, onConfirm, onDraft, openCard, selectFailed, setHw, sketchCommandsRef, subdEdit, thinActions,
     threadCyl, threadExtent, threadInternal, tri,
   } = useFeatureEditor({
-    commands, cornerSelRef, ctxMenuRef, doc, draft, draftRef, editingId, editingIdRef, onPreviewResult, pickingPath, previewDiag, redraw,
+    commands, cornerSelRef, ctxMenuRef, doc, draft, draftRef, editingId, editingIdRef, measuring: inspect.measuring, onPreviewResult, pickingPath, previewDiag, redraw,
     selectedId, setDraft, setEditingId, setLeftTab, setPicked, setPickingPath, setPreviewDiag, setPreviewHint, setProblemPoke, setRefSel,
     setSelectedId, setTriPrefs, sketching, subdActiveRef, tab, triPrefs, triRef, ws,
     late: featureLate.current,

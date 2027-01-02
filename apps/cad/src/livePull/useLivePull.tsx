@@ -149,11 +149,21 @@ export function useLivePull(p: LivePullDeps): { hint: JSX.Element; meanings: JSX
     return () => { stop(); clearTimeout(soon); if (wait) clearTimeout(wait); pull.reset(ref.current.others); };
   }, [p.on, p.controller.revision]);
 
-  // a finger does not hover: tapping a flat face puts the arrow on it when no other handles belong to it
+  // a face can be selected without the pointer having rested on it, and a finger never does: selecting one puts the arrow on it (a finger's stays there)
   const picked = p.store.selection.value;
   useEffect(() => {
-    if (!p.on || !coarse() || !ready.current && !picked.length) return;
-    void prepare().then((r) => { const f = picked.length === 1 ? picked[0] : null; if (r && ref.current.on) pull.pin(f && r.body.faces.some((x) => x.id === f && x.planar) ? f : null); }, () => { /* no pool */ });
+    // the one face selected now, if that is what is selected: asked again after the build, the selection may have moved on
+    const face = (): string | null => {
+      const now = ref.current.store.selection.value;
+      return now.length === 1 && ref.current.controller.bodyFaces()?.faceIds.includes(now[0]) ? now[0] : null;
+    };
+    if (!p.on) return;
+    if (!face() || !ref.current.viewport()?.live.possible) { if (coarse() && pull.state) pull.pin(null); return; }
+    void prepare().then((r) => {
+      if (!r || !ref.current.on) return;
+      const now = face(), f = now && r.body.faces.some((x) => x.id === now && x.planar) ? now : null;
+      if (coarse()) pull.pin(f); else if (f) pull.hover(f);
+    }, () => { /* no pool */ });
   }, [p.on, picked]);
 
   useEffect(() => {

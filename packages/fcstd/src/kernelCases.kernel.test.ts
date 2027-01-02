@@ -42,11 +42,21 @@ describe('what the kernel does not build as FreeCAD does', { skip: !process.env.
     const slope = [[25, 21.5, 21.5], [-25, 21.5, 21.5]], outer = [[25, 0, 18.5], [-25, 0, 18.5], [25, 18.5, 0], [-25, 18.5, 0], [0, 0, 0]];
     it('a rounding along the rim of the slanted face, round the ellipses at its corners', async () => {
       const w = await wedge();
-      expect(await outcome([...w, { type: 'fillet', id: 'F4', radius: 1, propagate: true, edges: await edges(w, slope) }])).toEqual({ error: 'centre did not converge' });
+      const r = await outcome([...w, { type: 'fillet', id: 'F4', radius: 1, propagate: true, edges: await edges(w, slope) }]) as { volume: number; area: number; faces: number };
+      // Built since January 2027. The values are not read off the kernel: the wedge, the quarter cylinders and the surface that a ball of 1 sweeps
+      // along the rim were integrated face by face from the sizes above. The kernel's own points on the round lie within 1e-5 of that ball.
+      expect(Math.abs(r.volume - 45723.786203)).toBeLessThan(1e-3);
+      expect(Math.abs(r.area - 8669.959065)).toBeLessThan(1e-3);
+      expect(r.faces).toBe(21); // 11 of the wedge, and the round in 10 pieces
     });
     it('the same together with the rims of the other two faces', async () => {
       const w = await wedge();
-      expect(await outcome([...w, { type: 'fillet', id: 'F4', radius: 1, propagate: true, edges: await edges(w, [...outer, ...slope]) }])).toEqual({ error: 'branching blend selection' });
+      const r = await outcome([...w, { type: 'fillet', id: 'F4', radius: 1, propagate: true, edges: await edges(w, [...outer, ...slope]) }]) as { volume: number; area: number; faces: number };
+      // Every edge is rounded, so the part is the wedge moved in by 1 on all its faces and grown again by a ball of 1: Steiner's formula gives
+      // the volume and the area. For a while the kernel built the box corners as three rounds crossing in creases, 0.12 too much in all.
+      expect(Math.abs(r.volume - 45659.000922529)).toBeLessThan(1e-3);
+      expect(Math.abs(r.area - 8538.388504416)).toBeLessThan(1e-3);
+      expect(r.faces).toBe(34);
     });
   });
 

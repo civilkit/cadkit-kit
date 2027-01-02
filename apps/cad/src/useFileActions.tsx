@@ -102,6 +102,7 @@ import { agentLink, app, asmState, autosaver, bodyRowsFor, bodyViewNow, busyNote
 import type { useWizards } from './useWizards';
 import type { useSketchSession } from './useSketchSession';
 import { partialNames, type DocLike } from './assembly/model';
+import { lateBound } from './lateBound';
 
 export type FileLate =
   Pick<ReturnType<typeof useSketchSession>, 'confirmSketch' | 'startNewSketch' | 'startEditing' | 'createFeature'> &
@@ -186,20 +187,20 @@ export interface FileDeps {
 export function useFileActions(deps: FileDeps) {
   const { anyDirtyRef, blankPart, changeExport, changeNav, cleanSig, draft, editingId, editingIdRef, exportChord, exportQuality, exportRefMeshesRef, exportVisible, host, knurlAsk, knurlFail, lastStep, leftTab, matColour, measureRef, meshSolid, navPrefs, offsetFace, ortho, pluginRegistry, redraw, refSel, saveThumbs, scriptTabRef, selectedId, setAutoPickState, setDraft, setDrawerTab, setDrawingOpen, setEditingId, setEditingMaterial, setGuard, setGuardSave, setImportReport, setKindDlg, setKnurlAsk, setKnurlFail, setLeftTabState, setOffsetFace, setOrthoState, setPhoneCat, setPicked, setPickingPath, setPlanePick, setPreviewHint, setPrintPlateDlg, setPyNotes, setRecogOpen, setRefSel, setRenderDlg, setSamples, setSaveAsOpen, setSelectedId, setSheet, setTray, showDocUpAxis, sigCache, sketchingRef, skpOrient, skpShown, triRef, viewTick, withViewUp, late } = deps;
   // Actions owned by the wizard and sketch hooks, and two functions the shell defines after this hook runs; called from handlers, never during render.
-  const confirmSketch = late.confirmSketch as FileLate['confirmSketch'];
-  const setPropWiz = late.setPropWiz as FileLate['setPropWiz'];
-  const setImpWiz = late.setImpWiz as FileLate['setImpWiz'];
-  const restoreRememberedView = late.restoreRememberedView as FileLate['restoreRememberedView'];
-  const startNewSketch = late.startNewSketch as FileLate['startNewSketch'];
-  const selectFailed = late.selectFailed as FileLate['selectFailed'];
-  const setMoveDlg = late.setMoveDlg as FileLate['setMoveDlg'];
-  const openPlugins = late.openPlugins as FileLate['openPlugins'];
-  const setPluginWiz = late.setPluginWiz as FileLate['setPluginWiz'];
-  const pluginPreview = late.pluginPreview as FileLate['pluginPreview'];
-  const saveMeshes = late.saveMeshes as FileLate['saveMeshes'];
-  const importStlBytes = late.importStlBytes as FileLate['importStlBytes'];
-  const startEditing = late.startEditing as FileLate['startEditing'];
-  const createFeature = late.createFeature as FileLate['createFeature'];
+  const confirmSketch = lateBound(late, 'confirmSketch') as FileLate['confirmSketch'];
+  const setPropWiz = lateBound(late, 'setPropWiz') as FileLate['setPropWiz'];
+  const setImpWiz = lateBound(late, 'setImpWiz') as FileLate['setImpWiz'];
+  const restoreRememberedView = lateBound(late, 'restoreRememberedView') as FileLate['restoreRememberedView'];
+  const startNewSketch = lateBound(late, 'startNewSketch') as FileLate['startNewSketch'];
+  const selectFailed = lateBound(late, 'selectFailed') as FileLate['selectFailed'];
+  const setMoveDlg = lateBound(late, 'setMoveDlg') as FileLate['setMoveDlg'];
+  const openPlugins = lateBound(late, 'openPlugins') as FileLate['openPlugins'];
+  const setPluginWiz = lateBound(late, 'setPluginWiz') as FileLate['setPluginWiz'];
+  const pluginPreview = lateBound(late, 'pluginPreview') as FileLate['pluginPreview'];
+  const saveMeshes = lateBound(late, 'saveMeshes') as FileLate['saveMeshes'];
+  const importStlBytes = lateBound(late, 'importStlBytes') as FileLate['importStlBytes'];
+  const startEditing = lateBound(late, 'startEditing') as FileLate['startEditing'];
+  const createFeature = lateBound(late, 'createFeature') as FileLate['createFeature'];
 
   /** Signature of a document, remembered per object so a render does not stringify a big part again. */
   const sigOf = (d: PartDoc | null): string | null => {

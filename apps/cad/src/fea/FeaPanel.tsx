@@ -2,9 +2,14 @@
 // over the view and needs nothing selected: every face list has its own "Pick faces" button.
 import type { JSX } from 'preact';
 import { Button, CheckField, EditorSection, Facts, Note, NumField, PanelCard, SegField, SelectField, Warn } from '@kit/ui';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
-import { checkInput, formatValue, LOAD_DIRS, NODE_LIMIT, nodeValues, ramp, refusalKey, resultMesh, usableMaterials, defaultMaterial, type LoadItem, type ResultMesh, type ResultView } from './feaModel';
-import type { FeaStore, PickTarget } from './feaStore';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { FeaMarks, type MarkView } from './MarkOverlay';
+import { deformScale, faceAnchors, faceTitles, marks, visibleFrom, type Mark } from './feaMarks';
+import type { PictureSpec } from './resultPicture';
+import type { V3 } from './feaModel';
+import type { FeaSurface } from './types';
+import { bboxDiagonal, checkInput, formatValue, LOAD_DIRS, NODE_LIMIT, nodeValues, ramp, lowestStressNode, refusalKey, resultMesh, SCALES, type ScaleName, usableMaterials, defaultMaterial, type LoadItem, type ResultMesh, type ResultView } from './feaModel';
+import type { FeaLimits, FeaLook, FeaStore, PickTarget } from './feaStore';
 import type { MaterialDef } from '../materials';
 import { t } from '../i18n';
 
@@ -26,11 +31,18 @@ export interface FeaPanelProps {
   highlight(faces: string[] | null): void;
   /** draw the coloured result in place of the part (null: the part again) */
   show(mesh: ResultMesh | null): void;
+  /** save the view with the colour scale; points are client pixels */
+  savePicture?(spec: PictureSpec & { name: string }): Promise<boolean>;
+  /** the body's tessellation, to name faces and place the marks; with `view`, marks are drawn over the part */
+  surface?: FeaSurface | null;
+  view?: MarkView;
+  featureName?(face: string): string | undefined;
 }
 
 const css = (c: readonly number[]) => `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`;
-const RAMP_CSS = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((x) => css(ramp(x))).join(',')})`;
-const faceLabel = (name: string) => t('select.chip.face', { name });
+const rampCss = (scale: ScaleName) => `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((x) => css(ramp(x, scale))).join(',')})`;
+/** The values the scale runs between: the typed limits when fixed (an empty one keeps its automatic value). */
+const between = (l: FeaLimits, max: number): [number, number] => (l.fixed ? [l.lo ?? 0, l.hi ?? max] : [0, max]);
 
 export function FeaPanel(p: FeaPanelProps): JSX.Element | null {
   const s = p.store.state.value;
@@ -38,7 +50,17 @@ export function FeaPanel(p: FeaPanelProps): JSX.Element | null {
   const materials = usableMaterials(p.materials);
   const material = materials.find((m) => m.name === s.material) ?? defaultMaterial(p.partMaterial, p.materials);
   const result = phase.state === 'done' ? phase.result : null;
-  const mesh = useMemo(() => (result ? resultMesh(result, s.view) : null), [result, s.view]);
+  const size = useMemo(() => (p.surface ? bboxDiagonal(p.surface) : 0), [p.surface]);
+  const deform = result && s.deform ? deformScale(result, size) : 0;
+  const look = s.look;
+  const mesh = useMemo(() => {
+    if (!result || (!look.colours && !look.mesh && !deform)) return null;
+    const max = nodeValues(result, s.view).reduce((m, v) => (v > m ? v : m), 0);
+    return resultMesh(result, s.view, deform, { scale: look.scale, range: between(look.limits[s.view], max), edges: look.mesh, colours: look.colours });
+  }, [result, s.view, deform, look]);
+  const anchors = useMemo(() => (p.surface ? faceAnchors(p.surface) : null), [p.surface]);
+  const titles = useMemo(() => (anchors ? faceTitles(anchors, (face) => p.featureName?.(face), p.up ?? 'z') : null), [anchors, p.up]);
+  const faceLabel = (name: string) => titles?.get(name) ?? t('select.chip.face', { name });
   const showing = s.open && s.picking === null ? mesh : null;
   useEffect(() => { if (!showing) return; p.show(showing); return () => p.show(null); }, [showing]);
   const picked = s.picking === null ? null : p.store.facesOf(s.picking);
@@ -55,6 +77,7 @@ export function FeaPanel(p: FeaPanelProps): JSX.Element | null {
   // what Run produced is below the form: bring it into view
   const answer = useRef<HTMLDivElement>(null);
   useEffect(() => { if (phase.state === 'done' || phase.state === 'refused') (answer.current?.querySelector('[data-testid=fea-results], [data-code]') as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' }); }, [phase]);
+  const drawn = useMemo(() => (anchors && p.view ? marks(anchors, { supports: s.supports, loads: s.loads }, result, s.view, deform).filter((m) => !result || look.marks || (m.kind !== 'support' && m.kind !== 'load')) : []), [anchors, s.supports, s.loads, result, s.view, deform, look.marks, !!p.view]);
   if (!s.open) return null;
 
   const early = p.hasSolid ? checkInput({ supports: s.supports, loads: s.loads, material, meshSize: s.meshSize, ...(s.ownWeight ? { down: [0, 0, -1] as [number, number, number] } : {}) }) : null;
@@ -69,7 +92,7 @@ export function FeaPanel(p: FeaPanelProps): JSX.Element | null {
     );
   };
   const chip = (f: string, remove?: () => void) => (
-    <span key={f} class="fea-face" onPointerEnter={() => p.highlight([f])} onPointerLeave={() => p.highlight(picked)}>{faceLabel(f)}
+    <span key={f} class="fea-face" title={f} onPointerEnter={() => p.highlight([f])} onPointerLeave={() => p.highlight(picked)}>{faceLabel(f)}
       {remove ? <Button kind="ghost" icon="close" title={t('fea.remove', { name: faceLabel(f) })} onClick={remove} /> : null}</span>
   );
   const faceList = (target: PickTarget, faces: string[]) => (
@@ -100,6 +123,8 @@ export function FeaPanel(p: FeaPanelProps): JSX.Element | null {
   ) : <button type="button" class="btn primary block" data-testid="fea-run" disabled={why !== null} title={why ?? undefined} onClick={() => void p.store.run(material, p.up)}>{t('fea.run')}</button>;
 
   return (
+    <>
+    {p.view && drawn.length ? <FeaMarks marks={drawn} view={p.view} size={size} /> : null}
     <div class="editor-card fea-panel" style={{ left: p.left }} role="dialog" aria-label={t('fea.title')} data-testid="fea-panel">
       <PanelCard id="stress" icon="analysis-stress" title={t('fea.title')} onClose={() => p.store.close()} footer={run}>
         <div class="fea-body" ref={answer}>
@@ -124,18 +149,30 @@ export function FeaPanel(p: FeaPanelProps): JSX.Element | null {
               </Warn>
             </div>
           ) : null}
-          {result && phase.state === 'done' ? <FeaResults result={result} size={phase.size} view={s.view} supports={s.supports} yieldKnown={!!material.yield} onView={(v) => p.store.setView(v)} /> : null}
+          {result && phase.state === 'done' ? <FeaResults result={result} size={phase.size} view={s.view} supports={s.supports} yieldKnown={!!material.yield} onView={(v) => p.store.setView(v)}
+            deform={s.deform} scale={deform} onDeform={(v) => p.store.setDeform(v)} onSave={p.savePicture ? (spec, at) => p.savePicture!({ ...spec, points: at.flatMap((m) => {
+              const q = p.view?.project(m.at);
+              return q ? [{ x: q.x, y: q.y, label: m.label, behind: !visibleFrom(m.around ?? [], (n) => !!p.view?.project(m.at, n)?.facing) }] : [];
+            }) }) : undefined} marks={drawn} look={look} onLook={(patch) => p.store.setLook(patch)} onLimits={(patch) => p.store.setLimits(patch)} /> : null}
         </div>
       </PanelCard>
     </div>
+    </>
   );
 }
 
-function FeaResults(p: { result: import('./types').FeaResult; size: number; view: ResultView; supports: string[]; yieldKnown: boolean; onView(v: ResultView): void }): JSX.Element {
+function FeaResults(p: { result: import('./types').FeaResult; size: number; view: ResultView; supports: string[]; yieldKnown: boolean; onView(v: ResultView): void; deform: boolean; scale: number; onDeform(v: boolean): void; look: FeaLook; onLook(patch: Partial<FeaLook>): void; onLimits(patch: Partial<FeaLimits>): void; marks: Mark[]; onSave?: (spec: PictureSpec & { name: string }, at: Array<{ at: readonly number[]; around?: V3[]; label: string }>) => Promise<boolean> }): JSX.Element {
   const r = p.result;
   const values = nodeValues(r, p.view);
   const max = values.reduce((m, v) => (v > m ? v : m), 0);
   const unit = p.view === 'stress' ? 'MPa' : 'mm';
+  const [failed, setFailed] = useState(false);
+  const moved = p.scale > 1 ? t('fea.deform.note', { n: Number(p.scale.toPrecision(2)).toLocaleString('en') }) : t('fea.deform.true');
+  const lim = p.look.limits[p.view];
+  const [lo, hi] = between(lim, max);
+  // what lies beyond a limit is drawn in the end colour: the ends of the legend say so
+  const least = p.view === 'stress' && r.vonMises.length ? r.vonMises[lowestStressNode(r)]! : 0;
+  const ends = [`${least < lo ? '≤ ' : ''}${formatValue(lo)}`, formatValue((lo + hi) / 2), `${max > hi ? '≥ ' : ''}${formatValue(hi)}`];
   const atSupport = r.maxVonMises.faces.some((f) => p.supports.includes(f)) || r.warnings.some((w) => w.includes('supported face'));
   const large = r.warnings.some((w) => w.startsWith('displacements are large'));
   const other = r.warnings.filter((w) => !w.includes('supported face') && !w.startsWith('displacements are large'));
@@ -144,11 +181,35 @@ function FeaResults(p: { result: import('./types').FeaResult; size: number; view
     <EditorSection id="fea.results" title={t('fea.results')} help={`${t('fea.warn.peaks')} ${t('fea.note')}`}>
       <SegField name="view" value={p.view} choices={['stress', 'displacement']} text={(v) => (v === 'stress' ? t('fea.view.stress') : t('fea.view.displacement'))} onChange={(v) => p.onView(v as ResultView)} />
       <div class="fea-legend" role="img" aria-label={t('fea.view.' + p.view)}>
-        <div class="fea-bar" style={{ background: RAMP_CSS }} />
-        <div class="fea-row"><span>0</span><span>{unit}</span><span>{formatValue(max)}</span></div>
+        <div class="fea-bar" style={{ background: rampCss(p.look.scale) }} />
+        <div class="fea-row">{ends.map((v, i) => <span key={i}>{v}</span>)}</div>
+        <div class="fea-row"><span /><span>{unit}</span><span /></div>
       </div>
+      <SegField name="scale" label={t('fea.scale')} value={p.look.scale} choices={[...SCALES]} text={(c) => t(`fea.scale.${c as ScaleName}`)} onChange={(c) => p.onLook({ scale: c as ScaleName })} />
+      <SegField name="limits" label={t('fea.limits')} value={lim.fixed ? 'fixed' : 'auto'} choices={['auto', 'fixed']} text={(c) => t(c === 'fixed' ? 'fea.limits.fixed' : 'fea.limits.auto')} onChange={(c) => p.onLimits({ fixed: c === 'fixed' })} />
+      {lim.fixed ? (
+        <>
+          <NumField name="lo" label={t('fea.limits.lo')} unit={unit} plain allowEmpty value={lim.lo ?? ''} onChange={(v) => p.onLimits({ lo: v === '' ? null : Number(v) })} />
+          <NumField name="hi" label={t('fea.limits.hi')} unit={unit} plain allowEmpty value={lim.hi ?? ''} onChange={(v) => p.onLimits({ hi: v === '' ? null : Number(v) })} />
+          {hi <= lo ? <Warn id="limits">{t('fea.limits.order')}</Warn> : null}
+        </>
+      ) : null}
+      <CheckField name="colours" label={t('fea.show.colours')} value={p.look.colours} onChange={(colours) => p.onLook({ colours })} />
+      <CheckField name="edges" label={t('fea.show.mesh')} value={p.look.mesh} onChange={(mesh) => p.onLook({ mesh })} />
+      <CheckField name="marks" label={t('fea.show.marks')} value={p.look.marks} onChange={(marks) => p.onLook({ marks })} />
+      {p.onSave ? (
+        <button type="button" class="btn" onClick={() => void p.onSave!({
+          name: `${p.view}.png`, title: `${p.view === 'stress' ? t('fea.view.stress') : t('fea.view.displacement')} (${unit})`, ticks: p.look.colours ? ends : [],
+          colours: p.look.colours ? [0, 0.25, 0.5, 0.75, 1].map((x) => css(ramp(x, p.look.scale))) : [], points: [],
+          lines: [`${t('fea.max.stress')} ${formatValue(r.maxVonMises.value)} MPa`, `${t('fea.max.displacement')} ${formatValue(r.maxDisplacement.value)} mm`, ...(p.deform ? [moved] : [])],
+        }, p.marks.flatMap((m) => (m.kind === 'peak' || m.kind === 'min' ? [m] : []))).then((ok) => setFailed(!ok))}>{t('fea.picture')}</button>
+      ) : null}
+      {failed ? <Warn error>{t('fea.picture.failed')}</Warn> : null}
+      <CheckField name="deform" label={t('fea.deform')} value={p.deform} onChange={p.onDeform} />
+      {p.deform ? <Note>{moved}</Note> : null}
       <Facts rows={[
         [t('fea.max.stress'), <span data-testid="fea-max-stress">{formatValue(r.maxVonMises.value)} MPa</span>],
+        ...(r.vonMises.length ? [[t('fea.min.stress'), <span data-testid="fea-min-stress">{formatValue(r.vonMises[lowestStressNode(r)]!)} MPa</span>] as [string, JSX.Element]] : []),
         [t('fea.max.displacement'), <span data-testid="fea-max-disp">{formatValue(r.maxDisplacement.value)} mm</span>],
         ...(p.yieldKnown && r.yieldSafetyFactor !== undefined ? [[t('fea.safety'), formatValue(r.yieldSafetyFactor)] as [string, string]] : []),
         [t('fea.size'), t('fea.size.value', { size: formatValue(p.size), nodes: r.report.nodes.toLocaleString('en') })],

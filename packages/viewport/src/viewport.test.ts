@@ -218,6 +218,11 @@ describe('cage preview and the Cage view hide the body, and give it back', () =>
   };
   const preview = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2] };
 
+  it('a preview with its own colours is not tone mapped: they stand for values and must match their legend', () => {
+    const v = cageBare() as CageBare & { cagePreview: { material: { toneMapped: boolean } } };
+    v.setCagePreview({ ...preview, colors: [1, 0, 0, 1, 0, 0, 1, 0, 0] });
+    expect(v.cagePreview.material.toneMapped).toBe(false);
+  });
   it('a body rebuilt during the preview is shown when the preview ends', () => {
     const v = cageBare();
     v.setCagePreview(preview);

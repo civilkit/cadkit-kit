@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_GEAR, centreDistance, defaultPair, gearGeom, gearModule, gearOps, gearOwner, gearReadout, keySize, mateParams, outline, readGear, rolesFor } from './gearData';
+import { t } from './i18n';
 import { HERRINGBONE_PAIR_SAMPLE, PAIR_SAMPLE, SPUR_SAMPLE, samplePart } from './gearSamples';
 
 describe('gear readout', () => {
@@ -81,6 +82,25 @@ describe('gear profile', () => {
       expect(o.entities.filter((e) => e.type === 'arc' && Math.abs(Math.hypot(o.points.find((q) => q.id === e.p1)!.x, o.points.find((q) => q.id === e.p1)!.y) - g.ra) < 1e-6).length).toBe(z);
       for (const q of o.points.slice(1)) { const rho = Math.hypot(q.x, q.y); expect(rho).toBeGreaterThan(g.rf - 1e-6); expect(rho).toBeLessThan(g.ra + 1e-6); }
     }
+  });
+  it('the root never runs back over itself: two fillets that do not fit in one gap are made smaller, and the readout says so', () => {
+    // the turn about the centre along the spline of a gap, which only ever goes forward in an outline that does not cross itself
+    const back = (p: typeof DEFAULT_GEAR): number => {
+      const o = outline(p), P = Object.fromEntries(o.points.map((q) => [q.id, q]));
+      const a = (o.entities.find((e) => e.type === 'spline')!.pts as string[]).map((id) => Math.atan2(P[id].y, P[id].x));
+      return Math.max(...a.slice(1).map((v, i) => a[i] - v));
+    };
+    for (const teeth of [8, 12, 20, 30, 40, 60, 100]) for (const pressureAngle of [14.5, 20, 22, 25, 26, 28, 30, 32]) for (const rootFillet of [0, 0.1, 0.3, 0.5, 0.6, 1]) {
+      const p = { ...DEFAULT_GEAR, teeth, pressureAngle, rootFillet };
+      expect(back(p), JSON.stringify({ teeth, pressureAngle, rootFillet })).toBeLessThan(1e-8);
+    }
+    for (const c of [{ pressureAngle: 30 }, { teeth: 40, pressureAngle: 28 }, { teeth: 40, pressureAngle: 30 }, { rootFillet: 0.6 }, { teeth: 40, pressureAngle: 22, rootFillet: 0.5 }]) {
+      const r = gearReadout({ ...DEFAULT_GEAR, ...c });
+      expect(r.warnings, JSON.stringify(c)).toContain('filletClamped');
+      expect(t('gear.warn.filletClamped')).toMatch(/fillet/);
+    }
+    // a fillet that fits is the one asked for
+    expect(gearReadout(DEFAULT_GEAR).warnings).toEqual([]);
   });
   it('rotation by the phase and the centre offset move the whole profile', () => {
     const o = outline({ ...DEFAULT_GEAR, center: [10, 5], phase: 90 });
